@@ -1,4 +1,4 @@
-import { Check, Menu, Palette, RotateCcw, ShoppingCart, X } from "lucide-react";
+import { Check, ChevronDown, Menu, Palette, PanelLeftClose, PanelLeftOpen, RotateCcw, ShoppingCart, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { daysUntil, num, stampText, text } from "./format";
 import { NAV, moduleById } from "./modules";
@@ -8,7 +8,8 @@ import { FormScreen, RecordsScreen } from "./record-screen";
 import { SaleBill } from "./sale";
 import { Cashbook, Dashboard, Dues, GstSummary, Reports, StockOverview } from "./screens";
 import { Customers, SalesInvoices } from "./screens2";
-import { SeasonSettlement } from "./screens3";\nimport { TaxSettings } from "./tax-settings";
+import { SeasonSettlement } from "./screens3";
+import { TaxSettings } from "./tax-settings";
 import type { Go, ScreenProps, Ui } from "./shell";
 import type { HistoryEntry } from "./store";
 import { useAgriStore } from "./store";
@@ -32,16 +33,23 @@ const CUSTOM: Record<string, (props: PageProps) => React.ReactNode> = {
   reports: Reports,
 };
 
-/** Colour themes. The names match the `data-ag-theme` blocks in agri.css. */
-const THEMES = [
-  { id: "leaf", label: "Leaf green" },
-  { id: "indigo", label: "Indigo" },
-  { id: "teal", label: "Teal" },
-  { id: "maroon", label: "Maroon" },
-  { id: "forest", label: "Forest" },
+/** 7 distinct side-menu designs; dashboard colours stay fixed. */
+const THEMES=[
+ {id:"classic",label:"Classic Teal",dots:["teal","sienna","oldlace"]},
+ {id:"white",label:"White Clean",dots:["white","teal","sienna"]},
+ {id:"dark",label:"Dark Premium",dots:["black","goldenrod","sienna"]},
+ {id:"glass",label:"Glass Gradient",dots:["darkcyan","limegreen","paleturquoise"]},
+ {id:"floating",label:"Floating Command",dots:["darkslategray","darkorange","cornsilk"]},
+ {id:"crop",label:"Crop Field",dots:["darkolivegreen","gold","saddlebrown"]},
+ {id:"dual",label:"Dual Panel",dots:["darkslategray","oldlace","sienna"]},
 ];
-// The "-v2" suffix makes the new default (Leaf green) show once for everyone.
-const THEME_KEY = "agriledger-theme-v2";
+const THEME_KEY="agriledger-side-theme-v1";
+const SIDE_GROUPS=[
+ {label:"Main",modules:["dashboard","new-sale","sales-invoices","customers","dues"]},
+ {label:"Stock & Purchase",modules:["stock","products","batches","purchase-bills","suppliers"]},
+ {label:"More",modules:["cashbook","gst","reports","licences","shop"]},
+];
+const NAV_COLORS:Record<string,string>={dashboard:"darkcyan","new-sale":"orangered","sales-invoices":"deeppink",customers:"green",dues:"red",stock:"royalblue",products:"darkcyan",batches:"darkorange","purchase-bills":"blueviolet",suppliers:"darkorchid",cashbook:"seagreen",gst:"indigo",reports:"slateblue",licences:"darkgoldenrod",shop:"slategray"};
 
 interface Confirm {
   title: string;
@@ -59,7 +67,9 @@ export function AgriApp() {
   const [prefill, setPrefill] = useState<Record<string, unknown> | undefined>();
   const [menuOpen, setMenuOpen] = useState(false);
   const [toast, setToast] = useState("");
-  const [theme, setTheme] = useState("leaf");
+  const [theme, setTheme] = useState("classic");
+  const [collapsed,setCollapsed]=useState(false);
+  const [allOpen,setAllOpen]=useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const [sheet, setSheet] = useState<PrintDoc[] | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -94,7 +104,7 @@ export function AgriApp() {
     }
   }, []);
   useEffect(() => {
-    document.documentElement.setAttribute("data-ag-theme", theme);
+    document.documentElement.setAttribute("data-ag-theme", "leaf"); document.documentElement.setAttribute("data-ag-side-theme", theme);
     try {
       window.localStorage.setItem(THEME_KEY, theme);
     } catch {
@@ -120,7 +130,7 @@ export function AgriApp() {
       batches: batches.filter((b) => num(b.qty) > 0 && daysUntil(b.expiryDate) <= 60).length,
       stock: products.filter((p) => num(p.stock) <= num(p.reorder)).length,
       licences: licences.filter((l) => l.expiryDate && daysUntil(l.expiryDate) <= 60).length,
-      estimates: (api.store.estimates ?? []).filter((e) => e.status === "Open").length,
+      estimates: (api.store.estimates ?? []).filter((e) => e.status === "Open").length, dues:(api.store.customers??[]).filter(c=>num(c.balance)>0).length, batches2:0,
     } as Record<string, number>;
   }, [api.store]);
 
@@ -132,7 +142,7 @@ export function AgriApp() {
 
   return (
     <div className="ag-app">
-      <aside className={`ag-side ${menuOpen ? "ag-side-open" : ""}`}>
+      <aside data-side-theme={theme} className={`ag-side ag-side-${theme} ${collapsed?"ag-side-collapsed":""} ${menuOpen ? "ag-side-open" : ""}`}>
         <div className="ag-brand">
           <span className="ag-brand-mark" aria-hidden="true">
             <i />
@@ -148,23 +158,18 @@ export function AgriApp() {
           </button>
         </div>
 
+        <button className="ag-collapse" aria-label="Collapse menu" onClick={()=>setCollapsed(!collapsed)}>{collapsed?<PanelLeftOpen size={17}/>:<><PanelLeftClose size={17}/><span>Collapse</span></>}</button>
         <nav aria-label="Screens">
-          {NAV.map((group) => (
-            <div className="ag-nav-group" key={group.label || "home"}>
-              {group.label && <h2>{group.label}</h2>}
-              {group.modules.map((id) => {
-                const module = moduleById(id);
-                const Icon = module.icon;
-                return (
-                  <button key={id} className={activeId === id ? "ag-on" : ""} aria-current={activeId === id ? "page" : undefined} onClick={() => go(id)}>
-                    <Icon size={17} />
-                    <span>{module.title}</span>
-                    {badges[id] > 0 && <em>{badges[id]}</em>}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
+          {[...SIDE_GROUPS, ...(allOpen?[{label:"All modules",modules:NAV.flatMap(g=>g.modules).filter(id=>!SIDE_GROUPS.some(g=>g.modules.includes(id)))}]:[])].map((group) => (
+            <div className="ag-nav-group" key={group.label}>
+              <h2>{group.label}</h2>
+              {group.modules.map((id) => { const module=moduleById(id); const Icon=module.icon; return (
+                  <button key={id} title={module.title} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
+                    <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
+                    <span>{module.title}</span>{badges[id]>0&&<em>{badges[id]}</em>}
+                  </button>);})}
+            </div>))}
+          <button className="ag-all-modules" onClick={()=>setAllOpen(!allOpen)}><span>All modules</span><ChevronDown size={16}/></button>
         </nav>
 
         <div className="ag-side-foot">
@@ -174,21 +179,20 @@ export function AgriApp() {
             <small>Owner</small>
           </span>
           <div className="ag-theme">
-            <button className="ag-icon-btn" aria-label="Change colours" title="Change colours" aria-expanded={themeOpen} onClick={() => setThemeOpen((open) => !open)}>
-              <Palette size={19} />
+            <button className="ag-icon-btn" aria-label="Change side theme" title="Side theme" aria-expanded={themeOpen} onClick={() => setThemeOpen((open) => !open)}>
+              <Palette size={19} /><span className="ag-theme-label">Theme · {THEMES.find(t=>t.id===theme)?.label}</span>
             </button>
             {themeOpen && (
-              <ul className="ag-theme-list">
+              <ul className="ag-theme-list"><li className="ag-theme-now">Now: {THEMES.find(t=>t.id===theme)?.label}</li>
                 {THEMES.map((option) => (
                   <li key={option.id}>
                     <button
                       className={theme === option.id ? "ag-on" : ""}
                       onClick={() => {
                         setTheme(option.id);
-                        setThemeOpen(false);
                       }}
                     >
-                      <i className={`ag-swatch ag-swatch-${option.id}`} />
+                      <span className="ag-theme-dots">{option.dots.map(d=><i key={d} style={{background:d}}/>)}</span>
                       {option.label}
                       {theme === option.id && <Check size={15} />}
                     </button>

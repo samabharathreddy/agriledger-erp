@@ -1282,3 +1282,47 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
   .ag-tax-group-columns { grid-template-columns:minmax(90px,.7fr) minmax(100px,1fr) 58px; gap:5px; }
   .ag-tax-drawer .ag-tax-row-actions button { width:27px; height:28px; }
 }
+
+/* ---------- Dash D: Season Command dashboard ---------- */
+:root { --ag-season-cream:#faf3e7; --ag-season-teal:#0b5563; --ag-season-teal-deep:#073b45; --ag-season-clay:#c85a32; --ag-season-sage:#7fa88f; }
+.ag-season { display:flex; flex-direction:column; gap:20px; background:var(--ag-season-cream); border-radius:24px; padding:22px; }
+.ag-season .ag-card, .ag-season .ag-kpi { border-radius:20px; border:1px solid #ead9c2; box-shadow:0 10px 28px rgb(120 72 20 / .08); }
+.ag-season-hero { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:24px; align-items:center; background:linear-gradient(135deg,var(--ag-season-teal-deep),var(--ag-season-teal)); color:#fff; border-radius:24px; padding:28px; }
+.ag-season-hero small { color:#f3c9a8 !important; text-transform:uppercase; letter-spacing:.12em; font-weight:700; }
+.ag-season-hero h2 { font-family:var(--ag-display); font-size:40px; margin:6px 0; }
+.ag-season-hero p { color:#dceeed; margin:0 0 16px; }
+.ag-season-progress { height:12px; border-radius:999px; background:rgb(255 255 255 / .18); overflow:hidden; }
+.ag-season-progress i { display:block; height:100%; border-radius:999px; background:var(--ag-season-clay); }
+.ag-season-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin:0; }
+.ag-season-stats div { background:rgb(255 255 255 / .1); border:1px solid rgb(255 255 255 / .16); border-radius:18px; padding:16px; }
+.ag-season-stats dt { color:#cfe6e3; font-size:13px; }
+.ag-season-stats dd { margin:6px 0 0; font-family:var(--ag-display); font-size:26px; font-weight:700; white-space:nowrap; }
+.ag-season .ag-bars i { background:#bcd8d2; border-radius:8px 8px 3px 3px; }
+.ag-season .ag-bars-today i { background:var(--ag-season-clay); }
+.ag-season .ag-meter-primary i { background:var(--ag-season-clay); }
+.ag-donut-wrap { display:flex; align-items:center; gap:22px; flex-wrap:wrap; }
+.ag-donut { width:170px; height:170px; flex:none; border-radius:50%; display:grid; place-items:center; }
+.ag-donut > span { width:104px; height:104px; border-radius:50%; background:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:8px; }
+.ag-donut b { font-family:var(--ag-display); font-size:19px; }
+.ag-donut-legend { flex:1; min-width:190px; margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:12px; }
+.ag-donut-legend li { display:flex; align-items:center; gap:10px; }
+.ag-donut-legend i { width:12px; height:12px; border-radius:4px; flex:none; }
+@media (max-width:900px){ .ag-season-hero{grid-template-columns:1fr} .ag-season-stats{grid-template-columns:1fr 1fr 1fr} }
+@media (max-width:640px){ .ag-season{padding:14px} .ag-season-stats{grid-template-columns:1fr} .ag-season-hero h2{font-size:32px} }
+
+/* Final Dash D + 7 distinct side designs + best invoices */
+.ag-nav-icon{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:10px;flex:none;color:#fff;background:var(--nav-c)}
+.ag-collapse,.ag-all-modules{display:flex;align-items:center;gap:8px;margin:8px 12px;color:inherit;background:rgb(255 255 255/.08);border:0;border-radius:10px;padding:7px 10px}
+.ag-theme-label{font-size:12px;margin-left:6px}.ag-theme-dots{display:inline-flex;gap:3px}.ag-theme-dots i{width:12px;height:12px;border-radius:50%;border:1px solid #ddd}.ag-theme-now{font-weight:700;padding:6px 10px}
+.ag-side-collapsed{width:76px}.ag-side-collapsed .ag-nav-group button span:not(.ag-nav-icon),.ag-side-collapsed .ag-nav-group h2,.ag-side-collapsed .ag-brand .ag-two,.ag-side-collapsed .ag-side-foot .ag-two,.ag-side-collapsed .ag-theme-label{display:none}
+.ag-side-white{background:#fff;color:#123}.ag-side-white .ag-nav-group button{color:#234;border-bottom:1px solid #e5e7eb;border-radius:0}.ag-side-white .ag-nav-icon{background:#fff;color:var(--nav-c);border:2px solid var(--nav-c)}.ag-side-white .ag-on{box-shadow:inset 4px 0 #ea580c}
+.ag-side-dark{background:#0b0f19}.ag-side-dark .ag-nav-group button{background:rgb(255 255 255/.04);margin:5px 0;border:1px solid rgb(212 160 23/.25);box-shadow:0 0 14px rgb(212 160 23/.12)}.ag-side-dark .ag-nav-icon{box-shadow:0 0 12px var(--nav-c)}
+.ag-side-glass{background:linear-gradient(160deg,#0e7490,#15803d)}.ag-side-glass .ag-nav-group button{background:rgb(255 255 255/.16);backdrop-filter:blur(10px);margin:6px 0;border:1px solid rgb(255 255 255/.35)}.ag-side-glass .ag-nav-icon{background:rgb(255 255 255/.28);color:#fff}
+.ag-side-floating{margin:14px;border-radius:26px;box-shadow:0 24px 60px rgb(0 0 0/.28);background:linear-gradient(170deg,#073b45,#0b5563)}.ag-side-floating .ag-nav-icon{border-radius:14px;background:linear-gradient(135deg,var(--nav-c),#f97316)}
+.ag-side-crop{background:linear-gradient(180deg,rgb(54 83 20/.25),#17351f),radial-gradient(circle at 80% 0,#facc15,transparent 45%),linear-gradient(160deg,#365314,#14532d)}.ag-side-crop .ag-nav-icon{border-radius:4px 16px 4px 16px}
+.ag-side-dual{background:linear-gradient(90deg,#073b45 54px,#faf3e7 54px);color:#123}.ag-side-dual .ag-nav-group button{color:#234}.ag-side-dual .ag-nav-icon{margin-left:-2px}.ag-side-dual .ag-on{background:linear-gradient(90deg,#ea580c 54px,#ccfbf1 54px)}
+.ag-season-hero{padding:20px 24px}.ag-ring{width:118px;height:118px;border-radius:50%;display:grid;place-items:center;margin:8px auto}.ag-ring span{background:#fff;width:88px;height:88px;border-radius:50%;display:grid;place-content:center;text-align:center}
+.ag-stages{display:flex;gap:6px;list-style:none;padding:0}.ag-stages li{flex:1;text-align:center;font-size:11px;padding:6px 2px;border-radius:999px;background:#f3e8d8}.ag-stages li.ag-on{background:#0b5563;color:#fff}
+.ag-weather-big{font-size:38px;font-weight:800;margin:4px 0}.ag-forecast{display:flex;gap:6px}.ag-forecast span{flex:1;background:#e0f2f1;border-radius:12px;padding:8px;display:grid;text-align:center}
+.ag-money-big{font-size:34px}.ag-money-get{border-top:6px solid #16a34a}.ag-money-pay{border-top:6px solid #ea580c}.ag-date-pick{display:flex;gap:8px;align-items:center;margin:10px 0}
+.ag-invoice-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px;border-top:1px solid #ead9c2}

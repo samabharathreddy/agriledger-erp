@@ -48,13 +48,13 @@ export function SalesInvoices(props: PageProps) {
   const [period, setPeriod] = useState("This month");
   const [custom, setCustom] = useState<[string, string]>([addDays(today, -30), today]);
   const [payMode, setPayMode] = useState("All");
-  const [saleType, setSaleType] = useState("All");
+  const [saleType, setSaleType] = useState("All"); const [status,setStatus]=useState("All");
 
   const [from, to] = period === "Custom" ? custom : rangeOf(period, today);
   const filter = useCallback(
     (row: Row) =>
-      text(row.date) >= from && text(row.date) <= to && (payMode === "All" || row.payMode === payMode) && (saleType === "All" || row.saleType === saleType),
-    [from, to, payMode, saleType],
+      text(row.date) >= from && text(row.date) <= to && (payMode === "All" || row.payMode === payMode) && (saleType === "All" || row.saleType === saleType) && (status==="All" || row.status===status),
+    [from, to, payMode, saleType, status],
   );
 
   const all = api.store["sales-invoices"] ?? [];
@@ -110,6 +110,9 @@ export function SalesInvoices(props: PageProps) {
           </li>
         ))}
       </ul>
+    <div className="ag-invoice-tools"><b>Balance ageing</b><span>0–30d {moneyShort(sum(rows.filter(r=>-daysUntil(r.date,today)<=30),dueOf))}</span><span>31–60d {moneyShort(sum(rows.filter(r=>{const a=-daysUntil(r.date,today);return a>30&&a<=60}),dueOf))}</span><span>60+d {moneyShort(sum(rows.filter(r=>-daysUntil(r.date,today)>60),dueOf))}</span>
+      <button className="ag-btn ag-btn-soft" onClick={()=>{const csv=["Invoice,Customer,Date,Paid by,Amount,Balance,Status",...rows.map(r=>[r.no,r.customer,r.date,r.payMode,totalsOf(r).total,dueOf(r),r.status].join(","))].join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="sales-invoices.csv";a.click();}}>Export CSV</button>
+      <button className="ag-btn ag-btn-soft" onClick={()=>go("dues")}>Collect / WhatsApp dues</button></div>
     </section>
   );
 
@@ -133,6 +136,7 @@ export function SalesInvoices(props: PageProps) {
           <option key={option}>{option}</option>
         ))}
       </select>
+      <select aria-label="Status" className="ag-filter" value={status} onChange={e=>setStatus(e.target.value)}><option value="All">All status</option><option>Paid</option><option>Partial</option><option>Credit</option><option>Cancelled</option></select>
       <select aria-label="Sale type" className="ag-filter" value={saleType} onChange={(event) => setSaleType(event.target.value)}>
         <option value="All">Retail and wholesale</option>
         <option>Retail</option>

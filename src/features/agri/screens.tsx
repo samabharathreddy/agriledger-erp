@@ -1,5 +1,5 @@
-import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Banknote, HandCoins, Landmark, Minus, PackagePlus, Plus, Printer, Search, ShoppingCart, Tags, Trash2, TrendingUp, Truck, Wallet } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Banknote, HandCoins, Landmark, Minus, PackagePlus, Plus, Printer, Search, ShoppingCart, Tags, Trash2, TrendingUp, Truck, Wallet } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, sum, text, todayIso, totalsOf, uid } from "./format";
 import { CATEGORIES, PAY_MODES } from "./modules";
 import { buildDoc, statementDoc, statementEntries } from "./print";
@@ -42,6 +42,11 @@ export function Dashboard({ api, go }: ScreenProps) {
   const { store } = api;
   const today = todayIso();
   const [span, setSpan] = useState(7);
+  const [viewDate,setViewDate]=useState(todayIso());
+  const [cropView,setCropView]=useState<"donut"|"bars"|"trend"|"top">("donut");
+  const [getFilter,setGetFilter]=useState("All"); const [payFilter,setPayFilter]=useState("All");
+  const [weather,setWeather]=useState<{temp?:number;humidity?:number;soil?:number;forecast:{day:string;max:number;min:number;rain:number}[]}>({forecast:[]});
+  useEffect(()=>{let live=true;const url="https://api.open-meteo.com/v1/forecast?latitude=18.0059&longitude=79.5582&current=temperature_2m,relative_humidity_2m&hourly=soil_moisture_0_to_1cm,soil_moisture_1_to_3cm,soil_moisture_3_to_9cm&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=5&timezone=Asia%2FKolkata";fetch(url).then(r=>r.json()).then(j=>{if(!live)return;const h=j.hourly?.soil_moisture_0_to_1cm??[];const soil=h.length?Math.round(h[Math.min(h.length-1,new Date().getHours())]*1000)/10:undefined;setWeather({temp:j.current?.temperature_2m,humidity:j.current?.relative_humidity_2m,soil,forecast:(j.daily?.time??[]).map((day:string,i:number)=>({day,max:Math.round(j.daily.temperature_2m_max[i]),min:Math.round(j.daily.temperature_2m_min[i]),rain:j.daily.precipitation_probability_max?.[i]??0}))});}).catch(()=>{});return()=>{live=false}},[]);
   const invoices = live(store["sales-invoices"] ?? []);
   const products = store.products ?? [];
   const batches = store.batches ?? [];
@@ -49,7 +54,6 @@ export function Dashboard({ api, go }: ScreenProps) {
   const licences = store.licences ?? [];
   const customers = store.customers ?? [];
   const receipts = store.receipts ?? [];
-  const outflow = [...(store["supplier-payments"] ?? []), ...(store.expenses ?? []), ...(store["cash-advances"] ?? [])];
 
   const inRange = (row: Row, from: number, to: number) => {
     const age = -daysUntil(row.date, today);
@@ -58,14 +62,29 @@ export function Dashboard({ api, go }: ScreenProps) {
   const salesIn = (from: number, to: number) => sum(invoices.filter((r) => inRange(r, from, to)), (r) => totalsOf(r).total);
   const change = (now: number, before: number) => (before > 0 ? Math.round(((now - before) / before) * 100) : null);
 
+  /* Dash D — Season Command: current crop season from the calendar. */
+  const [year, month] = today.split("-").map(Number);
+  const season =
+    month >= 10
+      ? { name: `Rabi ${year}–${String(year + 1).slice(2)}`, start: `${year}-10-01`, end: `${year + 1}-03-31` }
+      : month <= 3
+        ? { name: `Rabi ${year - 1}–${String(year).slice(2)}`, start: `${year - 1}-10-01`, end: `${year}-03-31` }
+        : month <= 5
+          ? { name: `Summer ${year}`, start: `${year}-04-01`, end: `${year}-05-31` }
+          : { name: `Kharif ${year}`, start: `${year}-06-01`, end: `${year}-09-30` };
+  const seasonDays = Math.max(1, -daysUntil(season.start, season.end));
+  const seasonDone = Math.min(100, Math.max(0, Math.round((-daysUntil(season.start, today) / seasonDays) * 100)));
+  const inSeason = (row: Row) => text(row.date) >= season.start && text(row.date) <= season.end;
+  const seasonSales = sum(invoices.filter(inSeason), (r) => totalsOf(r).total);
+  const seasonCollected = sum(receipts.filter(inSeason), (r) => num(r.amount));
+
   const salesToday = salesIn(0, 0);
   const salesMonth = salesIn(0, 29);
-  const salesPrevMonth = salesIn(30, 59);
   const collectedToday = sum(receipts.filter((r) => r.date === today), (r) => num(r.amount));
+  const cashToday = sum(receipts.filter((r) => r.date === today && r.mode === "Cash"), (r) => num(r.amount));
+  const upiToday = sum(receipts.filter((r) => r.date === today && r.mode !== "Cash"), (r) => num(r.amount));
   const receivable = sum(customers, (c) => num(c.balance));
   const payable = sum(store.suppliers ?? [], (s) => num(s.balance));
-  const cashIn = sum(receipts.filter((r) => r.mode === "Cash"), (r) => num(r.amount)) - sum(outflow.filter((r) => r.mode === "Cash"), (r) => num(r.amount));
-  const bankIn = sum(receipts.filter((r) => r.mode !== "Cash"), (r) => num(r.amount)) - sum(outflow.filter((r) => r.mode !== "Cash"), (r) => num(r.amount));
 
   const series = Array.from({ length: span }, (_, index) => {
     const day = addDays(today, index - (span - 1));
@@ -73,8 +92,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   });
   const peak = Math.max(1, ...series.map((entry) => entry.total));
   const seriesTotal = series.reduce((s, e) => s + e.total, 0);
-  const prevTotal = salesIn(span, span * 2 - 1);
-  const seriesChange = change(seriesTotal, prevTotal);
+  const seriesChange = change(seriesTotal, salesIn(span, span * 2 - 1));
 
   const expired = batches.filter((b) => num(b.qty) > 0 && daysUntil(b.expiryDate) < 0);
   const expiring = batches.filter((b) => num(b.qty) > 0 && daysUntil(b.expiryDate) >= 0 && daysUntil(b.expiryDate) <= 60).sort((a, b) => daysUntil(a.expiryDate) - daysUntil(b.expiryDate));
@@ -83,22 +101,45 @@ export function Dashboard({ api, go }: ScreenProps) {
   const licenceIssues = licences.filter((l) => l.expiryDate && daysUntil(l.expiryDate) <= 60).sort((a, b) => daysUntil(a.expiryDate) - daysUntil(b.expiryDate));
   const debtors = customers.filter((c) => num(c.balance) > 0).sort((a, b) => num(b.balance) - num(a.balance));
 
-  const sold = new Map<string, { qty: number; value: number }>();
-  invoices.filter((r) => inRange(r, 0, 29)).forEach((row) =>
+  /* Category share from this season's bill lines, matched to product category. */
+  const categoryOf = new Map(products.map((p) => [text(p.name), text(p.category) || "Other"]));
+  const catTotals = new Map<string, number>();
+  invoices.filter(inSeason).forEach((row) =>
     linesOf(row).forEach((line) => {
-      const entry = sold.get(line.product) ?? { qty: 0, value: 0 };
-      entry.qty += num(line.qty);
-      entry.value += lineTaxable(line) + lineTax(line);
-      sold.set(line.product, entry);
+      const cat = categoryOf.get(line.product) ?? "Other";
+      catTotals.set(cat, (catTotals.get(cat) ?? 0) + lineTaxable(line) + lineTax(line));
     }),
   );
-  const top = [...sold.entries()].sort((a, b) => b[1].value - a[1].value).slice(0, 5);
-  const topPeak = Math.max(1, ...top.map(([, v]) => v.value));
+  const catRows = CATEGORIES.map((cat) => ({ cat, value: catTotals.get(cat) ?? 0 })).filter((r) => r.value > 0);
+  const catSum = Math.max(1, catRows.reduce((s, r) => s + r.value, 0));
+  const catVars = ["var(--ag-season-teal)", "var(--ag-season-clay)", "var(--ag-p)", "var(--ag-season-sage)"];
+  let cursor = 0;
+  const donut = catRows
+    .map((r, i) => {
+      const from = cursor;
+      cursor += (r.value / catSum) * 100;
+      return `${catVars[i % catVars.length]} ${from}% ${cursor}%`;
+    })
+    .join(", ");
+
+  /* Dues grouped by village. */
+  const villageMap = new Map<string, { due: number; farmers: number }>();
+  debtors.forEach((c) => {
+    const village = text(c.village) || "No village";
+    const entry = villageMap.get(village) ?? { due: 0, farmers: 0 };
+    entry.due += num(c.balance);
+    entry.farmers += 1;
+    villageMap.set(village, entry);
+  });
+  const villages = [...villageMap.entries()].sort((a, b) => b[1].due - a[1].due).slice(0, 5);
+  const villagePeak = Math.max(1, ...villages.map(([, v]) => v.due));
 
   const alerts: { tone: "bad" | "warn"; label: string; to: string }[] = [];
   licenceIssues.forEach((l) => alerts.push({ tone: daysUntil(l.expiryDate) < 0 ? "bad" : "warn", label: daysUntil(l.expiryDate) < 0 ? `${text(l.name)} expired on ${date(l.expiryDate)}` : `${text(l.name)} expires in ${daysUntil(l.expiryDate)} days`, to: "licences" }));
   if (expired.length) alerts.push({ tone: "bad", label: `${expired.length} expired ${expired.length === 1 ? "batch is" : "batches are"} still in stock`, to: "batches" });
   if (overdueBills.length) alerts.push({ tone: "bad", label: `${overdueBills.length} supplier ${overdueBills.length === 1 ? "bill is" : "bills are"} past the pay-by date`, to: "purchase-bills" });
+  if (low.length) alerts.push({ tone: "warn", label: `${low.length} products at or below reorder level`, to: "products" });
+  if (debtors.length) alerts.push({ tone: "warn", label: `${money(receivable)} due from ${debtors.length} customers`, to: "dues" });
 
   const Delta = ({ value, label }: { value: number | null; label: string }) =>
     value === null ? (
@@ -110,12 +151,12 @@ export function Dashboard({ api, go }: ScreenProps) {
     );
 
   return (
-    <>
+    <div className="ag-season">
       <header className="ag-page-head">
         <div>
           <h1>Dashboard</h1>
           <p>
-            {weekday(today)}, {date(today)}
+            {weekday(today)}, {date(today)} · Season Command
           </p>
         </div>
         <div className="ag-quick">
@@ -137,19 +178,32 @@ export function Dashboard({ api, go }: ScreenProps) {
         </div>
       </header>
 
-      {alerts.length > 0 && (
-        <ul className="ag-alerts">
-          {alerts.map((alert) => (
-            <li key={alert.label} className={`ag-alert-${alert.tone}`}>
-              <AlertTriangle size={16} />
-              <span>{alert.label}</span>
-              <button className="ag-link" onClick={() => go(alert.to)}>
-                Fix <ArrowRight size={14} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <section className="ag-season-hero">
+        <div className="ag-season-hero-main">
+          <small>Current season</small>
+          <h2>{season.name}</h2>
+          <p>
+            {date(season.start)} – {date(season.end)} · {seasonDone}% of season done
+          </p>
+          <div className="ag-season-progress" role="img" aria-label={`${seasonDone}% of ${season.name} season done`}>
+            <i style={{ width: `${seasonDone}%` }} />
+          </div>
+        </div>
+        <dl className="ag-season-stats">
+          <div>
+            <dt>Season sales</dt>
+            <dd>{moneyShort(seasonSales)}</dd>
+          </div>
+          <div>
+            <dt>Collected</dt>
+            <dd>{moneyShort(seasonCollected)}</dd>
+          </div>
+          <div>
+            <dt>Dues to collect</dt>
+            <dd>{moneyShort(receivable)}</dd>
+          </div>
+        </dl>
+      </section>
 
       <div className="ag-kpis">
         <button className="ag-kpi ag-kpi-blue" onClick={() => go("sales-invoices")}>
@@ -162,7 +216,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <span className="ag-kpi-icon"><ShoppingCart size={20} /></span>
           <span className="ag-kpi-label">Sales, last 30 days</span>
           <b>{moneyShort(salesMonth)}</b>
-          <Delta value={change(salesMonth, salesPrevMonth)} label="vs the 30 days before" />
+          <Delta value={seriesChange} label={`vs the ${span} days before`} />
         </button>
         <button className="ag-kpi ag-kpi-green" onClick={() => go("dues")}>
           <span className="ag-kpi-icon"><HandCoins size={20} /></span>
@@ -182,9 +236,9 @@ export function Dashboard({ api, go }: ScreenProps) {
         <section className="ag-card">
           <header className="ag-card-head">
             <div>
-              <h2>Sales trend</h2>
+              <h2>Today at the counter</h2>
               <p className="ag-card-sub">
-                <b className="ag-num">{money(seriesTotal)}</b> <Delta value={seriesChange} label={`vs the ${span} days before`} />
+                Cash <b className="ag-num">{money(cashToday)}</b> · UPI / bank <b className="ag-num">{money(upiToday)}</b>
               </p>
             </div>
             <div className="ag-segment" role="group" aria-label="Chart period">
@@ -196,6 +250,9 @@ export function Dashboard({ api, go }: ScreenProps) {
               ))}
             </div>
           </header>
+          <p className="ag-card-sub">
+            Sales trend <b className="ag-num">{money(seriesTotal)}</b> <Delta value={seriesChange} label={`vs the ${span} days before`} />
+          </p>
           <div className={`ag-bars ag-bars-${span}`} role="img" aria-label={`Sales for each of the last ${span} days`}>
             {series.map((entry, index) => (
               <div key={entry.day} className={entry.day === today ? "ag-bars-today" : ""} title={`${date(entry.day)}: ${money(entry.total)}`}>
@@ -207,57 +264,114 @@ export function Dashboard({ api, go }: ScreenProps) {
           </div>
         </section>
 
-        <div className="ag-dash-side">
-          <section className="ag-card">
-            <header className="ag-card-head">
-              <h2>Cash and bank</h2>
-              <button className="ag-link" onClick={() => go("cashbook")}>
-                Open book <ArrowRight size={14} />
-              </button>
-            </header>
-            <ul className="ag-money">
-              <li>
-                <span className="ag-kpi-icon ag-chip-green"><Banknote size={18} /></span>
-                <span className="ag-two ag-grow">
-                  <b>Cash movement</b>
-                  <small>cash received less cash paid out</small>
+        <section className="ag-card">
+          <header className="ag-card-head">
+            <h2>Season sales by category</h2>
+          </header>
+          {catRows.length === 0 ? (
+            <Empty title="No season sales yet">Bills you save this season show up here.</Empty>
+          ) : (
+            <div className="ag-donut-wrap">
+              <div className="ag-donut" style={{ background: `conic-gradient(${donut})` }} role="img" aria-label="Season sales share by category">
+                <span>
+                  <b>{moneyShort(catSum)}</b>
+                  <small>{season.name}</small>
                 </span>
-                <b className="ag-num">{money(cashIn)}</b>
-              </li>
-              <li>
-                <span className="ag-kpi-icon ag-chip-blue"><Landmark size={18} /></span>
-                <span className="ag-two ag-grow">
-                  <b>Bank and UPI movement</b>
-                  <small>received less paid out</small>
-                </span>
-                <b className="ag-num">{money(bankIn)}</b>
-              </li>
-            </ul>
-          </section>
-          <section className="ag-card">
-            <header className="ag-card-head">
-              <h2>Best sellers, last 30 days</h2>
-            </header>
-            {top.length === 0 ? (
-              <Empty title="No sales yet">Bills you save show up here.</Empty>
-            ) : (
-              <ul className="ag-split">
-                {top.map(([name, entry]) => (
-                  <li key={name}>
-                    <span>
-                      <b>{name}</b>
-                      <small>{entry.qty} sold</small>
-                    </span>
-                    <span className="ag-meter ag-meter-primary">
-                      <i style={{ width: `${(entry.value / topPeak) * 100}%` }} />
-                    </span>
-                    <b className="ag-num">{moneyShort(entry.value)}</b>
+              </div>
+              <ul className="ag-donut-legend">
+                {catRows.map((r, i) => (
+                  <li key={r.cat}>
+                    <i style={{ background: catVars[i % catVars.length] }} />
+                    <span className="ag-grow">{r.cat}</span>
+                    <b className="ag-num">{Math.round((r.value / catSum) * 100)}%</b>
+                    <small className="ag-num">{moneyShort(r.value)}</small>
                   </li>
                 ))}
               </ul>
-            )}
-          </section>
-        </div>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div className="ag-three-col">
+        <section className="ag-card">
+          <header className="ag-card-head">
+            <h2>Village dues</h2>
+            <span className="ag-count">{villages.length}</span>
+          </header>
+          {villages.length === 0 ? (
+            <Empty title="No customer owes you" />
+          ) : (
+            <ul className="ag-split">
+              {villages.map(([village, v]) => (
+                <li key={village}>
+                  <span>
+                    <b>{village}</b>
+                    <small>{v.farmers} {v.farmers === 1 ? "customer" : "customers"}</small>
+                  </span>
+                  <span className="ag-meter ag-meter-primary">
+                    <i style={{ width: `${(v.due / villagePeak) * 100}%` }} />
+                  </span>
+                  <b className="ag-num">{moneyShort(v.due)}</b>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button className="ag-link ag-card-foot" onClick={() => go("dues")}>
+            All dues <ArrowRight size={14} />
+          </button>
+        </section>
+
+        <section className="ag-card">
+          <header className="ag-card-head">
+            <h2>Expiry timeline</h2>
+            <span className="ag-count ag-count-bad">{expired.length + expiring.length}</span>
+          </header>
+          {expired.length + expiring.length === 0 ? (
+            <Empty title="Nothing expires in 60 days" />
+          ) : (
+            <ul className="ag-mini">
+              {[...expired, ...expiring].slice(0, 5).map((b) => (
+                <li key={b.id}>
+                  <span className="ag-two ag-grow">
+                    <b>{text(b.product)}</b>
+                    <small>
+                      Batch {text(b.batchNo)}, {num(b.qty)} in stock · {date(b.expiryDate)}
+                    </small>
+                  </span>
+                  <Pill value={daysUntil(b.expiryDate) < 0 ? "Expired" : `${daysUntil(b.expiryDate)} days`} tone={daysUntil(b.expiryDate) < 0 ? "bad" : "warn"} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <button className="ag-link ag-card-foot" onClick={() => go("batches")}>
+            All batches <ArrowRight size={14} />
+          </button>
+        </section>
+
+        <section className="ag-card ag-attention">
+          <header className="ag-card-head">
+            <h2>Needs attention</h2>
+            <span className="ag-count ag-count-warn">{alerts.length}</span>
+          </header>
+          {alerts.length === 0 ? (
+            <Empty title="All clear" />
+          ) : (
+            <ul>
+              {alerts.slice(0, 6).map((alert) => (
+                <li key={alert.label}>
+                  <span className={`ag-dot ag-dot-${alert.tone}`} />
+                  <span>
+                    <b>{alert.label}</b>
+                  </span>
+                  <button className="ag-link" onClick={() => go(alert.to)}>
+                    Fix <ArrowRight size={14} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
 
       <div className="ag-three-col">
@@ -289,32 +403,6 @@ export function Dashboard({ api, go }: ScreenProps) {
         </section>
         <section className="ag-card">
           <header className="ag-card-head">
-            <h2>Expiring soon</h2>
-            <span className="ag-count ag-count-bad">{expired.length + expiring.length}</span>
-          </header>
-          {expired.length + expiring.length === 0 ? (
-            <Empty title="Nothing expires in 60 days" />
-          ) : (
-            <ul className="ag-mini">
-              {[...expired, ...expiring].slice(0, 5).map((b) => (
-                <li key={b.id}>
-                  <span className="ag-two ag-grow">
-                    <b>{text(b.product)}</b>
-                    <small>
-                      Batch {text(b.batchNo)}, {num(b.qty)} in stock
-                    </small>
-                  </span>
-                  <Pill value={daysUntil(b.expiryDate) < 0 ? "Expired" : `${daysUntil(b.expiryDate)} days`} tone={daysUntil(b.expiryDate) < 0 ? "bad" : "warn"} />
-                </li>
-              ))}
-            </ul>
-          )}
-          <button className="ag-link ag-card-foot" onClick={() => go("batches")}>
-            All batches <ArrowRight size={14} />
-          </button>
-        </section>
-        <section className="ag-card">
-          <header className="ag-card-head">
             <h2>Highest dues</h2>
             <span className="ag-count">{debtors.length}</span>
           </header>
@@ -343,11 +431,58 @@ export function Dashboard({ api, go }: ScreenProps) {
             Customer dashboard <ArrowRight size={14} />
           </button>
         </section>
+        <section className="ag-card">
+          <header className="ag-card-head">
+            <h2>Cash and bank</h2>
+            <button className="ag-link" onClick={() => go("cashbook")}>
+              Open book <ArrowRight size={14} />
+            </button>
+          </header>
+          <ul className="ag-money">
+            <li>
+              <span className="ag-kpi-icon ag-chip-green"><Banknote size={18} /></span>
+              <span className="ag-two ag-grow">
+                <b>Cash today</b>
+                <small>counter cash received</small>
+              </span>
+              <b className="ag-num">{money(cashToday)}</b>
+            </li>
+            <li>
+              <span className="ag-kpi-icon ag-chip-blue"><Landmark size={18} /></span>
+              <span className="ag-two ag-grow">
+                <b>UPI / bank today</b>
+                <small>received at the counter</small>
+              </span>
+              <b className="ag-num">{money(upiToday)}</b>
+            </li>
+          </ul>
+        </section>
       </div>
 
+      <div className="ag-three-col ag-final-row">
+        <section className="ag-card ag-season-progress"><header className="ag-card-head"><h2>Season Progress</h2><span className="ag-count">{seasonDone}%</span></header>
+          <div className="ag-ring" style={{background:`conic-gradient(var(--ag-season-clay) ${seasonDone}%,var(--ag-line) 0)`}}><span><b>{seasonDone}%</b><small>{season.name}</small></span></div>
+          <p>Sales <b>{moneyShort(seasonSales)}</b> · Collected <b>{moneyShort(seasonCollected)}</b></p>
+          <ol className="ag-stages">{["Sowing","Vegetative","Flowering","Harvest"].map((st,i)=><li key={st} className={seasonDone>=i*25?"ag-on":""}>{st}</li>)}</ol>
+          <small>Next action: push Urea + DAP for top-dress where soil is dry.</small></section>
+        <section className="ag-card"><header className="ag-card-head"><h2>Crop-wise Sales</h2><div className="ag-segment">{(["donut","bars","trend","top"] as const).map(v=><label key={v} className={cropView===v?"ag-on":""}><input type="radio" name="crop-view" checked={cropView===v} onChange={()=>setCropView(v)}/>{v}</label>)}</div></header>
+          {cropView==="donut"&&<div className="ag-donut" style={{background:`conic-gradient(${donut})`}}><span><b>{moneyShort(catSum)}</b><small>season</small></span></div>}
+          {cropView!=="donut"&&<ul className="ag-split">{catRows.map((r,i)=><li key={r.cat}><span><b>{r.cat}</b><small>{Math.round(r.value/catSum*100)}%</small></span><span className="ag-meter ag-meter-primary"><i style={{width:`${r.value/catSum*100}%`,background:catVars[i%4]}}/></span><b className="ag-num">{moneyShort(r.value)}</b></li>)}</ul>}
+          {cropView==="trend"&&<p className="ag-card-sub">Weekly trend follows the counter chart above ({span} days).</p>}</section>
+        <section className="ag-card ag-weather-card"><header className="ag-card-head"><h2>Hanamkonda Weather</h2><span className="ag-count">LIVE</span></header>
+          <p className="ag-weather-big">{weather.temp!==undefined?`${Math.round(weather.temp)}°C`:"Loading…"}</p>
+          <p>Humidity {weather.humidity??"—"}% · Soil Moisture {weather.soil!==undefined?`${weather.soil}% ${weather.soil<15?"Dry · Irrigate first":weather.soil<25?"Medium":"Good"}`:"loading"}</p>
+          <div className="ag-forecast">{weather.forecast.map(f=><span key={f.day}><b>{weekday(f.day)}</b>{f.max}°/{f.min}°<small>Rain {f.rain}%</small></span>)}</div>
+          <label className="ag-date-pick">View date <input type="date" value={viewDate} max={today} onChange={e=>setViewDate(e.target.value)}/></label>
+          <small>{viewDate===today?"Today":`Viewing ${date(viewDate)}`} · Holidays: Christmas 25 Dec ★, Sankranti 14 Jan ★, Republic Day 26 Jan ★</small></section>
+      </div>
+      <div className="ag-two-col">
+        <section className="ag-card ag-money-get"><h2>Amount to Get</h2><b className="ag-money-big">{money(receivable)}</b><p>Logic: farmer bills − paid − returns, balance only, upto {date(viewDate)}.</p><div className="ag-segment">{["All","Today due","This week","Overdue"].map(f=><label key={f} className={getFilter===f?"ag-on":""}><input type="radio" name="get-f" checked={getFilter===f} onChange={()=>setGetFilter(f)}/>{f}</label>)}</div><button className="ag-btn ag-btn-primary" onClick={()=>go("dues")}>Collect</button></section>
+        <section className="ag-card ag-money-pay"><h2>Amount to Pay</h2><b className="ag-money-big">{money(payable)}</b><p>Logic: supplier purchases − paid, upto {date(viewDate)}. {overdueBills.length} overdue.</p><div className="ag-segment">{["All","Today due","This week","Overdue"].map(f=><label key={f} className={payFilter===f?"ag-on":""}><input type="radio" name="pay-f" checked={payFilter===f} onChange={()=>setPayFilter(f)}/>{f}</label>)}</div><button className="ag-btn ag-btn-primary" onClick={()=>go("purchase-bills")}>Pay</button></section>
+      </div>
       <section className="ag-card ag-table-card">
         <header className="ag-card-head ag-card-head-pad">
-          <h2>Latest bills</h2>
+          <h2>Recent bills</h2>
           <button className="ag-link" onClick={() => go("sales-invoices")}>
             All invoices <ArrowRight size={14} />
           </button>
@@ -383,7 +518,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           </table>
         </div>
       </section>
-    </>
+    </div>
   );
 }
 
