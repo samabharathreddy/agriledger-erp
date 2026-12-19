@@ -432,12 +432,20 @@ export function SalesInvoices(props: PageProps) {
     </Modal>
   );
   const pageHead = (
-    <header className="ag-page-head"><div><h1>Sales Invoices</h1><div className="ag-sales-meta"><label className="ag-fy-pill ag-fy-select"><i/><select aria-label="Financial year" value={fyYear===null?"":String(fyYear)} onChange={e=>{ const v=e.target.value; if(v==="all"){ setFyYear(null); setPeriod("All time"); } else if(v===""){ setFyYear(null); } else setFyYear(Number(v)); }}><option value="">FY {currentFy}–{String(currentFy+1).slice(2)} · Apr – Mar ▾</option>{fyOptions.map(y=><option key={y} value={y}>{fyLabel(y)} · Apr {y} – Mar {y+1}{y===currentFy?" (current)":""}</option>)}<option value="all">All financial years</option></select></label><span className="ag-datetime-pill"><CalendarDays size={15}/>{now.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"})}<span className="ag-datetime-sep"/><Clock3 size={15}/>{now.toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",second:"2-digit"})} IST</span></div><p>Home / Sales / <b>Sales Invoices</b> · {label}</p></div>
-      <span className="ag-head-actions">
-        <button className="ag-btn ag-btn-soft" onClick={() => setPrintPreview(true)}><Printer size={16} /> Print list</button>
-        <button className="ag-btn ag-btn-soft" onClick={exportCsv}><Download size={16}/> Export</button>
-        <button className="ag-btn ag-btn-primary" onClick={() => go("new-sale")}>+ New Sale</button>
-      </span></header>
+    <header className="ag-page-head ag-sales-head">
+      <div className="ag-sales-head-main"><h1>Sales Invoices</h1>
+        <div className="ag-sales-meta"><label className="ag-fy-pill ag-fy-select"><i/><select aria-label="Financial year" value={fyYear===null?"":String(fyYear)} onChange={e=>{ const v=e.target.value; if(v==="all"){ setFyYear(null); setPeriod("All time"); } else if(v===""){ setFyYear(null); } else setFyYear(Number(v)); }}><option value="">FY {currentFy}–{String(currentFy+1).slice(2)} · Apr – Mar ▾</option>{fyOptions.map(y=><option key={y} value={y}>{fyLabel(y)} · Apr {y} – Mar {y+1}{y===currentFy?" (current)":""}</option>)}<option value="all">All financial years</option></select></label></div>
+        <p>Home / Sales / <b>Sales Invoices</b> · {label}</p>
+      </div>
+      <div className="ag-sales-head-side">
+        <span className="ag-head-actions">
+          <button className="ag-btn ag-btn-soft" onClick={() => setPrintPreview(true)}><Printer size={16} /> Print list</button>
+          <button className="ag-btn ag-btn-soft" onClick={exportCsv}><Download size={16}/> Export</button>
+          <button className="ag-btn ag-btn-primary ag-new-sale-top" onClick={() => go("new-sale")}>+ New Sale</button>
+        </span>
+        <span className="ag-datetime-pill"><CalendarDays size={15}/>{now.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"})}<span className="ag-datetime-sep"/><Clock3 size={15}/>{now.toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",second:"2-digit"})} IST</span>
+      </div>
+    </header>
   );
   const toolbarExtra = (
     <div className="ag-sales-filterbar">

@@ -1548,3 +1548,12 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-datetime-sep{width:1px;height:16px;background:rgb(255 255 255/.35)}
 .ag-fy-select select{appearance:none;border:0;background:transparent;font:inherit;color:inherit;cursor:pointer;outline:none;max-width:230px}
 .ag-page-head .ag-head-actions{margin-left:auto;align-self:flex-start;justify-content:flex-end}
+
+/* Sales header: New Sale top side, date/time right dead end */
+.ag-sales-head{align-items:flex-start;width:100%}
+.ag-sales-head-main{min-width:0}
+.ag-sales-head-side{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;justify-content:flex-start;gap:10px;text-align:right}
+.ag-sales-head-side .ag-head-actions{justify-content:flex-end;align-self:flex-end}
+.ag-sales-head-side .ag-datetime-pill{align-self:flex-end;margin-left:auto;padding:8px 14px;border-radius:999px;background:linear-gradient(135deg,#0b4f4a,#0f766e);color:#fff;border:1px solid rgb(255 255 255/.18);box-shadow:0 8px 20px rgb(11 79 74/.24);letter-spacing:.01em}
+.ag-new-sale-top{box-shadow:0 8px 20px rgb(234 88 12/.28)}
+@media(max-width:760px){.ag-sales-head-side{margin-left:0;align-items:flex-start;text-align:left}.ag-sales-head-side .ag-head-actions,.ag-sales-head-side .ag-datetime-pill{align-self:flex-start;margin-left:0;justify-content:flex-start}}
