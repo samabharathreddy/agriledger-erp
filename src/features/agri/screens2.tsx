@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Building2, CalendarDays, ChevronLeft, ChevronRight, Download, Ellipsis, HandCoins, Landmark, LayoutGrid, MapPin, Pencil, Phone, Printer, Search, Settings2, ShoppingCart, Sprout, Wallet } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Building2, CalendarDays, ChevronLeft, ChevronRight, Download, Ellipsis, HandCoins, Landmark, LayoutGrid, MapPin, Pencil, Phone, Printer, Search, Settings, ShoppingCart, Sprout, Wallet } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, num, seasonOf, sum, text, todayIso, totalsOf } from "./format";
 import { PAY_MODES, moduleById } from "./modules";
@@ -56,25 +56,34 @@ const avatarTone = (name:string) => [...name].reduce((a,c)=>a+c.charCodeAt(0),0)
 const maskedPhone = (phone:unknown) => { const d=text(phone).replace(/\D/g,""); return d.length>=6 ? `${d.slice(0,6)}xxxx` : text(phone); };
 const itemsSummary = (row:Row) => { const lines=linesOf(row); if(!lines.length) return text(row.saleType); const names=lines.slice(0,2).map(l=>l.product.replace(/\s*\(.*\)/,"").split(" ").slice(0,2).join(" ")).join(", "); const qty=lines.reduce((a,l)=>a+num(l.qty),0); return `${names} • ${qty} bags`; };
 
-/** Original UPI mark: navy UPI wordmark with the orange/green NPCI chevrons. */
+/** Original UPI mark: navy italic UPI wordmark + orange/green NPCI arrows. */
 export function UpiIcon({ size = 22 }: { size?: number }) {
   return (
-    <svg width={size * 1.7} height={size} viewBox="0 0 68 40" role="img" aria-label="UPI" className="ag-upi-icon">
-      <rect width="68" height="40" rx="7" fill="white" />
-      <text x="7" y="27" fontFamily="Arial, sans-serif" fontSize="19" fontWeight="800" fontStyle="italic" fill="navy">UPI</text>
-      <path d="M45 8 L57 20 L45 32 L50 20 Z" fill="orange" />
-      <path d="M54 8 L66 20 L54 32 L59 20 Z" fill="green" />
+    <svg width={size * 1.9} height={size} viewBox="0 0 76 40" role="img" aria-label="UPI" className="ag-upi-icon">
+      <text x="2" y="29" fontFamily="Arial, Helvetica, sans-serif" fontSize="24" fontWeight="900" fontStyle="italic" letterSpacing="-1" fill="navy">UPI</text>
+      <path d="M48 6 L62 20 L48 34 L54 20 Z" fill="darkorange" />
+      <path d="M59 6 L73 20 L59 34 L65 20 Z" fill="green" />
+    </svg>
+  );
+}
+
+/** Original WhatsApp mark: green speech bubble with white handset. */
+export function WhatsAppIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" role="img" aria-label="WhatsApp" className="ag-wa-icon">
+      <path fill="mediumseagreen" d="M16 2a13.9 13.9 0 0 0-12 21.1L2.6 30l7.1-1.9A14 14 0 1 0 16 2Z"/>
+      <path fill="white" d="M23.6 19.4c-.3-.2-1.9-1-2.2-1.1-.3-.1-.5-.2-.7.2-.2.3-.8 1.1-1 1.3-.2.2-.3.2-.6.1a9.6 9.6 0 0 1-4.7-4.1c-.4-.6.3-.6 1-2 .1-.2 0-.4 0-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.2.2 2.1 3.3 5.2 4.6.7.3 1.3.5 1.7.7.7.2 1.4.2 1.9.1.6-.1 1.9-.8 2.1-1.5.3-.8.3-1.4.2-1.5-.1-.2-.3-.3-.6-.4Z"/>
     </svg>
   );
 }
 
 type InvoiceTheme = "A" | "D" | "AD" | "B" | "C";
 const INVOICE_THEMES: { value: InvoiceTheme; name: string }[] = [
-  { value: "A", name: "A · Best Table" },
-  { value: "D", name: "D · Split Receipt" },
-  { value: "AD", name: "A+D · Combination" },
-  { value: "B", name: "B · Farmer Balance First" },
-  { value: "C", name: "C · Timeline" },
+  { value: "A", name: "Best Table" },
+  { value: "D", name: "Split Receipt" },
+  { value: "AD", name: "Combination" },
+  { value: "B", name: "Farmer First" },
+  { value: "C", name: "Timeline" },
 ];
 const INVOICE_THEME_KEY = "agriledger-sales-invoice-theme";
 
@@ -99,6 +108,7 @@ export function SalesInvoices(props: PageProps) {
   const [printPreview, setPrintPreview] = useState(false);
   const [sort, setSort] = useState<{key:InvoiceColumn;dir:1|-1}>({key:"date",dir:-1});
   const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(8);
   const [checked, setChecked] = useState<string[]>([]);
   useEffect(()=>{ window.localStorage.setItem(INVOICE_COLUMNS_KEY, JSON.stringify(columns)); },[columns]);
   useEffect(() => {
@@ -114,7 +124,7 @@ export function SalesInvoices(props: PageProps) {
   const [custom, setCustom] = useState<[string, string]>([addDays(today, -30), today]);
   const [payMode, setPayMode] = useState("All");
   const [saleType, setSaleType] = useState("All"); const [status,setStatus]=useState("All");
-  useEffect(()=>{ setPage(1); },[query,period,payMode,saleType,status,theme]);
+  useEffect(()=>{ setPage(1); },[query,period,payMode,saleType,status,theme,perPage]);
 
   const [from, to] = period === "Custom" ? custom : rangeOf(period, today);
   const filter = useCallback(
@@ -153,9 +163,9 @@ export function SalesInvoices(props: PageProps) {
       case "saleType": return text(row.saleType); case "items": return linesOf(row).length; default: return text(row.date); } };
   const visibleRows = [...searchedRows].sort((a,b)=>{ const x=sortValue(a,sort.key),y=sortValue(b,sort.key);
     return (typeof x==="number"&&typeof y==="number" ? x-y : String(x).localeCompare(String(y))) * sort.dir; });
-  const pageCount = Math.max(1, Math.ceil(visibleRows.length/8));
+  const pageCount = Math.max(1, Math.ceil(visibleRows.length/perPage));
   const safePage = Math.min(page,pageCount);
-  const pageRows = visibleRows.slice((safePage-1)*8, safePage*8);
+  const pageRows = visibleRows.slice((safePage-1)*perPage, safePage*perPage);
   const selected = visibleRows.find((r) => r.id === selectedId) ?? visibleRows[0];
   const customerOf = (row: Row) => (api.store.customers ?? []).find((c) => c.name === row.customer);
   const themeToggle = (
@@ -210,7 +220,7 @@ export function SalesInvoices(props: PageProps) {
           <button className="ag-btn ag-btn-primary" disabled={due <= 0} onClick={() => go("receipts", true, { customer: text(selected.customer), amount: due, invoice: text(selected.no) })}>Collect</button>
           <button className="ag-btn ag-btn-soft" onClick={() => { const doc = buildDoc("sales-invoices", selected, api.store); if (doc) ui.print(doc); }}>Print</button>
           {waPhone ? (
-            <a className="ag-btn ag-btn-soft" target="_blank" rel="noreferrer" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${text(selected.customer)}, bill ${text(selected.no)} balance is ${money(due)}. Please pay when possible.`)}`}>WhatsApp</a>
+            <a className="ag-btn ag-btn-soft" target="_blank" rel="noreferrer" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${text(selected.customer)}, bill ${text(selected.no)} balance is ${money(due)}. Please pay when possible.`)}`}><WhatsAppIcon size={18}/> WhatsApp</a>
           ) : null}
           <button className="ag-btn ag-btn-soft" onClick={() => { setEditId(selected.id); setTheme("A"); }}>Edit</button>
         </div>
@@ -275,13 +285,14 @@ export function SalesInvoices(props: PageProps) {
       case "actions": return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>
         <button className="ag-collect-btn" disabled={due<=0} onClick={()=>go("receipts",true,{customer:text(row.customer),amount:due,invoice:text(row.no)})}>Collect</button>
         <button aria-label={`Print ${text(row.no)}`} onClick={()=>{const doc=buildDoc("sales-invoices",row,api.store); if(doc) ui.print(doc);}}><Printer size={16}/></button>
-        {wa && due>0 ? <a aria-label="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><Phone size={15}/></a> : null}
+        {wa && due>0 ? <a aria-label="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><WhatsAppIcon size={19}/></a> : null}
         <button aria-label={`Edit ${text(row.no)}`} onClick={()=>setEditId(row.id)}><Ellipsis size={17}/></button></span>;
     }
   };
   const salesGrid = () => (
     <section className="ag-sales-grid-card" aria-label="Sales invoices grid">
       <div className="ag-grid-scroll"><table className="ag-sales-grid">
+        <colgroup><col className="ag-col-check"/>{INVOICE_COLUMNS.filter(c=>columns.includes(c.key)).map(c=><col key={c.key} className={`ag-col-${c.key}`}/>)}</colgroup>
         <thead><tr>
           <th className="ag-check-col"><input type="checkbox" aria-label="Select all on page" checked={pageRows.length>0&&pageRows.every(r=>checked.includes(r.id))}
             onChange={e=>setChecked(e.target.checked?[...new Set([...checked,...pageRows.map(r=>r.id)])]:checked.filter(id=>!pageRows.some(r=>r.id===id)))}/></th>
@@ -300,7 +311,8 @@ export function SalesInvoices(props: PageProps) {
           {pageRows.length===0 && <tr><td colSpan={columns.length+1}><Empty title="No invoices">No bills match these filters.</Empty></td></tr>}
         </tbody></table></div>
       <footer className="ag-grid-foot">
-        <span>Showing {visibleRows.length?((safePage-1)*8+1):0} to {Math.min(safePage*8,visibleRows.length)} of {visibleRows.length} invoices{checked.length?` • ${checked.length} selected`:""}</span>
+        <span>Showing {visibleRows.length?((safePage-1)*perPage+1):0} to {Math.min(safePage*perPage,visibleRows.length)} of {visibleRows.length} invoices{checked.length?` • ${checked.length} selected`:""}</span>
+        <label className="ag-per-page">Per page <select aria-label="Invoices per page" value={perPage} onChange={e=>setPerPage(Number(e.target.value))}>{[8,15,25,50].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
         <span className="ag-grid-pages">
           <button disabled={safePage<=1} onClick={()=>setPage(safePage-1)} aria-label="Previous page"><ChevronLeft size={16}/></button>
           {Array.from({length:pageCount},(_,i)=>i+1).filter(n=>n===1||n===pageCount||Math.abs(n-safePage)<=1).map((n,i,arr)=>(
@@ -404,12 +416,11 @@ export function SalesInvoices(props: PageProps) {
       <select aria-label="Paid by" className="ag-filter" value={payMode} onChange={e=>setPayMode(e.target.value)}>
         <option value="All">All Modes</option>{[...PAY_MODES,"Credit"].map(o=><option key={o}>{o}</option>)}</select>
       <button className="ag-btn ag-btn-soft" onClick={exportCsv}><Download size={16}/> Export</button>
+      {themeToggle}
       <span className="ag-grid-settings-wrap">
-        <button className="ag-grid-settings-btn" aria-label="Grid settings" title="Grid settings — add / remove fields" onClick={()=>setGridSettings(v=>!v)}><Settings2 size={18}/></button>
+        <button className="ag-grid-settings-btn ag-apple-settings" aria-label="Grid settings" title="Settings — add / remove fields" onClick={()=>setGridSettings(v=>!v)}><Settings size={20}/></button>
         {gridSettingsPanel}
       </span>
-      <span className="ag-view-toggle" aria-hidden="true"><LayoutGrid size={17}/></span>
-      {themeToggle}
     </div>
   );
 
@@ -434,7 +445,7 @@ export function SalesInvoices(props: PageProps) {
             <small className={due > 0 ? "ag-tone-bad" : "ag-tone-good"}>{due > 0 ? `${money(due)} due` : "Paid"}</small></span>
           <span className="ag-row-actions" onClick={(e) => e.stopPropagation()}>
             <button className="ag-collect-btn" disabled={due <= 0} onClick={() => go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) })}>Collect</button>
-            {wa && due > 0 ? <a aria-label="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><Phone size={15} /></a> : null}
+            {wa && due > 0 ? <a aria-label="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><WhatsAppIcon size={19} /></a> : null}
             <button aria-label={`Print ${text(row.no)}`} onClick={() => { const doc = buildDoc("sales-invoices", row, api.store); if (doc) ui.print(doc); }}><Printer size={16} /></button>
           </span>
         </article>

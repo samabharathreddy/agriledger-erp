@@ -160,7 +160,7 @@ export function AgriApp() {
 
         <button className="ag-collapse" aria-label="Collapse menu" onClick={()=>setCollapsed(!collapsed)}>{collapsed?<PanelLeftOpen size={17}/>:<><PanelLeftClose size={17}/><span>Collapse</span></>}</button>
         <nav aria-label="Screens">
-          {[...SIDE_GROUPS, ...(allOpen?[{label:"All modules",modules:NAV.flatMap(g=>g.modules).filter(id=>!SIDE_GROUPS.some(g=>g.modules.includes(id)))}]:[])].map((group) => (
+          {[...SIDE_GROUPS, ...(allOpen?NAV.map(g=>({label:g.label||"Home",modules:g.modules.filter(id=>!SIDE_GROUPS.some(sg=>sg.modules.includes(id)))})).filter(g=>g.modules.length):[])].map((group) => (
             <div className="ag-nav-group" key={group.label}>
               <h2>{group.label}</h2>
               {group.modules.map((id) => { const module=moduleById(id); const Icon=module.icon; return (
@@ -169,7 +169,7 @@ export function AgriApp() {
                     <span>{module.title}</span>{badges[id]>0&&<em>{badges[id]}</em>}
                   </button>);})}
             </div>))}
-          <button className="ag-all-modules" onClick={()=>setAllOpen(!allOpen)}><span>All modules</span><ChevronDown size={16}/></button>
+          <button className="ag-all-modules" onClick={()=>setAllOpen(!allOpen)}><span>{allOpen?"Hide all modules":"All modules"}</span><ChevronDown size={16}/></button>
         </nav>
 
         <div className="ag-side-foot">

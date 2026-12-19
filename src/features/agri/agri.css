@@ -1445,3 +1445,35 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-print-preview .ag-table{width:100%}
 @media(max-width:1200px){.ag-sales-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:640px){.ag-sales-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ag-sales-kpi b{font-size:18px}.ag-small-cal{left:auto;right:0}.ag-bill-card{flex-wrap:wrap}}
+
+/* Sales whole page pin-to-pin: fit width, original icons, Apple settings last */
+.ag-sales-kpis{gap:9px;margin:8px 0}
+.ag-sales-kpi{padding:10px 12px;border-radius:13px}
+.ag-sales-kpi-icon{width:32px;height:32px;margin-bottom:4px}
+.ag-kpi-violet .ag-sales-kpi-icon{background:#fff;min-width:58px}
+.ag-sales-kpi b{font-size:19px}
+.ag-sales-filterbar{gap:7px;padding:8px 10px}
+.ag-grid-search{min-width:150px;flex:1 1 170px}
+.ag-status-tabs button{padding:6px 9px}
+.ag-apple-settings{width:38px;height:38px;border-radius:50%;border:1px solid #d1d5db;background:linear-gradient(180deg,#f9fafb,#e5e7eb);color:#4b5563;box-shadow:inset 0 1px 0 #fff,0 1px 3px rgb(0 0 0/.12)}
+.ag-apple-settings:hover{background:linear-gradient(180deg,#fff,#d1d5db);color:#111827}
+.ag-grid-settings{right:0}
+.ag-grid-scroll{overflow-x:hidden}
+.ag-sales-grid{min-width:0;width:100%;table-layout:fixed}
+.ag-sales-grid th,.ag-sales-grid td{padding:10px 8px;overflow:hidden;text-overflow:ellipsis}
+.ag-col-check{width:34px}.ag-col-invoice{width:13%}.ag-col-farmer{width:17%}.ag-col-village{width:11%}
+.ag-col-date{width:10%}.ag-col-payment{width:9%}.ag-col-amount{width:9%}.ag-col-balance{width:9%}
+.ag-col-status{width:9%}.ag-col-actions{width:158px}.ag-col-phone{width:10%}.ag-col-paid{width:9%}
+.ag-col-saleType{width:9%}.ag-col-items{width:8%}.ag-col-gst{width:8%}
+.ag-farmer-cell{gap:8px;min-width:0}.ag-farmer-avatar{width:36px;height:36px}
+.ag-farmer-cell b,.ag-sales-grid td small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ag-row-actions{gap:5px;flex-wrap:nowrap}
+.ag-row-actions button,.ag-row-actions a{width:32px;height:32px;flex:none}
+.ag-row-actions .ag-collect-btn{width:auto;padding:0 11px}
+.ag-status-dot{padding:4px 10px;border:1px solid currentColor;white-space:nowrap}
+.ag-status-paid{background:#dcfce7;color:#15803d}
+.ag-wa-icon{display:block;flex:none}
+.ag-pay-upi{padding:2px 6px;background:#fff}
+.ag-per-page{display:inline-flex;align-items:center;gap:7px;font-weight:700}
+.ag-per-page select{height:34px;border:1px solid #e5d6bd;border-radius:9px;background:#fff;padding:0 8px;font:inherit;font-weight:700;cursor:pointer}
+@media(max-width:900px){.ag-grid-scroll{overflow-x:auto}.ag-sales-grid{min-width:860px}}
