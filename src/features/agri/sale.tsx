@@ -75,6 +75,15 @@ const OPEN = "open-bills";
 const SERIES: Record<string, string> = { Fertilizer: "F", Pesticide: "P", Seed: "S", Other: "G" };
 const STATES = ["Telangana", "Andhra Pradesh", "Karnataka", "Maharashtra", "Tamil Nadu", "Chhattisgarh", "Odisha", "Other state"];
 const round2 = (value: number) => Math.round(value * 100) / 100;
+/** All five Kisan Sale Bill designs, kept as remembered themes. */
+const SALE_THEMES = [
+  { id: "classic", name: "Classic" },
+  { id: "kisansale", name: "KisanSale Green" },
+  { id: "kisan-teal", name: "Kisan Teal" },
+  { id: "kisanstore", name: "KisanStore" },
+  { id: "kisan-cream", name: "Kisan Cream" },
+] as const;
+type SaleTheme = (typeof SALE_THEMES)[number]["id"];
 
 const netOf = (item: Item) => num(item.qty) * num(item.price) * (1 - Math.min(100, num(item.discount)) / 100);
 const taxableOf = (item: Item) => netOf(item) / (1 + num(item.gst) / 100);
@@ -115,6 +124,10 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const [shareOpen, setShareOpen] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
   const [adding, setAdding] = useState<{ name: string; phone: string; village: string; type: string } | null>(null);
+  const [saleTheme, setSaleTheme] = useState<SaleTheme>(() => {
+    try { const saved = window.localStorage.getItem("agriledger-sale-theme"); return SALE_THEMES.some((t) => t.id === saved) ? (saved as SaleTheme) : "classic"; } catch { return "classic"; }
+  });
+  useEffect(() => { try { window.localStorage.setItem("agriledger-sale-theme", saleTheme); } catch { /* private mode */ } }, [saleTheme]);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const blank = (customer = "Walk-in customer"): Bill => ({
@@ -409,7 +422,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const shareText = `${shopTitle}\nSale bill ${seasonPrefix} ${invoiceSeq} - ${bill.customer}\nTotal ${money(total)}${balance > 0 ? `, balance ${money(balance)}` : ", paid in full"}`;
 
   return (
-    <div className="ag-sb ag-bl ag-bl-theme-classic ag-bl-kisan">
+    <div className={`ag-sb ag-bl ag-bl-theme-${saleTheme} ag-bl-kisan`}>
       {/* ---------- Open bills ---------- */}
       <div className="ag-bl-tabs" role="tablist" aria-label="Open bills">
         {bills.map((entry, index) => (
@@ -428,6 +441,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           <Plus size={16} /> New bill <kbd>F4</kbd>
         </button>
         <span className="ag-grow" />
+        <label className="ag-bl-theme-pick">Theme
+          <select aria-label="Sale Bill theme" value={saleTheme} onChange={(e) => setSaleTheme(e.target.value as SaleTheme)}>
+            {SALE_THEMES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </label>
         <span className="ag-bl-today">
           Today: <b>{todays.length}</b> {todays.length === 1 ? "invoice" : "invoices"}, <b>{money(todays.reduce((s, row) => s + totalsOf(row).total, 0))}</b>
         </span>

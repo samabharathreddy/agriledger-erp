@@ -1775,3 +1775,24 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-bl-kisan .ag-bl-farmer img,.ag-bl-kisan .ag-bl-farmer>span{width:52px;height:52px;border-radius:50%;object-fit:cover;flex:none}
 .ag-bl-kisan .ag-bl-grid th{background:#0f766e;color:#fff}
 .ag-bl-kisan .ag-sb-drop .ag-tabs button{border-radius:999px}
+
+/* Sale Bill: all five Kisan designs as themes (whole page changes) */
+.ag-bl-theme-pick{display:inline-flex;align-items:center;gap:6px;margin:0 10px 8px;font-size:12.5px;font-weight:700;color:var(--ag-muted)}
+.ag-bl-theme-pick select{height:34px;border-radius:9px;font-weight:700}
+.ag-bl-theme-kisansale{--ag-primary:#15803d;--ag-primary-deep:#14532d;--ag-primary-wash:#dcfce7;--ag-head:#f0fdf4;--ag-field:#f0fdf4}
+.ag-bl-theme-kisansale .ag-bl-sheet{border:2px solid #bbf7d0;border-radius:18px;overflow:hidden}
+.ag-bl-theme-kisansale .ag-bl-grid th{background:#166534;color:#fff}
+.ag-bl-theme-kisansale .ag-bl-farmer{background:#f0fdf4;border:1px solid #86efac}
+.ag-bl-theme-kisan-teal{--ag-primary:#0f766e;--ag-primary-deep:#134e4a;--ag-primary-wash:#ccfbf1;--ag-head:#f0fdfa}
+.ag-bl-theme-kisan-teal .ag-bl-sheet{border-radius:20px;box-shadow:0 10px 30px rgba(15,118,110,.14)}
+.ag-bl-theme-kisan-teal .ag-bl-grid th{background:#0f766e;color:#fff}
+.ag-bl-theme-kisan-teal .ag-bl-exact-top{background:linear-gradient(90deg,#0f766e,#115e59);color:#fff;border-radius:14px;margin:12px}
+.ag-bl-theme-kisanstore{--ag-primary:#0d7377;--ag-primary-deep:#083f46;--ag-primary-wash:#e0f2f2;--ag-head:#f7fbfb}
+.ag-bl-theme-kisanstore .ag-bl-sheet{border-left:10px solid #083f46;border-radius:16px}
+.ag-bl-theme-kisanstore .ag-bl-grid th{background:#eef6f6;color:#083f46;border-bottom:2px solid #f97316}
+.ag-bl-theme-kisanstore .ag-bl-farmer{background:#ecfdf5;border:1px solid #6ee7b7;border-radius:14px}
+.ag-bl-theme-kisan-cream{--ag-primary:#2e7d32;--ag-primary-deep:#1b5e20;--ag-primary-wash:#e8f5e9;--ag-head:#fff8e1;--ag-field:#fffdf3}
+.ag-bl-theme-kisan-cream .ag-bl-sheet{background:#fffdf3;border:1px solid #e7d8a8;border-radius:18px}
+.ag-bl-theme-kisan-cream .ag-bl-grid th{background:#1b5e20;color:#fff}
+.ag-bl-theme-kisan-cream .ag-bl-totals{background:#fff8e1}
+.ag-bl-theme-kisansale .ag-bl-totals,.ag-bl-theme-kisan-teal .ag-bl-totals{background:var(--ag-primary-wash)}
