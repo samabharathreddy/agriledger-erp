@@ -120,6 +120,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const [category, setCategory] = useState("All");
   const [finderOpen, setFinderOpen] = useState(false);
   const [error, setError] = useState("");
+  const [farmerOpen, setFarmerOpen] = useState(false);
+  const [farmerQuery, setFarmerQuery] = useState("");
   const [plusOpen, setPlusOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
@@ -483,25 +485,64 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           <div className="ag-bl-party">
             <h2>Bill to</h2>
             <div className="ag-sb-row">
-              <input
-                aria-label="Search by Name/Phone"
-                list="bl-customers"
-                value={bill.customer === "Walk-in customer" ? bill.billTo : bill.customer}
-                placeholder="Search by Name/Phone *"
-                onChange={(event) => {
-                  const value = event.target.value;
-                  const match = customers.find((c) => text(c.name) === value || text(c.phone) === value);
-                  if (match) set({ customer: text(match.name), phone: text(match.phone), billTo: "" });
-                  else set({ customer: "Walk-in customer", billTo: value });
-                }}
-              />
-              <datalist id="bl-customers">
-                {customers.map((c) => (
-                  <option key={c.id} value={text(c.name)}>
-                    {[text(c.phone), text(c.village)].filter(Boolean).join(", ")}
-                  </option>
-                ))}
-              </datalist>
+              {/* Farmer name is dropdown-only: pick from the list, no free typing. */}
+              <div className="ag-bl-farmer-pick">
+                <button
+                  type="button"
+                  aria-label="Select farmer"
+                  aria-haspopup="listbox"
+                  aria-expanded={farmerOpen}
+                  className="ag-bl-farmer-btn"
+                  onClick={() => { setFarmerOpen((open) => !open); setFarmerQuery(""); }}
+                >
+                  <span className={walkIn ? "ag-bl-farmer-placeholder" : ""}>{walkIn ? "Select farmer *" : bill.customer}</span>
+                  <ChevronDown size={16} />
+                </button>
+                {farmerOpen ? (
+                  <div className="ag-bl-farmer-menu" role="listbox" aria-label="Farmers">
+                    <input
+                      autoFocus
+                      aria-label="Search farmers"
+                      placeholder="Search name, phone or village…"
+                      value={farmerQuery}
+                      onChange={(event) => setFarmerQuery(event.target.value)}
+                    />
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={walkIn}
+                      className="ag-bl-farmer-option"
+                      onClick={() => { set({ customer: "Walk-in customer", billTo: "", phone: "" }); setFarmerOpen(false); }}
+                    >
+                      <span className="ag-bl-farmer-avatar">W</span>
+                      <span className="ag-bl-farmer-meta"><b>Walk-in customer</b><small>Counter sale, no ledger</small></span>
+                    </button>
+                    {customers
+                      .filter((c) => {
+                        const needle = farmerQuery.trim().toLowerCase();
+                        return !needle || [c.name, c.phone, c.village].some((v) => text(v).toLowerCase().includes(needle));
+                      })
+                      .map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          role="option"
+                          aria-selected={bill.customer === text(c.name)}
+                          className="ag-bl-farmer-option"
+                          onClick={() => { set({ customer: text(c.name), phone: text(c.phone), billTo: "" }); setFarmerOpen(false); }}
+                        >
+                          {text(c.photo) ? <img src={text(c.photo)} alt="" /> : <span className="ag-bl-farmer-avatar">{text(c.name).split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>}
+                          <span className="ag-bl-farmer-meta">
+                            <b>{text(c.name)}</b>
+                            <small>{[text(c.village), text(c.phone)].filter(Boolean).join(" · ") || "No village / phone saved"}</small>
+                          </span>
+                          <em className={num(c.balance) > 0 ? "ag-bl-due" : ""}>{num(c.balance) > 0 ? `Due ${money(c.balance)}` : "No dues"}</em>
+                        </button>
+                      ))}
+                    {customers.length === 0 ? <p className="ag-bl-farmer-empty">No farmers saved yet — add one with the + button.</p> : null}
+                  </div>
+                ) : null}
+              </div>
               <button className="ag-btn ag-btn-outline ag-btn-icon" title="Add a new customer" aria-label="Add a new customer" onClick={() => setAdding({ name: "", phone: "", village: "", type: "Farmer" })}>
                 <UserPlus size={17} />
               </button>

@@ -1765,6 +1765,20 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-bl-farmer div{min-width:0;flex:1}.ag-bl-farmer b,.ag-bl-farmer small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ag-bl-farmer small{color:var(--ag-muted);margin-top:2px}.ag-bl-farmer em{font-style:normal;font-weight:800;color:var(--ag-primary-deep)}
 .ag-bl-farmer em.ag-bl-due{color:#b42318}
+/* Farmer name: dropdown only, search inside the list */
+.ag-bl-farmer-pick{position:relative;flex:1;min-width:0}
+.ag-bl-farmer-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid var(--ag-line);border-radius:10px;background:#fff;color:#173f45;font:inherit;font-weight:700;cursor:pointer;text-align:left}
+.ag-bl-farmer-btn .ag-bl-farmer-placeholder{color:var(--ag-muted);font-weight:600}
+.ag-bl-farmer-menu{position:absolute;z-index:40;top:calc(100% + 6px);left:0;right:0;max-height:340px;overflow:auto;padding:8px;border:1px solid var(--ag-line);border-radius:14px;background:#fff;box-shadow:0 18px 44px rgb(6 40 45/.18)}
+.ag-bl-farmer-menu>input{width:100%;box-sizing:border-box;padding:9px 11px;margin-bottom:6px;border:1px solid var(--ag-line);border-radius:9px;font:inherit}
+.ag-bl-farmer-option{width:100%;display:flex;align-items:center;gap:11px;padding:8px;border:0;border-radius:10px;background:none;color:#173f45;font:inherit;text-align:left;cursor:pointer}
+.ag-bl-farmer-option:hover,.ag-bl-farmer-option[aria-selected="true"]{background:var(--ag-head)}
+.ag-bl-farmer-option img,.ag-bl-farmer-avatar{width:40px;height:40px;flex:none;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:var(--ag-primary);color:#fff;font-weight:800}
+.ag-bl-farmer-meta{min-width:0;flex:1}.ag-bl-farmer-meta b,.ag-bl-farmer-meta small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-bl-farmer-meta small{color:var(--ag-muted);margin-top:2px}
+.ag-bl-farmer-option em{font-style:normal;font-weight:800;color:var(--ag-primary-deep);white-space:nowrap}
+.ag-bl-farmer-option em.ag-bl-due{color:#b42318}
+.ag-bl-farmer-empty{margin:6px 8px;color:var(--ag-muted)}
 
 /* Sale Bill — Classic (Kisan) only */
 .ag-bl-kisan .ag-bl-sheet{border:1px solid #cfe3d8;border-radius:18px;background:#fbfdf9;box-shadow:0 10px 30px rgb(6 78 59/.08)}
