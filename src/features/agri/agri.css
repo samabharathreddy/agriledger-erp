@@ -1511,3 +1511,17 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-village-track{height:7px;background:#eee2cf;border-radius:99px;overflow:hidden}.ag-village-track i{display:block;height:100%;background:#0f766e}
 .ag-reminder-panel p{color:#5b4a36;font-size:13px}
 @media(max-width:1100px){.ag-timeline-layout{grid-template-columns:1fr}.ag-timeline-side{position:static}.ag-sales-kpis-c,.ag-sales-kpis-b,.ag-sales-kpis-d{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Sales KPI Design 4: 4 cards only, same row place/height as before */
+.ag-sales-kpis-a,.ag-sales-kpis-ad{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ag-kpi-split .ag-sales-kpi-icon{background:#0f766e}
+.ag-payment-split{flex:1}
+.ag-payment-split-rows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:2px}
+.ag-payment-split-rows>span{display:flex;flex-direction:column;min-width:0;border-left:3px solid #d6c7ae;padding-left:6px}
+.ag-payment-split-rows>.ag-split-green{border-color:#16a34a}
+.ag-payment-split-rows>.ag-split-violet{border-color:#6d28d9}
+.ag-payment-split-rows>.ag-split-blue{border-color:#2563eb}
+.ag-payment-split-rows small{display:flex;align-items:center;gap:3px;font-size:10px;font-weight:800;color:#7a6a55;white-space:nowrap}
+.ag-payment-split-rows b{font-size:14px;line-height:1.2;white-space:nowrap}
+.ag-payment-split-rows em{font-style:normal;font-size:10px;font-weight:700;color:#7a6a55}
+@media(max-width:1100px){.ag-sales-kpis-a,.ag-sales-kpis-ad{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -237,24 +237,48 @@ export function SalesInvoices(props: PageProps) {
   const pct = (v:number) => received ? `${((v/received)*100).toFixed(1)}% of received` : "—";
   const allKpis = [
     {label:"TOTAL RECEIVED",value:received,icon:Wallet,tone:"teal",note:`${rows.length} invoices`,sub:change!==null?`${change>=0?"↑":"↓"} ${Math.abs(change)}% vs period before`:""},
-    {label:"BALANCE OUTSTANDING",value:balance,icon:HandCoins,tone:"orange",note:`${pendingFarmers} farmers pending`,sub:`${rows.filter(r=>dueOf(r)>0).length} bills due`},
+    {label:"BALANCE DUE",value:balance,icon:HandCoins,tone:"orange",note:`${pendingFarmers} farmers pending`,sub:`${rows.filter(r=>dueOf(r)>0).length} bills due`},
     {label:"CASH COLLECTED",value:modeReceived("Cash"),icon:Banknote,tone:"green",note:pct(modeReceived("Cash")),sub:""},
     {label:"UPI COLLECTED",value:modeReceived("UPI"),icon:null,tone:"violet",note:pct(modeReceived("UPI")),sub:""},
     {label:"BANK TRANSFER",value:modeReceived("Bank transfer"),icon:Landmark,tone:"blue",note:pct(modeReceived("Bank transfer")),sub:""},
-    {label:"CREDIT PENDING",value:sum(creditRows,r=>totalsOf(r).total),icon:Building2,tone:"amber",note:`${creditRows.length} invoices • On credit`,sub:"View all →"},
+    {label:"CREDIT SALES",value:sum(creditRows,r=>totalsOf(r).total),icon:Building2,tone:"amber",note:`${creditRows.length} invoices • On credit`,sub:"View all →"},
   ];
+  // Design 4: only 4 cards in the same row/place — Cash/UPI/Bank live
+  // inside one Payment Split card instead of three separate cards.
+  const paymentSplit = {
+    label:"PAYMENT SPLIT",value:received,icon:Wallet,tone:"split",note:"",sub:"",
+    split:[
+      {label:"Cash",value:modeReceived("Cash"),tone:"green"},
+      {label:"UPI",value:modeReceived("UPI"),tone:"violet"},
+      {label:"Bank",value:modeReceived("Bank transfer"),tone:"blue"},
+    ],
+  };
   // Whole theme changes: top cards change with the selected view too.
   const kpis = theme === "C" ? [allKpis[2], allKpis[3], allKpis[5],
       {label:"TOTAL RECEIVABLE",value:total,icon:ReceiptText,tone:"deep",note:`${rows.length} invoices • ${rows.filter(r=>dueOf(r)>0).length} pending`,sub:total?`${Math.round((received/total)*100)}% collected`:""}]
     : theme === "B" ? [allKpis[1], allKpis[5], allKpis[0], allKpis[3]]
     : theme === "D" ? [allKpis[0], allKpis[1], allKpis[2], allKpis[3]]
-    : allKpis;
+    : [allKpis[0], allKpis[1], paymentSplit, allKpis[5]];
   const above = (
     <section className={`ag-sales-kpis ag-sales-kpis-${theme.toLowerCase()}`} aria-label="Sales summary">
-      {kpis.map(k=>{ const Icon=k.icon; return (
+      {kpis.map(k=>{ const Icon=k.icon; const split="split" in k ? k.split : null; return (
         <article key={k.label} className={`ag-sales-kpi ag-kpi-${k.tone}`}>
           <span className="ag-sales-kpi-icon">{Icon ? <Icon size={16}/> : <UpiIcon size={16}/>}</span>
-          <span className="ag-sales-kpi-text"><span>{k.label}</span><b>{money(k.value)}</b><small>{k.note}{k.sub?` · ${k.sub}`:""}</small></span>
+          {split ? (
+            <span className="ag-sales-kpi-text ag-payment-split">
+              <span>{k.label}</span>
+              <span className="ag-payment-split-rows">
+                {split.map(s=>(
+                  <span key={s.label} className={`ag-split-${s.tone}`}>
+                    <small>{s.label}{s.label==="UPI" ? <UpiIcon size={11}/> : null}</small>
+                    <b>{money(s.value)}</b>
+                    <em>{received ? `${((s.value/received)*100).toFixed(0)}%` : "—"}</em>
+                  </span>))}
+              </span>
+            </span>
+          ) : (
+            <span className="ag-sales-kpi-text"><span>{k.label}</span><b>{money(k.value)}</b><small>{k.note}{k.sub?` · ${k.sub}`:""}</small></span>
+          )}
         </article>);})}
     </section>
   );
