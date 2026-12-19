@@ -71,15 +71,26 @@ interface Part {
 
 /** Where bills that are still open are kept, so they survive moving to another screen. */
 const OPEN = "open-bills";
-/** Invoice number series for each kind of product: F-0001, P-0001, S-0001, G-0001. */
-const SERIES: Record<string, string> = { Fertilizer: "F", Pesticide: "P", Seed: "S", Other: "G" };
+/** Invoice series letter per kind: Fertilizer F, Pesticide P, Seed S, Other G, mixed M.
+ *  Full number carries the season, e.g. RAB-26-27F-0001 / RAB-26-27P-0001 / RAB-26-27S-0001,
+ *  each series with its own counter. */
+const SERIES: Record<string, string> = { Fertilizer: "F", Pesticide: "P", Seed: "S", Other: "G", All: "M" };
+const seasonBaseOf = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00`);
+  const m = d.getMonth() + 1;
+  const y = d.getFullYear() % 100;
+  if (m >= 11) return `RAB-${y}-${y + 1}`;
+  if (m <= 3) return `RAB-${y - 1}-${y}`;
+  if (m >= 6 && m <= 10) return `KHA-${y}`;
+  return `SUM-${y}`;
+};
 const STATES = ["Telangana", "Andhra Pradesh", "Karnataka", "Maharashtra", "Tamil Nadu", "Chhattisgarh", "Odisha", "Other state"];
 const round2 = (value: number) => Math.round(value * 100) / 100;
 /** All five Kisan Sale Bill designs, kept as remembered themes. */
 const SALE_THEMES = [
   { id: "classic", name: "Classic" },
   { id: "kisansale", name: "KisanSale Green" },
-  { id: "kisan-teal", name: "Kisan Teal" },
+  { id: "kisan-teal", name: "Kisan Teal Orange" },
   { id: "kisanstore", name: "KisanStore" },
   { id: "kisan-cream", name: "Kisan Cream" },
 ] as const;
@@ -263,7 +274,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const numbered: Row[] = [...invoices];
   const partsBase = groups.map((kind) => {
     const own = kind === "All" ? items : items.filter((item) => kindOf(item.product) === kind);
-    const series = kind === "All" ? text(shop?.invoicePrefix) || "INV" : SERIES[kind];
+    const series = `${seasonBaseOf(bill.date)}${SERIES[kind] ?? "M"}`;
     const no = nextNumber(numbered, "no", series);
     numbered.push({ id: no, no });
     const partGross = grossOf(own);
@@ -410,16 +421,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   };
 
   const extra = bill.extraCols ?? {};
-  const seasonPrefix = (() => {
-    const d = new Date(`${bill.date}T00:00:00`);
-    const m = d.getMonth() + 1;
-    const y = d.getFullYear() % 100;
-    if (m >= 11) return `RAB-${y}-${y + 1}P`;
-    if (m <= 3) return `RAB-${y - 1}-${y}P`;
-    if (m >= 6 && m <= 10) return `KHA-${y}P`;
-    return `SUM-${y}P`;
-  })();
-  const invoiceSeq = parts[0] ? text(parts[0].no).replace(/\D/g, "") || String(invoices.length + 1) : String(invoices.length + 1);
+  const seasonPrefix = parts[0] ? parts[0].series : `${seasonBaseOf(bill.date)}M`;
+  const invoiceSeq = parts[0] ? text(parts[0].no).split("-").pop() || "0001" : "0001";
   const shopTitle = /venkateswara/i.test(text(shop?.name)) ? "SRI VENKATESWARA FERTILIZER AND PESTICIDES AND SEEDS" : (text(shop?.name) || "SRI VENKATESWARA FERTILIZER AND PESTICIDES AND SEEDS").toUpperCase();
   const shareText = `${shopTitle}\nSale bill ${seasonPrefix} ${invoiceSeq} - ${bill.customer}\nTotal ${money(total)}${balance > 0 ? `, balance ${money(balance)}` : ", paid in full"}`;
 
