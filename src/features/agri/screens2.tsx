@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Building2, CalendarDays, ChevronLeft, ChevronRight, Download, Ellipsis, HandCoins, Landmark, LayoutGrid, MapPin, Pencil, Phone, Printer, Search, Settings, ShoppingCart, Sprout, Wallet } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Building2, CalendarDays, ChevronLeft, ChevronRight, Download, Ellipsis, HandCoins, Landmark, LayoutGrid, MapPin, Pencil, Phone, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, num, seasonOf, sum, text, todayIso, totalsOf } from "./format";
 import { PAY_MODES, moduleById } from "./modules";
@@ -106,6 +106,9 @@ export function SalesInvoices(props: PageProps) {
   const [gridSettings, setGridSettings] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [printPreview, setPrintPreview] = useState(false);
+  const [modesOpen, setModesOpen] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 30000); return () => window.clearInterval(t); }, []);
   const [sort, setSort] = useState<{key:InvoiceColumn;dir:1|-1}>({key:"date",dir:-1});
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(8);
@@ -217,10 +220,10 @@ export function SalesInvoices(props: PageProps) {
           <div><dt>Balance</dt><dd className={due > 0 ? "ag-tone-bad" : ""}>{due > 0 ? money(due) : "Nil"}</dd></div>
         </dl>
         <div className="ag-receipt-actions">
-          <button className="ag-btn ag-btn-primary" disabled={due <= 0} onClick={() => go("receipts", true, { customer: text(selected.customer), amount: due, invoice: text(selected.no) })}>Collect</button>
+          <button className="ag-btn ag-btn-primary" disabled={due <= 0} onClick={() => go("receipts", true, { customer: text(selected.customer), amount: due, invoice: text(selected.no) })}>₹ Collect money</button>
           <button className="ag-btn ag-btn-soft" onClick={() => { const doc = buildDoc("sales-invoices", selected, api.store); if (doc) ui.print(doc); }}>Print</button>
           {waPhone ? (
-            <a className="ag-btn ag-btn-soft" target="_blank" rel="noreferrer" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${text(selected.customer)}, bill ${text(selected.no)} balance is ${money(due)}. Please pay when possible.`)}`}><WhatsAppIcon size={18}/> WhatsApp</a>
+            <a className="ag-btn ag-btn-soft" target="_blank" rel="noreferrer" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${text(selected.customer)}, bill ${text(selected.no)} balance is ${money(due)}. Please pay when possible.`)}`}><WhatsAppIcon size={18}/> WhatsApp reminder</a>
           ) : null}
           <button className="ag-btn ag-btn-soft" onClick={() => { setEditId(selected.id); setTheme("A"); }}>Edit</button>
         </div>
@@ -232,21 +235,26 @@ export function SalesInvoices(props: PageProps) {
   const creditRows = rows.filter(r=>r.status==="Credit"||r.payMode==="Credit");
   const pendingFarmers = new Set(rows.filter(r=>dueOf(r)>0).map(r=>text(r.customer))).size;
   const pct = (v:number) => received ? `${((v/received)*100).toFixed(1)}% of received` : "—";
-  const kpis = [
+  const allKpis = [
     {label:"TOTAL RECEIVED",value:received,icon:Wallet,tone:"teal",note:`${rows.length} invoices`,sub:change!==null?`${change>=0?"↑":"↓"} ${Math.abs(change)}% vs period before`:""},
     {label:"BALANCE OUTSTANDING",value:balance,icon:HandCoins,tone:"orange",note:`${pendingFarmers} farmers pending`,sub:`${rows.filter(r=>dueOf(r)>0).length} bills due`},
-    {label:"CASH",value:modeReceived("Cash"),icon:Banknote,tone:"green",note:pct(modeReceived("Cash")),sub:""},
-    {label:"UPI",value:modeReceived("UPI"),icon:null,tone:"violet",note:pct(modeReceived("UPI")),sub:""},
+    {label:"CASH COLLECTED",value:modeReceived("Cash"),icon:Banknote,tone:"green",note:pct(modeReceived("Cash")),sub:""},
+    {label:"UPI COLLECTED",value:modeReceived("UPI"),icon:null,tone:"violet",note:pct(modeReceived("UPI")),sub:""},
     {label:"BANK TRANSFER",value:modeReceived("Bank transfer"),icon:Landmark,tone:"blue",note:pct(modeReceived("Bank transfer")),sub:""},
-    {label:"CREDIT SALES",value:sum(creditRows,r=>totalsOf(r).total),icon:Building2,tone:"amber",note:`${creditRows.length} invoices • On credit`,sub:"View all →"},
+    {label:"CREDIT PENDING",value:sum(creditRows,r=>totalsOf(r).total),icon:Building2,tone:"amber",note:`${creditRows.length} invoices • On credit`,sub:"View all →"},
   ];
+  // Whole theme changes: top cards change with the selected view too.
+  const kpis = theme === "C" ? [allKpis[2], allKpis[3], allKpis[5],
+      {label:"TOTAL RECEIVABLE",value:total,icon:ReceiptText,tone:"deep",note:`${rows.length} invoices • ${rows.filter(r=>dueOf(r)>0).length} pending`,sub:total?`${Math.round((received/total)*100)}% collected`:""}]
+    : theme === "B" ? [allKpis[1], allKpis[5], allKpis[0], allKpis[3]]
+    : theme === "D" ? [allKpis[0], allKpis[1], allKpis[2], allKpis[3]]
+    : allKpis;
   const above = (
-    <section className="ag-sales-kpis" aria-label="Sales summary">
+    <section className={`ag-sales-kpis ag-sales-kpis-${theme.toLowerCase()}`} aria-label="Sales summary">
       {kpis.map(k=>{ const Icon=k.icon; return (
         <article key={k.label} className={`ag-sales-kpi ag-kpi-${k.tone}`}>
-          <span className="ag-sales-kpi-icon">{Icon ? <Icon size={17}/> : <UpiIcon size={17}/>}</span>
-          <span>{k.label}</span><b>{money(k.value)}</b><small>{k.note}</small>
-          {k.sub && <em>{k.sub}</em>}
+          <span className="ag-sales-kpi-icon">{Icon ? <Icon size={16}/> : <UpiIcon size={16}/>}</span>
+          <span className="ag-sales-kpi-text"><span>{k.label}</span><b>{money(k.value)}</b><small>{k.note}{k.sub?` · ${k.sub}`:""}</small></span>
         </article>);})}
     </section>
   );
@@ -283,9 +291,9 @@ export function SalesInvoices(props: PageProps) {
       case "items": return `${linesOf(row).length} items`;
       case "gst": return <span className="ag-num">{money(totals.tax)}</span>;
       case "actions": return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>
-        <button className="ag-collect-btn" disabled={due<=0} onClick={()=>go("receipts",true,{customer:text(row.customer),amount:due,invoice:text(row.no)})}>Collect</button>
+        <button className="ag-collect-btn" disabled={due<=0} onClick={()=>go("receipts",true,{customer:text(row.customer),amount:due,invoice:text(row.no)})}>₹ Collect</button>
         <button aria-label={`Print ${text(row.no)}`} onClick={()=>{const doc=buildDoc("sales-invoices",row,api.store); if(doc) ui.print(doc);}}><Printer size={16}/></button>
-        {wa && due>0 ? <a aria-label="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><WhatsAppIcon size={19}/></a> : null}
+        {wa && due>0 ? <a aria-label="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><WhatsAppIcon size={17}/> WhatsApp</a> : null}
         <button aria-label={`Edit ${text(row.no)}`} onClick={()=>setEditId(row.id)}><Ellipsis size={17}/></button></span>;
     }
   };
@@ -395,7 +403,7 @@ export function SalesInvoices(props: PageProps) {
     </Modal>
   );
   const pageHead = (
-    <header className="ag-page-head"><div><h1>Sales Invoices</h1><p>Home / Sales / <b>Sales Invoices</b> · {label}</p></div>
+    <header className="ag-page-head"><div><h1>Sales Invoices <span className="ag-sales-now">{now.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"})} · {now.toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"})}</span></h1><p>Home / Sales / <b>Sales Invoices</b> · {label}</p></div>
       <span className="ag-head-actions">
         <button className="ag-btn ag-btn-soft" onClick={() => setPrintPreview(true)}><Printer size={16} /> Print list</button>
         <button className="ag-btn ag-btn-primary" onClick={() => go("new-sale")}>+ New Invoice</button>
@@ -413,8 +421,18 @@ export function SalesInvoices(props: PageProps) {
       {smallCalendar}
       <select aria-label="Sale type" className="ag-filter" value={saleType} onChange={e=>setSaleType(e.target.value)}>
         <option value="All">Filters</option><option>Retail</option><option>Wholesale</option></select>
-      <select aria-label="Paid by" className="ag-filter" value={payMode} onChange={e=>setPayMode(e.target.value)}>
-        <option value="All">All Modes</option>{[...PAY_MODES,"Credit"].map(o=><option key={o}>{o}</option>)}</select>
+      <span className="ag-modes-wrap">
+        <button type="button" className="ag-filter ag-modes-btn" aria-haspopup="listbox" aria-expanded={modesOpen} onClick={()=>setModesOpen(v=>!v)}>
+          {payMode==="All" ? "All Modes" : payMode} <span aria-hidden="true">▾</span></button>
+        {modesOpen && <span className="ag-modes-menu" role="listbox" aria-label="Payment mode">
+          {["All",...PAY_MODES,"Credit"].map(mode=>(
+            <button key={mode} type="button" role="option" aria-selected={payMode===mode} className={payMode===mode?"ag-on":""}
+              onClick={()=>{setPayMode(mode);setModesOpen(false);}}>
+              <span className="ag-mode-icon">{mode==="UPI"?<UpiIcon size={13}/>:mode==="Cash"?<Banknote size={16}/>:mode==="Card"?<CreditCard size={16}/>:mode==="Bank transfer"?<Landmark size={16}/>:mode==="Cheque"?<ReceiptText size={16}/>:mode==="Credit"?<HandCoins size={16}/>:<Wallet size={16}/>}</span>
+              {mode==="All"?"All Modes":mode}{payMode===mode?" ✓":""}
+            </button>))}
+        </span>}
+      </span>
       <button className="ag-btn ag-btn-soft" onClick={exportCsv}><Download size={16}/> Export</button>
       {themeToggle}
       <span className="ag-grid-settings-wrap">
@@ -444,8 +462,8 @@ export function SalesInvoices(props: PageProps) {
           <span className="ag-two ag-invoice-card-money"><b className="ag-num">{money(totalsOf(row).total)}</b>
             <small className={due > 0 ? "ag-tone-bad" : "ag-tone-good"}>{due > 0 ? `${money(due)} due` : "Paid"}</small></span>
           <span className="ag-row-actions" onClick={(e) => e.stopPropagation()}>
-            <button className="ag-collect-btn" disabled={due <= 0} onClick={() => go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) })}>Collect</button>
-            {wa && due > 0 ? <a aria-label="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><WhatsAppIcon size={19} /></a> : null}
+            <button className="ag-collect-btn" disabled={due <= 0} onClick={() => go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) })}>₹ Collect</button>
+            {wa && due > 0 ? <a aria-label="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><WhatsAppIcon size={17} /> WhatsApp</a> : null}
             <button aria-label={`Print ${text(row.no)}`} onClick={() => { const doc = buildDoc("sales-invoices", row, api.store); if (doc) ui.print(doc); }}><Printer size={16} /></button>
           </span>
         </article>
@@ -457,13 +475,43 @@ export function SalesInvoices(props: PageProps) {
       {theme === "B" && <section className="ag-bill-cards" aria-label="Farmer balance first">
         {balanceFirst.length === 0 ? <Empty title="No invoices">No bills match these filters.</Empty> : balanceFirst.map(billCard)}
       </section>}
-      {theme === "C" && <section aria-label="Invoice timeline">
-        {groups.filter(([, list]) => list.length).map(([name, list]) => (
-          <div key={name} className="ag-timeline-group"><h3>{name} <span>{list.length} bills · {money(sum(list, (r) => totalsOf(r).total))}</span></h3>
-            <div className="ag-bill-cards">{list.map(billCard)}</div></div>
-        ))}
-        {visibleRows.length === 0 && <Empty title="No invoices">No bills match these filters.</Empty>}
-      </section>}
+      {theme === "C" && <div className="ag-timeline-layout">
+        <section aria-label="Invoice timeline">
+          {groups.filter(([, list]) => list.length).map(([name, list]) => (
+            <div key={name} className="ag-timeline-group"><h3>{name} <span>{list.length} bills · {money(sum(list, (r) => totalsOf(r).total))}</span></h3>
+              <div className="ag-bill-cards">{list.map(billCard)}</div></div>
+          ))}
+          {visibleRows.length === 0 && <Empty title="No invoices">No bills match these filters.</Empty>}
+        </section>
+        <aside className="ag-timeline-side">
+          <section className="ag-side-panel" aria-label="Calendar">
+            <header><button type="button" aria-label="Previous month" onClick={()=>shiftMonth(-1)}><ChevronLeft size={15}/></button>
+              <b>{new Date(`${calMonth}-02`).toLocaleDateString("en-IN",{month:"long",year:"numeric"})}</b>
+              <button type="button" aria-label="Next month" onClick={()=>shiftMonth(1)}><ChevronRight size={15}/></button></header>
+            <div className="ag-small-cal-week">{["Su","Mo","Tu","We","Th","Fr","Sa"].map(d=><span key={d}>{d}</span>)}</div>
+            <div className="ag-small-cal-days">{calDays.map(day=>{const dayRows=all.filter(r=>text(r.date)===day);
+              const tone=dayRows.some(r=>dueOf(r)>0&&r.status==="Credit")?"ag-day-credit":dayRows.some(r=>dueOf(r)>0)?"ag-day-partial":dayRows.length?"ag-day-paid":"";
+              return <button key={day} type="button" className={`${day.slice(0,7)!==calMonth?"ag-dim ":""}${tone} ${day===today?"ag-today":""}`} onClick={()=>pickDay(day)}>{Number(day.slice(8))}</button>;})}</div>
+            <footer className="ag-cal-legend"><span><i className="ag-dot ag-dot-paid"/>Paid</span><span><i className="ag-dot ag-dot-credit"/>Pending</span><span><i className="ag-dot ag-dot-partial"/>Partial</span></footer>
+          </section>
+          <section className="ag-side-panel" aria-label="Collection this week">
+            <h3>Collection This Week</h3>
+            <div className="ag-collection-bar"><span style={{flex:Math.max(modeReceived("Cash"),1)}} className="ag-bar-cash"/><span style={{flex:Math.max(modeReceived("UPI"),1)}} className="ag-bar-upi"/><span style={{flex:Math.max(balance,1)}} className="ag-bar-credit"/></div>
+            <p>Cash {moneyShort(modeReceived("Cash"))} · UPI {moneyShort(modeReceived("UPI"))} · Credit {moneyShort(balance)}</p>
+            {[...new Set(rows.map(r=>text(customerOf(r)?.village)).filter(Boolean))].slice(0,4).map(village=>{
+              const vrows=rows.filter(r=>text(customerOf(r)?.village)===village); const vtotal=sum(vrows,r=>totalsOf(r).total);
+              const vpct=vtotal?Math.round((sum(vrows,r=>Math.min(num(r.paid),totalsOf(r).total))/vtotal)*100):0;
+              return <div key={village} className="ag-village-bar"><span>{village}</span><span className="ag-village-track"><i style={{width:`${vpct}%`}}/></span><b>{vpct}%</b><small>{moneyShort(vtotal)}</small></div>;})}
+          </section>
+          <section className="ag-side-panel ag-reminder-panel" aria-label="WhatsApp reminders">
+            <h3><WhatsAppIcon size={18}/> Send reminders on WhatsApp</h3>
+            <p>{pendingFarmers} farmers have pending payments. Collect = take money here. WhatsApp = send reminder only.</p>
+            <a className="ag-btn ag-btn-primary" target="_blank" rel="noreferrer"
+              href={`https://wa.me/?text=${encodeURIComponent(`Namaste, your AgriLedger balance is pending. Total outstanding ${money(balance)}. Please pay when possible.`)}`}>
+              <WhatsAppIcon size={17}/> Send Reminders</a>
+          </section>
+        </aside>
+      </div>}
       {printListPreview}
     </>);
   }
