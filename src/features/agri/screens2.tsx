@@ -312,6 +312,20 @@ export function SalesInvoices(props: PageProps) {
       <footer><button onClick={()=>setColumns(DEFAULT_INVOICE_COLUMNS)}>Reset fields</button><button onClick={()=>setGridSettings(false)}>Done</button></footer>
     </div>
   );
+  // Row actions: Collect + WhatsApp (icon only, no name) + Print + ⋮ more.
+  const rowActions = (row:Row) => {
+    const customer=customerOf(row), due=dueOf(row);
+    const phone=text(customer?.phone).replace(/\D/g,""); const wa=phone.length===10?`91${phone}`:phone;
+    return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>
+      <button type="button" className="ag-collect-btn" disabled={due<=0} title={due>0?`Collect ${money(due)}`:"Paid"}
+        onClick={()=>go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) })}>Collect</button>
+      {wa && due>0 ? <a className="ag-wa-only" aria-label="WhatsApp reminder" title="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><WhatsAppIcon size={20}/></a> : <span className="ag-wa-only ag-wa-off" aria-hidden="true"><WhatsAppIcon size={20}/></span>}
+      <button type="button" aria-label={`Print ${text(row.no)}`} title="Print"
+        onClick={()=>{ const doc=buildDoc("sales-invoices", row, api.store); if(doc) ui.print(doc); }}><Printer size={16}/></button>
+      <button type="button" aria-label={`More actions for ${text(row.no)}`} title="More actions"
+        onClick={()=>{ setSelectedId(row.id); setEditId(row.id); if(theme==="D"||theme==="AD") setTheme("A"); }}><EllipsisVertical size={16}/></button>
+    </span>;
+  };
   const cellFor = (row:Row,key:InvoiceColumn) => {
     const customer=customerOf(row), due=dueOf(row), totals=totalsOf(row);
     const phone=text(customer?.phone).replace(/\D/g,""); const wa=phone.length===10?`91${phone}`:phone;
@@ -329,9 +343,7 @@ export function SalesInvoices(props: PageProps) {
       case "saleType": return text(row.saleType)||"—";
       case "items": return `${linesOf(row).length} items`;
       case "gst": return <span className="ag-num">{money(totals.tax)}</span>;
-      case "actions": return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>
-        {wa && due>0 ? <a className="ag-wa-only" aria-label="WhatsApp reminder" title="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><WhatsAppIcon size={20}/></a> : <span className="ag-wa-only ag-wa-off" aria-hidden="true"><WhatsAppIcon size={20}/></span>}
-        </span>;
+      case "actions": return rowActions(row);
     }
   };
   const salesGrid = () => (
@@ -510,7 +522,6 @@ export function SalesInvoices(props: PageProps) {
     ];
     const billCard = (row: Row) => {
       const customer = customerOf(row); const due = dueOf(row);
-      const phone = text(customer?.phone).replace(/\D/g, ""); const wa = phone.length === 10 ? `91${phone}` : phone;
       return (
         <article key={row.id} className={`ag-bill-card${selected?.id === row.id ? " ag-on" : ""}`} onClick={() => setSelectedId(row.id)}>
           <span className={`ag-farmer-avatar ag-av-${avatarTone(text(row.customer))}`}>{initialsOf(text(row.customer))}</span>
@@ -518,9 +529,7 @@ export function SalesInvoices(props: PageProps) {
             <small className="ag-village"><span className="ag-village-pin"><MapPin size={11} fill="currentColor" /></span>{text(customer?.village) || "—"} · {text(row.no)} · {date(row.date)}</small></span>
           <span className="ag-two ag-invoice-card-money"><b className="ag-num">{money(totalsOf(row).total)}</b>
             <small className={due > 0 ? "ag-tone-bad" : "ag-tone-good"}>{due > 0 ? `${money(due)} due` : "Paid"}</small></span>
-          <span className="ag-row-actions" onClick={(e) => e.stopPropagation()}>
-            {wa && due > 0 ? <a className="ag-wa-only" aria-label="WhatsApp reminder" title="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><WhatsAppIcon size={20} /></a> : <span className="ag-wa-only ag-wa-off" aria-hidden="true"><WhatsAppIcon size={20} /></span>}
-          </span>
+          {rowActions(row)}
         </article>
       );
     };

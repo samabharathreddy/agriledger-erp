@@ -1463,7 +1463,7 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-sales-grid th,.ag-sales-grid td{padding:10px 8px;overflow:hidden;text-overflow:ellipsis}
 .ag-col-check{width:34px}.ag-col-invoice{width:13%}.ag-col-farmer{width:17%}.ag-col-village{width:11%}
 .ag-col-date{width:10%}.ag-col-payment{width:9%}.ag-col-amount{width:9%}.ag-col-balance{width:9%}
-.ag-col-status{width:9%}.ag-col-actions{width:158px}.ag-col-phone{width:10%}.ag-col-paid{width:9%}
+.ag-col-status{width:9%}.ag-col-actions{width:212px}.ag-col-phone{width:10%}.ag-col-paid{width:9%}
 .ag-col-saleType{width:9%}.ag-col-items{width:8%}.ag-col-gst{width:8%}
 .ag-farmer-cell{gap:8px;min-width:0}.ag-farmer-avatar{width:36px;height:36px}
 .ag-farmer-cell b,.ag-sales-grid td small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
