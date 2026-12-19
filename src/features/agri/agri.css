@@ -1326,3 +1326,31 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-weather-big{font-size:38px;font-weight:800;margin:4px 0}.ag-forecast{display:flex;gap:6px}.ag-forecast span{flex:1;background:#e0f2f1;border-radius:12px;padding:8px;display:grid;text-align:center}
 .ag-money-big{font-size:34px}.ag-money-get{border-top:6px solid #16a34a}.ag-money-pay{border-top:6px solid #ea580c}.ag-date-pick{display:flex;gap:8px;align-items:center;margin:10px 0}
 .ag-invoice-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px;border-top:1px solid #ead9c2}
+
+/* Sales invoices: A Table / D Split Receipt / A+D Combination themes */
+.ag-invoice-themes{display:inline-flex;gap:4px;padding:4px;border:1px solid var(--ag-line);border-radius:999px;background:var(--ag-paper);flex-wrap:wrap}
+.ag-invoice-themes button{border:0;background:transparent;color:var(--ag-muted);font-weight:700;font-size:13px;padding:7px 14px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.ag-invoice-themes button.ag-on{background:var(--ag-primary);color:#fff}
+.ag-invoice-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
+.ag-invoice-search{min-width:220px;flex:1}
+.ag-invoice-split{display:grid;grid-template-columns:minmax(320px,5fr) minmax(360px,7fr);gap:16px;align-items:start}
+.ag-invoice-combo{display:grid;grid-template-columns:minmax(0,7fr) minmax(360px,5fr);gap:16px;align-items:start}
+.ag-invoice-list{display:flex;flex-direction:column;gap:10px;max-height:760px;overflow-y:auto;padding-right:2px}
+.ag-invoice-card{display:flex;align-items:center;gap:12px;text-align:left;background:var(--ag-paper);border:1px solid var(--ag-line);border-radius:var(--ag-radius);padding:14px 16px;cursor:pointer;color:inherit;font:inherit}
+.ag-invoice-card:hover{border-color:var(--ag-primary)}
+.ag-invoice-card.ag-on{border-color:var(--ag-primary);box-shadow:0 0 0 2px var(--ag-primary-wash)}
+.ag-invoice-card-money{align-items:flex-end;text-align:right}
+.ag-receipt{background:var(--ag-paper);border:1px solid var(--ag-line);border-radius:var(--ag-radius);padding:20px;position:sticky;top:16px;min-width:0}
+.ag-receipt>header{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;border-bottom:1px dashed var(--ag-line);padding-bottom:14px;margin-bottom:8px}
+.ag-receipt h2{margin:2px 0;font-family:var(--ag-display);font-size:22px}
+.ag-receipt header small{color:var(--ag-muted)}
+.ag-receipt-lines td{white-space:normal}
+.ag-receipt-totals{margin:14px 0 0;border-top:1px dashed var(--ag-line);padding-top:12px;display:flex;flex-direction:column;gap:7px}
+.ag-receipt-totals>div{display:flex;justify-content:space-between;gap:16px}
+.ag-receipt-totals dt{color:var(--ag-muted)}
+.ag-receipt-totals dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+.ag-receipt-grand{font-size:18px;border-top:1px solid var(--ag-line);padding-top:9px}
+.ag-receipt-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.ag-receipt-actions .ag-btn{text-decoration:none;display:inline-flex;align-items:center}
+.ag-invoice-combo-table .ag-row-on{background:var(--ag-primary-wash)}
+@media (max-width:1100px){.ag-invoice-split,.ag-invoice-combo{grid-template-columns:minmax(0,1fr)}.ag-receipt{position:static}.ag-invoice-list{max-height:none}}

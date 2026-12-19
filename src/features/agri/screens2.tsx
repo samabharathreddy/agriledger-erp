@@ -42,8 +42,27 @@ const rangeOf = (period: string, today: string): [string, string] => {
   }
 };
 
+type InvoiceTheme = "A" | "D" | "AD";
+const INVOICE_THEME_KEY = "agriledger-sales-invoice-theme";
+
 export function SalesInvoices(props: PageProps) {
-  const { api, go } = props;
+  const { api, go, ui } = props;
+  const [theme, setTheme] = useState<InvoiceTheme>(() => {
+    if (typeof window === "undefined") return "A";
+    const saved = window.localStorage.getItem(INVOICE_THEME_KEY);
+    return saved === "D" || saved === "AD" ? saved : "A";
+  });
+  const [selectedId, setSelectedId] = useState("");
+  const [editId, setEditId] = useState("");
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    window.localStorage.setItem(INVOICE_THEME_KEY, theme);
+  }, [theme]);
+  useEffect(() => {
+    if (!editId) return;
+    const timer = window.setTimeout(() => setEditId(""), 0);
+    return () => window.clearTimeout(timer);
+  }, [editId]);
   const today = todayIso();
   const [period, setPeriod] = useState("This month");
   const [custom, setCustom] = useState<[string, string]>([addDays(today, -30), today]);
@@ -72,6 +91,74 @@ export function SalesInvoices(props: PageProps) {
 
   const byMode = [...PAY_MODES, "Credit"].map((mode) => ({ mode, value: sum(rows.filter((r) => r.payMode === mode), (r) => totalsOf(r).total) })).filter((entry) => entry.value > 0);
   const label = period === "Custom" || period === "All time" ? (period === "All time" ? "All time" : `${date(from)} to ${date(to)}`) : `${period}, ${date(from)} to ${date(to)}`;
+
+
+  const visibleRows = rows.filter((r) => {
+    const needle = query.trim().toLowerCase();
+    return !needle || [r.no, r.customer, r.status, r.payMode].some((v) => text(v).toLowerCase().includes(needle));
+  });
+  const selected = visibleRows.find((r) => r.id === selectedId) ?? visibleRows[0];
+  const customerOf = (row: Row) => (api.store.customers ?? []).find((c) => c.name === row.customer);
+  const themeToggle = (
+    <div className="ag-invoice-themes" role="tablist" aria-label="Sales invoice theme">
+      {([["A", "A Table"], ["D", "D Split Receipt"], ["AD", "A+D Combination"]] as [InvoiceTheme, string][]).map(([value, label]) => (
+        <button key={value} role="tab" aria-selected={theme === value} className={theme === value ? "ag-on" : ""} onClick={() => setTheme(value)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+  const receipt = selected ? (() => {
+    const totals = totalsOf(selected);
+    const due = dueOf(selected);
+    const customer = customerOf(selected);
+    const phone = text(customer?.phone).replace(/\D/g, "");
+    const waPhone = phone.length === 10 ? `91${phone}` : phone;
+    return (
+      <section className="ag-receipt" aria-label={`Invoice ${text(selected.no)} detail`}>
+        <header>
+          <div>
+            <span className="ag-id">{text(selected.no)}</span>
+            <h2>{text(selected.customer)}</h2>
+            <small>{[text(customer?.village), date(selected.date), text(selected.saleType)].filter(Boolean).join(" · ")}</small>
+          </div>
+          <Pill value={text(selected.status)} />
+        </header>
+        <table className="ag-table ag-receipt-lines">
+          <thead><tr><th>Item</th><th className="ag-r">Qty</th><th className="ag-r">Rate</th><th className="ag-r">GST</th><th className="ag-r">Amount</th></tr></thead>
+          <tbody>
+            {linesOf(selected).map((line, i) => (
+              <tr key={i}>
+                <td className="ag-strong">{line.product}</td>
+                <td className="ag-r ag-num">{num(line.qty)}</td>
+                <td className="ag-r ag-num">{money(line.rate)}</td>
+                <td className="ag-r ag-num">{num(line.gst)}%</td>
+                <td className="ag-r ag-num">{money(lineTaxable(line) + lineTax(line))}</td>
+              </tr>
+            ))}
+            {linesOf(selected).length === 0 && <tr><td colSpan={5}>No items on this bill</td></tr>}
+          </tbody>
+        </table>
+        <dl className="ag-receipt-totals">
+          <div><dt>Taxable</dt><dd>{money(totals.taxable)}</dd></div>
+          <div><dt>GST</dt><dd>{money(totals.tax)}</dd></div>
+          {num(selected.discount) > 0 && <div><dt>Discount</dt><dd>- {money(selected.discount)}</dd></div>}
+          {num(selected.freight) > 0 && <div><dt>Freight</dt><dd>{money(selected.freight)}</dd></div>}
+          <div className="ag-receipt-grand"><dt>Total</dt><dd>{money(totals.total)}</dd></div>
+          <div><dt>Paid ({text(selected.payMode) || "—"})</dt><dd className="ag-tone-good">{money(selected.paid)}</dd></div>
+          <div><dt>Balance</dt><dd className={due > 0 ? "ag-tone-bad" : ""}>{due > 0 ? money(due) : "Nil"}</dd></div>
+        </dl>
+        <div className="ag-receipt-actions">
+          <button className="ag-btn ag-btn-primary" disabled={due <= 0} onClick={() => go("receipts", true, { customer: text(selected.customer), amount: due, invoice: text(selected.no) })}>Collect</button>
+          <button className="ag-btn ag-btn-soft" onClick={() => { const doc = buildDoc("sales-invoices", selected, api.store); if (doc) ui.print(doc); }}>Print</button>
+          {waPhone ? (
+            <a className="ag-btn ag-btn-soft" target="_blank" rel="noreferrer" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${text(selected.customer)}, bill ${text(selected.no)} balance is ${money(due)}. Please pay when possible.`)}`}>WhatsApp</a>
+          ) : null}
+          <button className="ag-btn ag-btn-soft" onClick={() => { setEditId(selected.id); setTheme("A"); }}>Edit</button>
+        </div>
+      </section>
+    );
+  })() : <section className="ag-receipt"><Empty title="No invoice selected">Change the filters to see bills here.</Empty></section>;
 
   const above = (
     <section className="ag-sales-summary">
@@ -118,6 +205,7 @@ export function SalesInvoices(props: PageProps) {
 
   const toolbarExtra = (
     <>
+      {themeToggle}
       <select aria-label="Period" className="ag-filter" value={period} onChange={(event) => setPeriod(event.target.value)}>
         {PERIODS.map((option) => (
           <option key={option}>{option}</option>
@@ -145,16 +233,82 @@ export function SalesInvoices(props: PageProps) {
     </>
   );
 
+  if (theme === "A") {
+    return (
+      <RecordsScreen
+        {...props}
+        module={moduleById("sales-invoices")}
+        filter={filter}
+        filterLabel={label}
+        above={above}
+        toolbarExtra={toolbarExtra}
+        openEditId={editId}
+        primary={{ label: "New sale", onClick: () => go("new-sale") }}
+      />
+    );
+  }
+
+  // D Split Receipt and A+D Combination share the summary and filters above;
+  // D lists bills as cards, A+D keeps the A table beside the D receipt.
   return (
-    <RecordsScreen
-      {...props}
-      module={moduleById("sales-invoices")}
-      filter={filter}
-      filterLabel={label}
-      above={above}
-      toolbarExtra={toolbarExtra}
-      primary={{ label: "New sale", onClick: () => go("new-sale") }}
-    />
+    <>
+      <header className="ag-page-head">
+        <div>
+          <h1>Sales invoices</h1>
+          <p>Every bill you have raised. {label}.</p>
+        </div>
+        <button className="ag-btn ag-btn-primary" onClick={() => go("new-sale")}>+ New sale</button>
+      </header>
+      {above}
+      <div className="ag-invoice-toolbar">
+        {toolbarExtra}
+        <input className="ag-filter ag-invoice-search" aria-label="Search sales invoices" placeholder="Search invoice or farmer" value={query} onChange={(e) => setQuery(e.target.value)} />
+      </div>
+      <div className={theme === "D" ? "ag-invoice-split" : "ag-invoice-combo"}>
+        {theme === "D" ? (
+          <section className="ag-invoice-list" aria-label="Invoices">
+            {visibleRows.length === 0 && <Empty title="No invoices">No bills match these filters.</Empty>}
+            {visibleRows.map((row) => (
+              <button key={row.id} className={`ag-invoice-card${selected?.id === row.id ? " ag-on" : ""}`} onClick={() => setSelectedId(row.id)}>
+                <span className="ag-avatar ag-avatar-soft">{text(row.customer).slice(0, 1)}</span>
+                <span className="ag-two ag-grow">
+                  <b>{text(row.customer)}</b>
+                  <small>{text(row.no)} · {date(row.date)} · {text(customerOf(row)?.village) || text(row.saleType)}</small>
+                </span>
+                <span className="ag-two ag-invoice-card-money">
+                  <b className="ag-num">{money(totalsOf(row).total)}</b>
+                  <small className={dueOf(row) > 0 ? "ag-tone-bad" : "ag-tone-good"}>{dueOf(row) > 0 ? `${money(dueOf(row))} due` : "Paid"}</small>
+                </span>
+                <Pill value={text(row.status)} />
+              </button>
+            ))}
+          </section>
+        ) : (
+          <section className="ag-card ag-table-card ag-invoice-combo-table" aria-label="Invoices table">
+            <div className="ag-table-scroll">
+              <table className="ag-table">
+                <thead><tr><th>Invoice</th><th>Customer</th><th>Date</th><th>Paid by</th><th className="ag-r">Amount</th><th className="ag-r">Balance</th><th>Status</th></tr></thead>
+                <tbody>
+                  {visibleRows.map((row) => (
+                    <tr key={row.id} className={selected?.id === row.id ? "ag-row-on" : ""} onClick={() => setSelectedId(row.id)}>
+                      <td><span className="ag-id">{text(row.no)}</span><br /><small>{text(row.saleType)}</small></td>
+                      <td className="ag-strong">{text(row.customer)}<br /><small>{text(customerOf(row)?.village)}</small></td>
+                      <td>{date(row.date)}</td>
+                      <td>{text(row.payMode)}</td>
+                      <td className="ag-r ag-num ag-strong">{money(totalsOf(row).total)}</td>
+                      <td className={`ag-r ag-num ${dueOf(row) > 0 ? "ag-tone-bad" : ""}`}>{dueOf(row) > 0 ? money(dueOf(row)) : "Nil"}</td>
+                      <td><Pill value={text(row.status)} /></td>
+                    </tr>
+                  ))}
+                  {visibleRows.length === 0 && <tr><td colSpan={7}>No bills match these filters.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+        {receipt}
+      </div>
+    </>
   );
 }
 
