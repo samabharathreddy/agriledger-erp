@@ -363,7 +363,7 @@ export function SalesInvoices(props: PageProps) {
               <td className="ag-check-col" onClick={e=>e.stopPropagation()}><input type="checkbox" aria-label={`Select ${text(row.no)}`} checked={checked.includes(row.id)}
                 onChange={e=>setChecked(e.target.checked?[...checked,row.id]:checked.filter(id=>id!==row.id))}/></td>
               {INVOICE_COLUMNS.filter(c=>columns.includes(c.key)).map(col=>(
-                <td key={col.key} className={col.right?"ag-r":""}>{cellFor(row,col.key)}</td>))}
+                <td key={col.key} className={`ag-cell-${col.key}${col.right?" ag-r":""}`}>{cellFor(row,col.key)}</td>))}
             </tr>))}
           {pageRows.length===0 && <tr><td colSpan={columns.length+1}><Empty title="No invoices">No bills match these filters.</Empty></td></tr>}
         </tbody></table></div>
