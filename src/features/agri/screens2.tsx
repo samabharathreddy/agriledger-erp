@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Building2, ChevronLeft, ChevronRight, CreditCard, Download, Ellipsis, HandCoins, Landmark, LayoutGrid, MapPin, Pencil, Phone, Printer, Search, Settings2, ShoppingCart, Sprout, Wallet } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Building2, CalendarDays, ChevronLeft, ChevronRight, Download, Ellipsis, HandCoins, Landmark, LayoutGrid, MapPin, Pencil, Phone, Printer, Search, Settings2, ShoppingCart, Sprout, Wallet } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, num, seasonOf, sum, text, todayIso, totalsOf } from "./format";
 import { PAY_MODES, moduleById } from "./modules";
@@ -56,7 +56,26 @@ const avatarTone = (name:string) => [...name].reduce((a,c)=>a+c.charCodeAt(0),0)
 const maskedPhone = (phone:unknown) => { const d=text(phone).replace(/\D/g,""); return d.length>=6 ? `${d.slice(0,6)}xxxx` : text(phone); };
 const itemsSummary = (row:Row) => { const lines=linesOf(row); if(!lines.length) return text(row.saleType); const names=lines.slice(0,2).map(l=>l.product.replace(/\s*\(.*\)/,"").split(" ").slice(0,2).join(" ")).join(", "); const qty=lines.reduce((a,l)=>a+num(l.qty),0); return `${names} • ${qty} bags`; };
 
-type InvoiceTheme = "A" | "D" | "AD";
+/** Original UPI mark: navy UPI wordmark with the orange/green NPCI chevrons. */
+export function UpiIcon({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size * 1.7} height={size} viewBox="0 0 68 40" role="img" aria-label="UPI" className="ag-upi-icon">
+      <rect width="68" height="40" rx="7" fill="white" />
+      <text x="7" y="27" fontFamily="Arial, sans-serif" fontSize="19" fontWeight="800" fontStyle="italic" fill="navy">UPI</text>
+      <path d="M45 8 L57 20 L45 32 L50 20 Z" fill="orange" />
+      <path d="M54 8 L66 20 L54 32 L59 20 Z" fill="green" />
+    </svg>
+  );
+}
+
+type InvoiceTheme = "A" | "D" | "AD" | "B" | "C";
+const INVOICE_THEMES: { value: InvoiceTheme; name: string }[] = [
+  { value: "A", name: "A · Best Table" },
+  { value: "D", name: "D · Split Receipt" },
+  { value: "AD", name: "A+D · Combination" },
+  { value: "B", name: "B · Farmer Balance First" },
+  { value: "C", name: "C · Timeline" },
+];
 const INVOICE_THEME_KEY = "agriledger-sales-invoice-theme";
 
 export function SalesInvoices(props: PageProps) {
@@ -64,7 +83,7 @@ export function SalesInvoices(props: PageProps) {
   const [theme, setTheme] = useState<InvoiceTheme>(() => {
     if (typeof window === "undefined") return "A";
     const saved = window.localStorage.getItem(INVOICE_THEME_KEY);
-    return saved === "D" || saved === "AD" ? saved : "A";
+    return INVOICE_THEMES.some((t) => t.value === saved) ? (saved as InvoiceTheme) : "A";
   });
   const [selectedId, setSelectedId] = useState("");
   const [editId, setEditId] = useState("");
@@ -76,11 +95,12 @@ export function SalesInvoices(props: PageProps) {
       return valid.length ? valid : DEFAULT_INVOICE_COLUMNS; } catch { return DEFAULT_INVOICE_COLUMNS; }
   });
   const [gridSettings, setGridSettings] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [printPreview, setPrintPreview] = useState(false);
   const [sort, setSort] = useState<{key:InvoiceColumn;dir:1|-1}>({key:"date",dir:-1});
   const [page, setPage] = useState(1);
   const [checked, setChecked] = useState<string[]>([]);
   useEffect(()=>{ window.localStorage.setItem(INVOICE_COLUMNS_KEY, JSON.stringify(columns)); },[columns]);
-  useEffect(()=>{ setPage(1); },[query,period,payMode,saleType,status,theme]);
   useEffect(() => {
     window.localStorage.setItem(INVOICE_THEME_KEY, theme);
   }, [theme]);
@@ -94,6 +114,7 @@ export function SalesInvoices(props: PageProps) {
   const [custom, setCustom] = useState<[string, string]>([addDays(today, -30), today]);
   const [payMode, setPayMode] = useState("All");
   const [saleType, setSaleType] = useState("All"); const [status,setStatus]=useState("All");
+  useEffect(()=>{ setPage(1); },[query,period,payMode,saleType,status,theme]);
 
   const [from, to] = period === "Custom" ? custom : rangeOf(period, today);
   const filter = useCallback(
@@ -138,13 +159,12 @@ export function SalesInvoices(props: PageProps) {
   const selected = visibleRows.find((r) => r.id === selectedId) ?? visibleRows[0];
   const customerOf = (row: Row) => (api.store.customers ?? []).find((c) => c.name === row.customer);
   const themeToggle = (
-    <div className="ag-invoice-themes" role="tablist" aria-label="Sales invoice theme">
-      {([["A", "A Table"], ["D", "D Split Receipt"], ["AD", "A+D Combination"]] as [InvoiceTheme, string][]).map(([value, label]) => (
-        <button key={value} role="tab" aria-selected={theme === value} className={theme === value ? "ag-on" : ""} onClick={() => setTheme(value)}>
-          {label}
-        </button>
-      ))}
-    </div>
+    <label className="ag-theme-dropdown">
+      <span>Theme</span>
+      <select aria-label="Sales invoice theme" value={theme} onChange={(e) => setTheme(e.target.value as InvoiceTheme)}>
+        {INVOICE_THEMES.map((t) => <option key={t.value} value={t.value}>{t.name}</option>)}
+      </select>
+    </label>
   );
   const receipt = selected ? (() => {
     const totals = totalsOf(selected);
@@ -206,7 +226,7 @@ export function SalesInvoices(props: PageProps) {
     {label:"TOTAL RECEIVED",value:received,icon:Wallet,tone:"teal",note:`${rows.length} invoices`,sub:change!==null?`${change>=0?"↑":"↓"} ${Math.abs(change)}% vs period before`:""},
     {label:"BALANCE OUTSTANDING",value:balance,icon:HandCoins,tone:"orange",note:`${pendingFarmers} farmers pending`,sub:`${rows.filter(r=>dueOf(r)>0).length} bills due`},
     {label:"CASH",value:modeReceived("Cash"),icon:Banknote,tone:"green",note:pct(modeReceived("Cash")),sub:""},
-    {label:"UPI",value:modeReceived("UPI"),icon:CreditCard,tone:"violet",note:pct(modeReceived("UPI")),sub:""},
+    {label:"UPI",value:modeReceived("UPI"),icon:null,tone:"violet",note:pct(modeReceived("UPI")),sub:""},
     {label:"BANK TRANSFER",value:modeReceived("Bank transfer"),icon:Landmark,tone:"blue",note:pct(modeReceived("Bank transfer")),sub:""},
     {label:"CREDIT SALES",value:sum(creditRows,r=>totalsOf(r).total),icon:Building2,tone:"amber",note:`${creditRows.length} invoices • On credit`,sub:"View all →"},
   ];
@@ -214,7 +234,7 @@ export function SalesInvoices(props: PageProps) {
     <section className="ag-sales-kpis" aria-label="Sales summary">
       {kpis.map(k=>{ const Icon=k.icon; return (
         <article key={k.label} className={`ag-sales-kpi ag-kpi-${k.tone}`}>
-          <span className="ag-sales-kpi-icon"><Icon size={22}/></span>
+          <span className="ag-sales-kpi-icon">{Icon ? <Icon size={17}/> : <UpiIcon size={17}/>}</span>
           <span>{k.label}</span><b>{money(k.value)}</b><small>{k.note}</small>
           {k.sub && <em>{k.sub}</em>}
         </article>);})}
@@ -241,10 +261,10 @@ export function SalesInvoices(props: PageProps) {
     switch(key){
       case "invoice": return <><span className="ag-id">{text(row.no)}</span><small>{itemsSummary(row)}</small></>;
       case "farmer": return <span className="ag-farmer-cell"><span className={`ag-farmer-avatar ag-av-${avatarTone(text(row.customer))}`}>{initialsOf(text(row.customer))}</span><span className="ag-two"><b>{text(row.customer)}</b><small>{maskedPhone(customer?.phone)}</small></span></span>;
-      case "village": return <span className="ag-village"><MapPin size={14}/>{text(customer?.village)||"—"}</span>;
+      case "village": return <span className="ag-village"><span className="ag-village-pin"><MapPin size={12} fill="currentColor"/></span>{text(customer?.village)||"—"}</span>;
       case "phone": return maskedPhone(customer?.phone)||"—";
       case "date": return <span className="ag-two"><span>{date(row.date)}</span><small>{text(row.time)||text(row.saleType)}</small></span>;
-      case "payment": return <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)||"—"}</span>;
+      case "payment": return text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><UpiIcon size={15}/></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)||"—"}</span>;
       case "amount": return <b className="ag-num">{money(totals.total)}</b>;
       case "paid": return <span className="ag-num">{money(row.paid)}</span>;
       case "balance": return <span className={`ag-num ${due>0?"ag-tone-bad":""}`}>{due>0?money(due):"₹0"}</span>;
@@ -291,6 +311,84 @@ export function SalesInvoices(props: PageProps) {
       </footer>
     </section>
   );
+  const [calMonth, setCalMonth] = useState(() => today.slice(0, 7));
+  const calDays = (() => {
+    const [y, m] = calMonth.split("-").map(Number);
+    const first = new Date(y, m - 1, 1);
+    const start = addDays(`${calMonth}-01`, -((first.getDay() + 6) % 7));
+    return Array.from({ length: 42 }, (_, i) => addDays(start, i));
+  })();
+  const shiftMonth = (n: number) => {
+    const [y, m] = calMonth.split("-").map(Number);
+    const d = new Date(y, m - 1 + n, 1);
+    setCalMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+  };
+  const pickDay = (day: string) => {
+    setPeriod("Custom");
+    setCustom((prev) => (day < prev[0] || prev[0] !== prev[1] ? [day, day] : [prev[0], day]));
+  };
+  const smallCalendar = (
+    <span className="ag-small-cal-wrap">
+      <button type="button" className="ag-small-cal-btn" aria-label="Choose dates" onClick={() => setCalendarOpen((v) => !v)}>
+        <CalendarDays size={15} /> {date(from)} – {date(to)}
+      </button>
+      {calendarOpen && (
+        <div className="ag-small-cal" role="dialog" aria-label="Small calendar">
+          <header>
+            <button type="button" aria-label="Previous month" onClick={() => shiftMonth(-1)}><ChevronLeft size={15} /></button>
+            <b>{new Date(`${calMonth}-02`).toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</b>
+            <button type="button" aria-label="Next month" onClick={() => shiftMonth(1)}><ChevronRight size={15} /></button>
+          </header>
+          <div className="ag-small-cal-week">{["Mo","Tu","We","Th","Fr","Sa","Su"].map((d) => <span key={d}>{d}</span>)}</div>
+          <div className="ag-small-cal-days">
+            {calDays.map((day) => (
+              <button key={day} type="button"
+                className={`${day.slice(0,7) !== calMonth ? "ag-dim " : ""}${day >= from && day <= to ? "ag-in-range " : ""}${day === today ? "ag-today" : ""}`}
+                onClick={() => pickDay(day)}>{Number(day.slice(8))}</button>
+            ))}
+          </div>
+          <footer>
+            <button type="button" onClick={() => { setPeriod("Today"); setCalendarOpen(false); }}>Today</button>
+            <button type="button" onClick={() => { setPeriod("This month"); setCalendarOpen(false); }}>This month</button>
+            <button type="button" className="ag-cal-done" onClick={() => setCalendarOpen(false)}>Done</button>
+          </footer>
+        </div>
+      )}
+    </span>
+  );
+  const printListPreview = printPreview && (
+    <Modal title="Print list — Sales Invoices" onClose={() => setPrintPreview(false)}
+      footer={<>
+        <button className="ag-btn ag-btn-soft" onClick={() => setPrintPreview(false)}>Close</button>
+        <button className="ag-btn ag-btn-primary" onClick={() => { setPrintPreview(false); ui.print({
+          title: "Sales Invoices", date: label,
+          meta: [["Invoices", String(visibleRows.length)], ["Received", money(received)], ["Balance", money(balance)]],
+          lines: visibleRows.map((r) => ({ product: `${text(r.no)} · ${text(r.customer)} · ${text(customerOf(r)?.village)}`, qty: 1, unit: "", rate: totalsOf(r).total, gst: 0 })),
+          total, paid: received,
+        }); }}><Printer size={16} /> Print now</button>
+      </>}>
+      <div className="ag-print-preview">
+        <header><div><b>Sales Invoices</b><small>{label} · {visibleRows.length} invoices</small></div>
+          <div className="ag-print-totals"><span>Received <b>{money(received)}</b></span><span>Balance <b className="ag-tone-bad">{money(balance)}</b></span></div></header>
+        <table className="ag-table"><thead><tr><th>Invoice</th><th>Farmer</th><th>Village</th><th>Date</th><th>Payment</th><th className="ag-r">Amount</th><th className="ag-r">Balance</th><th>Status</th></tr></thead>
+          <tbody>{visibleRows.map((r) => (
+            <tr key={r.id}><td className="ag-id">{text(r.no)}</td><td>{text(r.customer)}</td>
+              <td><span className="ag-village"><span className="ag-village-pin"><MapPin size={11} fill="currentColor" /></span>{text(customerOf(r)?.village) || "—"}</span></td>
+              <td>{date(r.date)}</td><td>{text(r.payMode) === "UPI" ? <UpiIcon size={14} /> : text(r.payMode)}</td>
+              <td className="ag-r ag-num">{money(totalsOf(r).total)}</td><td className="ag-r ag-num">{dueOf(r) > 0 ? money(dueOf(r)) : "₹0"}</td>
+              <td>{text(r.status)}</td></tr>))}
+            {visibleRows.length === 0 && <tr><td colSpan={8}>No invoices in this list.</td></tr>}
+          </tbody></table>
+      </div>
+    </Modal>
+  );
+  const pageHead = (
+    <header className="ag-page-head"><div><h1>Sales Invoices</h1><p>Home / Sales / <b>Sales Invoices</b> · {label}</p></div>
+      <span className="ag-head-actions">
+        <button className="ag-btn ag-btn-soft" onClick={() => setPrintPreview(true)}><Printer size={16} /> Print list</button>
+        <button className="ag-btn ag-btn-primary" onClick={() => go("new-sale")}>+ New Invoice</button>
+      </span></header>
+  );
   const toolbarExtra = (
     <div className="ag-sales-filterbar">
       <div className="ag-status-tabs" role="tablist" aria-label="Invoice status">
@@ -300,8 +398,7 @@ export function SalesInvoices(props: PageProps) {
       </div>
       <label className="ag-grid-search"><Search size={16}/><input aria-label="Search sales invoices" placeholder="Search invoice, farmer, village..." value={query} onChange={e=>setQuery(e.target.value)}/></label>
       <select aria-label="Period" className="ag-filter" value={period} onChange={e=>setPeriod(e.target.value)}>{PERIODS.map(o=><option key={o}>{o}</option>)}</select>
-      {period==="Custom"&&<span className="ag-daterange"><input type="date" aria-label="From date" value={custom[0]} max={custom[1]} onChange={e=>setCustom([e.target.value,custom[1]])}/><span>to</span>
-        <input type="date" aria-label="To date" value={custom[1]} min={custom[0]} onChange={e=>setCustom([custom[0],e.target.value])}/></span>}
+      {smallCalendar}
       <select aria-label="Sale type" className="ag-filter" value={saleType} onChange={e=>setSaleType(e.target.value)}>
         <option value="All">Filters</option><option>Retail</option><option>Wholesale</option></select>
       <select aria-label="Paid by" className="ag-filter" value={payMode} onChange={e=>setPayMode(e.target.value)}>
@@ -316,12 +413,47 @@ export function SalesInvoices(props: PageProps) {
     </div>
   );
 
-  if (theme === "A") {
+  if (theme === "A" || theme === "B" || theme === "C") {
     if (editId) return <RecordsScreen {...props} module={moduleById("sales-invoices")} filter={filter} filterLabel={label} above={above} toolbarExtra={toolbarExtra} openEditId={editId} primary={{label:"New sale",onClick:()=>go("new-sale")}} />;
+    const balanceFirst = [...visibleRows].sort((a, b) => dueOf(b) - dueOf(a));
+    const groups: [string, Row[]][] = [
+      ["Today", visibleRows.filter((r) => text(r.date) === today)],
+      ["Yesterday", visibleRows.filter((r) => text(r.date) === addDays(today, -1))],
+      ["This week", visibleRows.filter((r) => text(r.date) < addDays(today, -1) && text(r.date) >= addDays(today, -7))],
+      ["Older", visibleRows.filter((r) => text(r.date) < addDays(today, -7))],
+    ];
+    const billCard = (row: Row) => {
+      const customer = customerOf(row); const due = dueOf(row);
+      const phone = text(customer?.phone).replace(/\D/g, ""); const wa = phone.length === 10 ? `91${phone}` : phone;
+      return (
+        <article key={row.id} className={`ag-bill-card${selected?.id === row.id ? " ag-on" : ""}`} onClick={() => setSelectedId(row.id)}>
+          <span className={`ag-farmer-avatar ag-av-${avatarTone(text(row.customer))}`}>{initialsOf(text(row.customer))}</span>
+          <span className="ag-two ag-grow"><b>{text(row.customer)}</b>
+            <small className="ag-village"><span className="ag-village-pin"><MapPin size={11} fill="currentColor" /></span>{text(customer?.village) || "—"} · {text(row.no)} · {date(row.date)}</small></span>
+          <span className="ag-two ag-invoice-card-money"><b className="ag-num">{money(totalsOf(row).total)}</b>
+            <small className={due > 0 ? "ag-tone-bad" : "ag-tone-good"}>{due > 0 ? `${money(due)} due` : "Paid"}</small></span>
+          <span className="ag-row-actions" onClick={(e) => e.stopPropagation()}>
+            <button className="ag-collect-btn" disabled={due <= 0} onClick={() => go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) })}>Collect</button>
+            {wa && due > 0 ? <a aria-label="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><Phone size={15} /></a> : null}
+            <button aria-label={`Print ${text(row.no)}`} onClick={() => { const doc = buildDoc("sales-invoices", row, api.store); if (doc) ui.print(doc); }}><Printer size={16} /></button>
+          </span>
+        </article>
+      );
+    };
     return (<>
-      <header className="ag-page-head"><div><h1>Sales Invoices</h1><p>Home / Sales / <b>Sales Invoices</b> · {label}</p></div>
-        <button className="ag-btn ag-btn-primary" onClick={()=>go("new-sale")}>+ New Invoice</button></header>
-      {above}{toolbarExtra}{salesGrid()}
+      {pageHead}{above}{toolbarExtra}
+      {theme === "A" && salesGrid()}
+      {theme === "B" && <section className="ag-bill-cards" aria-label="Farmer balance first">
+        {balanceFirst.length === 0 ? <Empty title="No invoices">No bills match these filters.</Empty> : balanceFirst.map(billCard)}
+      </section>}
+      {theme === "C" && <section aria-label="Invoice timeline">
+        {groups.filter(([, list]) => list.length).map(([name, list]) => (
+          <div key={name} className="ag-timeline-group"><h3>{name} <span>{list.length} bills · {money(sum(list, (r) => totalsOf(r).total))}</span></h3>
+            <div className="ag-bill-cards">{list.map(billCard)}</div></div>
+        ))}
+        {visibleRows.length === 0 && <Empty title="No invoices">No bills match these filters.</Empty>}
+      </section>}
+      {printListPreview}
     </>);
   }
 
@@ -329,13 +461,7 @@ export function SalesInvoices(props: PageProps) {
   // D lists bills as cards, A+D keeps the A table beside the D receipt.
   return (
     <>
-      <header className="ag-page-head">
-        <div>
-          <h1>Sales invoices</h1>
-          <p>Every bill you have raised. {label}.</p>
-        </div>
-        <button className="ag-btn ag-btn-primary" onClick={() => go("new-sale")}>+ New sale</button>
-      </header>
+      {pageHead}
       {above}
       {toolbarExtra}
       <div className={theme === "D" ? "ag-invoice-split" : "ag-invoice-combo"}>
@@ -360,6 +486,7 @@ export function SalesInvoices(props: PageProps) {
         ) : salesGrid()}
         {receipt}
       </div>
+      {printListPreview}
     </>
   );
 }
