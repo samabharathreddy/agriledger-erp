@@ -1,7 +1,7 @@
 import { Banknote, CalendarDays, ChevronDown, Clock3, CreditCard, ImagePlus, Landmark, NotebookText, Plus, Printer, Save, Search, Settings, Share2, Smartphone, Trash2, UserPlus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { date, daysUntil, linesOf, live, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
-import { CATEGORIES, GST_RATES, PAY_MODES, UNITS } from "./modules";
+import { GST_RATES, PAY_MODES, UNITS } from "./modules";
 import { buildDoc } from "./print";
 import type { PrintDoc } from "./print";
 import type { ScreenProps } from "./shell";
@@ -74,7 +74,7 @@ const OPEN = "open-bills";
 /** Invoice series letter per kind: Fertilizer F, Pesticide P, Seed S, Other G, no mixed series.
  *  Full number carries the season, e.g. RAB-26-27F-0001 / RAB-26-27P-0001 / RAB-26-27S-0001,
  *  each series with its own counter. */
-const SERIES: Record<string, string> = { Fertilizer: "F", Pesticide: "P", Seed: "S", Other: "G", All: "M" };
+const SERIES: Record<string, string> = { Fertilizer: "F", Pesticide: "P", Seed: "S" };
 const seasonBaseOf = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`);
   const m = d.getMonth() + 1;
@@ -269,11 +269,20 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
    * series; the bill discount is shared between them in proportion to value.
    */
   const interestAmt = bill.interestKind === "%" ? round2(((gross - billDiscount) * num(bill.interest)) / 100) : bill.interestKind === "₹" ? num(bill.interest) : 0;
-  const groups = CATEGORIES.filter((kind) => items.some((item) => kindOf(item.product) === kind)); // series always F/P/S by category
+  // Invoice logic (not shown on screen): F/P/S series only, no M/G.
+  // "Other" lines ride on the first F/P/S invoice present, or F when alone.
+  // With separate invoices off, everything goes on the first category's series.
+  const present = ["Fertilizer", "Pesticide", "Seed"].filter((kind) => items.some((item) => kindOf(item.product) === kind));
+  const groups = items.length === 0 ? [] : split ? (present.length ? present : ["Fertilizer"]) : [present[0] ?? "Fertilizer"];
   const numbered: Row[] = [...invoices];
-  const partsBase = groups.map((kind) => {
-    const own = kind === "All" ? items : items.filter((item) => kindOf(item.product) === kind);
-    const series = `${seasonBaseOf(bill.date)}${SERIES[kind] ?? "M"}`;
+  const partsBase = groups.map((kind, groupIndex) => {
+    const own = !split
+      ? items
+      : items.filter((item) => {
+          const ownKind = kindOf(item.product);
+          return ownKind === kind || (ownKind === "Other" && groupIndex === 0);
+        });
+    const series = `${seasonBaseOf(bill.date)}${SERIES[kind]}`;
     const no = nextNumber(numbered, "no", series);
     numbered.push({ id: no, no });
     const partGross = grossOf(own);
@@ -354,6 +363,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const check = (): string => {
     if (items.length === 0) return "Add at least one product to the bill.";
     if (items.some((item) => num(item.qty) <= 0)) return "Quantity must be more than zero on every line.";
+    const noBatch = items.find((item) => !text(item.batch).trim());
+    if (noBatch) return `Batch no. is missing for ${noBatch.product}. Select or type the batch no. in its row.`;
     if (overStock.length) return `Only ${num(find(overStock[0].product)?.stock)} of ${overStock[0].product} in stock. Reduce the quantity.`;
     if (expiredLine) return `${expiredLine.product} has an expiry date in the past. Expired stock cannot be sold.`;
     if (aboveMrp.length) return `${aboveMrp[0].product} is priced above its MRP of ${money(find(aboveMrp[0].product)?.mrp)}. Selling above MRP is not allowed.`;
@@ -386,7 +397,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       status: part.paid >= part.total ? "Paid" : part.paid === 0 ? "Credit" : "Partial",
       // Invoices saved from one bill share this id, so they can be traced back together.
       billGroup: bill.id,
-      billType: part.category === "All" ? "Combined" : part.category,
+      billType: part.category,
       notes: (bill.description ?? "").trim(),
     }));
     rows.forEach((row) => api.create("sales-invoices", row));
@@ -713,7 +724,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                               <b>{text(product.name)}</b>
                               <small>
                                 {productSubline(product)}, {text(product.packSize)}{text(product.brand) ? ` · ${text(product.brand)}` : ""} · GST {num(product.gst)}%
-                                {batchesOf(text(product.name))[0] ? ` · Batch ${text(batchesOf(text(product.name))[0].batchNo)} · Exp ${date(batchesOf(text(product.name))[0].expiryDate)}` : ""}
+                                {batchesOf(text(product.name))[0] ? ` · Batch no. ${text(batchesOf(text(product.name))[0].batchNo)} · Exp ${date(batchesOf(text(product.name))[0].expiryDate)}` : " · Batch no. to add in row"}
                               </small>
                             </span>
                             <small className={none ? "ag-tone-bad" : num(product.stock) <= num(product.reorder) ? "ag-tone-warn" : ""}>
@@ -844,7 +855,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                       />
                     </td>
                     <td>
-                      <input aria-label={`Batch number of ${item.product}`} list={listId} value={item.batch} placeholder="Batch" onChange={(event) => patch(index, { batch: event.target.value, ...fromBatch(item.product, event.target.value) })} />
+                      <input aria-label={`Batch number of ${item.product}`} list={listId} value={item.batch} placeholder="Batch no." onChange={(event) => patch(index, { batch: event.target.value, ...fromBatch(item.product, event.target.value) })} />
                       <datalist id={listId}>
                         {batchesOf(item.product).map((b) => (
                           <option key={b.id} value={text(b.batchNo)}>

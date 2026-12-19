@@ -100,6 +100,7 @@ const batches: Row[] = [
   { id: "b12", product: "MOP 0:0:60", batchNo: "IPL-M-2606", mfgDate: d(-170), expiryDate: d(560), qty: 22, purchaseRate: 1520, mrp: 1700, supplier: "GreenGrow Distributors", rack: "Godown A3" },
   { id: "b13", product: "Gromor NPK 10:26:26", batchNo: "CR-N-2607", mfgDate: d(-130), expiryDate: d(600), qty: 56, purchaseRate: 1330, mrp: 1470, supplier: "GreenGrow Distributors", rack: "Godown A2" },
   { id: "b14", product: "Zinc sulphate 21%", batchNo: "CR-Z-2606", mfgDate: d(-165), expiryDate: d(565), qty: 34, purchaseRate: 520, mrp: 640, supplier: "GreenGrow Distributors", rack: "Rack B1" },
+  { id: "b15", product: "RCH 659 BG-II cotton", batchNo: "RS-RCH659-26K", lotNo: "LOT-RCH659", mfgDate: d(-90), expiryDate: d(270), qty: 0, purchaseRate: 790, mrp: 901, supplier: "Rasi Seeds", rack: "Rack S2" },
 ];
 
 const customers: Row[] = [
