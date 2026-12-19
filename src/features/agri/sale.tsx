@@ -432,7 +432,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         {bills.map((entry, index) => (
           <div key={entry.id} className={`ag-bl-tab ${entry.id === bill.id ? "ag-on" : ""}`}>
             <button role="tab" aria-selected={entry.id === bill.id} onClick={() => { setActiveId(entry.id); setError(""); }}>
-              <b>Bill {index + 1}</b>
+              <b>Sale #{index + 1}</b>
               <span>{entry.billTo || (entry.customer === "Walk-in customer" ? "Counter sale" : entry.customer)}</span>
               <em className="ag-num">{money(tabTotal(entry))}</em>
             </button>
