@@ -1906,3 +1906,12 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-bl-farmer-option em{font-size:12.5px;padding:4px 9px;border-radius:999px;background:#e7f6ee}
 .ag-bl-farmer-option em.ag-bl-due{background:#fdecea}
 @media print{.ag-sheet{font-size:11px}.ag-sheet-sign{margin-top:28px}.ag-sheet + .ag-sheet{break-before:auto}}
+
+/* Sale Bill: force dashboard cream background (not white) */
+.ag-app:has(.ag-bl),
+.ag-main:has(.ag-bl),
+.ag-content:has(.ag-bl),
+.ag-page:has(> .ag-bl){background:linear-gradient(180deg,#f8eedb 0%,#f6ead2 55%,#f3e2c6 100%)!important;background-color:#f6ead2!important}
+.ag-main:has(.ag-bl) .ag-top{background:#f8eedb!important;border-bottom-color:#e7d3ae!important}
+.ag-bl{background:transparent!important}
+.ag-bl .ag-bl-sheet{background:#fffdf8!important}
