@@ -1669,3 +1669,39 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
   .ag-grid-scroll{overflow-x:auto}
   .ag-sales-grid{min-width:860px}
 }
+
+/* Sales words dark + bold: no dull/grey text anywhere on the page */
+.ag-sales-head-d4 h1{color:#0b1f24;font-weight:900}
+.ag-sales-head-d4 .ag-sales-head-main p{color:#1e293b;font-weight:700}
+.ag-d4-label{color:#334155;font-weight:800}
+.ag-d4-fy small{color:#334155;font-weight:800}
+.ag-d4-fy select{color:#0b1f24;font-weight:900}
+.ag-d4-btn{font-weight:800}
+.ag-sales-kpi-text>span{color:#1e293b;font-weight:900}
+.ag-sales-kpi b{color:#0b1f24;font-weight:900}
+.ag-kpi-orange b{color:#9a3412}.ag-kpi-amber b{color:#9f1239}
+.ag-sales-kpi small{color:#334155;font-weight:700}
+.ag-kpi-deep b{color:#ffffff}
+.ag-kpi-deep small,.ag-kpi-deep .ag-sales-kpi-text>span{color:#e6fff7;font-weight:800}
+.ag-payment-split-rows small{color:#1e293b;font-weight:800}
+.ag-payment-split-rows b{color:#0b1f24;font-weight:900}
+.ag-payment-split-rows em{color:#334155;font-weight:700;font-style:normal}
+.ag-status-tabs button{color:#1e293b;font-weight:800}
+.ag-sales-filterbar,.ag-sales-filterbar button,.ag-sales-filterbar select,.ag-sales-filterbar input{color:#0f172a;font-weight:700}
+.ag-sales-filterbar input::placeholder{color:#475569;font-weight:600}
+.ag-sales-grid th{color:#0f2e2a;font-weight:900}
+.ag-sales-grid td{color:#0f172a;font-weight:650}
+.ag-sales-grid td small{color:#334155;font-weight:650}
+.ag-cell-invoice b,.ag-cell-farmer b{color:#0b1f24;font-weight:850}
+.ag-cell-village .ag-village{color:#1e293b;font-weight:750}
+.ag-cell-amount,.ag-cell-balance,.ag-cell-paid{color:#0b1f24;font-weight:850}
+.ag-pay-pill{font-weight:850}
+.ag-status-pill{font-weight:850}
+.ag-status-pill{background:#bbf7d0;color:#14532d}
+.ag-status-pill.ag-status-partial{background:#e9d5ff;color:#581c87}
+.ag-status-pill.ag-status-credit{background:#fecdd3;color:#881337}
+.ag-status-pill.ag-status-cancelled{background:#d1d5db;color:#111827}
+.ag-collect-btn{font-weight:850}
+.ag-grid-foot,.ag-grid-foot button,.ag-per-page{color:#0f172a;font-weight:750}
+.ag-invoice-card{color:#0f172a;font-weight:650}
+.ag-invoice-card small{color:#334155;font-weight:650}
