@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Building2, CalendarDays, ChevronLeft, ChevronRight, Download, Ellipsis, HandCoins, Landmark, LayoutGrid, MapPin, Pencil, Phone, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Building2, CalendarDays, ChevronLeft, ChevronRight, Download, Ellipsis, EllipsisVertical, Clock3, HandCoins, Landmark, LayoutGrid, MapPin, Pencil, Phone, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, num, seasonOf, sum, text, todayIso, totalsOf } from "./format";
 import { PAY_MODES, moduleById } from "./modules";
@@ -108,7 +108,7 @@ export function SalesInvoices(props: PageProps) {
   const [printPreview, setPrintPreview] = useState(false);
   const [modesOpen, setModesOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
-  useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 30000); return () => window.clearInterval(t); }, []);
+  useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(t); }, []);
   const [sort, setSort] = useState<{key:InvoiceColumn;dir:1|-1}>({key:"date",dir:-1});
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(8);
@@ -318,7 +318,7 @@ export function SalesInvoices(props: PageProps) {
         <button className="ag-collect-btn" disabled={due<=0} onClick={()=>go("receipts",true,{customer:text(row.customer),amount:due,invoice:text(row.no)})}>₹ Collect</button>
         <button aria-label={`Print ${text(row.no)}`} onClick={()=>{const doc=buildDoc("sales-invoices",row,api.store); if(doc) ui.print(doc);}}><Printer size={16}/></button>
         {wa && due>0 ? <a aria-label="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><WhatsAppIcon size={17}/> WhatsApp</a> : null}
-        <button aria-label={`Edit ${text(row.no)}`} onClick={()=>setEditId(row.id)}><Ellipsis size={17}/></button></span>;
+        <button className="ag-row-dots" aria-label={`More actions for ${text(row.no)}`} title="More actions" onClick={()=>setEditId(row.id)}><EllipsisVertical size={18}/></button></span>;
     }
   };
   const salesGrid = () => (
@@ -427,7 +427,7 @@ export function SalesInvoices(props: PageProps) {
     </Modal>
   );
   const pageHead = (
-    <header className="ag-page-head"><div><h1>Sales Invoices <span className="ag-sales-now">{now.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"})} · {now.toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"})}</span></h1><p>Home / Sales / <b>Sales Invoices</b> · {label}</p></div>
+    <header className="ag-page-head"><div><h1>Sales Invoices</h1><div className="ag-sales-meta"><span className="ag-fy-pill"><i/>FY {now.getMonth()>=3?now.getFullYear():now.getFullYear()-1}–{String((now.getMonth()>=3?now.getFullYear()+1:now.getFullYear())).slice(2)} · Apr – Mar</span><span className="ag-datetime-pill"><CalendarDays size={15}/>{now.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"})}<span className="ag-datetime-sep"/><Clock3 size={15}/>{now.toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",second:"2-digit"})} IST</span></div><p>Home / Sales / <b>Sales Invoices</b> · {label}</p></div>
       <span className="ag-head-actions">
         <button className="ag-btn ag-btn-soft" onClick={() => setPrintPreview(true)}><Printer size={16} /> Print list</button>
         <button className="ag-btn ag-btn-primary" onClick={() => go("new-sale")}>+ New Invoice</button>
