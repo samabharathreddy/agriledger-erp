@@ -1915,3 +1915,23 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-main:has(.ag-bl) .ag-top{background:#f8eedb!important;border-bottom-color:#e7d3ae!important}
 .ag-bl{background:transparent!important}
 .ag-bl .ag-bl-sheet{background:#fffdf8!important}
+
+/* Sale top premium + saved notification */
+.ag-bl-tabs{padding:8px 10px;border-radius:18px;background:rgb(255 253 248/.92);border-color:#e8dcc4;box-shadow:0 10px 28px rgb(120 84 30/.10);backdrop-filter:blur(8px)}
+.ag-bl-tab{border-radius:999px}
+.ag-bl-tab.ag-on{background:linear-gradient(135deg,#14532d,#16a34a);color:#fff;box-shadow:0 8px 18px rgb(22 163 74/.28)}
+.ag-bl-tab.ag-on b,.ag-bl-tab.ag-on span,.ag-bl-tab.ag-on em{color:#fff}
+.ag-bl-sheet{border-radius:22px!important;border-color:#e6d9bd!important;box-shadow:0 18px 44px rgb(120 84 30/.12);overflow:visible}
+.ag-bl-exact-top{margin:12px 12px 0;border-radius:16px!important;box-shadow:0 10px 24px rgb(6 78 59/.18)}
+.ag-bl-head{gap:16px;padding:16px;align-items:stretch}
+.ag-bl-party,.ag-bl-meta{background:linear-gradient(150deg,#fff,#f6fbf4);border:1px solid #d7e8d2;border-radius:18px;padding:16px;box-shadow:0 10px 26px rgb(20 90 45/.08)}
+.ag-bl-party{max-width:none}
+.ag-bl-party h2{font-size:16px;color:#14532d;letter-spacing:.1px}
+.ag-bl-meta{align-content:start}
+.ag-bl input,.ag-bl select,.ag-bl-farmer-btn{border-radius:12px!important;min-height:42px}
+.ag-bl-invchips{display:flex;flex-wrap:nowrap;gap:6px;overflow:hidden}
+.ag-bl-invchip{padding:7px 10px;border-radius:999px;font-weight:900}
+.ag-bl-facts div{background:#fff;border:1px solid #e2ecdc;border-radius:12px;padding:9px 11px}
+.ag-toast{bottom:28px;max-width:min(92vw,720px);padding:14px 20px;border-radius:16px;background:linear-gradient(135deg,#14532d,#16a34a);border:1px solid rgb(255 255 255/.35);box-shadow:0 18px 42px rgb(20 83 45/.35);font-size:15px;line-height:1.35;text-align:center}
+.ag-toast svg{flex:none;width:22px;height:22px;padding:3px;border-radius:50%;background:#fff;color:#16a34a}
+@media(max-width:900px){.ag-bl-head{grid-template-columns:minmax(0,1fr)}.ag-bl-invchips{flex-wrap:wrap}}

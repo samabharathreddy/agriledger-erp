@@ -89,7 +89,7 @@ export function AgriApp() {
   const notify = useCallback((message: string) => setToast(message), []);
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(""), 3200);
+    const timer = window.setTimeout(() => setToast(""), /saved successfully/i.test(toast) ? 6000 : 3200);
     return () => window.clearTimeout(timer);
   }, [toast]);
 

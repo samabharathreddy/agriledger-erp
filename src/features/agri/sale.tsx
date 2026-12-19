@@ -406,7 +406,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     const next = rest.length ? rest : [blank()];
     write(next);
     setActiveId(next[0].id);
-    notify(rows.length === 1 ? `Invoice ${text(rows[0].no)} saved` : `${rows.length} invoices saved: ${rows.map((row) => text(row.no)).join(", ")}`);
+    notify(
+      rows.length === 1
+        ? `Bill saved successfully · ${text(rows[0].no)} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`
+        : `${rows.length} bills saved successfully · ${rows.map((row) => text(row.no)).join(" + ")} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`,
+    );
     if (thenPrint) {
       const docs = rows.map((row) => buildDoc("sales-invoices", row, store)).filter((doc): doc is PrintDoc => Boolean(doc));
       if (docs.length) ui.print(docs);
