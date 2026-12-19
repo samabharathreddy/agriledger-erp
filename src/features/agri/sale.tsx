@@ -71,7 +71,7 @@ interface Part {
 
 /** Where bills that are still open are kept, so they survive moving to another screen. */
 const OPEN = "open-bills";
-/** Invoice series letter per kind: Fertilizer F, Pesticide P, Seed S, Other G, mixed M.
+/** Invoice series letter per kind: Fertilizer F, Pesticide P, Seed S, Other G, no mixed series.
  *  Full number carries the season, e.g. RAB-26-27F-0001 / RAB-26-27P-0001 / RAB-26-27S-0001,
  *  each series with its own counter. */
 const SERIES: Record<string, string> = { Fertilizer: "F", Pesticide: "P", Seed: "S", Other: "G", All: "M" };
@@ -420,10 +420,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   };
 
   const extra = bill.extraCols ?? {};
-  const seasonPrefix = parts[0] ? parts[0].series : `${seasonBaseOf(bill.date)}M`;
-  const invoiceSeq = parts[0] ? text(parts[0].no).split("-").pop() || "0001" : "0001";
+  const seasonPrefix = parts.map((part) => part.no).join(", ") || "F/P/S by category";
   const shopTitle = /venkateswara/i.test(text(shop?.name)) ? "SRI VENKATESWARA FERTILIZER AND PESTICIDES AND SEEDS" : (text(shop?.name) || "SRI VENKATESWARA FERTILIZER AND PESTICIDES AND SEEDS").toUpperCase();
-  const shareText = `${shopTitle}\nSale bill ${seasonPrefix} ${invoiceSeq} - ${bill.customer}\nTotal ${money(total)}${balance > 0 ? `, balance ${money(balance)}` : ", paid in full"}`;
+  const shareText = `${shopTitle}\nSale bill ${seasonPrefix} - ${bill.customer}\nTotal ${money(total)}${balance > 0 ? `, balance ${money(balance)}` : ", paid in full"}`;
 
   return (
     <div className={`ag-sb ag-bl ag-bl-theme-${saleTheme} ag-bl-kisan`}>
@@ -692,7 +691,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               <div className="ag-sb-drop">
                 <div className="ag-tabs" role="tablist" aria-label="Filter products by category">
                   {[["All","All"],["Fertilizer","Fertilizers"],["Pesticide","Pesticides"],["Seed","Seeds"],["Other","Others"]].map(([value,label]) => (
-                    <button key={value} role="tab" aria-selected={category === value} className={category === value ? "ag-on" : ""} onClick={() => setCategory(value)}>
+                    <button type="button" key={value} role="tab" aria-selected={category === value} className={category === value ? "ag-on" : ""} onClick={() => setCategory(value)}>
                       {label} <em className="ag-bl-catcount">{value === "All" ? products.length : products.filter((x) => x.category === value).length}</em>
                     </button>
                   ))}

@@ -1889,3 +1889,11 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-bl-bar{gap:10px;flex-wrap:wrap}.ag-bl-bar .ag-btn{min-height:46px;border-radius:12px;font-weight:900;white-space:nowrap}
 .ag-bl-bar .ag-sb-save{background:linear-gradient(90deg,#16a34a,#15803d)}
 @media(max-width:700px){.ag-sb-list button{grid-template-columns:minmax(0,1fr) auto}.ag-sb-list button>small{display:none}.ag-bl-productsbar{flex-wrap:wrap;padding:12px}.ag-bl-totals{margin:10px}}
+
+/* Sale: no-M split invoices, chips stay inside, page scroll ends at content */
+.ag-content{overscroll-behavior:contain;scrollbar-gutter:stable}
+.ag-bl-meta,.ag-bl-meta>div{min-width:0}
+.ag-bl-invchips{max-width:100%}
+.ag-bl-invchip{flex:0 1 auto;white-space:nowrap}
+.ag-sb-drop .ag-tabs button{cursor:pointer}
+.ag-sb-bar .ag-btn{min-height:42px;border-radius:12px}
