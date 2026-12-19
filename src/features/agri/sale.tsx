@@ -114,7 +114,6 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const [plusOpen, setPlusOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
-  const [saleTheme, setSaleTheme] = useState(() => { try { return localStorage.getItem("agriledger-sale-theme") || "classic"; } catch { return "classic"; } });
   const [adding, setAdding] = useState<{ name: string; phone: string; village: string; type: string } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -410,7 +409,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const shareText = `${shopTitle}\nSale bill ${seasonPrefix} ${invoiceSeq} - ${bill.customer}\nTotal ${money(total)}${balance > 0 ? `, balance ${money(balance)}` : ", paid in full"}`;
 
   return (
-    <div className={`ag-sb ag-bl ag-bl-theme-${saleTheme}`}>
+    <div className="ag-sb ag-bl ag-bl-theme-classic ag-bl-kisan">
       {/* ---------- Open bills ---------- */}
       <div className="ag-bl-tabs" role="tablist" aria-label="Open bills">
         {bills.map((entry, index) => (
@@ -455,15 +454,6 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             </button>
             <span className={bill.payMode !== "Credit" ? "ag-on" : ""}>Cash</span>
           </div>
-          <label className="ag-bl-theme-pick">Theme
-            <select aria-label="Sale Bill theme" value={saleTheme} onChange={(event) => { setSaleTheme(event.target.value); try { localStorage.setItem("agriledger-sale-theme", event.target.value); } catch { /* remembered when storage is available */ } }}>
-              <option value="classic">Classic Counter</option>
-              <option value="cream">Cream Farmer</option>
-              <option value="dark">Dark Premium</option>
-              <option value="glass">Glass Green</option>
-              <option value="crop">Crop Sunset</option>
-            </select>
-          </label>
           <div className="ag-bl-shopname" title={shopTitle}>
             <i>{shopTitle.slice(0, 1)}</i>
             <b>{shopTitle}</b>
@@ -631,9 +621,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               <button className="ag-sb-shade" aria-label="Close product list" onClick={() => setFinderOpen(false)} />
               <div className="ag-sb-drop">
                 <div className="ag-tabs" role="tablist" aria-label="Filter products by category">
-                  {["All", ...CATEGORIES.slice(0, 3)].map((value) => (
+                  {[["All","All"],["Fertilizer","Fertilizers"],["Pesticide","Pesticides"],["Seed","Seeds"],["Other","Others"]].map(([value,label]) => (
                     <button key={value} role="tab" aria-selected={category === value} className={category === value ? "ag-on" : ""} onClick={() => setCategory(value)}>
-                      {value}
+                      {label}
                     </button>
                   ))}
                   <button className="ag-link" onClick={() => setFinderOpen(false)}>
