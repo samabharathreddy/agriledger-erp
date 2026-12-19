@@ -317,8 +317,8 @@ export function SalesInvoices(props: PageProps) {
     const customer=customerOf(row), due=dueOf(row);
     const phone=text(customer?.phone).replace(/\D/g,""); const wa=phone.length===10?`91${phone}`:phone;
     return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>
-      <button type="button" className="ag-collect-btn" disabled={due<=0} title={due>0?`Collect ${money(due)}`:"Paid"}
-        onClick={()=>go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) })}>Collect</button>
+      {due>0 && <button type="button" className="ag-collect-btn" title={`Collect ${money(due)}`}
+        onClick={()=>go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) })}>Collect</button>}
       {wa && due>0 ? <a className="ag-wa-only" aria-label="WhatsApp reminder" title="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><WhatsAppIcon size={20}/></a> : <span className="ag-wa-only ag-wa-off" aria-hidden="true"><WhatsAppIcon size={20}/></span>}
       <button type="button" aria-label={`Print ${text(row.no)}`} title="Print"
         onClick={()=>{ const doc=buildDoc("sales-invoices", row, api.store); if(doc) ui.print(doc); }}><Printer size={16}/></button>
@@ -339,7 +339,7 @@ export function SalesInvoices(props: PageProps) {
       case "amount": return <b className="ag-num">{money(totals.total)}</b>;
       case "paid": return <span className="ag-num">{money(row.paid)}</span>;
       case "balance": return <span className={`ag-num ${due>0?"ag-tone-bad":""}`}>{due>0?money(due):"₹0"}</span>;
-      case "status": return <span className={`ag-status-dot ag-status-${text(row.status).toLowerCase()}`}><i/>{text(row.status)}</span>;
+      case "status": return <span className={`ag-status-pill ag-status-${text(row.status).toLowerCase()}`}>{text(row.status)}</span>;
       case "saleType": return text(row.saleType)||"—";
       case "items": return `${linesOf(row).length} items`;
       case "gst": return <span className="ag-num">{money(totals.tax)}</span>;
@@ -484,7 +484,7 @@ export function SalesInvoices(props: PageProps) {
       <div className="ag-status-tabs" role="tablist" aria-label="Invoice status">
         {["All","Paid","Partial","Credit","Cancelled"].map(value=>(
           <button key={value} role="tab" aria-selected={status===value} className={status===value?"ag-on":""} onClick={()=>setStatus(value)}>
-            {value!=="All"&&<i className={`ag-dot ag-dot-${value.toLowerCase()}`}/>}{value} <b>{statusCount(value)}</b></button>))}
+            {value} <b>{statusCount(value)}</b></button>))}
       </div>
       <label className="ag-grid-search"><Search size={16}/><input aria-label="Search sales invoices" placeholder="Search invoice, farmer, village..." value={query} onChange={e=>setQuery(e.target.value)}/></label>
       <select aria-label="Period" className="ag-filter" value={period} onChange={e=>{setSeasonKey(null);setPeriod(e.target.value);}}>{PERIODS.map(o=><option key={o}>{o}</option>)}</select>
