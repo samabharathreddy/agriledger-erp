@@ -1,4 +1,4 @@
-import { ChevronDown, ImagePlus, Plus, Printer, Save, Search, Settings, Share2, Trash2, UserPlus, X } from "lucide-react";
+import { Banknote, CalendarDays, ChevronDown, Clock3, CreditCard, ImagePlus, Landmark, NotebookText, Plus, Printer, Save, Search, Settings, Share2, Smartphone, Trash2, UserPlus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { date, daysUntil, linesOf, live, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
 import { CATEGORIES, GST_RATES, PAY_MODES, UNITS } from "./modules";
@@ -269,7 +269,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
    * series; the bill discount is shared between them in proportion to value.
    */
   const interestAmt = bill.interestKind === "%" ? round2(((gross - billDiscount) * num(bill.interest)) / 100) : bill.interestKind === "₹" ? num(bill.interest) : 0;
-  const groups = split ? CATEGORIES.filter((kind) => items.some((item) => kindOf(item.product) === kind)) : items.length ? ["All"] : [];
+  const groups = CATEGORIES.filter((kind) => items.some((item) => kindOf(item.product) === kind)); // series always F/P/S by category
   const numbered: Row[] = [...invoices];
   const partsBase = groups.map((kind) => {
     const own = kind === "All" ? items : items.filter((item) => kindOf(item.product) === kind);
@@ -589,15 +589,15 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             </div>
             <div>
               <dt>
-                <label htmlFor="bl-date">Invoice Date</label>
+                <label htmlFor="bl-date"><CalendarDays size={14} /> Invoice Date</label>
               </dt>
               <dd>
-                <input id="bl-date" type="date" value={bill.date} max={today} onChange={(event) => set({ date: event.target.value })} />
+                <input id="bl-date" className="ag-bl-date" type="date" value={bill.date} max={today} onChange={(event) => set({ date: event.target.value })} />
               </dd>
             </div>
             <div>
               <dt>
-                <label htmlFor="bl-time">Time</label>
+                <label htmlFor="bl-time"><Clock3 size={14} /> Time</label>
               </dt>
               <dd>
                 <input id="bl-time" type="time" value={bill.time ?? ""} onChange={(event) => set({ time: event.target.value })} />
@@ -648,8 +648,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 if (event.key === "Enter" && shown[0] && num(shown[0].stock) > 0) {
                   add(text(shown[0].name));
                   setQuery("");
-                  // The list closes after each add and reopens as soon as you type again.
-                  setFinderOpen(false);
+                  setFinderOpen(true); // stay open: next row is ready by default
                 }
                 if (event.key === "Escape") setFinderOpen(false);
               }}
@@ -684,7 +683,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 <div className="ag-tabs" role="tablist" aria-label="Filter products by category">
                   {[["All","All"],["Fertilizer","Fertilizers"],["Pesticide","Pesticides"],["Seed","Seeds"],["Other","Others"]].map(([value,label]) => (
                     <button key={value} role="tab" aria-selected={category === value} className={category === value ? "ag-on" : ""} onClick={() => setCategory(value)}>
-                      {label}
+                      {label} <em className="ag-bl-catcount">{value === "All" ? products.length : products.filter((x) => x.category === value).length}</em>
                     </button>
                   ))}
                   <button className="ag-link" onClick={() => setFinderOpen(false)}>
@@ -701,6 +700,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                       return (
                         <li key={product.id}>
                           <button disabled={none} className={inBill ? "ag-on" : ""} onClick={() => add(text(product.name))}>
+                            <i className={`ag-bl-kind ag-bl-kind-${text(product.category).toLowerCase()}`}>{SERIES[text(product.category)] ?? "G"}</i>
                             <span className="ag-two ag-grow">
                               <b>{text(product.name)}</b>
                               <small>
@@ -894,6 +894,14 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                   </tr>
                 );
               })}
+              {items.length > 0 && (
+                <tr className="ag-bl-blankrow" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>
+                  <td className="ag-bl-no">{items.length + 1}</td>
+                  <td colSpan={13 + Number(Boolean(extra.category)) + Number(Boolean(extra.code)) + Number(Boolean(extra.description)) + Number(Boolean(extra.discount))} className="ag-bl-empty">
+                    <Plus size={14} /> Select next product — new row added by default
+                  </td>
+                </tr>
+              )}
               {items.length === 0 &&
                 [1, 2].map((n) => (
                   <tr key={n} className="ag-bl-blankrow" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>
@@ -966,7 +974,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               {[...PAY_MODES.slice(0, 4), "Credit"].map((option) => (
                 <label key={option} className={bill.payMode === option ? "ag-on" : ""}>
                   <input type="radio" name="sb-pay" checked={bill.payMode === option} onChange={() => set({ payMode: option })} />
-                  {option}
+                  {option === "Cash" ? <Banknote size={16} /> : option === "UPI" ? <Smartphone size={16} /> : option === "Card" ? <CreditCard size={16} /> : option === "Bank transfer" ? <Landmark size={16} /> : <NotebookText size={16} />}
+                  {option === "Credit" ? "Credit (Udhar)" : option}
                 </label>
               ))}
             </div>

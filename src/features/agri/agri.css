@@ -1828,3 +1828,28 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-bl-theme-kisansale .ag-bl-farmer img,.ag-bl-theme-kisansale .ag-bl-farmer>span{width:58px;height:58px;border-radius:50%;object-fit:cover;border:3px solid #22c55e}
 .ag-bl-theme-kisansale input,.ag-bl-theme-kisansale select{border-radius:12px}
 .ag-bl-theme-kisansale .ag-bl-invno{font-weight:900;color:#14532d;background:#dcfce7;border-radius:999px;padding:6px 12px}
+
+/* Sale fields/icons/alignment/product-search polish */
+.ag-bl{color:#26332b}
+.ag-bl label,.ag-bl dt,.ag-bl small{color:#4b5a50}
+.ag-bl input,.ag-bl select,.ag-bl textarea{color:#1d2a21;font-weight:600}
+.ag-bl input:focus,.ag-bl select:focus,.ag-bl textarea:focus,.ag-bl .ag-bl-grid input:focus,.ag-bl .ag-bl-grid select:focus{outline:none!important;border-color:#16a34a!important;box-shadow:0 0 0 3px rgba(22,163,74,.16)!important;background:#fff}
+.ag-bl .ag-bl-meta>div,.ag-bl .ag-sb-pair label{border:0!important;box-shadow:none!important;background:transparent}
+.ag-bl-meta dt label{display:inline-flex;align-items:center;gap:6px;font-weight:800;color:#33523d}
+.ag-bl-date{cursor:pointer;font-weight:800}
+.ag-bl-date::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.75;padding:4px;border-radius:8px;background:#dcfce7}
+.ag-bl .ag-segment label{gap:7px;font-weight:800;color:#405348}
+.ag-bl .ag-segment label.ag-on{color:#14532d;background:#dcfce7;box-shadow:inset 0 0 0 1px #86efac}
+.ag-bl .ag-segment svg{flex:none}
+.ag-sb-drop{border-radius:18px;padding:12px;box-shadow:0 24px 60px rgba(20,60,35,.22)}
+.ag-sb-drop .ag-tabs{gap:8px;flex-wrap:wrap}
+.ag-sb-drop .ag-tabs button{border-radius:999px;padding:8px 14px;font-weight:800;color:#405348;background:#f2f6f3}
+.ag-sb-drop .ag-tabs button.ag-on{background:#15803d;color:#fff}
+.ag-bl-catcount{font-style:normal;background:rgba(255,255,255,.25);border-radius:999px;padding:1px 7px;margin-left:4px;font-size:11px}
+.ag-sb-list button{align-items:center;gap:12px;padding:10px;border-radius:14px}
+.ag-sb-list b{color:#1d2a21}
+.ag-sb-list small{color:#5a6b5f}
+.ag-bl-kind{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;font-style:normal;font-weight:900;flex:none}
+.ag-bl-kind-fertilizer{background:#dcfce7;color:#166534}.ag-bl-kind-pesticide{background:#fee2e2;color:#b91c1c}.ag-bl-kind-seed{background:#fef3c7;color:#b45309}.ag-bl-kind-other{background:#e0e7ff;color:#3730a3}
+.ag-bl-blankrow td{background:#f7fbf8;color:#5a6b5f;font-weight:700;cursor:pointer}
+.ag-bl-searchbar,.ag-bl .ag-search{border-radius:999px}
