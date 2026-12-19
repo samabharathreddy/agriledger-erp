@@ -330,10 +330,8 @@ export function SalesInvoices(props: PageProps) {
       case "items": return `${linesOf(row).length} items`;
       case "gst": return <span className="ag-num">{money(totals.tax)}</span>;
       case "actions": return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>
-        <button className="ag-collect-btn" disabled={due<=0} onClick={()=>go("receipts",true,{customer:text(row.customer),amount:due,invoice:text(row.no)})}>₹ Collect</button>
-        <button aria-label={`Print ${text(row.no)}`} onClick={()=>{const doc=buildDoc("sales-invoices",row,api.store); if(doc) ui.print(doc);}}><Printer size={16}/></button>
-        {wa && due>0 ? <a aria-label="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><WhatsAppIcon size={17}/> WhatsApp</a> : null}
-        <button className="ag-row-dots" aria-label={`More actions for ${text(row.no)}`} title="More actions" onClick={()=>setEditId(row.id)}><EllipsisVertical size={18}/></button></span>;
+        {wa && due>0 ? <a className="ag-wa-only" aria-label="WhatsApp reminder" title="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><WhatsAppIcon size={20}/></a> : <span className="ag-wa-only ag-wa-off" aria-hidden="true"><WhatsAppIcon size={20}/></span>}
+        </span>;
     }
   };
   const salesGrid = () => (
@@ -521,9 +519,7 @@ export function SalesInvoices(props: PageProps) {
           <span className="ag-two ag-invoice-card-money"><b className="ag-num">{money(totalsOf(row).total)}</b>
             <small className={due > 0 ? "ag-tone-bad" : "ag-tone-good"}>{due > 0 ? `${money(due)} due` : "Paid"}</small></span>
           <span className="ag-row-actions" onClick={(e) => e.stopPropagation()}>
-            <button className="ag-collect-btn" disabled={due <= 0} onClick={() => go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) })}>₹ Collect</button>
-            {wa && due > 0 ? <a aria-label="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><WhatsAppIcon size={17} /> WhatsApp</a> : null}
-            <button aria-label={`Print ${text(row.no)}`} onClick={() => { const doc = buildDoc("sales-invoices", row, api.store); if (doc) ui.print(doc); }}><Printer size={16} /></button>
+            {wa && due > 0 ? <a className="ag-wa-only" aria-label="WhatsApp reminder" title="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><WhatsAppIcon size={20} /></a> : <span className="ag-wa-only ag-wa-off" aria-hidden="true"><WhatsAppIcon size={20} /></span>}
           </span>
         </article>
       );
