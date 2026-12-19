@@ -88,8 +88,7 @@ const STATES = ["Telangana", "Andhra Pradesh", "Karnataka", "Maharashtra", "Tami
 const round2 = (value: number) => Math.round(value * 100) / 100;
 /** All five Kisan Sale Bill designs, kept as remembered themes. */
 const SALE_THEMES = [
-  { id: "classic", name: "Classic" },
-  { id: "kisansale", name: "KisanSale Green" },
+  { id: "kisansale", name: "Classic" },
   { id: "kisan-teal", name: "Kisan Teal Orange" },
   { id: "kisanstore", name: "KisanStore" },
   { id: "kisan-cream", name: "Kisan Cream" },
@@ -138,7 +137,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const [descOpen, setDescOpen] = useState(false);
   const [adding, setAdding] = useState<{ name: string; phone: string; village: string; type: string } | null>(null);
   const [saleTheme, setSaleTheme] = useState<SaleTheme>(() => {
-    try { const saved = window.localStorage.getItem("agriledger-sale-theme"); return SALE_THEMES.some((t) => t.id === saved) ? (saved as SaleTheme) : "classic"; } catch { return "classic"; }
+    try { const saved = window.localStorage.getItem("agriledger-sale-theme"); return saved === "classic" ? "kisansale" : SALE_THEMES.some((t) => t.id === saved) ? (saved as SaleTheme) : "kisansale"; } catch { return "kisansale"; }
   });
   useEffect(() => { try { window.localStorage.setItem("agriledger-sale-theme", saleTheme); } catch { /* private mode */ } }, [saleTheme]);
   const searchRef = useRef<HTMLInputElement>(null);

@@ -1810,3 +1810,13 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-bl-theme-kisan-cream .ag-bl-grid th{background:#1b5e20;color:#fff}
 .ag-bl-theme-kisan-cream .ag-bl-totals{background:#fff8e1}
 .ag-bl-theme-kisansale .ag-bl-totals,.ag-bl-theme-kisan-teal .ag-bl-totals{background:var(--ag-primary-wash)}
+
+/* Classic (KisanSale Green) fixed top + stylish farmer/invoice */
+.ag-bl-theme-kisansale .ag-bl-head{gap:18px}
+.ag-bl-theme-kisansale .ag-bl-party,.ag-bl-theme-kisansale .ag-bl-when{background:linear-gradient(145deg,#ffffff,#f2fbf4);border:1px solid #bfe6c8;border-radius:20px;padding:18px;box-shadow:0 14px 34px rgba(20,90,45,.12)}
+.ag-bl-theme-kisansale .ag-bl-party h2,.ag-bl-theme-kisansale .ag-bl-when h2{color:#14532d;letter-spacing:.2px}
+.ag-bl-theme-kisansale .ag-bl-farmer-btn{border-radius:14px;border:1.5px solid #86c99a;background:#fff;font-weight:800;min-height:52px}
+.ag-bl-theme-kisansale .ag-bl-farmer{background:linear-gradient(90deg,#dcfce7,#fff7ed);border:1px solid #bbf7d0;border-radius:16px;padding:12px}
+.ag-bl-theme-kisansale .ag-bl-farmer img,.ag-bl-theme-kisansale .ag-bl-farmer>span{width:58px;height:58px;border-radius:50%;object-fit:cover;border:3px solid #22c55e}
+.ag-bl-theme-kisansale input,.ag-bl-theme-kisansale select{border-radius:12px}
+.ag-bl-theme-kisansale .ag-bl-invno{font-weight:900;color:#14532d;background:#dcfce7;border-radius:999px;padding:6px 12px}
