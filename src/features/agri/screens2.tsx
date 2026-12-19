@@ -330,11 +330,11 @@ export function SalesInvoices(props: PageProps) {
     const customer=customerOf(row), due=dueOf(row), totals=totalsOf(row);
     const phone=text(customer?.phone).replace(/\D/g,""); const wa=phone.length===10?`91${phone}`:phone;
     switch(key){
-      case "invoice": return <><span className="ag-id">{text(row.no)}</span><small>{itemsSummary(row)}</small></>;
+      case "invoice": return <span className="ag-id">{text(row.no)}</span>;
       case "farmer": return <span className="ag-farmer-cell"><span className={`ag-farmer-avatar ag-av-${avatarTone(text(row.customer))}`}>{initialsOf(text(row.customer))}</span><span className="ag-two"><b>{text(row.customer)}</b><small>{maskedPhone(customer?.phone)}</small></span></span>;
       case "village": return <span className="ag-village"><span className="ag-village-pin"><MapPin size={12} fill="currentColor"/></span>{text(customer?.village)||"—"}</span>;
       case "phone": return maskedPhone(customer?.phone)||"—";
-      case "date": return <span className="ag-two"><span>{date(row.date)}</span><small>{text(row.time)||text(row.saleType)}</small></span>;
+      case "date": return <span>{date(row.date)}</span>;
       case "payment": return text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><UpiIcon size={15}/></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)||"—"}</span>;
       case "amount": return <b className="ag-num">{money(totals.total)}</b>;
       case "paid": return <span className="ag-num">{money(row.paid)}</span>;
