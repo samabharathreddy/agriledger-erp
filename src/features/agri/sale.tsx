@@ -581,10 +581,14 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           <dl className="ag-bl-meta">
             <div>
               <dt>Invoice Number</dt>
-              <dd className="ag-bl-invno">
-                <span>{seasonPrefix}</span>
-                <b>{invoiceSeq}</b>
-                {parts.length > 1 && <small>{parts.map((part) => part.no).join(", ")}</small>}
+              <dd className="ag-bl-invchips" aria-label={`Invoice numbers ${parts.map((part) => part.no).join(", ") || "by category"}`}>
+                {(["Fertilizer", "Pesticide", "Seed"] as const).map((kind) => {
+                  const series = `${seasonBaseOf(bill.date)}${SERIES[kind]}`;
+                  const next = nextNumber(invoices, "no", series);
+                  const short = `${SERIES[kind]}-${text(next).split("-").pop() || "0001"}`;
+                  const active = parts.some((part) => part.category === kind);
+                  return <span key={kind} title={`${kind} invoice ${next}`} className={`ag-bl-invchip ag-bl-invchip-${kind.toLowerCase()} ${active ? "ag-on" : ""}`}>{short}</span>;
+                })}
               </dd>
             </div>
             <div>
@@ -630,6 +634,12 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         </div>
 
         {/* ---------- Add items ---------- */}
+        <div className="ag-bl-productsbar">
+          <b>Products</b><span>{items.length} {items.length === 1 ? "Item" : "Items"}</span>
+          <span className="ag-grow" />
+          <button type="button" className="ag-btn ag-btn-outline" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>Scan Barcode</button>
+          <button type="button" className="ag-btn ag-btn-primary" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>Add Product</button>
+        </div>
         <div className="ag-sb-finder ag-bl-finder">
           <label className="ag-search">
             <Search size={17} />
@@ -700,7 +710,6 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                       return (
                         <li key={product.id}>
                           <button disabled={none} className={inBill ? "ag-on" : ""} onClick={() => add(text(product.name))}>
-                            <i className={`ag-bl-kind ag-bl-kind-${text(product.category).toLowerCase()}`}>{SERIES[text(product.category)] ?? "G"}</i>
                             <span className="ag-two ag-grow">
                               <b>{text(product.name)}</b>
                               <small>
