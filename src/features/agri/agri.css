@@ -837,7 +837,8 @@ button.ag-kpi:hover { border-color: var(--kpi); box-shadow: 0 6px 18px rgb(var(-
 /* ---------- Billing sheet (new sale) --------------------------------------- */
 
 /* The billing page uses the full width: twelve columns need the room. */
-.ag-page:has(> .ag-bl) { max-width: none; padding: 16px 20px 40px; }
+.ag-page:has(> .ag-bl) { max-width: none; padding: 16px 20px 40px; background: var(--ag-season-cream, #faf3e7); }
+.ag-content:has(.ag-bl) { background: var(--ag-season-cream, #faf3e7); }
 .ag-bl { gap: 0; }
 /* Open bills as pills, not folder tabs */
 .ag-bl-tabs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--ag-line-soft); border-radius: 999px; background: var(--ag-paper); box-shadow: 0 6px 20px rgb(var(--ag-shadow) / 0.06); }
