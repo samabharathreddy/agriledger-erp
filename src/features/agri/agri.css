@@ -1640,19 +1640,32 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-status-pill.ag-status-credit{background:#ffe4e6;color:#be123c}
 .ag-status-pill.ag-status-cancelled{background:#e5e7eb;color:#6b7280}
 
-/* Sales Collect overlap fix: Status pill and Collect button get fixed room.
-   Percentages + a 212px Actions column overflowed the fixed-layout table,
-   squeezing Status so Collect painted over the Partial pill. */
-.ag-grid-scroll{overflow-x:auto}
-.ag-sales-grid{min-width:1040px}
-.ag-sales-grid th,.ag-sales-grid td{padding:10px 7px}
-.ag-col-check{width:34px}
-.ag-col-invoice{width:12%}.ag-col-farmer{width:15.5%}.ag-col-village{width:10%}
-.ag-col-date{width:9%}.ag-col-payment{width:8.5%}.ag-col-amount{width:8.5%}
-.ag-col-balance{width:8.5%}.ag-col-status{width:102px}.ag-col-actions{width:216px}
-.ag-cell-status,.ag-cell-actions{overflow:visible}
-.ag-status-pill{padding:5px 10px;font-size:12px}
-.ag-row-actions{display:inline-flex;gap:5px;flex-wrap:nowrap;max-width:100%}
-.ag-row-actions button,.ag-row-actions a,.ag-row-actions .ag-wa-only{width:32px;height:32px;flex:none}
-.ag-row-actions .ag-collect-btn{width:auto;min-width:76px;padding:0 12px;white-space:nowrap}
-@media(max-width:900px){.ag-sales-grid{min-width:1040px}}
+/* Sales grid perfect alignment: fit the card width exactly (no 1040px
+   minimum pushing WhatsApp/Print/⋮ off-screen), balanced % columns
+   summing to 100, compact action buttons, everything visible. */
+.ag-grid-scroll{overflow-x:hidden}
+.ag-sales-grid{width:100%;min-width:0;table-layout:fixed}
+.ag-sales-grid th,.ag-sales-grid td{padding:10px 6px;vertical-align:middle}
+.ag-sales-grid th{font-size:11px}
+.ag-col-check{width:3%}
+.ag-col-invoice{width:13%}.ag-col-farmer{width:15%}.ag-col-village{width:11%}
+.ag-col-phone{width:9%}.ag-col-date{width:10%}.ag-col-payment{width:9%}
+.ag-col-amount{width:7.5%}.ag-col-paid{width:7.5%}.ag-col-balance{width:7.5%}
+.ag-col-status{width:8%}.ag-col-saleType{width:8%}.ag-col-items{width:7%}
+.ag-col-gst{width:7%}.ag-col-actions{width:16%}
+.ag-cell-invoice small,.ag-cell-farmer b,.ag-cell-village .ag-village{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.ag-farmer-cell{gap:7px;min-width:0}
+.ag-farmer-avatar{width:34px;height:34px;font-size:12px;flex:none}
+.ag-cell-amount,.ag-cell-balance,.ag-cell-paid,.ag-cell-gst{text-align:right}
+.ag-cell-status{text-align:left}
+.ag-status-pill{padding:4px 9px;font-size:11.5px}
+.ag-pay-pill{padding:4px 8px;font-size:12px}
+.ag-cell-actions{text-align:right;overflow:visible}
+.ag-row-actions{display:inline-flex;gap:4px;flex-wrap:nowrap;align-items:center;justify-content:flex-end;max-width:100%}
+.ag-row-actions button,.ag-row-actions a,.ag-row-actions .ag-wa-only{width:29px;height:29px;flex:none}
+.ag-row-actions .ag-collect-btn{width:auto;min-width:64px;height:29px;padding:0 9px;font-size:12.5px;white-space:nowrap}
+@media(max-width:900px){
+  .ag-grid-scroll{overflow-x:auto}
+  .ag-sales-grid{min-width:860px}
+}
