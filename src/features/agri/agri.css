@@ -1897,3 +1897,11 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-bl-invchip{flex:0 1 auto;white-space:nowrap}
 .ag-sb-drop .ag-tabs button{cursor:pointer}
 .ag-sb-bar .ag-btn{min-height:42px;border-radius:12px}
+
+/* Farmer dropdown: neat rows, no overlap; print fits one page */
+.ag-bl-farmer-menu{min-width:min(440px,92vw);width:max-content;max-width:92vw}
+.ag-bl-farmer-option{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:12px;padding:9px 10px}
+.ag-bl-farmer-meta b{font-size:15px}
+.ag-bl-farmer-option em{font-size:12.5px;padding:4px 9px;border-radius:999px;background:#e7f6ee}
+.ag-bl-farmer-option em.ag-bl-due{background:#fdecea}
+@media print{.ag-sheet{font-size:11px}.ag-sheet-sign{margin-top:28px}.ag-sheet + .ag-sheet{break-before:auto}}

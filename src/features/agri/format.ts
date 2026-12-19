@@ -89,10 +89,14 @@ export const sum = (rows: Row[], pick: (row: Row) => number): number =>
  * pesticide and seed series (F-, P-, S-) each run on their own.
  */
 export const nextNumber = (rows: Row[], key: string, prefix: string): string => {
+  // Count every saved form of the series so the counter always advances after
+  // saving: RAB-26-27F-0001, RAB-26-27F1 and the short chip form F-0001.
+  const letter = prefix.slice(-1);
   const highest = rows.reduce((max, row) => {
-    const value = text(row[key]);
-    if (!value.startsWith(`${prefix}-`)) return max;
-    const match = value.slice(prefix.length + 1).match(/^(\d+)$/);
+    const value = text(row[key]).trim().toUpperCase();
+    const match =
+      value.match(new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-?(\\d+)$`)) ||
+      (/^[A-Z]$/.test(letter) ? value.match(new RegExp(`^${letter}-(\\d+)$`)) : null);
     return match ? Math.max(max, Number(match[1])) : max;
   }, 0);
   return `${prefix}-${String(highest + 1).padStart(4, "0")}`;

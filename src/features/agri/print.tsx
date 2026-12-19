@@ -65,7 +65,10 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
   const base = { number: text(row.no), date: text(row.date), lines: linesOf(row), total: totalsOf(row).total };
   const toCustomer = { partyLabel: "Billed to", partyName: text(row.customer), partyLines: customerLines(store, row.customer) };
   const toSupplier = { partyLabel: "Supplier", partyName: text(row.supplier), partyLines: supplierLines(store, row.supplier) };
-  const discount: [string, number][] = num(row.discount) ? [["Discount", -num(row.discount)]] : [];
+  const discount: [string, number][] = [
+    ...(num(row.discount) ? [["Discount", -num(row.discount)] as [string, number]] : []),
+    ...(num(row.interest) ? [["Interest", num(row.interest)] as [string, number]] : []),
+  ];
 
   switch (moduleId) {
     case "sales-invoices":
@@ -81,7 +84,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
         title: row.status === "Cancelled" ? "Tax invoice (cancelled)" : "Tax invoice",
         copy: text(row.copy),
         igst: Boolean(row.placeOfSupply) && row.placeOfSupply !== text(shopOf(store)?.state),
-        meta: [["Sale type", text(row.saleType)], ["Paid by", text(row.payMode)], ["Place of supply", text(row.placeOfSupply)]],
+        meta: [["Sale type", text(row.saleType)], ["Paid by", text(row.payMode)], ["Place of supply", text(row.placeOfSupply)], ["Copy", text(row.copy) || text(row.copies)], ["Biller", text(row.biller)], ["Time", text(row.time)]],
         adjustments: discount,
         paid: num(row.paid),
         note: text(row.notes),
@@ -437,6 +440,7 @@ function SheetPage({ doc, store, size }: { doc: PrintDoc; store: Store; size: st
               <dt>GST</dt>
               <dd>{two(tax)}</dd>
             </div>
+            {(() => { const ro = Math.round(((doc.total ?? 0) - taxable - tax - (doc.adjustments ?? []).reduce((a, [, v]) => a + v, 0)) * 100) / 100; return ro ? (<div><dt>Round off</dt><dd>{ro < 0 ? `− ${money(-ro)}` : money(ro)}</dd></div>) : null; })()}
             {(doc.adjustments ?? []).map(([label, amount]) => (
               <div key={label}>
                 <dt>{label}</dt>
@@ -575,10 +579,24 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
       </div>
 
       <div className="ag-sheet-scroll">
-        {/* Each document starts on its own sheet of paper. */}
-        {docs.map((entry, index) => (
-          <SheetPage key={index} doc={entry} store={store} size={size} />
-        ))}
+        {/* Split F/P/S invoices print together on ONE page, not individually. */}
+        {docs.length > 1 ? (
+          <SheetPage
+            doc={{
+              ...docs[0],
+              number: docs.map((d) => d.number).filter(Boolean).join("  ·  "),
+              lines: docs.flatMap((d) => d.lines ?? []),
+              adjustments: docs.flatMap((d) => d.adjustments ?? []),
+              total: docs.reduce((sum, d) => sum + (d.total ?? 0), 0),
+              paid: docs.reduce((sum, d) => sum + (d.paid ?? 0), 0),
+              note: [docs.map((d) => d.note).filter(Boolean).join(" "), `${docs.length} continuation invoices on one page: ${docs.map((d) => d.number).join(", ")}`].filter(Boolean).join(" "),
+            }}
+            store={store}
+            size={size}
+          />
+        ) : (
+          <SheetPage doc={doc} store={store} size={size} />
+        )}
       </div>
     </div>,
     document.body,
