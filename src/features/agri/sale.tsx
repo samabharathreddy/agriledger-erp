@@ -6,7 +6,7 @@ import { buildDoc } from "./print";
 import type { PrintDoc } from "./print";
 import type { ScreenProps } from "./shell";
 import type { Line, Row } from "./types";
-import { Empty, Modal, ProductMark, productSubline } from "./ui";
+import { Empty, Modal, productSubline } from "./ui";
 
 /** One row of a bill while it is being typed. */
 interface Item {
@@ -114,6 +114,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const [plusOpen, setPlusOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
+  const [saleTheme, setSaleTheme] = useState(() => { try { return localStorage.getItem("agriledger-sale-theme") || "classic"; } catch { return "classic"; } });
   const [adding, setAdding] = useState<{ name: string; phone: string; village: string; type: string } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -409,7 +410,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const shareText = `${shopTitle}\nSale bill ${seasonPrefix} ${invoiceSeq} - ${bill.customer}\nTotal ${money(total)}${balance > 0 ? `, balance ${money(balance)}` : ", paid in full"}`;
 
   return (
-    <div className="ag-sb ag-bl">
+    <div className={`ag-sb ag-bl ag-bl-theme-${saleTheme}`}>
       {/* ---------- Open bills ---------- */}
       <div className="ag-bl-tabs" role="tablist" aria-label="Open bills">
         {bills.map((entry, index) => (
@@ -454,6 +455,15 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             </button>
             <span className={bill.payMode !== "Credit" ? "ag-on" : ""}>Cash</span>
           </div>
+          <label className="ag-bl-theme-pick">Theme
+            <select aria-label="Sale Bill theme" value={saleTheme} onChange={(event) => { setSaleTheme(event.target.value); try { localStorage.setItem("agriledger-sale-theme", event.target.value); } catch { /* remembered when storage is available */ } }}>
+              <option value="classic">Classic Counter</option>
+              <option value="cream">Cream Farmer</option>
+              <option value="dark">Dark Premium</option>
+              <option value="glass">Glass Green</option>
+              <option value="crop">Crop Sunset</option>
+            </select>
+          </label>
           <div className="ag-bl-shopname" title={shopTitle}>
             <i>{shopTitle.slice(0, 1)}</i>
             <b>{shopTitle}</b>
@@ -494,7 +504,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             </div>
             {walkIn ? null : (
               <>
-                <p className="ag-sb-who">{[party?.phone, party?.village, party?.type].map(text).filter(Boolean).join(", ") || "No contact details saved"}</p>
+                <div className="ag-bl-farmer">
+                  {text(party?.photo) ? <img src={text(party?.photo)} alt={`Photo of ${bill.customer}`} /> : <span>{bill.customer.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>}
+                  <div><b>{bill.customer}</b><small>{[party?.village, party?.phone, party?.type].map(text).filter(Boolean).join(" · ") || "No contact details saved"}</small></div>
+                  <em className={num(party?.balance) > 0 ? "ag-bl-due" : ""}>{num(party?.balance) > 0 ? `Due ${money(party?.balance)}` : "No dues"}</em>
+                </div>
                 <dl className="ag-bl-facts">
                   <div className={num(party?.balance) > 0 ? "ag-bl-fact-bad" : ""}>
                     <dt>Owes now</dt>
@@ -636,11 +650,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                       return (
                         <li key={product.id}>
                           <button disabled={none} className={inBill ? "ag-on" : ""} onClick={() => add(text(product.name))}>
-                            <ProductMark product={product} />
                             <span className="ag-two ag-grow">
                               <b>{text(product.name)}</b>
                               <small>
-                                {productSubline(product)}, {text(product.packSize)}
+                                {productSubline(product)}, {text(product.packSize)}{text(product.brand) ? ` · ${text(product.brand)}` : ""} · GST {num(product.gst)}%
+                                {batchesOf(text(product.name))[0] ? ` · Batch ${text(batchesOf(text(product.name))[0].batchNo)} · Exp ${date(batchesOf(text(product.name))[0].expiryDate)}` : ""}
                               </small>
                             </span>
                             <small className={none ? "ag-tone-bad" : num(product.stock) <= num(product.reorder) ? "ag-tone-warn" : ""}>
