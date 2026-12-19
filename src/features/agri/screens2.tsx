@@ -432,18 +432,29 @@ export function SalesInvoices(props: PageProps) {
     </Modal>
   );
   const pageHead = (
-    <header className="ag-page-head ag-sales-head">
-      <div className="ag-sales-head-main"><h1>Sales Invoices</h1>
-        <div className="ag-sales-meta"><label className="ag-fy-pill ag-fy-select"><i/><select aria-label="Financial year" value={fyYear===null?"":String(fyYear)} onChange={e=>{ const v=e.target.value; if(v==="all"){ setFyYear(null); setPeriod("All time"); } else if(v===""){ setFyYear(null); } else setFyYear(Number(v)); }}><option value="">FY {currentFy}–{String(currentFy+1).slice(2)} · Apr – Mar ▾</option>{fyOptions.map(y=><option key={y} value={y}>{fyLabel(y)} · Apr {y} – Mar {y+1}{y===currentFy?" (current)":""}</option>)}<option value="all">All financial years</option></select></label></div>
-        <p>Home / Sales / <b>Sales Invoices</b> · {label}</p>
+    <header className="ag-page-head ag-sales-head ag-sales-head-d4">
+      <div className="ag-d4-left">
+        <div className="ag-d4-title-row">
+          <span className="ag-d4-icon" aria-hidden="true"><ReceiptText size={34} /></span>
+          <div className="ag-sales-head-main">
+            <h1>Sales <span>Invoices</span></h1>
+            <p>Home <i /> Sales <i /> Invoices <span className="ag-d4-label">· {label}</span></p>
+          </div>
+        </div>
+        <div className="ag-d4-actions">
+          <label className="ag-d4-fy"><CalendarDays size={20} /><span><small>FY · Financial Year</small>
+            <select aria-label="Financial year" value={fyYear===null?"":String(fyYear)} onChange={e=>{ const v=e.target.value; if(v==="all"){ setFyYear(null); setPeriod("All time"); } else if(v===""){ setFyYear(null); } else setFyYear(Number(v)); }}><option value="">FY {currentFy}–{String(currentFy+1).slice(2)} · Apr – Mar ▾</option>{fyOptions.map(y=><option key={y} value={y}>{fyLabel(y)} · Apr {y} – Mar {y+1}{y===currentFy?" (current)":""}</option>)}<option value="all">All financial years</option></select>
+          </span></label>
+          <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={() => setPrintPreview(true)}><Printer size={17} /> Print</button>
+          <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={exportCsv}><Download size={17}/> Export</button>
+          <button className="ag-btn ag-btn-primary ag-new-sale-top ag-d4-btn" onClick={() => go("new-sale")}>+ New Sale</button>
+        </div>
       </div>
-      <div className="ag-sales-head-side">
-        <span className="ag-head-actions">
-          <button className="ag-btn ag-btn-soft" onClick={() => setPrintPreview(true)}><Printer size={16} /> Print list</button>
-          <button className="ag-btn ag-btn-soft" onClick={exportCsv}><Download size={16}/> Export</button>
-          <button className="ag-btn ag-btn-primary ag-new-sale-top" onClick={() => go("new-sale")}>+ New Sale</button>
-        </span>
-        <span className="ag-datetime-pill"><CalendarDays size={15}/>{now.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"})}<span className="ag-datetime-sep"/><Clock3 size={15}/>{now.toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",second:"2-digit"})} IST</span>
+      <div className="ag-d4-datetime" aria-label="Today date and live time">
+        <span className="ag-d4-clock"><Clock3 size={30} /></span>
+        <b>{now.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"})}</b>
+        <span>{now.toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",second:"2-digit"})} · IST</span>
+        <span className="ag-d4-live"><i /> Live</span>
       </div>
     </header>
   );
