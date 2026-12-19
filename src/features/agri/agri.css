@@ -1705,3 +1705,20 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-grid-foot,.ag-grid-foot button,.ag-per-page{color:#334155;font-weight:650}
 .ag-invoice-card{color:#263f45;font-weight:550}
 .ag-invoice-card small{color:#64748b;font-weight:550}
+
+/* Sales grid side scrollbar + fixed alignment: columns keep exact pixel
+   widths when all fields are selected in Settings; extra fields scroll
+   sideways instead of squeezing the existing alignment. */
+.ag-grid-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:#0f766e #e6efec;padding-bottom:2px}
+.ag-grid-scroll::-webkit-scrollbar{height:10px}
+.ag-grid-scroll::-webkit-scrollbar-track{background:#e6efec;border-radius:99px}
+.ag-grid-scroll::-webkit-scrollbar-thumb{background:#0f766e;border-radius:99px;border:2px solid #e6efec}
+.ag-grid-scroll::-webkit-scrollbar-thumb:hover{background:#0b5f59}
+.ag-sales-grid{min-width:100%;table-layout:fixed}
+.ag-sales-grid th,.ag-sales-grid td{box-sizing:border-box}
+/* Keep Actions reachable at the right edge while side-scrolling extra fields */
+.ag-sales-grid th:last-child,.ag-sales-grid td.ag-cell-actions{position:sticky;right:0;z-index:2;background:#ffffff;box-shadow:-8px 0 12px -8px rgb(11 79 74/.18)}
+.ag-sales-grid thead th:last-child{background:#eef6f3;z-index:3}
+.ag-sales-grid tbody tr:hover td.ag-cell-actions{background:#f7fbf9}
+.ag-sales-grid .ag-row-on td.ag-cell-actions{background:#eef7f4}
+@media(max-width:900px){.ag-sales-grid{min-width:100%}}

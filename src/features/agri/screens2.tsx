@@ -50,6 +50,13 @@ const INVOICE_COLUMNS: {key:InvoiceColumn;label:string;right?:boolean}[] = [
  {key:"balance",label:"Balance",right:true},{key:"status",label:"Status"},{key:"saleType",label:"Sale type"},{key:"items",label:"Items"},
  {key:"gst",label:"GST",right:true},{key:"actions",label:"Actions"}];
 const DEFAULT_INVOICE_COLUMNS: InvoiceColumn[] = ["invoice","farmer","village","date","payment","amount","balance","status","actions"];
+// Fixed pixel widths: selecting every field in Settings never squeezes or
+// re-aligns existing columns — extra fields extend the table and the side
+// scrollbar moves across them.
+const INVOICE_COLUMN_WIDTHS: Record<InvoiceColumn, number> = {
+  invoice:105, farmer:155, village:115, phone:105, date:95, payment:90,
+  amount:85, paid:85, balance:90, status:90, saleType:85, items:70, gst:85, actions:175,
+};
 const INVOICE_COLUMNS_KEY = "agriledger-sales-grid-columns";
 const initialsOf = (name:string) => name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase() || "?";
 const avatarTone = (name:string) => [...name].reduce((a,c)=>a+c.charCodeAt(0),0)%6;
@@ -309,7 +316,7 @@ export function SalesInvoices(props: PageProps) {
           <label key={col.key}><input type="checkbox" checked={columns.includes(col.key)} onChange={()=>toggleColumn(col.key)}/> {col.label}</label>
         ))}
       </div>
-      <footer><button onClick={()=>setColumns(DEFAULT_INVOICE_COLUMNS)}>Reset fields</button><button onClick={()=>setGridSettings(false)}>Done</button></footer>
+      <footer><button onClick={()=>setColumns(INVOICE_COLUMNS.map(c=>c.key))}>Select all</button><button onClick={()=>setColumns(DEFAULT_INVOICE_COLUMNS)}>Reset fields</button><button onClick={()=>setGridSettings(false)}>Done</button></footer>
     </div>
   );
   // Row actions: Collect + WhatsApp (icon only, no name) + Print + ⋮ more.
@@ -348,8 +355,8 @@ export function SalesInvoices(props: PageProps) {
   };
   const salesGrid = () => (
     <section className="ag-sales-grid-card" aria-label="Sales invoices grid">
-      <div className="ag-grid-scroll"><table className="ag-sales-grid">
-        <colgroup><col className="ag-col-check"/>{INVOICE_COLUMNS.filter(c=>columns.includes(c.key)).map(c=><col key={c.key} className={`ag-col-${c.key}`}/>)}</colgroup>
+      <div className="ag-grid-scroll"><table className="ag-sales-grid" style={{width:34+columns.reduce((a,c)=>a+INVOICE_COLUMN_WIDTHS[c],0)}}>
+        <colgroup><col className="ag-col-check" style={{width:34}}/>{INVOICE_COLUMNS.filter(c=>columns.includes(c.key)).map(c=><col key={c.key} className={`ag-col-${c.key}`} style={{width:INVOICE_COLUMN_WIDTHS[c.key]}}/>)}</colgroup>
         <thead><tr>
           <th className="ag-check-col"><input type="checkbox" aria-label="Select all on page" checked={pageRows.length>0&&pageRows.every(r=>checked.includes(r.id))}
             onChange={e=>setChecked(e.target.checked?[...new Set([...checked,...pageRows.map(r=>r.id)])]:checked.filter(id=>!pageRows.some(r=>r.id===id)))}/></th>
