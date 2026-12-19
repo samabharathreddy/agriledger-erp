@@ -1,4 +1,4 @@
-import { Plus, Printer, Save, Search, Trash2, UserPlus, X } from "lucide-react";
+import { ChevronDown, ImagePlus, Plus, Printer, Save, Search, Settings, Share2, Trash2, UserPlus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { date, daysUntil, linesOf, live, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
 import { CATEGORIES, GST_RATES, PAY_MODES, UNITS } from "./modules";
@@ -22,6 +22,9 @@ interface Item {
   /** Price for one unit with GST. The "without GST" view is worked out from this. */
   price: number;
   gst: number;
+  /** Optional columns from the ⊕ menu. */
+  description?: string;
+  discount?: number;
 }
 
 /** One open bill. Several can be open at once, each in its own tab. */
@@ -42,6 +45,16 @@ interface Bill {
   /** null means "the full amount". */
   received: number | null;
   restrictedOk: boolean;
+  /** Exact fields from the billing software currently in use. */
+  biller?: string;
+  time?: string;
+  copies?: string;
+  description?: string;
+  imageName?: string;
+  interest?: number;
+  interestKind?: string;
+  roundOffOn?: boolean;
+  extraCols?: { category?: boolean; code?: boolean; description?: boolean; discount?: boolean };
 }
 
 /** One invoice that a bill will be saved as. A mixed bill becomes up to four of these. */
@@ -63,7 +76,7 @@ const SERIES: Record<string, string> = { Fertilizer: "F", Pesticide: "P", Seed: 
 const STATES = ["Telangana", "Andhra Pradesh", "Karnataka", "Maharashtra", "Tamil Nadu", "Chhattisgarh", "Odisha", "Other state"];
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
-const netOf = (item: Item) => num(item.qty) * num(item.price);
+const netOf = (item: Item) => num(item.qty) * num(item.price) * (1 - Math.min(100, num(item.discount)) / 100);
 const taxableOf = (item: Item) => netOf(item) / (1 + num(item.gst) / 100);
 const grossOf = (items: Item[]) => items.reduce((s, item) => s + netOf(item), 0);
 
@@ -98,6 +111,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const [category, setCategory] = useState("All");
   const [finderOpen, setFinderOpen] = useState(false);
   const [error, setError] = useState("");
+  const [plusOpen, setPlusOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [descOpen, setDescOpen] = useState(false);
   const [adding, setAdding] = useState<{ name: string; phone: string; village: string; type: string } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -116,6 +132,15 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     payMode: "Cash",
     received: null,
     restrictedOk: false,
+    biller: "",
+    time: new Date().toTimeString().slice(0, 5),
+    copies: "Original",
+    description: "",
+    imageName: "",
+    interest: 0,
+    interestKind: "NONE",
+    roundOffOn: true,
+    extraCols: {},
   });
   const write = (next: Bill[]) => api.replace(OPEN, next as unknown as Row[]);
 
@@ -218,6 +243,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
    * fertilizer, pesticide and seed lines each go to their own invoice and number
    * series; the bill discount is shared between them in proportion to value.
    */
+  const interestAmt = bill.interestKind === "%" ? round2(((gross - billDiscount) * num(bill.interest)) / 100) : bill.interestKind === "₹" ? num(bill.interest) : 0;
   const groups = split ? CATEGORIES.filter((kind) => items.some((item) => kindOf(item.product) === kind)) : items.length ? ["All"] : [];
   const numbered: Row[] = [...invoices];
   const partsBase = groups.map((kind) => {
@@ -227,10 +253,12 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     numbered.push({ id: no, no });
     const partGross = grossOf(own);
     const discount = gross > 0 ? round2((billDiscount * partGross) / gross) : 0;
-    return { category: kind, series, no, items: own, gross: partGross, discount, total: Math.max(0, Math.round(partGross - discount)) };
+    const interestShare = gross > 0 ? round2((interestAmt * partGross) / gross) : 0;
+    const raw = Math.max(0, partGross - discount + interestShare);
+    return { category: kind, series, no, items: own, gross: partGross, discount, total: bill.roundOffOn === false ? round2(raw) : Math.round(raw) };
   });
   const total = partsBase.reduce((s, part) => s + part.total, 0);
-  const roundOff = round2(total - (gross - billDiscount));
+  const roundOff = round2(total - (gross - billDiscount + interestAmt));
   const tendered = bill.payMode === "Credit" ? 0 : (bill.received ?? total);
   const paid = Math.min(total, tendered);
   const balance = total - paid;
@@ -317,7 +345,10 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       id: uid(),
       no: part.no,
       date: bill.date,
-      time: new Date().toTimeString().slice(0, 5),
+      time: bill.time || new Date().toTimeString().slice(0, 5),
+      biller: (bill.biller ?? "").trim(),
+      copies: bill.copies || "Original",
+      interest: interestAmt,
       customer: bill.customer,
       billTo: bill.billTo.trim(),
       phone: bill.phone.trim(),
@@ -331,7 +362,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       // Invoices saved from one bill share this id, so they can be traced back together.
       billGroup: bill.id,
       billType: part.category === "All" ? "Combined" : part.category,
-      notes: "",
+      notes: (bill.description ?? "").trim(),
     }));
     rows.forEach((row) => api.create("sales-invoices", row));
     // The saved bill leaves its tab. With other bills open you land on the next one.
@@ -363,6 +394,20 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     return Math.round(g - Math.min(g, entry.discountKind === "%" ? (g * num(entry.discountValue)) / 100 : num(entry.discountValue)));
   };
 
+  const extra = bill.extraCols ?? {};
+  const seasonPrefix = (() => {
+    const d = new Date(`${bill.date}T00:00:00`);
+    const m = d.getMonth() + 1;
+    const y = d.getFullYear() % 100;
+    if (m >= 11) return `RAB-${y}-${y + 1}P`;
+    if (m <= 3) return `RAB-${y - 1}-${y}P`;
+    if (m >= 6 && m <= 10) return `KHA-${y}P`;
+    return `SUM-${y}P`;
+  })();
+  const invoiceSeq = parts[0] ? text(parts[0].no).replace(/\D/g, "") || String(invoices.length + 1) : String(invoices.length + 1);
+  const shopTitle = /venkateswara/i.test(text(shop?.name)) ? "SRI VENKATESWARA FERTILIZER AND PESTICIDES AND SEEDS" : (text(shop?.name) || "SRI VENKATESWARA FERTILIZER AND PESTICIDES AND SEEDS").toUpperCase();
+  const shareText = `${shopTitle}\nSale bill ${seasonPrefix} ${invoiceSeq} - ${bill.customer}\nTotal ${money(total)}${balance > 0 ? `, balance ${money(balance)}` : ", paid in full"}`;
+
   return (
     <div className="ag-sb ag-bl">
       {/* ---------- Open bills ---------- */}
@@ -392,29 +437,62 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       </div>
 
       <section className="ag-bl-sheet">
+        {/* ---------- Exact fields from the current billing software ---------- */}
+        <div className="ag-bl-exact-top">
+          <div className="ag-bl-creditcash">
+            <b>Sale</b>
+            <span className={bill.payMode === "Credit" ? "ag-on" : ""}>Credit</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={bill.payMode !== "Credit"}
+              aria-label="Credit or Cash"
+              className={`ag-bl-switch ${bill.payMode !== "Credit" ? "ag-cash" : ""}`}
+              onClick={() => set({ payMode: bill.payMode === "Credit" ? "Cash" : "Credit" })}
+            >
+              <i />
+            </button>
+            <span className={bill.payMode !== "Credit" ? "ag-on" : ""}>Cash</span>
+          </div>
+          <div className="ag-bl-shopname" title={shopTitle}>
+            <i>{shopTitle.slice(0, 1)}</i>
+            <b>{shopTitle}</b>
+            <ChevronDown size={16} />
+          </div>
+        </div>
         {/* ---------- Who and when ---------- */}
         <div className="ag-bl-head">
           <div className="ag-bl-party">
             <h2>Bill to</h2>
             <div className="ag-sb-row">
-              <select aria-label="Customer" value={bill.customer} onChange={(event) => set({ customer: event.target.value })}>
+              <input
+                aria-label="Search by Name/Phone"
+                list="bl-customers"
+                value={bill.customer === "Walk-in customer" ? bill.billTo : bill.customer}
+                placeholder="Search by Name/Phone *"
+                onChange={(event) => {
+                  const value = event.target.value;
+                  const match = customers.find((c) => text(c.name) === value || text(c.phone) === value);
+                  if (match) set({ customer: text(match.name), phone: text(match.phone), billTo: "" });
+                  else set({ customer: "Walk-in customer", billTo: value });
+                }}
+              />
+              <datalist id="bl-customers">
                 {customers.map((c) => (
                   <option key={c.id} value={text(c.name)}>
-                    {text(c.name)}
-                    {c.village ? `, ${text(c.village)}` : ""}
+                    {[text(c.phone), text(c.village)].filter(Boolean).join(", ")}
                   </option>
                 ))}
-              </select>
+              </datalist>
               <button className="ag-btn ag-btn-outline ag-btn-icon" title="Add a new customer" aria-label="Add a new customer" onClick={() => setAdding({ name: "", phone: "", village: "", type: "Farmer" })}>
                 <UserPlus size={17} />
               </button>
             </div>
-            {walkIn ? (
-              <div className="ag-sb-pair">
-                <input aria-label="Name on the bill" value={bill.billTo} placeholder="Name on the bill (optional)" onChange={(event) => set({ billTo: event.target.value })} />
-                <input aria-label="Phone" type="tel" value={bill.phone} placeholder="Phone (optional)" onChange={(event) => set({ phone: event.target.value })} />
-              </div>
-            ) : (
+            <div className="ag-sb-pair">
+              <input aria-label="Phone No." type="tel" value={bill.phone || text(party?.phone)} placeholder="Phone No." onChange={(event) => set({ phone: event.target.value })} />
+              <input aria-label="Biller's Name" value={bill.biller ?? ""} placeholder="BILLER'S NAME" onChange={(event) => set({ biller: event.target.value })} />
+            </div>
+            {walkIn ? null : (
               <>
                 <p className="ag-sb-who">{[party?.phone, party?.village, party?.type].map(text).filter(Boolean).join(", ") || "No contact details saved"}</p>
                 <dl className="ag-bl-facts">
@@ -437,17 +515,27 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
 
           <dl className="ag-bl-meta">
             <div>
-              <dt>Invoice number</dt>
-              <dd className="ag-bl-numbers">
-                {parts.length === 0 ? <span className="ag-dim">Given when you add items</span> : parts.map((part) => <b key={part.no}>{part.no}</b>)}
+              <dt>Invoice Number</dt>
+              <dd className="ag-bl-invno">
+                <span>{seasonPrefix}</span>
+                <b>{invoiceSeq}</b>
+                {parts.length > 1 && <small>{parts.map((part) => part.no).join(", ")}</small>}
               </dd>
             </div>
             <div>
               <dt>
-                <label htmlFor="bl-date">Date</label>
+                <label htmlFor="bl-date">Invoice Date</label>
               </dt>
               <dd>
                 <input id="bl-date" type="date" value={bill.date} max={today} onChange={(event) => set({ date: event.target.value })} />
+              </dd>
+            </div>
+            <div>
+              <dt>
+                <label htmlFor="bl-time">Time</label>
+              </dt>
+              <dd>
+                <input id="bl-time" type="time" value={bill.time ?? ""} onChange={(event) => set({ time: event.target.value })} />
               </dd>
             </div>
             <div>
@@ -575,12 +663,48 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         </div>
 
         {/* ---------- The grid ---------- */}
-        <div className="ag-table-scroll">
+        <div className="ag-bl-plusbar">
+          <span>Items</span>
+          <span className="ag-grow" />
+          <div className="ag-bl-pluswrap">
+            <button type="button" className="ag-bl-plus" aria-label="Add columns" aria-expanded={plusOpen} onClick={() => setPlusOpen(!plusOpen)}>
+              <Plus size={17} />
+            </button>
+            {plusOpen && (
+              <div className="ag-bl-plusmenu" role="menu" aria-label="Optional columns">
+                {(
+                  [
+                    ["category", "Item Category"],
+                    ["code", "Item Code"],
+                    ["description", "Description"],
+                    ["discount", "Discount"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label key={key}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(extra[key])}
+                      onChange={(event) => set({ extraCols: { ...extra, [key]: event.target.checked } })}
+                    />
+                    {label}
+                  </label>
+                ))}
+                <button type="button" className="ag-bl-moresettings" onClick={() => { setPlusOpen(false); go("tax-settings"); }}>
+                  <Settings size={15} /> More Settings
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="ag-table-scroll ag-bl-scroll">
           <table className="ag-bl-grid">
             <thead>
               <tr>
-                <th>No.</th>
+                <th>#</th>
                 <th>Item</th>
+                {extra.category && <th>Item Category</th>}
+                {extra.code && <th>Item Code</th>}
+                {extra.description && <th>Description</th>}
                 <th>Cases</th>
                 <th>Batch no.</th>
                 <th>Lot no.</th>
@@ -590,9 +714,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 <th>Qty</th>
                 <th>Unit</th>
                 <th>
-                  Price/unit <small>{withTax ? "with GST" : "without GST"}</small>
+                  Price/Unit <small>{withTax ? "With Tax" : "Without Tax"}</small>
                 </th>
                 <th>Tax %</th>
+                <th>Tax Amount</th>
+                {extra.discount && <th>Discount %</th>}
                 <th>
                   Amount <small>{withTax ? "with GST" : "without GST"}</small>
                 </th>
@@ -621,6 +747,13 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                         </small>
                       </span>
                     </td>
+                    {extra.category && <td>{text(product?.category) || kind}</td>}
+                    {extra.code && <td>{text(product?.barcode) || text(product?.hsn) || "-"}</td>}
+                    {extra.description && (
+                      <td>
+                        <input aria-label={`Description of ${item.product}`} value={item.description ?? ""} placeholder="Description" onChange={(event) => patch(index, { description: event.target.value })} />
+                      </td>
+                    )}
                     <td>
                       <input
                         aria-label={`Cases of ${item.product}`}
@@ -681,6 +814,12 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                         ))}
                       </select>
                     </td>
+                    <td className="ag-r ag-num">{money(round2(netOf(item) - taxableOf(item)))}</td>
+                    {extra.discount && (
+                      <td>
+                        <input aria-label={`Discount of ${item.product}`} className="ag-r" type="number" min="0" max="100" value={item.discount ?? ""} placeholder="0" onChange={(event) => patch(index, { discount: num(event.target.value) })} />
+                      </td>
+                    )}
                     <td className="ag-bl-amount ag-num">{money(round2(withTax ? netOf(item) : taxableOf(item)))}</td>
                     <td className="ag-bl-del">
                       <button aria-label={`Remove ${item.product}`} onClick={() => set({ items: items.filter((_, i) => i !== index) })}>
@@ -690,24 +829,31 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                   </tr>
                 );
               })}
-              {items.length === 0 && (
-                <tr>
-                  <td colSpan={14} className="ag-bl-empty">
-                    No items yet. Click the search box above to pick a product, type its name and press Enter, or scan its barcode.
-                  </td>
-                </tr>
-              )}
+              {items.length === 0 &&
+                [1, 2].map((n) => (
+                  <tr key={n} className="ag-bl-blankrow" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>
+                    <td className="ag-bl-no">{n}</td>
+                    <td colSpan={13 + Number(Boolean(extra.category)) + Number(Boolean(extra.code)) + Number(Boolean(extra.description)) + Number(Boolean(extra.discount))} className="ag-bl-empty">
+                      {n === 1 ? "Click to search and add an item" : ""}
+                    </td>
+                  </tr>
+                ))}
             </tbody>
             {items.length > 0 && (
               <tfoot>
                 <tr>
-                  <td colSpan={2}>
-                    {items.length} {items.length === 1 ? "item" : "items"}
+                  <td colSpan={2 + Number(Boolean(extra.category)) + Number(Boolean(extra.code)) + Number(Boolean(extra.description))}>
+                    <button type="button" className="ag-bl-addrow" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>
+                      ADD ROW
+                    </button>
+                    <span className="ag-bl-totalword">TOTAL</span>
                   </td>
                   <td className="ag-r">{items.reduce((s, item) => s + num(item.cases), 0) || ""}</td>
                   <td colSpan={5} />
                   <td className="ag-r">{items.reduce((s, item) => s + num(item.qty), 0)}</td>
                   <td colSpan={3} />
+                  <td className="ag-r ag-num">{money(round2(gst))}</td>
+                  {extra.discount && <td />}
                   <td className="ag-bl-amount ag-num">{money(round2(withTax ? gross : subtotal))}</td>
                   <td />
                 </tr>
@@ -716,9 +862,40 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           </table>
         </div>
 
+        {items.length === 0 && (
+          <div className="ag-bl-addrowbar">
+            <button type="button" className="ag-bl-addrow" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>
+              ADD ROW
+            </button>
+            <span className="ag-bl-totalword">TOTAL</span>
+            <b className="ag-num">0</b>
+          </div>
+        )}
+
         {/* ---------- Payment and totals ---------- */}
         <div className="ag-bl-foot">
           <div className="ag-bl-pay">
+            <div className="ag-bl-exact-bottom">
+              <button type="button" className="ag-btn ag-btn-outline" onClick={() => setDescOpen(!descOpen)}>
+                <Plus size={15} /> ADD DESCRIPTION
+              </button>
+              <label className="ag-btn ag-btn-outline ag-bl-image">
+                <ImagePlus size={15} /> {bill.imageName ? bill.imageName : "ADD IMAGE"}
+                <input type="file" accept="image/*" hidden onChange={(event) => set({ imageName: event.target.files?.[0]?.name ?? "" })} />
+              </label>
+              <label className="ag-bl-copies">
+                <span>No. of copies</span>
+                <select value={bill.copies || "Original"} onChange={(event) => set({ copies: event.target.value })}>
+                  <option>Original</option>
+                  <option>Duplicate</option>
+                  <option>Triplicate</option>
+                  <option>Original + Duplicate</option>
+                </select>
+              </label>
+            </div>
+            {descOpen && (
+              <textarea aria-label="Description" rows={2} value={bill.description ?? ""} placeholder="Description / notes on the bill" onChange={(event) => set({ description: event.target.value })} />
+            )}
             <h2>Payment</h2>
             <div className="ag-segment ag-segment-wrap">
               {[...PAY_MODES.slice(0, 4), "Credit"].map((option) => (
@@ -790,12 +967,28 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                   <input id="sb-discount" type="number" min="0" value={bill.discountValue || ""} placeholder="0" onChange={(event) => set({ discountValue: num(event.target.value) })} />
                 </dd>
               </div>
-              {roundOff !== 0 && (
-                <div>
-                  <dt>Round off</dt>
-                  <dd>{roundOff > 0 ? `+ ${money(roundOff)}` : `− ${money(-roundOff)}`}</dd>
-                </div>
-              )}
+              <div>
+                <dt>
+                  <label htmlFor="bl-interest">Interest</label>
+                </dt>
+                <dd className="ag-bl-interest">
+                  <input id="bl-interest" type="number" min="0" value={bill.interest || ""} placeholder="0" onChange={(event) => set({ interest: num(event.target.value) })} />
+                  <select aria-label="Interest type" value={bill.interestKind || "NONE"} onChange={(event) => set({ interestKind: event.target.value })}>
+                    <option>NONE</option>
+                    <option value="₹">₹ Amount</option>
+                    <option value="%">% Percent</option>
+                  </select>
+                  <b className="ag-num">{money(interestAmt)}</b>
+                </dd>
+              </div>
+              <div>
+                <dt>
+                  <label className="ag-bl-roundoff">
+                    <input type="checkbox" checked={bill.roundOffOn !== false} onChange={(event) => set({ roundOffOn: event.target.checked })} /> Round Off
+                  </label>
+                </dt>
+                <dd>{roundOff > 0 ? `+ ${money(roundOff)}` : roundOff < 0 ? `− ${money(-roundOff)}` : money(0)}</dd>
+              </div>
             </dl>
             {parts.length > 1 && (
               <ul className="ag-bl-parts">
@@ -811,7 +1004,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               </ul>
             )}
             <div className="ag-sb-grand">
-              <span>Grand total</span>
+              <span>Total</span>
               <b>{money(total)}</b>
             </div>
           </div>
@@ -836,8 +1029,33 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         <button className="ag-btn ag-btn-outline" onClick={() => save(true)}>
           <Printer size={17} /> Save and print
         </button>
+        <div className="ag-bl-sharewrap">
+          <button type="button" className="ag-btn ag-btn-outline" aria-expanded={shareOpen} onClick={() => setShareOpen(!shareOpen)}>
+            <Share2 size={16} /> Share <ChevronDown size={15} />
+          </button>
+          {shareOpen && (
+            <div className="ag-bl-sharemenu" role="menu">
+              <a href={`https://wa.me/${text(bill.phone || party?.phone).replace(/\D/g, "")}?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer" onClick={() => setShareOpen(false)}>
+                WhatsApp
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(shareText);
+                  notify("Bill summary copied");
+                  setShareOpen(false);
+                }}
+              >
+                Copy summary
+              </button>
+              <button type="button" onClick={() => { setShareOpen(false); save(true); }}>
+                Save and print
+              </button>
+            </div>
+          )}
+        </div>
         <button className="ag-btn ag-btn-primary ag-sb-save" onClick={() => save(false)}>
-          <Save size={17} /> Save {parts.length > 1 ? "invoices" : "invoice"} <kbd>F9</kbd>
+          <Save size={17} /> Save <kbd>F9</kbd>
         </button>
       </footer>
 
