@@ -505,7 +505,7 @@ export function SalesInvoices(props: PageProps) {
           </section>
           <section className="ag-side-panel ag-reminder-panel" aria-label="WhatsApp reminders">
             <h3><WhatsAppIcon size={18}/> Send reminders on WhatsApp</h3>
-            <p>{pendingFarmers} farmers have pending payments. Collect = take money here. WhatsApp = send reminder only.</p>
+            <p>{pendingFarmers} farmers have pending payments.</p>
             <a className="ag-btn ag-btn-primary" target="_blank" rel="noreferrer"
               href={`https://wa.me/?text=${encodeURIComponent(`Namaste, your AgriLedger balance is pending. Total outstanding ${money(balance)}. Please pay when possible.`)}`}>
               <WhatsAppIcon size={17}/> Send Reminders</a>
