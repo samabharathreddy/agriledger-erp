@@ -1546,3 +1546,5 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-fy-pill i{width:8px;height:8px;border-radius:50%;background:#059669;box-shadow:0 0 0 4px rgb(5 150 105/.16)}
 .ag-datetime-pill{background:linear-gradient(135deg,#0b4f4a,#0f766e);color:#fff;border:1px solid #0b4f4a;box-shadow:0 6px 18px rgb(11 79 74/.22);font-variant-numeric:tabular-nums}
 .ag-datetime-sep{width:1px;height:16px;background:rgb(255 255 255/.35)}
+.ag-fy-select select{appearance:none;border:0;background:transparent;font:inherit;color:inherit;cursor:pointer;outline:none;max-width:230px}
+.ag-page-head .ag-head-actions{margin-left:auto;align-self:flex-start;justify-content:flex-end}
