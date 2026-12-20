@@ -680,17 +680,6 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         <div className="ag-bl-productsbar">
           <b>Products</b><span>{items.length} {items.length === 1 ? "Item" : "Items"}</span>
           <span className="ag-grow" />
-          <span className="ag-sb-mode ag-bl-gst-toggle">
-            GST optional
-            <span className="ag-segment" aria-label="GST optional">
-              {([true, false] as const).map((enabled) => (
-                <label key={String(enabled)} className={gstEnabled === enabled ? "ag-on" : ""}>
-                  <input type="radio" name="sb-gst-enabled" checked={gstEnabled === enabled} onChange={() => set({ gstEnabled: enabled, ...(enabled ? {} : { priceMode: "with" as const }) })} />
-                  {enabled ? "GST On" : "No GST"}
-                </label>
-              ))}
-            </span>
-          </span>
           <button type="button" className="ag-btn ag-btn-outline" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>Scan Barcode</button>
           <button type="button" className="ag-btn ag-btn-primary" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>Add Product</button>
         </div>
@@ -1121,7 +1110,18 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 <dd>{money(round2(subtotal))}</dd>
               </div>
               <div>
-                <dt>{!gstEnabled ? "GST (optional, off)" : interState ? "IGST" : "GST (CGST and SGST)"}</dt>
+                <dt>
+                  {!gstEnabled ? "GST (optional, off)" : interState ? "IGST" : "GST (CGST and SGST)"}{" "}
+                  <button
+                    type="button"
+                    className={`ag-bl-gst-small${gstEnabled ? " ag-on" : ""}`}
+                    aria-pressed={gstEnabled}
+                    title="GST optional — tap to turn GST on or off for this bill"
+                    onClick={() => set({ gstEnabled: !gstEnabled, ...(gstEnabled ? { priceMode: "with" as const } : {}) })}
+                  >
+                    GST {gstEnabled ? "ON" : "OFF"}
+                  </button>
+                </dt>
                 <dd>{money(round2(gst))}</dd>
               </div>
               <div>
