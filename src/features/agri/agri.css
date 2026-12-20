@@ -381,7 +381,7 @@ body {
 .ag-lines select { padding-right: 28px; background-position: calc(100% - 15px) 15px, calc(100% - 10px) 15px; }
 .ag-lines input.ag-r, .ag-lines select.ag-r { text-align: right; }
 .ag-lines-product { min-width: 230px; }
-.ag-w-qty { width: 76px !important; }
+.ag-w-qty { width: 64px !important; }
 .ag-w-rate { width: 108px !important; }
 .ag-lines-empty { padding: 22px !important; text-align: center; color: var(--ag-muted); }
 .ag-lines-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 12px; background: var(--ag-head); }
@@ -693,7 +693,7 @@ button.ag-kpi:hover { border-color: var(--kpi); box-shadow: 0 6px 18px rgb(var(-
 .ag-sb-table select { width: 150px; min-height: 34px; font-size: 13px; background-position: calc(100% - 15px) 14px, calc(100% - 10px) 14px; }
 .ag-sb-table input { min-height: 34px; text-align: right; font-variant-numeric: tabular-nums; }
 .ag-sb-table td:nth-child(2) input { width: 150px; text-align: left; }
-.ag-sb-qty { width: 70px !important; font-weight: 700; }
+.ag-sb-qty { width: 60px !important; font-weight: 700; }
 .ag-sb-price { width: 100px !important; }
 .ag-sb-disc { width: 62px !important; }
 .ag-sb-bad { border-color: var(--ag-bad) !important; background: var(--ag-bad-wash) !important; }
@@ -1967,8 +1967,8 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 @media(max-width:760px){.ag-bl-productlist-head{display:none}.ag-bl-productlist button{grid-template-columns:minmax(0,1fr) auto auto!important}.ag-bl-productlist button>small{display:none}.ag-bl-rate-purchase{display:none}}
 
 /* Sale Qty stepper: clean − Qty + , no native number arrows */
-.ag-qty-stepper{display:inline-flex;align-items:center;gap:0;border:1px solid #cbd5d1;border-radius:9px;overflow:hidden;background:#fff;vertical-align:middle}
-.ag-qty-stepper button{width:26px;height:32px;display:grid;place-items:center;border:0;background:#eef7f2;color:#0f766e;cursor:pointer;flex:none}
+.ag-qty-stepper{display:inline-flex;align-items:center;gap:0;border:1px solid #cbd5d1;border-radius:7px;overflow:hidden;background:#fff;vertical-align:middle}
+.ag-qty-stepper button{width:22px;height:28px;display:grid;place-items:center;border:0;background:#eef7f2;color:#0f766e;cursor:pointer;flex:none}
 .ag-qty-stepper button:hover{background:#d9efe3}
-.ag-qty-stepper input{width:42px!important;height:32px;border:0!important;text-align:center;padding:0 2px!important;-moz-appearance:textfield;appearance:textfield}
+.ag-qty-stepper input{width:34px!important;height:28px;font-size:13px;border:0!important;text-align:center;padding:0 2px!important;-moz-appearance:textfield;appearance:textfield}
 .ag-qty-stepper input::-webkit-outer-spin-button,.ag-qty-stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}

@@ -899,9 +899,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                     </td>
                     <td className={short ? "ag-bl-cell-bad" : ""}>
                       <span className="ag-qty-stepper">
-                        <button type="button" aria-label={`Decrease qty of ${item.product}`} onClick={() => patch(index, { qty: Math.max(0, num(item.qty) - 1) })}><Minus size={14} /></button>
+                        <button type="button" aria-label={`Decrease qty of ${item.product}`} onClick={() => patch(index, { qty: Math.max(0, num(item.qty) - 1) })}><Minus size={12} /></button>
                         <input aria-label={`Qty of ${item.product}`} className="ag-bl-strong" type="number" inputMode="decimal" min="0" value={item.qty} onChange={(event) => patch(index, { qty: num(event.target.value) })} />
-                        <button type="button" aria-label={`Increase qty of ${item.product}`} onClick={() => patch(index, { qty: num(item.qty) + 1 })}><Plus size={14} /></button>
+                        <button type="button" aria-label={`Increase qty of ${item.product}`} onClick={() => patch(index, { qty: num(item.qty) + 1 })}><Plus size={12} /></button>
                       </span>
                     </td>
                     <td>
