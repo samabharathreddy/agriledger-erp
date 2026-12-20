@@ -839,7 +839,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 return (
                   <tr key={item.product}>
                     <td className="ag-bl-no">{index + 1}</td>
-                    <td className="ag-bl-item">
+                    <td className="ag-bl-item" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }} title="Search products">
                       <i className={`ag-bl-kind ag-bl-kind-${kind.toLowerCase()}`} title={kind}>
                         {SERIES[kind]}
                       </i>
@@ -898,7 +898,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                       <input aria-label={`Company of ${item.product}`} value={item.company} placeholder="Company" onChange={(event) => patch(index, { company: event.target.value })} />
                     </td>
                     <td className={short ? "ag-bl-cell-bad" : ""}>
-                      <span className="ag-qty-stepper">
+                      <span className="ag-qty-stepper" onClick={() => setFinderOpen(false)} onFocus={() => setFinderOpen(false)}>
                         <button type="button" aria-label={`Decrease qty of ${item.product}`} onClick={() => patch(index, { qty: Math.max(0, num(item.qty) - 1) })}><Minus size={12} /></button>
                         <input aria-label={`Qty of ${item.product}`} className="ag-bl-strong" type="number" inputMode="decimal" min="0" value={item.qty} onChange={(event) => patch(index, { qty: num(event.target.value) })} />
                         <button type="button" aria-label={`Increase qty of ${item.product}`} onClick={() => patch(index, { qty: num(item.qty) + 1 })}><Plus size={12} /></button>
@@ -939,19 +939,19 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 );
               })}
               {items.length > 0 && (
-                <tr className="ag-bl-blankrow" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>
+                <tr className="ag-bl-blankrow">
                   <td className="ag-bl-no">{items.length + 1}</td>
                   <td colSpan={13 + Number(Boolean(extra.category)) + Number(Boolean(extra.code)) + Number(Boolean(extra.description)) + Number(Boolean(extra.discount))} className="ag-bl-empty">
-                    <Plus size={14} /> Select next product — new row added by default
+                    <Plus size={14} /> Use top search to add next product
                   </td>
                 </tr>
               )}
               {items.length === 0 &&
                 [1, 2].map((n) => (
-                  <tr key={n} className="ag-bl-blankrow" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>
+                  <tr key={n} className="ag-bl-blankrow">
                     <td className="ag-bl-no">{n}</td>
                     <td colSpan={13 + Number(Boolean(extra.category)) + Number(Boolean(extra.code)) + Number(Boolean(extra.description)) + Number(Boolean(extra.discount))} className="ag-bl-empty">
-                      {n === 1 ? "Click to search and add an item" : ""}
+                      {n === 1 ? "Use top search to add an item" : ""}
                     </td>
                   </tr>
                 ))}
