@@ -36,6 +36,8 @@ export interface PrintDoc {
   copy?: string;
   /** Sale to another state: one IGST column instead of CGST and SGST. */
   igst?: boolean;
+  /** False for a no-GST bill: print as a bill of supply without GST columns/rows. */
+  gstEnabled?: boolean;
 }
 
 const shopOf = (store: Store): Row | undefined => (store.shop ?? [])[0];
@@ -81,7 +83,8 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
         // A counter sale can carry the buyer's own name and phone instead of "Walk-in customer".
         ...(row.billTo ? { partyName: text(row.billTo) } : {}),
         ...(row.billTo || row.phone ? { partyLines: [row.phone ? `Phone ${text(row.phone)}` : "", ...customerLines(store, row.customer)].filter(Boolean) } : {}),
-        title: row.status === "Cancelled" ? "Tax invoice (cancelled)" : "Tax invoice",
+        title: row.gstEnabled === false ? (row.status === "Cancelled" ? "Bill of supply (cancelled)" : "Bill of supply") : row.status === "Cancelled" ? "Tax invoice (cancelled)" : "Tax invoice",
+        gstEnabled: row.gstEnabled !== false,
         copy: text(row.copy),
         igst: Boolean(row.placeOfSupply) && row.placeOfSupply !== text(shopOf(store)?.state),
         meta: [["Sale type", text(row.saleType)], ["Paid by", text(row.payMode)], ["Place of supply", text(row.placeOfSupply)], ["Copy", text(row.copy) || text(row.copies)], ["Biller", text(row.biller)], ["Time", text(row.time)]],
@@ -353,7 +356,7 @@ function SheetPage({ doc, store, size }: { doc: PrintDoc; store: Store; size: st
               {!doc.hidePrices && (
                 <>
                   <th className="ag-r">Rate</th>
-                  <th className="ag-r">GST</th>
+                  {doc.gstEnabled !== false && <th className="ag-r">GST</th>}
                   <th className="ag-r">Amount</th>
                 </>
               )}
@@ -386,7 +389,7 @@ function SheetPage({ doc, store, size }: { doc: PrintDoc; store: Store; size: st
                   {!doc.hidePrices && (
                     <>
                       <td className="ag-r">{two(num(line.rate))}</td>
-                      <td className="ag-r">{num(line.gst)}%</td>
+                      {doc.gstEnabled !== false && <td className="ag-r">{num(line.gst)}%</td>}
                       <td className="ag-r">{two(lineTaxable(line) + lineTax(line))}</td>
                     </>
                   )}
@@ -399,6 +402,7 @@ function SheetPage({ doc, store, size }: { doc: PrintDoc; store: Store; size: st
 
       {isBill && (
         <section className="ag-sheet-sums">
+          {doc.gstEnabled !== false && (
           <table className="ag-sheet-tax">
             <thead>
               <tr>
@@ -431,15 +435,18 @@ function SheetPage({ doc, store, size }: { doc: PrintDoc; store: Store; size: st
               ))}
             </tbody>
           </table>
+          )}
           <dl>
             <div>
-              <dt>Taxable value</dt>
+              <dt>{doc.gstEnabled === false ? "Subtotal" : "Taxable value"}</dt>
               <dd>{two(taxable)}</dd>
             </div>
-            <div>
-              <dt>GST</dt>
-              <dd>{two(tax)}</dd>
-            </div>
+            {doc.gstEnabled !== false && (
+              <div>
+                <dt>GST</dt>
+                <dd>{two(tax)}</dd>
+              </div>
+            )}
             {(() => { const ro = Math.round(((doc.total ?? 0) - taxable - tax - (doc.adjustments ?? []).reduce((a, [, v]) => a + v, 0)) * 100) / 100; return ro ? (<div><dt>Round off</dt><dd>{ro < 0 ? `− ${money(-ro)}` : money(ro)}</dd></div>) : null; })()}
             {(doc.adjustments ?? []).map(([label, amount]) => (
               <div key={label}>

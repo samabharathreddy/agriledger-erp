@@ -39,6 +39,8 @@ interface Bill {
   items: Item[];
   /** How Price/unit and Amount are shown and typed in the grid. */
   priceMode: "with" | "without";
+  /** GST is optional per bill. Undefined (older open bills) means GST on. */
+  gstEnabled?: boolean;
   discountKind: "₹" | "%";
   discountValue: number;
   payMode: string;
@@ -101,13 +103,14 @@ const taxableOf = (item: Item) => netOf(item) / (1 + num(item.gst) / 100);
 const grossOf = (items: Item[]) => items.reduce((s, item) => s + netOf(item), 0);
 
 /** What is saved on the invoice: the rate before GST, plus the extra details typed on the line. */
-const toLine = (item: Item): Line => ({
+const toLine = (item: Item, gstEnabled = true): Line => ({
   product: item.product,
   batch: item.batch,
   qty: num(item.qty),
   // Kept unrounded so that rate x quantity x tax comes back to exactly the price typed.
-  rate: num(item.price) / (1 + num(item.gst) / 100),
-  gst: num(item.gst),
+  // With GST off, the typed price is the final price and the saved tax rate is 0.
+  rate: gstEnabled ? num(item.price) / (1 + num(item.gst) / 100) : num(item.price),
+  gst: gstEnabled ? num(item.gst) : 0,
   ...(item.exp ? { expiry: item.exp } : {}),
   ...(num(item.cases) ? { cases: num(item.cases) } : {}),
   ...(item.lot ? { lot: item.lot } : {}),
@@ -157,6 +160,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     place: homeState,
     items: [],
     priceMode: "with",
+    gstEnabled: true,
     discountKind: "₹",
     discountValue: 0,
     payMode: "Cash",
@@ -259,12 +263,15 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const items = bill.items;
   const party = customers.find((c) => c.name === bill.customer);
   const walkIn = bill.customer === "Walk-in customer";
-  const withTax = bill.priceMode === "with";
+  const gstEnabled = bill.gstEnabled !== false;
+  const withTax = gstEnabled && bill.priceMode === "with";
+  const effectiveGst = (item: Item) => (gstEnabled ? num(item.gst) : 0);
+  const taxableItem = (item: Item) => netOf(item) / (1 + effectiveGst(item) / 100);
   const interState = bill.place !== homeState;
 
   /* ---------- Money ---------- */
   const gross = grossOf(items);
-  const subtotal = items.reduce((s, item) => s + taxableOf(item), 0);
+  const subtotal = items.reduce((s, item) => s + taxableItem(item), 0);
   const gst = gross - subtotal;
   const billDiscount = Math.min(gross, bill.discountKind === "%" ? (gross * Math.min(100, num(bill.discountValue))) / 100 : num(bill.discountValue));
 
@@ -337,8 +344,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     });
   };
   const patch = (index: number, changeTo: Partial<Item>) => set({ items: items.map((item, i) => (i === index ? { ...item, ...changeTo } : item)) });
-  const shownPrice = (item: Item) => round2(withTax ? num(item.price) : num(item.price) / (1 + num(item.gst) / 100));
-  const typedPrice = (item: Item, value: number) => (withTax ? value : value * (1 + num(item.gst) / 100));
+  const shownPrice = (item: Item) => round2(!gstEnabled || withTax ? num(item.price) : num(item.price) / (1 + num(item.gst) / 100));
+  const typedPrice = (item: Item, value: number) => (!gstEnabled || withTax ? value : value * (1 + num(item.gst) / 100));
 
   const newBill = () => {
     const extra = blank();
@@ -397,7 +404,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       saleType: bill.saleType,
       placeOfSupply: bill.place,
       payMode: part.paid === 0 && part.total > 0 && bill.payMode !== "Credit" && balance > 0 ? "Credit" : bill.payMode,
-      lines: part.items.map(toLine),
+      lines: part.items.map((item) => toLine(item, gstEnabled)),
+      gstEnabled,
       discount: part.discount,
       paid: part.paid,
       status: part.paid >= part.total ? "Paid" : part.paid === 0 ? "Credit" : "Partial",
@@ -696,11 +704,22 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             </span>
           )}
           <span className="ag-sb-mode">
+            GST optional
+            <span className="ag-segment" aria-label="GST optional">
+              {([true, false] as const).map((enabled) => (
+                <label key={String(enabled)} className={gstEnabled === enabled ? "ag-on" : ""}>
+                  <input type="radio" name="sb-gst-enabled" checked={gstEnabled === enabled} onChange={() => set({ gstEnabled: enabled, ...(enabled ? {} : { priceMode: "with" as const }) })} />
+                  {enabled ? "GST On" : "No GST"}
+                </label>
+              ))}
+            </span>
+          </span>
+          <span className="ag-sb-mode">
             Show prices
             <span className="ag-segment">
               {(["with", "without"] as const).map((mode) => (
                 <label key={mode} className={bill.priceMode === mode ? "ag-on" : ""}>
-                  <input type="radio" name="sb-price-mode" checked={bill.priceMode === mode} onChange={() => set({ priceMode: mode })} />
+                  <input type="radio" name="sb-price-mode" disabled={!gstEnabled} checked={bill.priceMode === mode} onChange={() => set({ priceMode: mode })} />
                   {mode === "with" ? "With GST" : "Without GST"}
                 </label>
               ))}
@@ -744,7 +763,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                             <span className="ag-two ag-grow">
                               <b>{text(product.name)}</b>
                               <small>
-                                {productSubline(product)}, {text(product.packSize)}{text(product.brand) ? ` · ${text(product.brand)}` : ""} · GST {num(product.gst)}%
+                                {productSubline(product)}, {text(product.packSize)}{text(product.brand) ? ` · ${text(product.brand)}` : ""}{gstEnabled ? ` · GST ${num(product.gst)}%` : " · No GST"}
                                 {batchesOf(text(product.name))[0] ? ` · Batch no. ${text(batchesOf(text(product.name))[0].batchNo)} · Exp ${date(batchesOf(text(product.name))[0].expiryDate)}` : " · Batch no. to add in row"}
                               </small>
                             </span>
@@ -827,7 +846,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 <th>Unit</th>
                 <th>
                   Price/Unit (₹)
-                  <select className="ag-bl-taxmode" aria-label="Price includes tax or not" value={bill.priceMode} onChange={(event) => set({ priceMode: event.target.value as Bill["priceMode"] })}>
+                  <select className="ag-bl-taxmode" aria-label="Price includes tax or not" disabled={!gstEnabled} value={bill.priceMode} onChange={(event) => set({ priceMode: event.target.value as Bill["priceMode"] })}>
                     <option value="with">With Tax</option>
                     <option value="without">Without Tax</option>
                   </select>
@@ -836,7 +855,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 <th>Tax Amount</th>
                 {extra.brand && <th>Brand</th>}{extra.packSize && <th>Pack Size</th>}{extra.hsn && <th>HSN</th>}{extra.stock && <th>Stock</th>}{extra.purchaseRate && <th>Purchase Rate</th>}{extra.discount && <th>Discount</th>}
                 <th>
-                  Amount <small>{withTax ? "with GST" : "without GST"}</small>
+                  Amount <small>{!gstEnabled ? "No GST" : withTax ? "with GST" : "without GST"}</small>
                 </th>
                 <th aria-label="Remove" />
               </tr>
@@ -926,15 +945,15 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                       <input aria-label={`Price of ${item.product}`} className="ag-r" type="number" min="0" step="0.01" value={shownPrice(item)} onChange={(event) => patch(index, { price: typedPrice(item, num(event.target.value)) })} />
                     </td>
                     <td>
-                      <select aria-label={`Tax rate of ${item.product}`} value={String(item.gst)} onChange={(event) => patch(index, { gst: num(event.target.value) })}>
-                        {[...new Set([String(item.gst), ...GST_RATES])].map((rate) => (
+                      <select aria-label={`Tax rate of ${item.product}`} disabled={!gstEnabled} value={String(effectiveGst(item))} onChange={(event) => patch(index, { gst: num(event.target.value) })}>
+                        {[...new Set([String(effectiveGst(item)), ...GST_RATES])].map((rate) => (
                           <option key={rate} value={rate}>
                             {rate}%
                           </option>
                         ))}
                       </select>
                     </td>
-                    <td className="ag-r ag-num">{money(round2(netOf(item) - taxableOf(item)))}</td>
+                    <td className="ag-r ag-num">{money(round2(netOf(item) - taxableItem(item)))}</td>
                     {extra.brand && <td>{text(product?.brand) || "-"}</td>}
                     {extra.packSize && <td>{text(product?.packSize) || "-"}</td>}
                     {extra.hsn && <td>{text(product?.hsn) || "-"}</td>}
@@ -945,7 +964,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                         <input aria-label={`Discount of ${item.product}`} className="ag-r" type="number" min="0" max="100" value={item.discount ?? ""} placeholder="0" onChange={(event) => patch(index, { discount: num(event.target.value) })} />
                       </td>
                     )}
-                    <td className="ag-bl-amount ag-num">{money(round2(withTax ? netOf(item) : taxableOf(item)))}</td>
+                    <td className="ag-bl-amount ag-num">{money(round2(!gstEnabled || withTax ? netOf(item) : taxableItem(item)))}</td>
                     <td className="ag-bl-del">
                       <button aria-label={`Remove ${item.product}`} onClick={() => set({ items: items.filter((_, i) => i !== index) })}>
                         <Trash2 size={15} />
@@ -1082,11 +1101,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           <div className="ag-bl-totals">
             <dl>
               <div>
-                <dt>Subtotal without GST</dt>
+                <dt>{gstEnabled ? "Subtotal without GST" : "Subtotal (No GST)"}</dt>
                 <dd>{money(round2(subtotal))}</dd>
               </div>
               <div>
-                <dt>{interState ? "IGST" : "GST (CGST and SGST)"}</dt>
+                <dt>{!gstEnabled ? "GST (optional, off)" : interState ? "IGST" : "GST (CGST and SGST)"}</dt>
                 <dd>{money(round2(gst))}</dd>
               </div>
               <div>
