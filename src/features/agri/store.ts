@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { linesOf, nextNumber, num, stamp, text, todayIso, totalsOf, uid } from "./format";
+import { linesOf, nextNumber, num, stamp, text, todayIso, totalsOf, uid, whatsappBillText, whatsappEventText, whatsappLink } from "./format";
 import { MODULES } from "./modules";
 import type { Row, Store } from "./types";
 
@@ -35,6 +35,38 @@ const withHistory = (row: Row, what: string, by?: string, details?: string[]): R
   history: [...(Array.isArray(row.history) ? (row.history as HistoryEntry[]) : []),
     { at: stamp(), what, ...(by ? { by } : {}), ...(details?.length ? { details } : {}) }],
 });
+
+/**
+ * WhatsApp queue: every farmer-facing change (bill save/edit/cancel/delete,
+ * return, payment/collect, estimate, advance, settlement) queues one message
+ * with the full bill details. Today it opens on WhatsApp for Send; when the
+ * WhatsApp API is connected later, the same queue sends automatically.
+ */
+const WA_EVENTS: Record<string, string> = {
+  "sales-invoices": "Bill",
+  "sales-returns": "Sales return",
+  receipts: "Payment received",
+  estimates: "Estimate",
+  "cash-advances": "Cash advance",
+  settlements: "Season settlement",
+};
+const queueWhatsApp = (store: Store, moduleId: string, event: string, row: Row): Store => {
+  const shop = (store.shop ?? [])[0];
+  if (shop?.whatsappEnabled === false || !WA_EVENTS[moduleId] || !row.customer) return store;
+  const customer = (store.customers ?? []).find((c) => c.name === row.customer);
+  const phone = text(row.phone) || text(customer?.phone);
+  const shopName = text(shop?.shopName);
+  const message = moduleId === "sales-invoices"
+    ? whatsappBillText(row, shopName, event)
+    : whatsappEventText(event, row, shopName);
+  const entry: Row = {
+    id: uid(), event, customer: row.customer, phone, refNo: text(row.no),
+    date: todayIso(), at: stamp(), message,
+    link: phone ? whatsappLink(phone, message) : "",
+    status: !phone ? "No phone number" : shop?.whatsappMode === "API (later)" ? "Pending API" : "Ready to send",
+  };
+  return { ...store, "whatsapp-queue": [entry, ...(store["whatsapp-queue"] ?? [])] };
+};
 
 const inr = (value: unknown) => `₹ ${num(value).toLocaleString("en-IN")}`;
 
@@ -382,9 +414,11 @@ export function useAgriStore(): AgriStore {
       ...(input.customer ? [`Farmer: ${text(input.customer)}`] : []),
       ...(linesOf(input).length ? [`Items: ${linesOf(input).map((l) => `${l.product} × ${num(l.qty)}`).join(", ")}`, `Amount: ${inr(totalsOf(input).total)}`] : []),
     ]);
-    setStore((current) =>
-      applyEffects({ ...current, [moduleId]: [row, ...(current[moduleId] ?? [])] }, moduleId, row),
-    );
+    setStore((current) => {
+      const next = applyEffects({ ...current, [moduleId]: [row, ...(current[moduleId] ?? [])] }, moduleId, row);
+      const saved = (next[moduleId] ?? []).find((r) => r.id === row.id) ?? row;
+      return queueWhatsApp(next, moduleId, moduleId === "sales-invoices" ? "New bill" : `${WA_EVENTS[moduleId] ?? "Update"} saved`, saved);
+    });
   }, []);
 
   const update = useCallback((moduleId: string, row: Row, note = "Edited") => {
@@ -410,14 +444,17 @@ export function useAgriStore(): AgriStore {
         next = { ...next, [moduleId]: (next[moduleId] ?? []).map((r) => (r.id === row.id ? row : r)) };
         next = applyReturn(next, row);
         const applied = (next[moduleId] ?? []).find((r) => r.id === row.id) ?? row;
-        return { ...next, [moduleId]: (next[moduleId] ?? []).map((r) =>
+        const done = { ...next, [moduleId]: (next[moduleId] ?? []).map((r) =>
           r.id === row.id ? withHistory(applied, note, personOf(current), diffDetails(before, row)) : r) };
+        return queueWhatsApp(done, moduleId, "Sales return updated", applied);
       }
-      return {
+      const done = {
         ...next,
         [moduleId]: (next[moduleId] ?? []).map((existing) =>
           existing.id === row.id ? withHistory(row, note, personOf(current), diffDetails(before, row)) : existing),
       };
+      return queueWhatsApp(done, moduleId,
+        moduleId === "sales-invoices" ? (row.status === "Cancelled" ? "Bill cancelled" : "Bill updated") : `${WA_EVENTS[moduleId] ?? "Update"} updated`, row);
     });
   }, []);
 
@@ -428,7 +465,8 @@ export function useAgriStore(): AgriStore {
       // Deleting a live invoice must not leave its stock and due behind.
       if (target && moduleId === "sales-invoices" && target.status !== "Cancelled") next = reverseSale(next, target);
       if (target && moduleId === "sales-returns") next = reverseReturn(next, target);
-      return { ...next, [moduleId]: (next[moduleId] ?? []).filter((row) => row.id !== id) };
+      const done = { ...next, [moduleId]: (next[moduleId] ?? []).filter((row) => row.id !== id) };
+      return target ? queueWhatsApp(done, moduleId, `${WA_EVENTS[moduleId] ?? "Record"} deleted`, target) : done;
     });
   }, []);
 
@@ -437,7 +475,7 @@ export function useAgriStore(): AgriStore {
       const target = (current["sales-invoices"] ?? []).find((row) => row.id === id);
       if (!target || target.status === "Cancelled") return current;
       const next = reverseSale(current, target);
-      return {
+      return queueWhatsApp({
         ...next,
         "sales-invoices": (next["sales-invoices"] ?? []).map((row) =>
           row.id === id ? withHistory({ ...row, status: "Cancelled" }, "Cancelled. Stock and due were put back.", personOf(current),
@@ -446,7 +484,7 @@ export function useAgriStore(): AgriStore {
              `Due removed: ${inr(Math.max(0, totalsOf(row).total - num(row.paid) - num(row.returnedAmount)))}`,
              ...(num(row.paid) > 0 ? [`Already received (refund or advance): ${inr(row.paid)}`] : [])]) : row,
         ),
-      };
+      }, "sales-invoices", "Bill cancelled", { ...target, status: "Cancelled" });
     });
   }, []);
 
@@ -479,7 +517,8 @@ export function useAgriStore(): AgriStore {
       }
       if (discount > 0) next = allocate(next, name, discount, "Discount allowed");
       if (writtenOff > 0) next = allocate(next, name, writtenOff, "Written off");
-      return {
+      const settled: Row = { id: uid(), no: input.no, date: input.date, customer: name, amount: received, mode: input.mode, notes: `Season ${input.season}` };
+      return queueWhatsApp({
         ...next,
         customers: (next.customers ?? []).map((row) =>
           row.name === name
@@ -490,7 +529,7 @@ export function useAgriStore(): AgriStore {
           { id: uid(), no: input.no, date: input.date, season: input.season, customer: name, dueBefore, interest: input.interest, received, mode: input.mode, discount, writtenOff, carried, promiseDate: carried > 0 ? input.promiseDate : "", notes: input.notes },
           ...(next.settlements ?? []),
         ],
-      };
+      }, "settlements", "Season settlement", settled);
     });
   }, []);
 

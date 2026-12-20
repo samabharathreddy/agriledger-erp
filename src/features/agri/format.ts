@@ -198,3 +198,22 @@ export const whatsappLink = (phone: unknown, message: string): string => {
   const wa = digits.length === 10 ? `91${digits}` : digits;
   return `https://wa.me/${wa}?text=${encodeURIComponent(message)}`;
 };
+
+/** WhatsApp text for returns, receipts and other farmer changes (API-ready). */
+export const whatsappEventText = (event: string, row: Record<string, unknown>, shopName = ""): string => {
+  const amount = num(row.amount) || totalsOf(row).total;
+  const items = linesOf(row).map((l, i) =>
+    `${i + 1}. ${text(l.product)}${l.batch ? ` (${text(l.batch)})` : ""} × ${num(l.qty)} = ${money(lineTaxable(l) + lineTax(l))}`).join("\n");
+  return [
+    shopName ? `*${shopName}*` : "*AgriLedger*",
+    `Namaste ${text(row.customer)},`,
+    `${event}: *${text(row.no)}* · ${date(row.date)}`,
+    items,
+    amount ? `Amount: *${money(amount)}*` : "",
+    row.againstInvoice ? `Against bill: ${text(row.againstInvoice)}` : "",
+    row.invoiceNo ? `Against bill: ${text(row.invoiceNo)}` : "",
+    row.mode ? `Mode: ${text(row.mode)}` : "",
+    row.refundMode ? `Settlement: ${text(row.refundMode)}` : "",
+    "Thank you 🙏",
+  ].filter(Boolean).join("\n");
+};

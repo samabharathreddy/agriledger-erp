@@ -254,7 +254,7 @@ const taxRates: Row[] = [
 ];
 
 const shopProfile: Row[] = [
-  { id: "shop", shopName: "Sri Venkateswara Agro", owner: "B. Ravinder", phone: "98480 00111", email: "svagro@example.com", address: "Shop 4, Market Yard Road", town: "Hanamkonda", district: "Warangal", state: "Telangana", pin: "506001", gstin: "36ABCPR1234K1Z6", invoicePrefix: "INV", splitInvoices: true, invoiceSize: "A5", showBatch: true, showDose: true, lowStockAlerts: true, expiryAlertDays: 60, terms: "Goods once sold are taken back only with the bill and in sealed condition. Use pesticides as per the label." },
+  { id: "shop", shopName: "Sri Venkateswara Agro", owner: "B. Ravinder", phone: "98480 00111", email: "svagro@example.com", address: "Shop 4, Market Yard Road", town: "Hanamkonda", district: "Warangal", state: "Telangana", pin: "506001", gstin: "36ABCPR1234K1Z6", invoicePrefix: "INV", splitInvoices: true, invoiceSize: "A5", showBatch: true, showDose: true, lowStockAlerts: true, expiryAlertDays: 60, printDesign: "Design 1 - Classic", whatsappEnabled: true, whatsappMode: "Ask every time", terms: "Goods once sold are taken back only with the bill and in sealed condition. Use pesticides as per the label." },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -1073,11 +1073,38 @@ export const MODULES: ModuleDef[] = [
     ],
     seed: licences,
   },
-  { id: "gst", title: "GST summary", singular: "", description: "Tax collected on sales, tax paid on purchases, and what is left to pay.", icon: Percent, kind: "custom" },\n  { id: "tax-settings", title: "Taxes & GST", singular: "", description: "Configure GST settings, tax rates and tax groups.", icon: Percent, kind: "custom" },
+  { id: "gst", title: "GST summary", singular: "", description: "Tax collected on sales, tax paid on purchases, and what is left to pay.", icon: Percent, kind: "custom" },
+  { id: "tax-settings", title: "Taxes & GST", singular: "", description: "Configure GST settings, tax rates and tax groups.", icon: Percent, kind: "custom" },
 
   /* ---------------- Reports ---------------- */
   { id: "reports", title: "Reports", singular: "", description: "Profit, sales by category and best sellers.", icon: ChartColumn, kind: "custom" },
 
+  {
+    id: "whatsapp-queue",
+    title: "WhatsApp queue",
+    singular: "WhatsApp message",
+    description: "Farmer messages queued for every bill save, edit, cancel, return and payment. Send now on WhatsApp, or connect the WhatsApp API later for automatic sending.",
+    icon: Store,
+    kind: "records",
+    columns: [
+      { key: "event", label: "Change", kind: "strong", subKey: "refNo" },
+      { key: "customer", label: "Farmer" },
+      { key: "phone", label: "Phone" },
+      { key: "status", label: "Status", kind: "status" },
+      { key: "date", label: "Date", kind: "date" },
+    ],
+    sections: [{ title: "Message", fields: [
+      { key: "event", label: "Change", type: "text", span: 3 },
+      { key: "customer", label: "Farmer", type: "text", span: 3 },
+      { key: "phone", label: "Phone", type: "phone", span: 3 },
+      { key: "refNo", label: "Bill / receipt no.", type: "text", span: 3 },
+      { key: "status", label: "Status", type: "select", options: ["Ready to send", "Pending API", "Sent", "No phone number"], span: 3 },
+      { key: "date", label: "Date", type: "date", span: 3 },
+      { key: "message", label: "WhatsApp message", type: "textarea", span: 6 },
+      { key: "link", label: "WhatsApp link", type: "text", span: 6 },
+    ] }],
+    seed: [],
+  },
   /* ---------------- Setup ---------------- */
   {
     id: "shop",
@@ -1117,6 +1144,33 @@ export const MODULES: ModuleDef[] = [
           { key: "showBatch", label: "Print batch and expiry on the bill", type: "toggle", span: 3 },
           { key: "showDose", label: "Print pesticide dose on the bill", type: "toggle", span: 3 },
           { key: "terms", label: "Terms printed at the bottom", type: "textarea", span: 6 },
+        ],
+      },
+      {
+        title: "Logo, bank and print details",
+        description: "These details print on every bill, PDF and WhatsApp bill. Upload the shop logo and bank/UPI QR once.",
+        fields: [
+          { key: "logo", label: "Shop logo photo", type: "image", span: 3, hint: "Shows at the top-left of every print." },
+          { key: "signature", label: "Authorised signature photo", type: "image", span: 3 },
+          { key: "printDesign", label: "Print design", type: "segment", options: ["Design 1 - Classic", "Design 2 - Modern", "Design 3 - Compact", "Design 4 - Ledger"], span: 6, hint: "All four are clean white designs with complete details. You can also switch design in print preview." },
+          { key: "fertilizerLicence", label: "Fertilizer licence no.", type: "text", span: 2 },
+          { key: "insecticideLicence", label: "Insecticide licence no.", type: "text", span: 2 },
+          { key: "seedLicence", label: "Seed licence no.", type: "text", span: 2 },
+          { key: "bankName", label: "Bank name", type: "text", span: 3 },
+          { key: "bankBranch", label: "Bank branch", type: "text", span: 3 },
+          { key: "accountName", label: "Account name", type: "text", span: 3 },
+          { key: "accountNo", label: "Bank account no.", type: "text", span: 3 },
+          { key: "ifsc", label: "IFSC code", type: "text", span: 3 },
+          { key: "upiId", label: "UPI ID", type: "text", span: 3 },
+          { key: "bankQr", label: "Bank / UPI QR photo", type: "image", span: 3, hint: "Prints with bank details so farmers can scan and pay." },
+        ],
+      },
+      {
+        title: "WhatsApp messages",
+        description: "Every bill save, edit, cancel, return and payment is queued for the farmer on WhatsApp. Connect the WhatsApp API later to send automatically; until then open the queued message and press Send.",
+        fields: [
+          { key: "whatsappEnabled", label: "Queue WhatsApp message for every change", type: "toggle", span: 6 },
+          { key: "whatsappMode", label: "WhatsApp sending", type: "segment", options: ["Ask every time", "Queue only", "API (later)"], span: 6 },
         ],
       },
       {
@@ -1234,7 +1288,7 @@ export const NAV: NavGroup[] = [
   { label: "Sales", modules: ["new-sale", "sales-invoices", "estimates", "sales-returns", "customers"] },
   { label: "Purchases", modules: ["purchase-orders", "goods-receipts", "purchase-bills", "purchase-returns", "suppliers"] },
   { label: "Stock", modules: ["products", "stock", "batches", "stock-adjustments"] },
-  { label: "Money", modules: ["receipts", "cash-advances", "season", "supplier-payments", "expenses", "dues", "cashbook"] },
+  { label: "Money", modules: ["receipts", "cash-advances", "season", "supplier-payments", "expenses", "dues", "cashbook", "whatsapp-queue"] },
   { label: "Compliance and reports", modules: ["licences", "gst", "reports"] },
   { label: "Setup", modules: ["shop", "users", "brands", "tax-rates", "tax-settings"] },
 ];

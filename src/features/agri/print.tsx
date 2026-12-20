@@ -282,14 +282,22 @@ export const statementDoc = (store: Store, side: "customer" | "supplier", name: 
 const SIZES = ["A4", "A5", "Thermal 3 inch"];
 
 /** One printed page: an invoice, voucher, statement or list. */
-function SheetPage({ doc, store, size }: { doc: PrintDoc; store: Store; size: string }) {
+function SheetPage({ doc, store, size, design }: { doc: PrintDoc; store: Store; size: string; design?: string }) {
   const shop = shopOf(store);
   const licence = (word: string) => text((store.licences ?? []).find((row) => text(row.name).includes(word))?.number);
   const licences = [
-    ["Fertilizer licence", licence("Fertilizer")],
-    ["Insecticide licence", licence("Insecticide")],
-    ["Seed licence", licence("Seed")],
+    ["Fertilizer licence", text(shop?.fertilizerLicence) || licence("Fertilizer")],
+    ["Insecticide licence", text(shop?.insecticideLicence) || licence("Insecticide")],
+    ["Seed licence", text(shop?.seedLicence) || licence("Seed")],
   ].filter(([, value]) => value);
+  const designNo = (design || text(shop?.printDesign) || "Design 1").match(/Design\s*([1-4])/)?.[1] ?? "1";
+  const bankLines = [
+    shop?.bankName ? `Bank: ${text(shop.bankName)}${shop?.bankBranch ? `, ${text(shop.bankBranch)}` : ""}` : "",
+    shop?.accountName ? `Account name: ${text(shop.accountName)}` : "",
+    shop?.accountNo ? `Account no.: ${text(shop.accountNo)}` : "",
+    shop?.ifsc ? `IFSC: ${text(shop.ifsc)}` : "",
+    shop?.upiId ? `UPI: ${text(shop.upiId)}` : "",
+  ].filter(Boolean);
 
   const lines = doc.lines ?? [];
   const product = (name: string) => (store.products ?? []).find((row) => row.name === name);
@@ -306,17 +314,21 @@ function SheetPage({ doc, store, size }: { doc: PrintDoc; store: Store; size: st
   const isBill = lines.length > 0 && !doc.hidePrices;
 
   return (
-    <article className={`ag-sheet ag-sheet-${size.split(" ")[0].toLowerCase()}${/cancelled/i.test(doc.title) ? " ag-sheet-cancelled" : ""}`}>
+    <article className={`ag-sheet ag-sheet-${size.split(" ")[0].toLowerCase()} ag-sheet-design-${designNo}${/cancelled/i.test(doc.title) ? " ag-sheet-cancelled" : ""}`}>
       {/cancelled/i.test(doc.title) && <div className="ag-sheet-cancelled-stamp" aria-hidden="true">CANCELLED</div>}
       <header className="ag-sheet-head">
-        <div>
+        <div className="ag-sheet-shop">
+          {shop?.logo ? <img className="ag-sheet-logo" src={text(shop.logo)} alt="Shop logo" /> : null}
+          <div>
           <h1>{text(shop?.shopName) || "Your shop"}</h1>
           <p>{[shop?.address, shop?.town, shop?.district, shop?.state, shop?.pin].map(text).filter(Boolean).join(", ")}</p>
           <p>
             {shop?.phone ? `Phone ${text(shop.phone)}` : ""}
+            {shop?.email ? `   Email ${text(shop.email)}` : ""}
             {shop?.gstin ? `   GSTIN ${text(shop.gstin)}` : ""}
           </p>
           {licences.length > 0 && <p className="ag-sheet-licences">{licences.map(([label, value]) => `${label} ${value}`).join("   ")}</p>}
+          </div>
         </div>
         <div className="ag-sheet-title">
           <h2>{doc.title}</h2>
@@ -370,7 +382,7 @@ function SheetPage({ doc, store, size }: { doc: PrintDoc; store: Store; size: st
               const found = product(line.product);
               const expiry = expiryOf(line);
               const details = [
-                line.company && line.company !== found?.brand ? text(line.company) : "",
+                line.company || found?.brand ? `Company ${text(line.company || found?.brand)}` : "",
                 line.cases ? `${num(line.cases)} cases` : "",
                 shop?.showBatch !== false && line.batch ? `Batch ${line.batch}` : "",
                 shop?.showBatch !== false && line.lot ? `Lot ${line.lot}` : "",
@@ -543,10 +555,23 @@ function SheetPage({ doc, store, size }: { doc: PrintDoc; store: Store; size: st
       {doc.note && <p className="ag-sheet-note">{doc.note}</p>}
       {isBill && doc.title.startsWith("Tax invoice") && shop?.terms ? <p className="ag-sheet-note">{text(shop.terms)}</p> : null}
 
+      {(bankLines.length > 0 || shop?.bankQr) && (
+        <section className="ag-sheet-bank">
+          {shop?.bankQr ? <img className="ag-sheet-qr" src={text(shop.bankQr)} alt="Bank UPI QR code" /> : null}
+          <div>
+            <b>Bank details{shop?.bankQr ? " — scan QR to pay" : ""}</b>
+            {bankLines.map((line) => <p key={line}>{line}</p>)}
+            {shop?.phone ? <p>Phone: {text(shop.phone)}</p> : null}
+          </div>
+        </section>
+      )}
       {doc.receiver && (
         <footer className="ag-sheet-sign">
           <span>{doc.receiver}</span>
-          <span>For {text(shop?.shopName) || "the shop"}</span>
+          <span>
+            {shop?.signature ? <img className="ag-sheet-signature" src={text(shop.signature)} alt="Authorised signature" /> : null}
+            For {text(shop?.shopName) || "the shop"}<br />Authorised signatory
+          </span>
         </footer>
       )}
     </article>
@@ -556,6 +581,7 @@ function SheetPage({ doc, store, size }: { doc: PrintDoc; store: Store; size: st
 export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[]; store: Store; onClose: () => void; notify: (message: string) => void }) {
   const shop = shopOf(store);
   const [size, setSize] = useState(text(shop?.invoiceSize) || "A5");
+  const [design, setDesign] = useState(text(shop?.printDesign) || "Design 1 - Classic");
   const doc = docs[0];
 
   useEffect(() => {
@@ -584,6 +610,14 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
             </label>
           ))}
         </div>
+        <div className="ag-segment" role="group" aria-label="Print design">
+          {["Design 1 - Classic", "Design 2 - Modern", "Design 3 - Compact", "Design 4 - Ledger"].map((option) => (
+            <label key={option} className={design === option ? "ag-on" : ""}>
+              <input type="radio" name="ag-sheet-design" checked={design === option} onChange={() => setDesign(option)} />
+              {option.replace(" - ", " · ")}
+            </label>
+          ))}
+        </div>
         <span className="ag-grow" />
         <button className="ag-btn ag-btn-primary" onClick={print}>
           <Printer size={17} /> Print or save as PDF
@@ -609,9 +643,10 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
             }}
             store={store}
             size={size}
+            design={design}
           />
         ) : (
-          <SheetPage doc={doc} store={store} size={size} />
+          <SheetPage doc={doc} store={store} size={size} design={design} />
         )}
       </div>
     </div>,
