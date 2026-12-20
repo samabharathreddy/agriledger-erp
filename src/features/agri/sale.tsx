@@ -477,7 +477,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const extra = bill.extraCols ?? {};
   const seasonPrefix = parts.map((part) => part.no).join(", ") || "F/P/S by category";
   const shopTitle = /venkateswara/i.test(text(shop?.name)) ? "SRI VENKATESWARA FERTILIZER AND PESTICIDES AND SEEDS" : (text(shop?.name) || "SRI VENKATESWARA FERTILIZER AND PESTICIDES AND SEEDS").toUpperCase();
-  const shareText = `${shopTitle}\nSale bill ${seasonPrefix} - ${bill.customer}\nTotal ${money(total)}${balance > 0 ? `, balance ${money(balance)}` : ", paid in full"}`;
+  const shareText = [`*${shopTitle}*`,`Namaste ${bill.customer},`,`Bill: *${seasonPrefix}* · ${date(bill.date)}`,...items.map((i,x)=>`${x+1}. ${i.product}${i.batch?` (${i.batch})`:""} × ${num(i.qty)} = ${money(num(i.qty)*num(i.price))}`),`Current bill: *${money(total)}*`,num(party?.balance)>0?`Previous amount: ${money(party?.balance)}\nTotal amount: *${money(num(party?.balance)+total)}*`:"",balance>0?`Balance due: *${money(balance)}*`:"Paid in full ✅","Thank you 🙏"].filter(Boolean).join("\n");
 
   return (
     <div className={`ag-sb ag-bl ag-bl-theme-${saleTheme} ag-bl-kisan`}>

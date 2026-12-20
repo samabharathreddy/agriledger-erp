@@ -171,3 +171,30 @@ export const seasonOf = (iso: string): string => {
   if (m <= 3) return `Rabi ${y - 1}-${String(y).slice(2)}`;
   return `Summer ${y}`;
 };
+
+/** Best WhatsApp bill format: full bill in one message (save/edit/cancel/return/collect). */
+export const whatsappBillText = (row: Record<string, unknown>, shopName = "", event = "Bill"): string => {
+  const t = totalsOf(row);
+  const paid = Math.min(num(row.paid), t.total);
+  const due = row.status === "Cancelled" ? 0 : Math.max(0, t.total - paid - num(row.returnedAmount));
+  const prev = num(row.previousBalance);
+  const items = linesOf(row).map((l, i) =>
+    `${i + 1}. ${text(l.product)}${l.batch ? ` (${text(l.batch)})` : ""} × ${num(l.qty)} = ${money(lineTaxable(l) + lineTax(l))}`).join("\n");
+  return [
+    shopName ? `*${shopName}*` : "*AgriLedger*",
+    `Namaste ${text(row.customer)},`,
+    `${event}: *${text(row.no)}* · ${date(row.date)}${row.status === "Cancelled" ? " · ❌ CANCELLED" : ""}`,
+    items,
+    `Current bill: *${money(t.total)}*`,
+    prev > 0 ? `Previous amount: ${money(prev)}` : "",
+    prev > 0 ? `Total amount: *${money(prev + t.total)}*` : "",
+    `Paid: ${money(paid)}${text(row.payMode) ? ` (${text(row.payMode)})` : ""}`,
+    due > 0 ? `Balance due: *${money(due)}*` : "Paid in full ✅",
+    "Thank you 🙏",
+  ].filter(Boolean).join("\n");
+};
+export const whatsappLink = (phone: unknown, message: string): string => {
+  const digits = text(phone).replace(/\D/g, "");
+  const wa = digits.length === 10 ? `91${digits}` : digits;
+  return `https://wa.me/${wa}?text=${encodeURIComponent(message)}`;
+};
