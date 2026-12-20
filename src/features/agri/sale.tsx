@@ -401,7 +401,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     if (items.some((item) => num(item.qty) <= 0)) return "Quantity must be more than zero on every line.";
     const noBatch = items.find((item) => !text(item.batch).trim());
     if (noBatch) return `Batch no. is missing for ${noBatch.product}. Select or type the batch no. in its row.`;
-    if (overStock.length) return `Only ${num(find(overStock[0].product)?.stock)} of ${overStock[0].product} in stock. Reduce the quantity.`;
+    if (overStock.length && (api.store.settings ?? [])[0]?.stopNegativeStock !== false) return `Only ${num(find(overStock[0].product)?.stock)} of ${overStock[0].product} in stock. Reduce the quantity.`;
     if (expiredLine) return `${expiredLine.product} has an expiry date in the past. Expired stock cannot be sold.`;
     if (aboveMrp.length) return `${aboveMrp[0].product} is priced above its MRP of ${money(find(aboveMrp[0].product)?.mrp)}. Selling above MRP is not allowed.`;
     if (balance > 0 && walkIn) return "Choose a named customer to leave a balance on credit.";

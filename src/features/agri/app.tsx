@@ -75,6 +75,7 @@ export function AgriApp() {
   const [themeOpen, setThemeOpen] = useState(false);
   const [userId, setUserId] = useState(() => { try { return window.localStorage.getItem("agriledger-user") || ""; } catch { return ""; } });
   const staff = api.store.users ?? [];
+  const settingsZoom = Number((api.store.settings ?? [])[0]?.zoom ?? 100);
   const currentUser = staff.find((u) => u.id === userId && u.status !== "Inactive") ?? staff.find((u) => u.role === "Owner") ?? staff[0];
   const isOwner = !currentUser || currentUser.role === "Owner";
   const can = (id: string) => {
@@ -119,13 +120,13 @@ export function AgriApp() {
     }
   }, []);
   useEffect(() => {
-    document.documentElement.setAttribute("data-ag-theme", "leaf"); document.documentElement.setAttribute("data-ag-side-theme", theme);
+    document.documentElement.setAttribute("data-ag-theme", "leaf"); (document.documentElement.style as CSSStyleDeclaration & {zoom:string}).zoom = `${settingsZoom}%`; document.documentElement.setAttribute("data-ag-side-theme", theme);
     try {
       window.localStorage.setItem(THEME_KEY, theme);
     } catch {
       // Not saved; the choice still applies for this visit.
     }
-  }, [theme]);
+  }, [theme, settingsZoom]);
 
   const ui = useMemo<Ui>(
     () => ({
