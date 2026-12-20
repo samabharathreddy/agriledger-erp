@@ -2297,7 +2297,7 @@ html,body{overscroll-behavior:none}
 /* G-Invoice on the same Sale Bill page */
 .ag-bl-kindpick{display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:rgb(255 255 255/.16);border:1px solid rgb(255 255 255/.35)}
 .ag-bl-kindpick button{border:0;background:transparent;color:inherit;font:inherit;font-weight:800;padding:7px 16px;border-radius:999px;cursor:pointer;white-space:nowrap}
-.ag-bl-kindpick button.ag-on{background:#fff;color:#064e3b;box-shadow:0 2px 8px rgb(0 0 0/.18)}
+.ag-bl-kindpick button.ag-on,.ag-bl-kindpick span.ag-on{background:#fff;color:#064e3b;box-shadow:0 2px 8px rgb(0 0 0/.18);padding:7px 16px;border-radius:999px;font-weight:800;white-space:nowrap}
 .ag-bl-gfields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;padding:14px 16px;margin:0 12px;border:1px solid var(--ag-line);border-radius:14px;background:#fffdf7}
 .ag-bl-gfields label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:750;color:#475569}
 .ag-bl-gfields input,.ag-bl-gfields select{padding:9px 11px;border:1px solid var(--ag-line);border-radius:10px;font:inherit;font-weight:600;color:#1e293b;background:#fff;min-width:0}

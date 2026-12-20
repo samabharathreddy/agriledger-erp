@@ -211,7 +211,12 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     if (started.current) return;
     started.current = true;
     const wanted = text(prefill?.customer);
-    if (bills.length === 0) {
+    if (prefill?.billKind === "g-invoice") {
+      // G-Invoice screen comes only when G-Invoice is opened on purpose.
+      const g = { ...blank(wanted || undefined), billKind: "g-invoice" as const, gstEnabled: true, saleType: "Wholesale", buyerGstin: text(prefill?.buyerGstin) };
+      write([...bills, g]);
+      setActiveId(g.id);
+    } else if (bills.length === 0) {
       const first = blank(wanted || undefined);
       write([first]);
       setActiveId(first.id);
@@ -230,7 +235,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const bill = bills.find((entry) => entry.id === activeId) ?? bills[0];
+  // New Sale always opens on the old Sale Bill screen. A G-Invoice tab kept
+  // open in the background never becomes the default screen.
+  const bill = bills.find((entry) => entry.id === activeId) ?? bills.find((entry) => entry.billKind !== "g-invoice") ?? bills[0];
   const set = (change: Partial<Bill>) => {
     if (!bill) return;
     setError("");
@@ -567,10 +574,12 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       <section className="ag-bl-sheet">
         {/* ---------- Exact fields from the current billing software ---------- */}
         <div className="ag-bl-exact-top">
-          <div className="ag-bl-kindpick" role="tablist" aria-label="Bill kind">
-            <button type="button" role="tab" aria-selected={!gInvoice} className={!gInvoice ? "ag-on" : ""} onClick={() => set({ billKind: "sale" })}>Sale Bill</button>
-            <button type="button" role="tab" aria-selected={gInvoice} className={gInvoice ? "ag-on" : ""} onClick={() => set({ billKind: "g-invoice", gstEnabled: true, saleType: "Wholesale", buyerGstin: bill.buyerGstin || text(party?.gstin) })}>G-Invoice</button>
-          </div>
+          {gInvoice ? (
+            <div className="ag-bl-kindpick" aria-label="G-Invoice">
+              <span className="ag-on">G-Invoice</span>
+              <button type="button" onClick={newBill}>New Sale Bill</button>
+            </div>
+          ) : null}
           {gInvoice ? null : (
           <div className="ag-bl-creditcash">
             <b>Sale</b>
