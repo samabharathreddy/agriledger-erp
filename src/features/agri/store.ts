@@ -49,6 +49,7 @@ const WA_EVENTS: Record<string, string> = {
   estimates: "Estimate",
   "cash-advances": "Cash advance",
   settlements: "Season settlement",
+  "e-invoices": "e-Invoice",
 };
 const queueWhatsApp = (store: Store, moduleId: string, event: string, row: Row): Store => {
   const shop = (store.shop ?? [])[0];

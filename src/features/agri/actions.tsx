@@ -106,22 +106,20 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
       const generateEInvoice = () => {
         if (cancelled) return notify(`Invoice ${name} is cancelled — e-Invoice cannot be generated`);
         if (row.gstEnabled === false) return notify(`Invoice ${name} is No GST — e-Invoice is not applicable`);
-        const payload = {
-          Version: "1.1",
-          TranDtls: { TaxSch: "GST", SupTyp: customer?.gstin ? "B2B" : "B2C" },
-          DocDtls: { Typ: "INV", No: text(row.no), Dt: date(row.date) },
-          SellerDtls: { Gstin: text(shop?.gstin), LglNm: text(shop?.name), Addr1: text(shop?.address), Loc: text(shop?.city), Pin: num(shop?.pin) || undefined, Stcd: text(shop?.stateCode) },
-          BuyerDtls: { Gstin: text(customer?.gstin) || "URP", LglNm: text(row.customer), Addr1: text(customer?.village), Loc: text(customer?.mandal), Pin: num(customer?.pin) || undefined, Stcd: text(customer?.stateCode) },
-          ItemList: linesOf(row).map((line, i) => ({ SlNo: String(i + 1), PrdDesc: line.product, HsnCd: text(line.hsn), Qty: num(line.qty), Unit: text(line.unit) || "NOS", UnitPrice: num(line.rate), TotAmt: num(line.qty) * num(line.rate), GstRt: num(line.gst), Batch: line.batch || undefined, ExpDt: line.expiry || undefined })),
-          ValDtls: { AssVal: totals.taxable, CgstVal: totals.tax / 2, SgstVal: totals.tax / 2, TotInvVal: totals.total },
-        };
-        download(`e-invoice-${text(row.no).replace(/[^\w-]+/g, "-")}.json`, JSON.stringify(payload, null, 2), "application/json");
-        api.update(moduleId, { ...row, eInvoiceStatus: "Generated", eInvoiceGeneratedAt: todayIso() }, "e-Invoice JSON generated");
-        notify(customer?.gstin ? `e-Invoice generated for ${name}` : `e-Invoice JSON generated for ${name} — add farmer GSTIN before portal upload`);
-        // Best screen: the same Sale Bill print screen, as an e-Invoice with checks.
-        if (doc) ui.print({ ...doc, title: "e-Invoice", copy: "ORIGINAL FOR RECIPIENT",
-          meta: [["e-Invoice status", "Generated — JSON downloaded for GST portal"], ["Seller GSTIN", text(shop?.gstin) || "Missing — add in Settings → Print"], ["Buyer GSTIN", text(customer?.gstin) || "URP — add farmer GSTIN for B2B"], ["Supply type", customer?.gstin ? "B2B" : "B2C"], ["Taxable", money(totals.taxable)], ["GST", money(totals.tax)], ["Paid by", text(row.payMode)], ["IRN", text(row.irn) || "Save IRN after portal upload"]],
-          note: [text(row.notes), "Upload the downloaded e-Invoice JSON on the GST e-Invoice portal to get the IRN and QR code."].filter(Boolean).join(" ") });
+        // Same screen as Purchase bills: open the e-Invoice form prefilled
+        // from this sale bill so every missing field can be checked/added
+        // (buyer/seller GSTIN, supply type, place of supply, transport,
+        // e-way, IRN/Ack) before the portal JSON is downloaded.
+        go("e-invoices", true, {
+          invoiceNo: row.no, date: row.date, customer: row.customer,
+          buyerGstin: text(customer?.gstin), sellerGstin: text(shop?.gstin),
+          supplyType: customer?.gstin ? "B2B" : "B2C",
+          placeOfSupply: text(row.placeOfSupply) || text(shop?.state) || "Telangana",
+          reverseCharge: Boolean(row.reverseCharge),
+          lines: copyLines(row), discount: num(row.discount), freight: num(row.freight),
+          paid: num(row.paid), notes: text(row.notes), status: "Draft",
+        });
+        notify(customer?.gstin ? `e-Invoice for ${name} — check fields and save` : `e-Invoice for ${name} — add buyer GSTIN for B2B`);
       };
       const paymentHistory = () => {
         const receipts = (api.store.receipts ?? []).filter((r) => text(r.againstInvoice) === text(row.no))
@@ -210,6 +208,38 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
         { label: "Preview", icon: Eye, onSelect: () => doc ? ui.print(doc) : notify("Preview is not available") },
         { label: "Print", icon: Printer, onSelect: () => doc ? ui.print(doc) : notify("Print is not available") },
         { label: "View History", icon: History, onSelect: () => ui.history(row, `Invoice ${name}`) },
+      ];
+    }
+    case "e-invoices": {
+      const totals = totalsOf(row);
+      const shop = (api.store.shop ?? [])[0];
+      const downloadJson = () => {
+        if (cancelled) return notify("This e-Invoice is cancelled — JSON cannot be generated");
+        if (!text(row.buyerGstin) && text(row.supplyType) === "B2B") return notify("Add buyer GSTIN first — B2B e-Invoice needs it");
+        if (!text(row.sellerGstin) && !text(shop?.gstin)) return notify("Add seller GSTIN in Settings / Shop Profile first");
+        const payload = {
+          Version: "1.1",
+          TranDtls: { TaxSch: "GST", SupTyp: text(row.supplyType) || "B2B", RegRev: row.reverseCharge ? "Y" : "N" },
+          DocDtls: { Typ: "INV", No: text(row.invoiceNo) || text(row.no), Dt: date(row.date) },
+          SellerDtls: { Gstin: text(row.sellerGstin) || text(shop?.gstin), LglNm: text(shop?.shopName) || text(shop?.name), Addr1: text(shop?.address), Loc: text(shop?.town) || text(shop?.city), Pin: num(shop?.pin) || undefined, Stcd: text(shop?.stateCode) },
+          BuyerDtls: { Gstin: text(row.buyerGstin) || "URP", LglNm: text(row.customer), Pos: text(row.placeOfSupply) },
+          ItemList: linesOf(row).map((line, i) => ({ SlNo: String(i + 1), PrdDesc: line.product, HsnCd: text((line as Row).hsn), Qty: num(line.qty), Unit: text(line.unit) || "NOS", UnitPrice: num(line.rate), TotAmt: num(line.qty) * num(line.rate), GstRt: num(line.gst), Batch: line.batch || undefined, ExpDt: line.expiry || undefined })),
+          ValDtls: { AssVal: totals.taxable, CgstVal: totals.tax / 2, SgstVal: totals.tax / 2, TotInvVal: totals.total },
+          ...(text(row.transporter) || text(row.vehicleNo) ? { EwbDtls: { TransId: text(row.transporterId), TransName: text(row.transporter), Distance: num(row.distanceKm) || undefined, VehNo: text(row.vehicleNo), EwbNo: text(row.ewayBillNo) || undefined } } : {}),
+        };
+        const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+        const a = document.createElement("a");
+        a.href = url; a.download = `e-invoice-${text(row.invoiceNo || row.no).replace(/[^\w-]+/g, "-")}.json`; a.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (text(row.status) === "Draft") api.update(moduleId, { ...row, status: "JSON ready" }, "e-Invoice JSON downloaded");
+        notify("e-Invoice JSON downloaded — upload on GST portal, then save IRN here");
+      };
+      return [
+        edit,
+        { label: "Download portal JSON", icon: FileDown, onSelect: downloadJson },
+        ...print,
+        history,
+        remove,
       ];
     }
     case "estimates":

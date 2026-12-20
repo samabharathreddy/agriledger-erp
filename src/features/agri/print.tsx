@@ -107,6 +107,11 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
         note: text(row.notes),
         receiver: "Customer's signature",
       };
+    case "e-invoices":
+      return { ...base, ...toCustomer, title: row.status === "Cancelled" ? "e-Invoice (cancelled)" : "e-Invoice", partyLabel: "Buyer shop",
+        meta: [["Against invoice", text(row.invoiceNo)], ["Supply type", text(row.supplyType)], ["Buyer GSTIN", text(row.buyerGstin) || "URP"], ["Seller GSTIN", text(row.sellerGstin)], ["Place of supply", text(row.placeOfSupply)], ["Reverse charge", row.reverseCharge ? "Yes" : "No"], ["Transporter", text(row.transporter)], ["Vehicle", text(row.vehicleNo)], ["e-Way bill", text(row.ewayBillNo)], ["IRN", text(row.irn) || "Save IRN after portal upload"], ["Ack number", text(row.ackNo)], ["Ack date", date(row.ackDate)], ["Status", text(row.status)]],
+        adjustments: [...(num(row.discount) ? [["Discount", -num(row.discount)] as [string, number]] : []), ...(num(row.freight) ? [["Freight and other charges", num(row.freight)] as [string, number]] : [])],
+        paid: num(row.paid), note: text(row.notes), receiver: "Buyer's signature" };
     case "estimates":
       return { ...base, ...toCustomer, title: "Estimate", partyLabel: "Prepared for", meta: [["Valid till", date(row.validTill)]], adjustments: discount, note: text(row.notes) || "This is an estimate, not a tax invoice. Prices hold until the valid-till date.", receiver: "Customer's signature" };
     case "sales-returns":

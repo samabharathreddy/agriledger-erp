@@ -320,6 +320,82 @@ export const MODULES: ModuleDef[] = [
     ],
     seed: salesInvoices,
   },
+
+  {
+    // Shop-to-shop GST e-Invoice, laid out exactly like the Purchase bills
+    // screen (Bill details / Items billed / Payment) with the portal fields
+    // that were missing: buyer/seller GSTIN, supply type, place of supply,
+    // reverse charge, transporter/vehicle/e-way and IRN/Ack.
+    id: "e-invoices",
+    title: "e-Invoices",
+    singular: "e-Invoice",
+    description: "Shop-to-shop GST e-Invoices. Generate one from a sale bill, upload the JSON on the GST portal, then save the IRN here.",
+    icon: FileText,
+    kind: "records",
+    idPrefix: "EI",
+    numberKey: "no",
+    tabs: { key: "status", values: ["Draft", "JSON ready", "Uploaded", "IRN generated", "Cancelled"] },
+    columns: [
+      { key: "no", label: "e-Invoice", kind: "id", subKey: "invoiceNo" },
+      { key: "customer", label: "Buyer shop", kind: "strong", subKey: "buyerGstin" },
+      { key: "date", label: "Bill date", kind: "date" },
+      { key: "supplyType", label: "Supply" },
+      { key: "lines", label: "Amount", kind: "linesTotal" },
+      { key: "status", label: "Status", kind: "status" },
+    ],
+    stats: (rows) => [
+      { label: "e-Invoices", value: String(rows.length), note: `${rows.filter((r) => r.status === "IRN generated").length} with IRN` },
+      { label: "Waiting for IRN", value: String(rows.filter((r) => r.status !== "IRN generated" && r.status !== "Cancelled").length), tone: "warn" },
+      { label: "B2B value", value: moneyShort(sum(rows.filter((r) => r.status !== "Cancelled"), billTotal)) },
+    ],
+    sections: [
+      {
+        title: "Bill details",
+        fields: [
+          { key: "no", label: "Our reference", type: "text", required: true },
+          { key: "invoiceNo", label: "Sale invoice number", type: "select", optionsFrom: { module: "sales-invoices", key: "no" }, required: true },
+          { key: "date", label: "Bill date", type: "date", required: true, initial: today },
+          { key: "customer", label: "Buyer shop / dealer", type: "select", optionsFrom: fromCustomers, required: true, span: 3 },
+          { key: "buyerGstin", label: "Buyer GSTIN", type: "text", span: 3, placeholder: "15-character GSTIN", hint: "Needed for B2B. Leave empty only for B2C." },
+          { key: "sellerGstin", label: "Seller GSTIN (our shop)", type: "text", span: 3, placeholder: "From Settings / Shop Profile" },
+          { key: "supplyType", label: "Supply type", type: "segment", options: ["B2B", "B2C", "SEZ", "Export"], initial: "B2B", span: 3 },
+          { key: "placeOfSupply", label: "Place of supply (state)", type: "text", span: 3, initial: "Telangana", hint: "Another state means IGST instead of CGST + SGST." },
+          { key: "reverseCharge", label: "Reverse charge", type: "toggle", initial: false, span: 3 },
+        ],
+      },
+      { title: "Items billed", fields: [{ key: "lines", label: "Items", type: "lines", priceFrom: "sell", span: 6, required: true }] },
+      {
+        title: "Transport and e-way bill",
+        fields: [
+          { key: "transporter", label: "Transporter name", type: "text", span: 3 },
+          { key: "transporterId", label: "Transporter GSTIN / ID", type: "text", span: 3 },
+          { key: "vehicleNo", label: "Vehicle number", type: "text", placeholder: "TS 03 AB 1234" },
+          { key: "distanceKm", label: "Distance", type: "number", unit: "km" },
+          { key: "ewayBillNo", label: "e-Way bill number", type: "text" },
+          { key: "ewayDate", label: "e-Way bill date", type: "date" },
+        ],
+      },
+      {
+        title: "GST portal",
+        fields: [
+          { key: "irn", label: "IRN (from GST portal)", type: "textarea", span: 6, placeholder: "64-character IRN after portal upload" },
+          { key: "ackNo", label: "Acknowledgement number", type: "text", span: 3 },
+          { key: "ackDate", label: "Acknowledgement date", type: "date", span: 3 },
+          { key: "status", label: "Status", type: "select", options: ["Draft", "JSON ready", "Uploaded", "IRN generated", "Cancelled"], initial: "Draft", span: 3 },
+        ],
+      },
+      {
+        title: "Payment",
+        fields: [
+          { key: "discount", label: "Discount", type: "money", initial: 0 },
+          { key: "freight", label: "Freight and other charges", type: "money", initial: 0 },
+          { key: "paid", label: "Paid so far", type: "money", initial: 0 },
+          { key: "notes", label: "Note on the bill", type: "textarea", span: 6 },
+        ],
+      },
+    ],
+    seed: [],
+  },
   {
     id: "estimates",
     title: "Estimates",
@@ -1290,7 +1366,7 @@ export const NAV: NavGroup[] = [
   { label: "Purchases", modules: ["purchase-orders", "goods-receipts", "purchase-bills", "purchase-returns", "suppliers"] },
   { label: "Stock", modules: ["products", "stock", "batches", "stock-adjustments"] },
   { label: "Money", modules: ["receipts", "cash-advances", "season", "supplier-payments", "expenses", "dues", "cashbook", "whatsapp-queue"] },
-  { label: "Compliance and reports", modules: ["licences", "gst", "reports"] },
+  { label: "Compliance and reports", modules: ["e-invoices", "licences", "gst", "reports"] },
   { label: "Setup", modules: ["settings", "shop", "users", "brands", "tax-rates", "tax-settings"] },
 ];
 
