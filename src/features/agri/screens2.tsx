@@ -627,12 +627,12 @@ export function SalesInvoices(props: PageProps) {
 /* ================================================================== */
 
 const LEDGER_DESIGNS = [
-  { id: "khataPremium", label: "Khata Premium" },
-  { id: "khata", label: "Premium Khata" },
+  { id: "khataPremium", label: "Ledger Premium" },
+  { id: "khata", label: "Premium Ledger" },
   { id: "village", label: "Village Command" },
   { id: "collection", label: "Collection First" },
   { id: "pro1", label: "Kisan Ledger" },
-  { id: "pro2", label: "Kisan Khata" },
+  { id: "pro2", label: "Farmer Collection" },
   { id: "pro3", label: "KisanLedger" },
 ] as const;
 type LedgerDesign = (typeof LEDGER_DESIGNS)[number]["id"];
@@ -800,7 +800,7 @@ export function Customers(props: PageProps) {
         </div>
         {ledgerDesign === "khataPremium" && (<>
           <div className="ag-fl-premium-hero">
-            <div className="ag-fl-premium-title"><small>FARMER KHATA · UDHAR BAHI</small><h3>Farmer Ledger</h3><p>Fertiliser, Pesticide &amp; Seed — Udhar hisab for every farmer.</p></div>
+            <div className="ag-fl-premium-title"><small>FARMER LEDGER · CREDIT BOOK</small><h3>Farmer Ledger</h3><p>Fertiliser, Pesticide &amp; Seed — Credit account for every farmer.</p></div>
             {kpiRow([["Total Due", money(totalDue), `${debtors.length} farmers`], ["Overdue", money(overdue60), "Needs follow-up"], ["Collected This Season", money(collectedMonth), "This month"], ["Clear Accounts", String(clearCount), `${named.length ? Math.round((clearCount / named.length) * 100) : 0}% of total`]])}
           </div>
           <div className="ag-fl-village-chips" aria-label="Villages">

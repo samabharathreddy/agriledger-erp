@@ -1165,7 +1165,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 <label key={option} className={bill.payMode === option ? "ag-on" : ""}>
                   <input type="radio" name="sb-pay" checked={bill.payMode === option} onChange={() => set({ payMode: option })} />
                   {option === "Cash" ? <Banknote size={16} /> : option === "UPI" ? <Smartphone size={16} /> : option === "Card" ? <CreditCard size={16} /> : option === "Bank transfer" ? <Landmark size={16} /> : <NotebookText size={16} />}
-                  {option === "Credit" ? "Credit (Udhar)" : option}
+                  {option === "Credit" ? "Credit" : option}
                 </label>
               ))}
             </div>
