@@ -118,6 +118,10 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
         download(`e-invoice-${text(row.no).replace(/[^\w-]+/g, "-")}.json`, JSON.stringify(payload, null, 2), "application/json");
         api.update(moduleId, { ...row, eInvoiceStatus: "Generated", eInvoiceGeneratedAt: todayIso() }, "e-Invoice JSON generated");
         notify(customer?.gstin ? `e-Invoice generated for ${name}` : `e-Invoice JSON generated for ${name} — add farmer GSTIN before portal upload`);
+        // Best screen: the same Sale Bill print screen, as an e-Invoice with checks.
+        if (doc) ui.print({ ...doc, title: "e-Invoice", copy: "ORIGINAL FOR RECIPIENT",
+          meta: [["e-Invoice status", "Generated — JSON downloaded for GST portal"], ["Seller GSTIN", text(shop?.gstin) || "Missing — add in Settings → Print"], ["Buyer GSTIN", text(customer?.gstin) || "URP — add farmer GSTIN for B2B"], ["Supply type", customer?.gstin ? "B2B" : "B2C"], ["Taxable", money(totals.taxable)], ["GST", money(totals.tax)], ["Paid by", text(row.payMode)], ["IRN", text(row.irn) || "Save IRN after portal upload"]],
+          note: [text(row.notes), "Upload the downloaded e-Invoice JSON on the GST e-Invoice portal to get the IRN and QR code."].filter(Boolean).join(" ") });
       };
       const paymentHistory = () => {
         const receipts = (api.store.receipts ?? []).filter((r) => text(r.againstInvoice) === text(row.no))

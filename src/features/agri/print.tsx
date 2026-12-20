@@ -600,6 +600,7 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
   const [size, setSize] = useState(text(cfg.printPaperSize) || text(shop?.invoiceSize) || "A5");
   const [design, setDesign] = useState(text(shop?.printDesign) || "Design 1 - Classic");
   const [showAll, setShowAll] = useState(false);
+  const [editOpen, setEditOpen] = useState(true);
   const [options, setOptions] = useState<PrintOptions>({ showLogo: true, showBankQr: true, showTerms: true, showLedger: true, logoSize: "72", terms: text(shop?.terms) });
   const setOpt = (patch: Partial<PrintOptions>) => setOptions((o) => ({ ...o, ...patch }));
   const doc = docs[0];
@@ -639,14 +640,15 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
           ))}
         </div>
         <button className="ag-btn" onClick={() => setShowAll((v) => !v)}>{showAll ? "Single design" : "See all 4 designs"}</button>
-        <div className="ag-sheet-edit" aria-label="Print edit options">
-          <b>Edit print:</b>
+        <button className="ag-btn ag-btn-primary ag-sheet-edit-btn" onClick={() => setEditOpen((v) => !v)}>✎ Edit Print</button>
+        {editOpen && <div className="ag-sheet-edit" aria-label="Print edit options">
+          <b>Edit print — add / change here, or in Settings → Print:</b>
           {([["showLogo", "Logo"], ["showBankQr", "Bank QR"], ["showTerms", "Terms"], ["showLedger", "Previous / Current / Total"]] as const).map(([key, label]) => (
             <label key={key}><input type="checkbox" checked={options[key] !== false} onChange={(e) => setOpt({ [key]: e.target.checked })} /> {label}</label>
           ))}
           <label>Logo size <select value={options.logoSize} onChange={(e) => setOpt({ logoSize: e.target.value })}><option value="48">Small</option><option value="72">Medium</option><option value="96">Big</option></select></label>
           <label className="ag-sheet-terms-edit">Terms <input value={options.terms ?? ""} onChange={(e) => setOpt({ terms: e.target.value })} placeholder="Terms printed at bottom" /></label>
-        </div>
+        </div>}
         <span className="ag-grow" />
         <button className="ag-btn ag-btn-primary" onClick={print}>
           <Printer size={17} /> Print or save as PDF

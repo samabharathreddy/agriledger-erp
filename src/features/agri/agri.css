@@ -2290,3 +2290,6 @@ html,body{overscroll-behavior:none}
 .ag-sheet-design-card.ag-on{border-color:#0f766e;box-shadow:0 0 0 3px rgba(15,118,110,.18)}
 .ag-sheet-design-preview{display:block;zoom:.52;pointer-events:none;margin-top:8px}
 @media print{.ag-sheet-edit,.ag-sheet-all-designs{display:none!important}}
+
+.ag-sheet-edit-btn{font-weight:800;padding:10px 18px}
+.ag-sheet-edit{background:#fff7e8;border:1px solid #f0d9a8;border-radius:12px;padding:10px 12px}
