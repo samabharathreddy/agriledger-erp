@@ -957,6 +957,9 @@ export function Reports({ api }: ScreenProps) {
   const modes = new Map<string, number>();
   invoices.forEach((row) => modes.set(text(row.payMode), (modes.get(text(row.payMode)) ?? 0) + totalsOf(row).total));
   const modeTotal = Math.max(1, [...modes.values()].reduce((s, v) => s + v, 0));
+  const repTotal = sum(invoices, (r) => totalsOf(r).total);
+  const repCollected = sum(invoices, (r) => Math.min(num(r.paid), totalsOf(r).total));
+  const repDue = Math.max(0, repTotal - repCollected);
 
   return (
     <>
@@ -967,6 +970,13 @@ export function Reports({ api }: ScreenProps) {
         </div>
         <PrintPageButton />
       </header>
+      <section className="ag-rep-hero"><h2>Reports</h2><p>Sales, collection, dues and profit — worked out from every saved bill.</p></section>
+      <div className="ag-rep-kpis">
+        <div className="ag-rep-kpi ag-rep-kpi-0"><small>Total Sales</small><b>{money(repTotal)}</b><span>{invoices.length} invoices</span></div>
+        <div className="ag-rep-kpi ag-rep-kpi-1"><small>Collected</small><b>{money(repCollected)}</b><span>{repTotal ? Math.round((repCollected / repTotal) * 100) : 0}% of sales</span></div>
+        <div className="ag-rep-kpi ag-rep-kpi-2"><small>Due</small><b>{money(repDue)}</b><span>still to collect</span></div>
+        <div className="ag-rep-kpi ag-rep-kpi-3"><small>{netProfit < 0 ? "Net Loss" : "Net Profit"}</small><b>{money(Math.abs(Math.round(netProfit)))}</b><span>after cost and expenses</span></div>
+      </div>
       <div className="ag-two-col">
         <section className="ag-card">
           <header className="ag-card-head">

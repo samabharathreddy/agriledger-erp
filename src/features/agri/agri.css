@@ -2424,3 +2424,192 @@ html,body{overscroll-behavior:none}
 .ag-fl-vd-ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-weight:900;font-size:17px}.ag-fl-vd-ic-g{background:#dcfce7;color:#15803d}.ag-fl-vd-ic-o{background:#fef3c7;color:#d97706}.ag-fl-vd-ic-b{background:#dbeafe;color:#2563eb}
 @media(max-width:1100px){.ag-fl-vd-top{grid-template-columns:1fr}.ag-fl-vd-kpis{grid-template-columns:repeat(2,1fr)}.ag-fl-vd-intro h3{font-size:38px}}
 @media(max-width:640px){.ag-fl-vd-intro h3{font-size:28px}.ag-fl-vd-top{padding:15px}.ag-fl-vd-kpis{grid-template-columns:1fr 1fr}}
+/* Farmer Ledger header best UI + trend/KPI */
+.ag-fl-head{padding:10px 12px;border:1px solid #bbf7d0;border-radius:16px;background:linear-gradient(100deg,#ecfdf5,#fffbeb 55%,#fff7ed);box-shadow:0 8px 22px rgb(6 78 59/.08)}
+.ag-fl-head h2{font-size:20px;letter-spacing:-.02em}
+.ag-fl-tools{padding:8px;border:1px solid var(--ag-line);border-radius:14px;background:#fff}
+.ag-fl-vd-ic-v{background:#ede9fe;color:#7c3aed}
+.ag-fl-kpi-total{border-top:4px solid #2563eb!important;background:linear-gradient(180deg,#eff6ff,#fff)!important}.ag-fl-kpi-total b{color:#1d4ed8}
+.ag-fl-kpi-collected{border-top:4px solid #16a34a!important;background:linear-gradient(180deg,#f0fdf4,#fff)!important}.ag-fl-kpi-collected b{color:#15803d}
+.ag-fl-kpi-due{border-top:4px solid #f97316!important;background:linear-gradient(180deg,#fff7ed,#fff)!important}.ag-fl-kpi-due b{color:#ea580c}
+.ag-fl-kpi-rate{border-top:4px solid #7c3aed!important;background:linear-gradient(180deg,#f5f3ff,#fff)!important}.ag-fl-kpi-rate b{color:#6d28d9}
+.ag-fl-trend{border:1px solid #e7e5e4;border-radius:13px;padding:10px 12px;background:#fff;display:grid;gap:8px}
+.ag-fl-trend>header{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.ag-fl-trend>header b{color:#14532d}
+.ag-fl-trend-views{display:flex;gap:5px;flex-wrap:wrap}.ag-fl-trend-views button,.ag-fl-trend-filters button{border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;border-radius:999px;padding:5px 11px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.ag-fl-trend-views button.ag-fl-chip-on{background:#15803d;color:#fff}
+.ag-fl-trend-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;font-weight:700;color:#475569}
+.ag-fl-trend-filters select,.ag-fl-trend-filters input{border:1px solid var(--ag-line);border-radius:9px;padding:6px 8px;font:inherit;background:#fff}
+.ag-fl-trend-svg{width:100%;height:110px}
+.ag-fl-trend-labels{display:flex;justify-content:space-between;gap:6px;font-size:11px;color:#64748b;overflow-x:auto}.ag-fl-trend-labels span{display:grid;text-align:center;min-width:44px}.ag-fl-trend-labels b{color:#15803d}
+.ag-fl-trend-bars{display:flex;align-items:end;gap:10px;height:130px;overflow-x:auto;padding-top:8px}
+.ag-fl-trend-bars>span{flex:1;min-width:42px;height:100%;display:flex;align-items:end;justify-content:center;gap:3px;position:relative;padding-bottom:18px}
+.ag-fl-trend-bars i{display:block;width:12px;border-radius:5px 5px 0 0}.ag-fl-bar-billed{background:#93c5fd}.ag-fl-bar-collected{background:#16a34a}
+.ag-fl-trend-bars small{position:absolute;bottom:0;left:0;right:0;text-align:center;font-size:11px;color:#64748b}
+
+.ag-fl-trend{--ag-info:#60a5fa}
+
+/* --- Single clean focus border everywhere (no double inside line) --- */
+.ag-app input:focus,.ag-app select:focus,.ag-app textarea:focus,.ag-drawer-layer input:focus,.ag-drawer-layer select:focus,.ag-drawer-layer textarea:focus{outline:0!important;border-color:var(--ag-primary);box-shadow:0 0 0 2px color-mix(in srgb,var(--ag-primary) 22%,transparent)}
+.ag-app .ag-search input,.ag-app .ag-input input,.ag-fl-search input,.ag-nf-search input{border:0!important;box-shadow:none!important;outline:0!important}
+.ag-fl-search:focus-within{border-color:var(--ag-primary);box-shadow:0 0 0 2px color-mix(in srgb,var(--ag-primary) 22%,transparent)}
+/* --- Farmer Ledger compact header: firm, nav, date, bell right, theme, new entry --- */
+.ag-fl-headbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ag-fl-firmwrap{position:relative}
+.ag-fl-firm{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #d1fae5;border-radius:14px;padding:7px 12px 7px 8px;cursor:pointer;font:inherit;text-align:left;max-width:100%}
+.ag-fl-firm img,.ag-fl-firmmenu img{width:40px;height:40px;border-radius:10px;object-fit:cover;flex:none}
+.ag-fl-firmlogo{width:40px;height:40px;border-radius:10px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,#059669,#0f766e);color:#fff;font-weight:900}
+.ag-fl-firmname{display:grid;min-width:0}.ag-fl-firmname b{font-size:16px;color:#064e3b;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+.ag-fl-firmname small{color:#64748b;font-size:11px;font-weight:700}
+.ag-fl-firmmenu{position:absolute;z-index:40;top:calc(100% + 8px);left:0;width:min(380px,92vw);background:#fff;border:1px solid #d1fae5;border-radius:16px;box-shadow:0 24px 50px rgb(6 78 59/.18);padding:8px;display:grid;gap:4px}
+.ag-fl-firmmenu>button{display:flex;align-items:center;gap:10px;width:100%;background:#fff;border:0;border-radius:12px;padding:8px;cursor:pointer;font:inherit;text-align:left}
+.ag-fl-firmmenu>button:hover{background:#ecfdf5}.ag-fl-firmmenu .ag-fl-firm-on{background:#ecfdf5;outline:1px solid #a7f3d0}
+.ag-fl-firmmenu b{display:block;color:#064e3b;overflow-wrap:anywhere}.ag-fl-firmmenu small{color:#64748b}
+.ag-fl-firmadd{display:flex;gap:6px;padding:6px}.ag-fl-firmadd input{flex:1;min-width:0;border:1px solid #d1fae5;border-radius:10px;padding:8px 10px;font:inherit}
+.ag-fl-firmadd button,.ag-fl-newfarmer{background:linear-gradient(135deg,#059669,#047857);color:#fff;border:0;border-radius:10px;padding:8px 12px;font:inherit;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.ag-fl-firmlink{color:#047857;font-weight:800;justify-content:center!important}
+.ag-fl-nav{display:flex;gap:4px;flex-wrap:wrap;background:#fff;border:1px solid #e2e8f0;border-radius:999px;padding:4px}
+.ag-fl-nav button{border:0;background:transparent;border-radius:999px;padding:7px 13px;font:inherit;font-weight:750;color:#334155;cursor:pointer;white-space:nowrap}
+.ag-fl-nav button:hover{background:#ecfdf5}.ag-fl-nav .ag-fl-nav-on{background:#065f46;color:#fff}
+.ag-fl-datepill{display:inline-flex;align-items:center;gap:6px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:999px;padding:7px 12px;font-size:12px;font-weight:800;white-space:nowrap}
+.ag-fl-bell{position:relative;width:38px;height:38px;border-radius:50%;border:1px solid #e2e8f0;background:#fff;color:#b45309;display:grid;place-items:center;cursor:pointer;flex:none}
+.ag-fl-bell i{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:999px;background:#dc2626;color:#fff;font-size:11px;font-style:normal;font-weight:900;display:grid;place-items:center;padding:0 4px}
+.ag-fl-newfarmer{border-radius:999px;padding:10px 16px;margin-left:auto}
+/* --- Toolbar: search, status chips, sort, grid/list --- */
+.ag-fl-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ag-fl-toolbar .ag-fl-search{flex:1 1 260px}
+.ag-fl-statuschips,.ag-fl-viewtoggle{display:inline-flex;gap:4px;background:#fff;border:1px solid #e2e8f0;border-radius:999px;padding:3px}
+.ag-fl-statuschips button,.ag-fl-viewtoggle button{border:0;background:transparent;border-radius:999px;padding:6px 11px;font:inherit;font-size:12px;font-weight:800;color:#475569;cursor:pointer;display:grid;place-items:center}
+.ag-fl-statuschips button.ag-fl-chip-on,.ag-fl-viewtoggle button.ag-fl-chip-on{background:#065f46;color:#fff}
+/* --- Villages: 5 chips + More dropdown --- */
+.ag-fl-villagemorewrap{position:relative}
+.ag-fl-villagemore{position:absolute;z-index:40;top:calc(100% + 8px);left:0;width:min(340px,92vw);background:#fff;border:1px solid #d1fae5;border-radius:16px;box-shadow:0 24px 50px rgb(6 78 59/.18);padding:10px;display:grid;gap:8px}
+.ag-fl-villagelist{display:grid;gap:2px;max-height:280px;overflow:auto}
+.ag-fl-villagelist button{display:flex;align-items:center;gap:8px;width:100%;background:#fff;border:0;border-radius:10px;padding:8px;font:inherit;text-align:left;cursor:pointer;color:#064e3b}
+.ag-fl-villagelist button:hover{background:#ecfdf5}.ag-fl-villagelist small{color:#b45309;font-weight:700}
+/* --- Small farmer cards --- */
+.ag-fl-premium-grid-small{grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:10px}
+.ag-fl-card-small{padding:12px!important;gap:8px!important}
+.ag-fl-card-small .ag-avatar{width:38px;height:38px;font-size:13px}
+.ag-fl-cardphoto{width:38px;height:38px;border-radius:50%;object-fit:cover;flex:none}
+.ag-fl-cardmeta{display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:#64748b;font-size:11px;font-weight:700}
+.ag-fl-cardphone{display:inline-flex;gap:4px;align-items:center;color:#1d4ed8;font-weight:900;font-size:13px;text-decoration:none}
+.ag-fl-cardphone-none{color:#94a3b8}
+.ag-fl-cardstrip{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.ag-fl-cardstrip span{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:6px 8px;display:grid}
+.ag-fl-cardstrip small{color:#64748b;font-size:10px;font-weight:800;text-transform:uppercase}
+.ag-fl-cardstrip b{font-size:12px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-fl-card-small .ag-fl-actions{display:grid;grid-template-columns:1fr auto auto auto auto;gap:6px;width:100%}
+.ag-fl-card-small .ag-fl-actions>*{justify-content:center}
+.ag-fl-wa{background:#fff!important;border:1.5px solid #25d366!important;color:#128c4a!important}
+/* --- Trend lollipop + range calendar --- */
+.ag-fl-trend-lollipop{display:flex;gap:8px;height:150px;align-items:stretch;padding-top:6px}
+.ag-fl-trend-lollipop>span{flex:1;min-width:44px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px}
+.ag-fl-trend-lollipop b{font-size:11px;color:#166534}
+.ag-fl-lolli-stem{width:4px;border-radius:4px;background:linear-gradient(#16a34a,#bbf7d0);position:relative;min-height:14px}
+.ag-fl-lolli-stem em{position:absolute;top:-13px;left:50%;transform:translateX(-50%);width:15px;height:15px;border-radius:50%;background:#f97316;border:3px solid #fff;box-shadow:0 2px 8px rgb(249 115 22/.45)}
+.ag-fl-trend-lollipop small{font-size:11px;color:#64748b;font-weight:700}
+.ag-fl-rangecalwrap{position:relative}
+.ag-fl-rangebtn{display:inline-flex;align-items:center;gap:6px;border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.ag-nf-range{position:absolute;z-index:50;top:calc(100% + 8px);right:0;background:#fff;border:1px solid #d1fae5;border-radius:16px;box-shadow:0 24px 50px rgb(6 78 59/.2);padding:12px;width:min(320px,92vw)}
+.ag-nf-range-presets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.ag-nf-range-presets button{border:1px solid #bbf7d0;background:#ecfdf5;color:#065f46;border-radius:999px;padding:6px 11px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+/* --- Small modern calendar --- */
+.ag-nf-cal{background:#fff;border:1px solid #d1fae5;border-radius:14px;padding:10px;width:272px;box-shadow:0 18px 40px rgb(6 78 59/.16)}
+.ag-nf-cal header{display:flex;gap:6px;align-items:center;margin-bottom:8px}
+.ag-nf-cal header button{width:30px;height:30px;border-radius:9px;border:1px solid #e2e8f0;background:#f8fafc;display:grid;place-items:center;cursor:pointer}
+.ag-nf-cal select{flex:1;border:1px solid #e2e8f0;border-radius:9px;padding:6px;font:inherit;font-weight:750}
+.ag-nf-cal-week,.ag-nf-cal-days{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.ag-nf-cal-week span{font-size:11px;font-weight:900;color:#94a3b8;padding:3px 0}
+.ag-nf-cal-days button{border:0;background:transparent;border-radius:9px;padding:7px 0;font:inherit;font-weight:700;cursor:pointer;color:#1e293b}
+.ag-nf-cal-days button:hover:not(:disabled){background:#ecfdf5}
+.ag-nf-cal-days button:disabled{color:#cbd5e1;cursor:not-allowed}
+.ag-nf-cal-days .ag-nf-cal-on{background:#059669!important;color:#fff}
+.ag-nf-cal-days .ag-nf-cal-today{outline:2px solid #f59e0b;outline-offset:-2px}
+.ag-nf-cal footer{display:flex;justify-content:space-between;margin-top:8px}
+.ag-nf-cal footer button{border:0;background:transparent;color:#047857;font:inherit;font-weight:900;cursor:pointer}
+/* --- New Farmer Entry --- */
+.ag-nf{display:grid;gap:14px}
+.ag-nf-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.ag-nf-head h2{margin:0;font-size:30px;color:#064e3b;display:flex;gap:8px;align-items:center}
+.ag-nf-head p{margin:2px 0 0;color:#64748b}
+.ag-nf-leaf{color:#d97706}
+.ag-nf-back{border:1px solid #d1fae5;background:#fff;border-radius:999px;padding:8px 14px;font:inherit;font-weight:800;color:#065f46;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.ag-nf-steps{display:flex;gap:0;list-style:none;margin:0;padding:12px 16px;background:#fff;border:1px solid #e7e5e4;border-radius:16px;overflow:auto}
+.ag-nf-steps li{flex:1;min-width:110px}
+.ag-nf-steps button{width:100%;border:0;background:transparent;font:inherit;font-weight:800;color:#64748b;cursor:pointer;display:grid;justify-items:center;gap:5px;padding:4px}
+.ag-nf-steps i{width:38px;height:38px;border-radius:50%;background:#f1f5f9;display:grid;place-items:center;font-style:normal}
+.ag-nf-steps .ag-nf-step-on{color:#065f46}.ag-nf-steps .ag-nf-step-on i{background:#065f46;color:#fff}
+.ag-nf-steps .ag-nf-step-done i{background:#d1fae5;color:#065f46}
+.ag-nf-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start}
+.ag-nf-main{display:grid;gap:14px;min-width:0}
+.ag-nf-side{display:grid;gap:14px}
+.ag-nf-card{background:#fff;border:1px solid #e7e5e4;border-radius:16px;padding:16px;display:grid;gap:14px}
+.ag-nf-card>header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ag-nf-card>header h3{margin:0;color:#14532d}
+.ag-nf-card>header i{background:#065f46;color:#fff;border-radius:8px;padding:3px 8px;font-style:normal;font-weight:900}
+.ag-nf-card>header small{margin-left:auto;color:#059669;font-weight:800}
+.ag-nf-photo-card{grid-template-columns:230px 1fr;align-items:center}
+.ag-nf-photo{border:2px dashed #a7f3d0;border-radius:16px;min-height:170px;display:grid;place-items:center;align-content:center;gap:6px;cursor:pointer;color:#64748b;background:#f0fdf4;text-align:center;padding:12px}
+.ag-nf-photo img{width:100%;height:170px;object-fit:cover;border-radius:12px}
+.ag-nf-badge{display:inline-flex;gap:6px;align-items:center;background:#fef3c7;color:#92400e;border-radius:999px;padding:6px 12px;font-weight:850;font-size:12px}
+.ag-nf-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ag-nf-field{display:grid;gap:5px;font-size:13px;font-weight:750;color:#334155;min-width:0}
+.ag-nf-field input,.ag-nf-field select{border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;font:inherit;background:#fff;min-width:0;width:100%}
+.ag-nf-field small{color:#059669;font-weight:700}
+.ag-nf-inline{display:flex;gap:6px}.ag-nf-inline input{flex:1}
+.ag-nf-inline button{border:0;background:#065f46;color:#fff;border-radius:10px;padding:0 14px;font:inherit;font-weight:850;cursor:pointer}
+.ag-nf-seg{display:inline-flex;background:#f1f5f9;border-radius:999px;padding:3px;gap:2px;flex-wrap:wrap}
+.ag-nf-seg button{border:0;background:transparent;border-radius:999px;padding:7px 14px;font:inherit;font-weight:800;color:#475569;cursor:pointer}
+.ag-nf-seg .ag-nf-seg-on{background:#065f46;color:#fff}
+.ag-nf-calwrap{position:relative}
+.ag-nf-datebtn{display:flex;gap:8px;align-items:center;border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;background:#fff;font:inherit;cursor:pointer;text-align:left}
+.ag-nf-calwrap .ag-nf-cal{position:absolute;z-index:50;top:calc(100% + 6px);left:0}
+.ag-nf-detect{margin-left:auto;border:1px solid #a7f3d0;background:#ecfdf5;color:#065f46;border-radius:999px;padding:7px 13px;font:inherit;font-weight:850;cursor:pointer}
+.ag-nf-map{display:flex;align-items:center;gap:12px;background:linear-gradient(120deg,#ecfdf5,#fefce8);border:1px solid #d1fae5;border-radius:14px;padding:14px;color:#065f46}
+.ag-nf-map span{display:grid;flex:1}.ag-nf-map small{color:#64748b}
+.ag-nf-map a{background:#fff;border:1px solid #a7f3d0;border-radius:999px;padding:7px 13px;color:#065f46;font-weight:850;text-decoration:none}
+.ag-nf-land{display:grid;gap:8px}.ag-nf-land b{font-size:30px;color:#065f46}
+.ag-nf-land input[type=range]{width:100%;accent-color:#059669}
+.ag-nf-label{margin:0;font-weight:850;color:#334155}
+.ag-nf-chips{display:flex;gap:8px;flex-wrap:wrap}
+.ag-nf-chips button{border:1.5px solid #d1d5db;background:#fff;border-radius:999px;padding:8px 15px;font:inherit;font-weight:800;color:#334155;cursor:pointer}
+.ag-nf-chips .ag-nf-chip-on{background:#065f46;border-color:#065f46;color:#fff}
+.ag-nf-consent{display:flex;gap:12px;align-items:flex-start;background:#f0fdf4;border:1px solid #d1fae5;border-radius:12px;padding:12px;cursor:pointer}
+.ag-nf-consent span{display:grid}.ag-nf-consent small{color:#64748b}
+.ag-nf-review{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ag-nf-review li{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid #f1f5f9;padding-bottom:8px}
+.ag-nf-review span{color:#64748b;font-weight:750}
+.ag-nf-foot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid #e7e5e4;border-radius:16px;padding:12px 16px;position:sticky;bottom:10px}
+.ag-nf-idcard{border-radius:18px;overflow:hidden;border:1px solid #14532d;background:linear-gradient(160deg,#14532d,#166534 55%,#65a30d);color:#fff}
+.ag-nf-idcard header{display:flex;justify-content:space-between;padding:14px 16px 4px}
+.ag-nf-idcard header small{color:#bbf7d0;font-weight:800}
+.ag-nf-idbody{margin:12px;background:#fff;color:#14532d;border-radius:16px;padding:16px;display:flex;gap:12px;align-items:flex-start}
+.ag-nf-idbody .ag-grow{display:grid;gap:2px;min-width:0}
+.ag-nf-idbody small{color:#64748b;font-weight:700;overflow-wrap:anywhere}
+.ag-nf-idbody b{font-size:20px;overflow-wrap:anywhere}
+.ag-nf-shop{color:#b45309!important;font-weight:900!important}
+.ag-nf-idphoto{width:74px;height:88px;border-radius:12px;object-fit:cover;flex:none}
+.ag-nf-idphoto-empty{display:grid;place-items:center;background:#ecfdf5;color:#059669}
+.ag-nf-qr{display:grid;grid-template-columns:repeat(11,5px);gap:1px;flex:none;margin-top:auto}
+.ag-nf-qr i{width:5px;height:5px;background:#e2e8f0}.ag-nf-qr .ag-nf-qr-on{background:#14532d}
+.ag-nf-strength{grid-template-columns:84px 1fr;align-items:center}
+.ag-nf-ring{width:80px;height:80px;border-radius:50%;display:grid;place-items:center}
+.ag-nf-ring b{background:#fff;width:62px;height:62px;border-radius:50%;display:grid;place-items:center;color:#065f46}
+.ag-nf-strength p{margin:3px 0 8px;color:#64748b}
+.ag-nf-quick{display:flex;align-items:center;gap:12px;width:100%;background:#fff;border:0;border-top:1px solid #f1f5f9;padding:12px 2px;font:inherit;text-align:left;cursor:pointer;color:#065f46}
+.ag-nf-quick span{display:grid;flex:1}.ag-nf-quick small{color:#64748b}
+.ag-nf-quick select{max-width:130px;border:1px solid #d1fae5;border-radius:9px;padding:7px;font:inherit}
+.ag-nf-hint{color:#64748b;font-size:12px;font-weight:700;display:flex;gap:6px;align-items:flex-start}
+@media(max-width:1100px){.ag-nf-layout{grid-template-columns:1fr}.ag-nf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.ag-nf-grid{grid-template-columns:1fr}.ag-nf-photo-card{grid-template-columns:1fr}.ag-fl-newfarmer{margin-left:0}.ag-fl-nav{order:3;width:100%;overflow:auto;flex-wrap:nowrap}}
+/* --- Reports premium hero --- */
+.ag-rep-hero{background:linear-gradient(120deg,#064e3b,#0f766e 60%,#65a30d);border-radius:18px;padding:20px;color:#fff;margin-bottom:14px}
+.ag-rep-hero h2{margin:0 0 4px;font-size:26px}.ag-rep-hero p{margin:0;color:#d1fae5}
+.ag-rep-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:14px}
+.ag-rep-kpi{border-radius:16px;padding:16px;color:#fff;display:grid;gap:3px}
+.ag-rep-kpi small{font-weight:900;letter-spacing:.04em;text-transform:uppercase;font-size:11px;opacity:.9}
+.ag-rep-kpi b{font-size:26px}.ag-rep-kpi span{font-size:12px;opacity:.92}
+.ag-rep-kpi-0{background:linear-gradient(135deg,#2563eb,#1d4ed8)}
+.ag-rep-kpi-1{background:linear-gradient(135deg,#059669,#047857)}
+.ag-rep-kpi-2{background:linear-gradient(135deg,#f97316,#ea580c)}
+.ag-rep-kpi-3{background:linear-gradient(135deg,#7c3aed,#6d28d9)}
