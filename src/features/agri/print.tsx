@@ -25,6 +25,7 @@ export interface PrintDoc {
   adjustments?: [string, number][];
   total?: number;
   paid?: number;
+  previousBalance?: number;
   /** For receipts and vouchers: one sentence, the amount, and a few facts. */
   voucher?: { sentence: string; amount: number; rows: [string, string][] };
   /** For statements and lists: a ready-made table. `right` lists right-aligned column numbers. */
@@ -90,6 +91,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
         meta: [["Sale type", text(row.saleType)], ["Paid by", text(row.payMode)], ["Place of supply", text(row.placeOfSupply)], ["Copy", text(row.copy) || text(row.copies)], ["Biller", text(row.biller)], ["Time", text(row.time)]],
         adjustments: discount,
         paid: num(row.paid),
+        previousBalance: row.previousBalance != null ? num(row.previousBalance) : Math.max(0, num((store.customers ?? []).find((c) => c.name === row.customer)?.balance) - Math.max(0, totalsOf(row).total - num(row.paid))),
         note: text(row.notes),
         receiver: "Customer's signature",
       };
@@ -468,6 +470,11 @@ function SheetPage({ doc, store, size }: { doc: PrintDoc; store: Store; size: st
                   <dt>Balance due</dt>
                   <dd>{money(balance)}</dd>
                 </div>
+                {doc.previousBalance !== undefined && (<>
+                <div><dt>Previous amount</dt><dd>{money(doc.previousBalance)}</dd></div>
+                <div><dt>Current bill amount</dt><dd>{money(doc.total)}</dd></div>
+                <div className="ag-sheet-grand"><dt>Total amount</dt><dd>{money((doc.previousBalance ?? 0) + (doc.total ?? 0))}</dd></div>
+                </>)}
               </>
             )}
           </dl>
@@ -596,6 +603,7 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
               adjustments: docs.flatMap((d) => d.adjustments ?? []),
               total: docs.reduce((sum, d) => sum + (d.total ?? 0), 0),
               paid: docs.reduce((sum, d) => sum + (d.paid ?? 0), 0),
+              previousBalance: docs[0]?.previousBalance,
               note: [docs.map((d) => d.note).filter(Boolean).join(" "), `${docs.length} continuation invoices on one page: ${docs.map((d) => d.number).join(", ")}`].filter(Boolean).join(" "),
             }}
             store={store}

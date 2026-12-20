@@ -2092,3 +2092,12 @@ html,body{overscroll-behavior:none}
 .ag-bl-grid th.ag-bl-amount-head small{display:block;font-size:10.5px;font-weight:700;opacity:.75;text-align:right}
 .ag-bl-grid td.ag-bl-amount{width:128px;min-width:128px;padding:0 12px 0 8px!important;text-align:right;white-space:nowrap;overflow:visible}
 @media(max-width:760px){.ag-bl-grid th.ag-bl-amount-head,.ag-bl-grid td.ag-bl-amount{width:112px!important;min-width:112px}}
+
+/* Split payment + held bills + dashboard counter-sales overlap guard */
+.ag-bl-splitpay{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding:10px;border:1px dashed var(--ag-line);border-radius:12px}
+.ag-bl-splitpay label{display:flex;align-items:center;gap:6px;font-weight:600}
+.ag-bl-splitpay input{width:110px;text-align:right;font-weight:700}
+/* Today's Counter Sales: bill no. and farmer must never overlap */
+.ag-counter-sales table,.ag-dash-counter table{table-layout:fixed;width:100%}
+.ag-counter-sales td,.ag-dash-counter td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ag-counter-sales td:first-child,.ag-dash-counter td:first-child{width:132px;white-space:normal;word-break:break-all}

@@ -46,6 +46,10 @@ interface Bill {
   payMode: string;
   /** null means "the full amount". */
   received: number | null;
+  /** Split payment: cash + UPI now, rest on credit. Null = not split. */
+  payCash?: number | null;
+  payUpi?: number | null;
+  held?: boolean;
   restrictedOk: boolean;
   creditOverride?: boolean;
   /** Exact fields from the billing software currently in use. */
@@ -166,6 +170,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     discountValue: 0,
     payMode: "Cash",
     received: null,
+    payCash: null,
+    payUpi: null,
+    held: false,
     restrictedOk: false,
     biller: "",
     time: istTime(),
@@ -306,7 +313,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   });
   const total = partsBase.reduce((s, part) => s + part.total, 0);
   const roundOff = round2(total - (gross - billDiscount + interestAmt));
-  const tendered = bill.payMode === "Credit" ? 0 : (bill.received ?? total);
+  const splitPay = bill.payCash != null || bill.payUpi != null;
+  const tendered = splitPay ? num(bill.payCash) + num(bill.payUpi) : bill.payMode === "Credit" ? 0 : (bill.received ?? total);
   const paid = Math.min(total, tendered);
   const balance = total - paid;
   const change = Math.max(0, tendered - total);
@@ -369,6 +377,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     setError("");
     setQuery("");
   };
+  const holdBill = () => { const extra = blank(); write([...bills.map((e)=>e.id===bill.id?{...e,held:true}:e), extra]); setActiveId(extra.id); notify("Bill held — resume it from its tab above"); };
   /** Closes a tab. The last tab is emptied instead, so one bill is always open. */
   const closeBill = (id: string) => {
     const rest = bills.filter((entry) => entry.id !== id);
@@ -418,7 +427,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       phone: bill.phone.trim(),
       saleType: bill.saleType,
       placeOfSupply: bill.place,
-      payMode: part.paid === 0 && part.total > 0 && bill.payMode !== "Credit" && balance > 0 ? "Credit" : bill.payMode,
+      payMode: splitPay ? `Split (Cash ${money(num(bill.payCash))} + UPI ${money(num(bill.payUpi))}${balance > 0 ? ` + Credit ${money(balance)}` : ""})` : part.paid === 0 && part.total > 0 && bill.payMode !== "Credit" && balance > 0 ? "Credit" : bill.payMode,
+      payments: splitPay ? { cash: num(bill.payCash), upi: num(bill.payUpi), credit: balance } : undefined,
+      previousBalance: Math.max(0, num(party?.balance)),
       lines: part.items.map((item) => toLine(item, gstEnabled)),
       gstEnabled,
       discount: part.discount,
@@ -474,8 +485,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       <div className="ag-bl-tabs" role="tablist" aria-label="Open bills">
         {bills.map((entry, index) => (
           <div key={entry.id} className={`ag-bl-tab ${entry.id === bill.id ? "ag-on" : ""}`}>
-            <button role="tab" aria-selected={entry.id === bill.id} onClick={() => { setActiveId(entry.id); setError(""); }}>
-              <b>Sale #{index + 1}</b>
+            <button role="tab" aria-selected={entry.id === bill.id} onClick={() => { write(bills.map((e)=>e.id===entry.id?{...e,held:false}:e)); setActiveId(entry.id); setError(""); }}>
+              <b>{entry.held ? "Held" : "Sale"} #{index + 1}</b>
               <span>{entry.billTo || (entry.customer === "Walk-in customer" ? "Counter sale" : entry.customer)}</span>
               <em className="ag-num">{money(tabTotal(entry))}</em>
             </button>
@@ -1084,6 +1095,13 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 </p>
               </>
             )}
+            <div className="ag-bl-splitpay">
+              <span>Split payment</span>
+              <label>Cash<input type="number" min="0" value={bill.payCash ?? ""} placeholder="0" onChange={(e)=>set({payCash:e.target.value===""?null:num(e.target.value)})} /></label>
+              <label>UPI<input type="number" min="0" value={bill.payUpi ?? ""} placeholder="0" onChange={(e)=>set({payUpi:e.target.value===""?null:num(e.target.value)})} /></label>
+              <b>Credit {money(balance)}</b>
+              {splitPay && <button type="button" onClick={()=>set({payCash:null,payUpi:null})}>Clear split</button>}
+            </div>
             {restricted.length > 0 && (
               <label className="ag-notice ag-notice-bad">
                 <input type="checkbox" checked={bill.restrictedOk} onChange={(event) => set({ restrictedOk: event.target.checked })} />
@@ -1199,6 +1217,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               ? `Saves as invoice ${parts[0].no}.`
               : `Saves as ${parts.length} invoices: ${parts.map((part) => `${part.no} (${part.category.toLowerCase()})`).join(", ")}.`}
         </span>
+        <button className="ag-btn ag-btn-outline" onClick={holdBill}>Hold bill</button>
         <button className="ag-btn ag-btn-outline" onClick={() => save(true)}>
           <Printer size={17} /> Save and print
         </button>
