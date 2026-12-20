@@ -2072,3 +2072,15 @@ html,body{overscroll-behavior:none}
 .ag-bl-batchpick-qty input{width:58px;height:34px;border:1px solid #cbd5d1;border-radius:9px;text-align:center;font-weight:800}
 .ag-bl-batchpick-total{margin-right:auto;font-weight:800;color:#14532d}
 @media(max-width:560px){.ag-bl-batchpick li{align-items:flex-start;flex-direction:column}.ag-bl-batchpick-qty{align-self:flex-end}}
+
+/* GST toggle clearly visible on top + Amount header/value no overlap */
+.ag-bl-productsbar{flex-wrap:wrap}
+.ag-bl-gst-toggle{display:inline-flex;align-items:center;gap:8px;padding:5px 6px 5px 12px;border:1.5px solid #f59e0b;border-radius:999px;background:#fff7ed;color:#9a3412;font-size:13px;font-weight:900;white-space:nowrap;box-shadow:0 4px 14px rgba(245,158,11,.18)}
+.ag-bl-gst-toggle .ag-segment{padding:3px;background:#ffedd5;border-radius:999px}
+.ag-bl-gst-toggle .ag-segment label{height:30px;padding:0 13px;border-radius:999px;font-weight:900}
+.ag-bl-gst-toggle .ag-segment label.ag-on{background:#0f766e;color:#fff;box-shadow:0 3px 10px rgba(15,118,110,.3)}
+.ag-bl-grid th.ag-bl-amount-head,.ag-bl-grid th:nth-last-child(2){width:118px!important;min-width:118px;text-align:right;overflow:visible;white-space:normal}
+.ag-bl-grid th.ag-bl-amount-head small{white-space:nowrap}
+.ag-bl-grid td.ag-bl-amount{width:118px;min-width:118px;max-width:none;padding:0 10px!important;overflow:visible;text-overflow:clip}
+.ag-bl-grid th:last-child,.ag-bl-grid td.ag-bl-del{width:38px;min-width:38px}
+@media(max-width:760px){.ag-bl-gst-toggle{order:3}.ag-bl-grid th.ag-bl-amount-head,.ag-bl-grid td.ag-bl-amount{width:108px!important;min-width:108px}}

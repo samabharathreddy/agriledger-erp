@@ -680,6 +680,17 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         <div className="ag-bl-productsbar">
           <b>Products</b><span>{items.length} {items.length === 1 ? "Item" : "Items"}</span>
           <span className="ag-grow" />
+          <span className="ag-sb-mode ag-bl-gst-toggle">
+            GST optional
+            <span className="ag-segment" aria-label="GST optional">
+              {([true, false] as const).map((enabled) => (
+                <label key={String(enabled)} className={gstEnabled === enabled ? "ag-on" : ""}>
+                  <input type="radio" name="sb-gst-enabled" checked={gstEnabled === enabled} onChange={() => set({ gstEnabled: enabled, ...(enabled ? {} : { priceMode: "with" as const }) })} />
+                  {enabled ? "GST On" : "No GST"}
+                </label>
+              ))}
+            </span>
+          </span>
           <button type="button" className="ag-btn ag-btn-outline" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>Scan Barcode</button>
           <button type="button" className="ag-btn ag-btn-primary" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>Add Product</button>
         </div>
@@ -718,17 +729,6 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               ))}
             </span>
           )}
-          <span className="ag-sb-mode">
-            GST optional
-            <span className="ag-segment" aria-label="GST optional">
-              {([true, false] as const).map((enabled) => (
-                <label key={String(enabled)} className={gstEnabled === enabled ? "ag-on" : ""}>
-                  <input type="radio" name="sb-gst-enabled" checked={gstEnabled === enabled} onChange={() => set({ gstEnabled: enabled, ...(enabled ? {} : { priceMode: "with" as const }) })} />
-                  {enabled ? "GST On" : "No GST"}
-                </label>
-              ))}
-            </span>
-          </span>
           <span className="ag-sb-mode">
             Show prices
             <span className="ag-segment">
@@ -870,8 +870,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 <th>Tax %</th>
                 <th>Tax Amount</th>
                 {extra.brand && <th>Brand</th>}{extra.packSize && <th>Pack Size</th>}{extra.hsn && <th>HSN</th>}{extra.stock && <th>Stock</th>}{extra.purchaseRate && <th>Purchase Rate</th>}{extra.discount && <th>Discount</th>}
-                <th>
-                  Amount <small>{!gstEnabled ? "No GST" : withTax ? "with GST" : "without GST"}</small>
+                <th className="ag-bl-amount-head">
+                  Amount (₹) <small>{!gstEnabled ? "No GST" : withTax ? "with GST" : "without GST"}</small>
                 </th>
                 <th aria-label="Remove" />
               </tr>
