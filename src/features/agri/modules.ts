@@ -1074,6 +1074,7 @@ export const MODULES: ModuleDef[] = [
     seed: licences,
   },
   { id: "gst", title: "GST summary", singular: "", description: "Tax collected on sales, tax paid on purchases, and what is left to pay.", icon: Percent, kind: "custom" },
+  { id: "settings", title: "Settings", singular: "", description: "General application, firm, backup, transaction and view settings.", icon: Percent, kind: "custom" },
   { id: "tax-settings", title: "Taxes & GST", singular: "", description: "Configure GST settings, tax rates and tax groups.", icon: Percent, kind: "custom" },
 
   /* ---------------- Reports ---------------- */
@@ -1290,7 +1291,7 @@ export const NAV: NavGroup[] = [
   { label: "Stock", modules: ["products", "stock", "batches", "stock-adjustments"] },
   { label: "Money", modules: ["receipts", "cash-advances", "season", "supplier-payments", "expenses", "dues", "cashbook", "whatsapp-queue"] },
   { label: "Compliance and reports", modules: ["licences", "gst", "reports"] },
-  { label: "Setup", modules: ["shop", "users", "brands", "tax-rates", "tax-settings"] },
+  { label: "Setup", modules: ["settings", "shop", "users", "brands", "tax-rates", "tax-settings"] },
 ];
 
 export const moduleById = (id: string): ModuleDef =>

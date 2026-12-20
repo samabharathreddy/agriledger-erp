@@ -10,6 +10,7 @@ import { Cashbook, Dashboard, Dues, GstSummary, Reports, StockOverview } from ".
 import { Customers, SalesInvoices } from "./screens2";
 import { SeasonSettlement } from "./screens3";
 import { TaxSettings } from "./tax-settings";
+import { Settings } from "./settings";
 import type { Go, ScreenProps, Ui } from "./shell";
 import type { HistoryEntry } from "./store";
 import { useAgriStore } from "./store";
@@ -30,6 +31,7 @@ const CUSTOM: Record<string, (props: PageProps) => React.ReactNode> = {
   cashbook: Cashbook,
   gst: GstSummary,
   "tax-settings": TaxSettings,
+  settings: Settings,
   reports: Reports,
 };
 
@@ -81,7 +83,7 @@ export function AgriApp() {
     if (["purchase-bills", "purchase-orders", "goods-receipts", "suppliers", "supplier-payments", "purchase-returns"].includes(id)) return Boolean(currentUser?.canPurchase);
     if (["stock", "products", "batches", "stock-adjustments"].includes(id)) return Boolean(currentUser?.canEditStock) || Boolean(currentUser?.canBill);
     if (["gst", "reports", "cashbook", "season"].includes(id)) return Boolean(currentUser?.canSeeReports);
-    if (["shop", "users", "tax-settings", "tax-rates", "brands", "licences"].includes(id)) return false;
+    if (["settings", "shop", "users", "tax-settings", "tax-rates", "brands", "licences"].includes(id)) return false;
     return true;
   };
   const [sheet, setSheet] = useState<PrintDoc[] | null>(null);
