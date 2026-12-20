@@ -763,8 +763,8 @@ export function Customers(props: PageProps) {
       <section className={`ag-fl ag-fl-${ledgerDesign}`}>
         <header className="ag-fl-head">
           <div><h2>Farmers Ledger</h2><p>Party details, dues, collect, WhatsApp and call - all designs, pick any.</p></div>
-          <label className="ag-fl-design"><span>Design</span>
-            <select value={ledgerDesign} onChange={(e) => setLedgerDesign(e.target.value as LedgerDesign)}>
+          <label className="ag-fl-design" title="Change Farmers Ledger theme"><LayoutGrid size={15} /><span>Theme</span>
+            <select aria-label="Farmers Ledger theme" value={ledgerDesign} onChange={(e) => setLedgerDesign(e.target.value as LedgerDesign)}>
               {LEDGER_DESIGNS.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
             </select>
           </label>

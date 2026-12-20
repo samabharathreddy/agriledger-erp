@@ -2308,10 +2308,13 @@ html,body{overscroll-behavior:none}
 
 /* Farmers Ledger - all designs (Khata / Village / Collection / Professional) */
 .ag-fl{background:linear-gradient(160deg,#fffaf0,#fff);border:1px solid var(--ag-line);border-radius:18px;padding:16px;margin:14px 0}
-.ag-fl-head{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:center}
+.ag-fl-head{display:flex;justify-content:space-between;gap:14px;flex-wrap:nowrap;align-items:center}
+.ag-fl-head>div{min-width:0}
 .ag-fl-head h2{margin:0;color:#064e3b}.ag-fl-head p{margin:3px 0 0;color:#64748b;font-size:12px}
-.ag-fl-design{display:flex;align-items:center;gap:8px;font-weight:800;font-size:12px;color:#475569}
-.ag-fl-design select,.ag-fl-tools select{padding:10px 12px;border:1px solid var(--ag-line);border-radius:999px;background:#fff;font:inherit;font-weight:750}
+.ag-fl-design{margin-left:auto;flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;border:1px solid var(--ag-line);border-radius:999px;background:#fff;box-shadow:0 6px 18px rgb(6 78 59/.08);font-weight:850;font-size:12px;color:#064e3b}
+.ag-fl-design select{max-width:270px;padding:9px 34px 9px 12px;border:0;border-radius:999px;background:#ecfdf5;color:#064e3b;font:inherit;font-weight:800;cursor:pointer}
+.ag-fl-tools select{padding:10px 12px;border:1px solid var(--ag-line);border-radius:999px;background:#fff;font:inherit;font-weight:750}
+@media(max-width:760px){.ag-fl-head{flex-wrap:wrap}.ag-fl-design{margin-left:0;width:100%}.ag-fl-design select{flex:1;max-width:none;min-width:0}}
 .ag-fl-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
 .ag-fl-search{flex:1;min-width:220px;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--ag-line);border-radius:999px;padding:0 14px}
 .ag-fl-search input{flex:1;border:0;outline:0;padding:11px 0;font:inherit;background:transparent}
