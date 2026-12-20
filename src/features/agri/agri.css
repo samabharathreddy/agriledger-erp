@@ -2055,3 +2055,20 @@ html,body{overscroll-behavior:none}
 .ag-toast{top:22px!important;right:22px!important;bottom:auto!important;left:auto!important;z-index:1200!important;transform:none!important}
 @media(max-width:760px){.ag-toast{top:12px!important;right:12px!important;bottom:auto!important;left:12px!important;min-width:0!important;max-width:none!important}}
 @media print{.ag-toast{display:none!important}}
+
+/* Multi-batch popup: one product, several batches, qty per batch */
+.ag-modal:has(.ag-bl-batchpick){width:min(620px,100%)}
+.ag-bl-batchpick-note{margin:0 0 12px!important;color:#5a6b5f;font-weight:650}
+.ag-bl-batchpick{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.ag-bl-batchpick li{display:flex;align-items:center;gap:14px;padding:13px 14px;border:1.5px solid #d9e6dc;border-radius:16px;background:#fff}
+.ag-bl-batchpick li.ag-on{border-color:#0f766e;background:#ecfdf5;box-shadow:0 6px 18px rgba(15,118,110,.14)}
+.ag-bl-batchpick-main{display:flex;align-items:center;gap:11px;flex:1;min-width:0;cursor:pointer}
+.ag-bl-batchpick-main input{width:19px;height:19px;accent-color:#0f766e;flex:none}
+.ag-bl-batchpick-main b{color:#123524}
+.ag-bl-batchpick-main small{color:#64766a;font-weight:650}
+.ag-bl-batchpick-qty{display:inline-flex;align-items:center;gap:5px;flex:none}
+.ag-bl-batchpick-qty button{width:30px;height:34px;border:1px solid #cbd5d1;border-radius:9px;background:#fff;display:grid;place-items:center;cursor:pointer}
+.ag-bl-batchpick-qty button:disabled{opacity:.35;cursor:not-allowed}
+.ag-bl-batchpick-qty input{width:58px;height:34px;border:1px solid #cbd5d1;border-radius:9px;text-align:center;font-weight:800}
+.ag-bl-batchpick-total{margin-right:auto;font-weight:800;color:#14532d}
+@media(max-width:560px){.ag-bl-batchpick li{align-items:flex-start;flex-direction:column}.ag-bl-batchpick-qty{align-self:flex-end}}

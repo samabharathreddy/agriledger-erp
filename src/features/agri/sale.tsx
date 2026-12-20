@@ -133,6 +133,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [finderOpen, setFinderOpen] = useState(false);
+  const [batchPick, setBatchPick] = useState<{ name: string; qtys: Record<string, number> } | null>(null);
   const [error, setError] = useState("");
   const [farmerOpen, setFarmerOpen] = useState(false);
   const [farmerQuery, setFarmerQuery] = useState("");
@@ -330,18 +331,32 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     const batch = (store.batches ?? []).find((b) => b.product === name && b.batchNo === batchNo);
     return batch ? { exp: text(batch.expiryDate), mfg: text(batch.mfgDate), lot: text(batch.lotNo) } : {};
   };
+  const addBatchRows = (name: string, picks: { batch: Row; qty: number }[]) => {
+    const product = find(name);
+    if (!product) return;
+    const next = [...items];
+    picks.forEach(({ batch, qty }) => {
+      const batchNo = text(batch.batchNo);
+      const index = next.findIndex((item) => item.product === name && item.batch === batchNo);
+      if (index >= 0) next[index] = { ...next[index], qty: num(next[index].qty) + qty };
+      else next.push({ product: name, cases: "", batch: batchNo, lot: "", exp: "", mfg: "", company: text(product.brand), qty, unit: text(product.unit) || "Piece", price: num(product.sellPrice), gst: num(product.gst), ...fromBatch(name, batchNo) });
+    });
+    set({ items: next });
+  };
   const add = (name: string) => {
     const product = find(name);
     if (!product) return;
+    const batches = batchesOf(name);
+    // One product can sit in several batches with different Mfg/Exp dates:
+    // open the batch popup so each batch and its qty is chosen separately.
+    if (batches.length > 1) {
+      setBatchPick({ name, qtys: Object.fromEntries(batches.map((b, i) => [text(b.id), i === 0 ? 1 : 0])) });
+      return;
+    }
+    if (batches.length === 1) return addBatchRows(name, [{ batch: batches[0], qty: 1 }]);
     const index = items.findIndex((item) => item.product === name);
     if (index >= 0) return set({ items: items.map((item, i) => (i === index ? { ...item, qty: num(item.qty) + 1 } : item)) });
-    const batchNo = text(batchesOf(name)[0]?.batchNo);
-    set({
-      items: [
-        ...items,
-        { product: name, cases: "", batch: batchNo, lot: "", exp: "", mfg: "", company: text(product.brand), qty: 1, unit: text(product.unit) || "Piece", price: num(product.sellPrice), gst: num(product.gst), ...fromBatch(name, batchNo) },
-      ],
-    });
+    set({ items: [...items, { product: name, cases: "", batch: "", lot: "", exp: "", mfg: "", company: text(product.brand), qty: 1, unit: text(product.unit) || "Piece", price: num(product.sellPrice), gst: num(product.gst) }] });
   };
   const patch = (index: number, changeTo: Partial<Item>) => set({ items: items.map((item, i) => (i === index ? { ...item, ...changeTo } : item)) });
   const shownPrice = (item: Item) => round2(!gstEnabled || withTax ? num(item.price) : num(item.price) / (1 + num(item.gst) / 100));
@@ -756,7 +771,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                     <li className="ag-bl-productlist-head" aria-hidden="true"><span>Product · Batch · Expiry · Company</span><span>Stock</span><span>Purchase rate</span><span>Sale rate</span></li>
                     {shown.map((product) => {
                       const none = num(product.stock) === 0;
-                      const inBill = items.find((item) => item.product === product.name);
+                      const inBillQty = items.filter((item) => item.product === product.name).reduce((sum, item) => sum + num(item.qty), 0);
+                      const inBill = inBillQty > 0;
                       return (
                         <li key={product.id}>
                           <button disabled={none} className={inBill ? "ag-on" : ""} onClick={() => add(text(product.name))}>
@@ -777,7 +793,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                             </span>
                             <span className="ag-two ag-r ag-bl-rate-sale">
                               <b className="ag-num">{money(product.sellPrice)}</b>
-                              {inBill ? <em>{num(inBill.qty)} in bill</em> : <em>sale</em>}
+                              {inBill ? <em>{inBillQty} in bill</em> : <em>sale</em>}
                             </span>
                           </button>
                         </li>
@@ -1215,6 +1231,48 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           <Save size={17} /> Save <kbd>F9</kbd>
         </button>
       </footer>
+
+      {batchPick && (() => {
+        const batches = batchesOf(batchPick.name);
+        const picked = batches.map((batch) => ({ batch, qty: Math.min(num(batch.qty), Math.max(0, num(batchPick.qtys[text(batch.id)]))) })).filter((pick) => pick.qty > 0);
+        const totalQty = picked.reduce((sum, pick) => sum + pick.qty, 0);
+        const setQty = (batch: Row, qty: number) => setBatchPick({ ...batchPick, qtys: { ...batchPick.qtys, [text(batch.id)]: Math.min(num(batch.qty), Math.max(0, qty)) } });
+        return (
+          <Modal
+            title={`Select batch — ${batchPick.name}`}
+            onClose={() => setBatchPick(null)}
+            footer={<>
+              <span className="ag-bl-batchpick-total">{picked.length} batch{picked.length === 1 ? "" : "es"} · Qty {totalQty}</span>
+              <button className="ag-btn ag-btn-soft" onClick={() => setBatchPick(null)}>Cancel</button>
+              <button className="ag-btn ag-btn-primary" disabled={totalQty === 0} onClick={() => { addBatchRows(batchPick.name, picked); setBatchPick(null); setFinderOpen(true); notify(`${batchPick.name} added · ${picked.length} batch${picked.length === 1 ? "" : "es"} · Qty ${totalQty}`); }}>Add to bill</button>
+            </>}
+          >
+            <p className="ag-bl-batchpick-note">This product has {batches.length} batches. Select qty from each batch — every batch comes as a separate row in the bill.</p>
+            <ul className="ag-bl-batchpick">
+              {batches.map((batch) => {
+                const qty = Math.min(num(batch.qty), Math.max(0, num(batchPick.qtys[text(batch.id)])));
+                const left = daysUntil(batch.expiryDate);
+                return (
+                  <li key={text(batch.id)} className={qty > 0 ? "ag-on" : ""}>
+                    <label className="ag-bl-batchpick-main">
+                      <input type="checkbox" checked={qty > 0} onChange={(event) => setQty(batch, event.target.checked ? 1 : 0)} />
+                      <span className="ag-two">
+                        <b>Batch {text(batch.batchNo)}{batch.lotNo ? ` · Lot ${text(batch.lotNo)}` : ""}</b>
+                        <small>Mfg {batch.mfgDate ? date(batch.mfgDate) : "—"} · Exp {date(batch.expiryDate)}{left <= 90 ? ` · ${left} days left` : ""} · {num(batch.qty)} in stock{batch.rack ? ` · ${text(batch.rack)}` : ""}</small>
+                      </span>
+                    </label>
+                    <span className="ag-bl-batchpick-qty">
+                      <button type="button" aria-label={`Less qty batch ${text(batch.batchNo)}`} disabled={qty === 0} onClick={() => setQty(batch, qty - 1)}><Minus size={14} /></button>
+                      <input type="number" min="0" max={num(batch.qty)} value={qty} aria-label={`Qty batch ${text(batch.batchNo)}`} onChange={(event) => setQty(batch, num(event.target.value))} />
+                      <button type="button" aria-label={`More qty batch ${text(batch.batchNo)}`} disabled={qty >= num(batch.qty)} onClick={() => setQty(batch, qty + 1)}><Plus size={14} /></button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </Modal>
+        );
+      })()}
 
       {adding && (
         <Modal
