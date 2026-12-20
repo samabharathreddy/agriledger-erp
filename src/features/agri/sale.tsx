@@ -55,7 +55,7 @@ interface Bill {
   interest?: number;
   interestKind?: string;
   roundOffOn?: boolean;
-  extraCols?: { category?: boolean; code?: boolean; description?: boolean; discount?: boolean };
+  extraCols?: { category?: boolean; code?: boolean; description?: boolean; discount?: boolean; brand?: boolean; packSize?: boolean; hsn?: boolean; stock?: boolean; purchaseRate?: boolean };
 }
 
 /** One invoice that a bill will be saved as. A mixed bill becomes up to four of these. */
@@ -134,6 +134,16 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const [farmerOpen, setFarmerOpen] = useState(false);
   const [farmerQuery, setFarmerQuery] = useState("");
   const [plusOpen, setPlusOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  // Search popup open: background page must not move/scroll behind it.
+  useEffect(() => {
+    if (!finderOpen) return;
+    const prevBody = document.body.style.overflow;
+    const prevHtml = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prevBody; document.documentElement.style.overflow = prevHtml; };
+  }, [finderOpen]);
   const [shareOpen, setShareOpen] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
   const [adding, setAdding] = useState<{ name: string; phone: string; village: string; type: string } | null>(null);
@@ -620,7 +630,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 <label htmlFor="bl-time"><Clock3 size={14} /> Time</label>
               </dt>
               <dd>
-                <input id="bl-time" type="time" value={bill.time ?? ""} onChange={(event) => set({ time: event.target.value })} />
+                <span className="ag-bl-timewrap"><input id="bl-time" type="time" value={/^\d{2}:\d{2}/.test(bill.time ?? "") ? bill.time : istTime()} onChange={(event) => set({ time: event.target.value })} /><button type="button" className="ag-link" onClick={() => set({ time: istTime() })}>Now</button></span>
               </dd>
             </div>
             <div>
@@ -794,9 +804,12 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                     {label}
                   </label>
                 ))}
-                <button type="button" className="ag-bl-moresettings" onClick={() => { setPlusOpen(false); go("tax-settings"); }}>
+                <button type="button" className="ag-bl-moresettings" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
                   <Settings size={15} /> More Settings
                 </button>
+                {moreOpen && ([["brand","Brand"],["packSize","Pack Size"],["hsn","HSN"],["stock","Stock"],["purchaseRate","Purchase Rate"]] as const).map(([key,label]) => (
+                  <label key={key}><input type="checkbox" checked={Boolean(extra[key])} onChange={(event) => set({ extraCols: { ...extra, [key]: event.target.checked } })} />{label}</label>
+                ))}
               </div>
             )}
           </div>
@@ -823,7 +836,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 </th>
                 <th>Tax %</th>
                 <th>Tax Amount</th>
-                {extra.discount && <th>Discount %</th>}
+                {extra.brand && <th>Brand</th>}{extra.packSize && <th>Pack Size</th>}{extra.hsn && <th>HSN</th>}{extra.stock && <th>Stock</th>}{extra.purchaseRate && <th>Purchase Rate</th>}{extra.discount && <th>Discount %</th>}
                 <th>
                   Amount <small>{withTax ? "with GST" : "without GST"}</small>
                 </th>
@@ -889,10 +902,10 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                       <input aria-label={`Lot number of ${item.product}`} value={item.lot} placeholder="Lot" onChange={(event) => patch(index, { lot: event.target.value })} />
                     </td>
                     <td className={item.exp && daysUntil(item.exp) < 0 ? "ag-bl-cell-bad" : item.exp && daysUntil(item.exp) <= 60 ? "ag-bl-cell-warn" : ""}>
-                      <input aria-label={`Expiry date of ${item.product}`} type="date" value={item.exp} onChange={(event) => patch(index, { exp: event.target.value })} />
+                      <input className="ag-bl-date" aria-label={`Expiry date of ${item.product}`} type="date" value={item.exp} onChange={(event) => patch(index, { exp: event.target.value })} />
                     </td>
                     <td>
-                      <input aria-label={`Manufacturing date of ${item.product}`} type="date" max={today} value={item.mfg} onChange={(event) => patch(index, { mfg: event.target.value })} />
+                      <input className="ag-bl-date" aria-label={`Manufacturing date of ${item.product}`} type="date" max={today} value={item.mfg} onChange={(event) => patch(index, { mfg: event.target.value })} />
                     </td>
                     <td>
                       <input aria-label={`Company of ${item.product}`} value={item.company} placeholder="Company" onChange={(event) => patch(index, { company: event.target.value })} />
@@ -924,6 +937,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                       </select>
                     </td>
                     <td className="ag-r ag-num">{money(round2(netOf(item) - taxableOf(item)))}</td>
+                    {extra.brand && <td>{text(product?.brand) || "-"}</td>}
+                    {extra.packSize && <td>{text(product?.packSize) || "-"}</td>}
+                    {extra.hsn && <td>{text(product?.hsn) || "-"}</td>}
+                    {extra.stock && <td className="ag-r">{num(product?.stock)}</td>}
+                    {extra.purchaseRate && <td className="ag-r ag-num">{money(product?.purchasePrice)}</td>}
                     {extra.discount && (
                       <td>
                         <input aria-label={`Discount of ${item.product}`} className="ag-r" type="number" min="0" max="100" value={item.discount ?? ""} placeholder="0" onChange={(event) => patch(index, { discount: num(event.target.value) })} />
@@ -941,7 +959,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               {items.length > 0 && (
                 <tr className="ag-bl-blankrow">
                   <td className="ag-bl-no">{items.length + 1}</td>
-                  <td colSpan={13 + Number(Boolean(extra.category)) + Number(Boolean(extra.code)) + Number(Boolean(extra.description)) + Number(Boolean(extra.discount))} className="ag-bl-empty">
+                  <td colSpan={20} className="ag-bl-empty">
                     <Plus size={14} /> Use top search to add next product
                   </td>
                 </tr>
@@ -950,7 +968,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 [1, 2].map((n) => (
                   <tr key={n} className="ag-bl-blankrow">
                     <td className="ag-bl-no">{n}</td>
-                    <td colSpan={13 + Number(Boolean(extra.category)) + Number(Boolean(extra.code)) + Number(Boolean(extra.description)) + Number(Boolean(extra.discount))} className="ag-bl-empty">
+                    <td colSpan={20} className="ag-bl-empty">
                       {n === 1 ? "Use top search to add an item" : ""}
                     </td>
                   </tr>
@@ -970,7 +988,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                   <td className="ag-r">{items.reduce((s, item) => s + num(item.qty), 0)}</td>
                   <td colSpan={3} />
                   <td className="ag-r ag-num">{money(round2(gst))}</td>
-                  {extra.discount && <td />}
+                  {extra.brand && <td />}{extra.packSize && <td />}{extra.hsn && <td />}{extra.stock && <td />}{extra.purchaseRate && <td />}{extra.discount && <td />}
                   <td className="ag-bl-amount ag-num">{money(round2(withTax ? gross : subtotal))}</td>
                   <td />
                 </tr>

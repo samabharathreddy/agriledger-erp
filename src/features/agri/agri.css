@@ -1982,3 +1982,17 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-bl-productdrop .ag-sb-list{max-height:46vh;background:#fff;border:1px solid #bbf7d0;border-radius:16px;padding:6px}
 .ag-bl-productlist-head{background:#ecfdf5;border-radius:10px}
 @media(max-width:760px){.ag-bl-productdrop{width:calc(100vw - 16px)!important;max-height:calc(100vh - 20px)}}
+
+/* Search lock, grid alignment, disabled product text, simple calendars */
+.ag-bl-productlist,.ag-bl-grid td.ag-bl-item{user-select:none;-webkit-user-select:none}
+.ag-bl-scroll{overflow-x:auto;scrollbar-width:thin}
+.ag-bl-grid{min-width:1220px;width:100%;table-layout:auto}
+.ag-bl-grid th,.ag-bl-grid td{vertical-align:middle}
+.ag-bl-grid td.ag-bl-item{min-width:230px;white-space:normal}
+.ag-bl-grid td.ag-bl-item b{white-space:normal;overflow:visible;text-overflow:clip}
+.ag-bl-grid .ag-bl-amount{white-space:nowrap;text-align:right;min-width:104px}
+.ag-bl-grid input,.ag-bl-grid select{min-width:0;box-sizing:border-box}
+.ag-bl-grid input.ag-bl-date{min-width:132px;width:132px;padding:0 6px;cursor:pointer}
+.ag-bl-timewrap{display:flex;align-items:center;gap:8px}
+.ag-bl-timewrap input{flex:1;min-width:0}
+.ag-bl-productlist button{align-items:center}
