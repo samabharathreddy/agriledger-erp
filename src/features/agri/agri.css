@@ -2027,3 +2027,26 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 /* Search popup: always centred, background page can still scroll */
 .ag-bl-productdrop{position:fixed!important;top:50%!important;left:50%!important;right:auto!important;bottom:auto!important;margin:0!important;transform:translate(-50%,-50%)!important;max-height:calc(100dvh - 40px)!important;overflow-y:auto!important;overscroll-behavior:contain}
 .ag-sb-shade{position:fixed!important;inset:0!important;touch-action:pan-y;overscroll-behavior:auto}
+
+/* Sale bottom best UI + page dead end (no moving past the end) */
+html,body{overscroll-behavior:none}
+.ag-app{height:100dvh;max-height:100dvh;overflow:hidden}
+.ag-main{min-height:0;overflow:hidden}
+.ag-content{overscroll-behavior:contain;scrollbar-gutter:stable}
+.ag-bl-foot{gap:14px;padding:14px;background:transparent;align-items:stretch}
+.ag-bl-pay{margin:0;padding:18px;border:1px solid #e2e8f0;border-radius:20px;background:#fff;box-shadow:0 14px 34px rgba(15,60,45,.09)}
+.ag-bl-pay h2{font-size:17px;color:#12332e}
+.ag-bl-pay .ag-segment{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));width:100%;gap:8px;padding:0;background:transparent}
+.ag-bl-pay .ag-segment label{justify-content:center;min-height:52px;border:1px solid #e2e8f0;border-radius:14px;background:#fbfdfc}
+.ag-bl-pay .ag-segment label.ag-on{border-color:#16a34a;background:#ecfdf5;box-shadow:0 0 0 2px #bbf7d0 inset}
+.ag-bl-pay textarea{width:100%;min-height:96px;border:1px solid #dbe4df;border-radius:14px;padding:12px;resize:vertical}
+.ag-bl-received{display:grid;gap:8px;width:100%}
+.ag-bl-received input{min-height:44px;border-radius:12px;font-weight:800}
+.ag-bl-totals{margin:0;border:1px solid #e2e8f0;border-radius:20px;background:#fff;box-shadow:0 14px 34px rgba(15,60,45,.09)}
+.ag-bl-totals dl{gap:12px;padding:18px}
+.ag-bl-totals dt{color:#475569;font-weight:650}
+.ag-bl-totals dd{color:#12332e;font-weight:800}
+.ag-bl-totals .ag-sb-grand{margin:auto 14px 14px;padding:16px 18px;border-radius:16px;background:linear-gradient(90deg,#0f5132,#16a34a);box-shadow:0 12px 26px rgba(22,163,74,.28)}
+.ag-sb-grand span{font-size:16px}.ag-sb-grand b{font-size:32px}
+@media(max-width:900px){.ag-bl-foot{grid-template-columns:minmax(0,1fr);padding:10px}}
+@media print{html,body{overscroll-behavior:auto}.ag-app{height:auto;max-height:none;overflow:visible}}
