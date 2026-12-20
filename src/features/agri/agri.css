@@ -2050,3 +2050,8 @@ html,body{overscroll-behavior:none}
 .ag-sb-grand span{font-size:16px}.ag-sb-grand b{font-size:32px}
 @media(max-width:900px){.ag-bl-foot{grid-template-columns:minmax(0,1fr);padding:10px}}
 @media print{html,body{overscroll-behavior:auto}.ag-app{height:auto;max-height:none;overflow:visible}}
+
+/* Notifications: always top-right (not down/bottom) */
+.ag-toast{top:22px!important;right:22px!important;bottom:auto!important;left:auto!important;z-index:1200!important;transform:none!important}
+@media(max-width:760px){.ag-toast{top:12px!important;right:12px!important;bottom:auto!important;left:12px!important;min-width:0!important;max-width:none!important}}
+@media print{.ag-toast{display:none!important}}
