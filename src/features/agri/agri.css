@@ -2350,3 +2350,29 @@ html,body{overscroll-behavior:none}
 .ag-fl-pro3 .ag-fl-table th{background:#064e3b;color:#fff}
 .ag-fl-collection .ag-fl-card{box-shadow:0 8px 22px rgb(154 52 18/.08)}
 @media(max-width:1100px){.ag-fl-village{grid-template-columns:1fr}.ag-fl-collection{grid-template-columns:1fr}}
+/* Farmer Ledger exact photo themes */
+.ag-fl-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:12px 0}
+.ag-fl-kpi{background:#fff;border:1px solid var(--ag-line);border-left:4px solid #0f766e;border-radius:14px;padding:14px}
+.ag-fl-kpi span{font-size:12px;color:#475569;font-weight:700}.ag-fl-kpi b{display:block;font-size:26px;color:#064e3b;margin:4px 0}.ag-fl-kpi small{color:#64748b}
+.ag-fl-panel{padding:14px}.ag-fl-side{display:grid;gap:12px;align-content:start}
+.ag-fl-donutwrap{display:flex;gap:14px;align-items:center}.ag-fl-donut{width:128px;height:128px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto}
+.ag-fl-donut span{background:#fff;width:86px;height:86px;border-radius:50%;display:grid;place-content:center;text-align:center}.ag-fl-donut small{display:block;color:#64748b}
+.ag-fl-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}
+.ag-fl-alert{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:10px;padding:9px 11px;font-size:12px;font-weight:700}
+.ag-fl-rank{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:#065f46;color:#fff;font-weight:900;flex:0 0 auto}
+.ag-fl-red{color:#b91c1c}.ag-fl-target{display:flex;gap:14px;align-items:center}.ag-fl-target>b{font-size:30px;color:#065f46}.ag-fl-target small{display:block;color:#64748b}
+.ag-fl-hero{display:grid;grid-template-columns:1.4fr 1fr 1fr 1.2fr;gap:18px;background:linear-gradient(135deg,#052e22,#065f46);color:#fff;border-radius:18px;padding:22px;margin:12px 0}
+.ag-fl-hero h3{font-size:34px;margin:4px 0}.ag-fl-hero b{font-size:28px;color:#86efac}.ag-fl-hero small{letter-spacing:.08em;font-weight:800;color:#bbf7d0}.ag-fl-hero p{color:#d1fae5;margin:5px 0}
+.ag-fl-ranked{display:grid}.ag-fl-rankrow{display:flex;gap:12px;align-items:center;padding:13px 10px;border-top:1px solid var(--ag-line)}
+.ag-fl-rankrow.ag-fl-selected{background:#fff7ed;border-left:4px solid #ea580c}
+.ag-fl-pill{padding:5px 10px;border-radius:999px;font-size:11px;font-weight:850;white-space:nowrap}
+.ag-fl-pill-ok{background:#dcfce7;color:#15803d}.ag-fl-pill-warn{background:#fef3c7;color:#b45309}.ag-fl-pill-bad{background:#fee2e2;color:#b91c1c}
+.ag-fl-khatacard{display:flex;gap:12px;align-items:center;background:#fff;border:1px solid var(--ag-line);border-left:5px solid #0f766e;border-radius:14px;padding:13px;flex-wrap:wrap}
+.ag-fl-villagerow{align-items:flex-start}.ag-fl-buckets{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+.ag-fl-bucket{border:1px solid var(--ag-line);border-radius:12px;padding:12px;background:#fffdf7}.ag-fl-bucket b{display:block;font-size:20px;margin:5px 0}.ag-fl-bucket span,.ag-fl-bucket small{color:#64748b;font-size:11px;font-weight:750}
+.ag-fl-agebar{display:flex;height:26px;border-radius:8px;overflow:hidden}.ag-fl-agebar-labels{display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:12px;color:#64748b}.ag-fl-agebar-labels b{display:block;color:#0f172a}
+.ag-fl-khata{background:linear-gradient(160deg,#ecfdf5,#fff7ed)}.ag-fl-village{background:#f7fbf7}.ag-fl-collection{background:#fffaf3}
+.ag-fl-pro1{background:#fbfaf5}.ag-fl-pro1 .ag-fl-kpi b{font-family:Georgia,serif}.ag-fl-pro2{background:#f4fbf4}.ag-fl-pro3{background:#fff}
+.ag-fl-pro3 .ag-fl-table th{background:#f1f5f9;color:#334155}.ag-fl-pro2 .ag-fl-table th{background:#ecfdf5}
+@media(max-width:1100px){.ag-fl-kpis{grid-template-columns:repeat(2,1fr)}.ag-fl-hero{grid-template-columns:1fr 1fr}.ag-fl-buckets{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.ag-fl-kpis,.ag-fl-hero,.ag-fl-buckets{grid-template-columns:1fr}.ag-fl-rankrow{flex-wrap:wrap}}
