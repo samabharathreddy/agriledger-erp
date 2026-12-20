@@ -43,6 +43,18 @@ export interface PrintDoc {
 
 const shopOf = (store: Store): Row | undefined => (store.shop ?? [])[0];
 
+export interface PrintOptions { showLogo?: boolean; showBankQr?: boolean; showTerms?: boolean; showLedger?: boolean; logoSize?: string; terms?: string; }
+export const PRINT_DESIGNS = ["Design 1 - Classic", "Design 2 - Modern", "Design 3 - Compact", "Design 4 - Ledger"];
+/** Auto bank/UPI QR from the UPI ID + payable amount; an uploaded QR photo overrides it. */
+export const autoQrUrl = (shop: Row | undefined, amount?: number, note?: string): string => {
+  const upi = text(shop?.upiId).trim();
+  if (!upi) return "";
+  const params = new URLSearchParams({ pa: upi, pn: text(shop?.shopName) || "Shop", cu: "INR" });
+  if (amount && amount > 0) params.set("am", amount.toFixed(2));
+  if (note) params.set("tn", note);
+  return `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(`upi://pay?${params.toString()}`)}`;
+};
+
 const customerLines = (store: Store, name: unknown): string[] => {
   const party = (store.customers ?? []).find((row) => row.name === name);
   if (!party) return [];
@@ -282,7 +294,7 @@ export const statementDoc = (store: Store, side: "customer" | "supplier", name: 
 const SIZES = ["A4", "A5", "Thermal 3 inch"];
 
 /** One printed page: an invoice, voucher, statement or list. */
-function SheetPage({ doc, store, size, design }: { doc: PrintDoc; store: Store; size: string; design?: string }) {
+function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store: Store; size: string; design?: string; options?: PrintOptions }) {
   const shop = shopOf(store);
   const licence = (word: string) => text((store.licences ?? []).find((row) => text(row.name).includes(word))?.number);
   const licences = [
@@ -291,6 +303,10 @@ function SheetPage({ doc, store, size, design }: { doc: PrintDoc; store: Store; 
     ["Seed licence", text(shop?.seedLicence) || licence("Seed")],
   ].filter(([, value]) => value);
   const designNo = (design || text(shop?.printDesign) || "Design 1").match(/Design\s*([1-4])/)?.[1] ?? "1";
+  const cfg = ((store as unknown as { settings?: Row }).settings ?? {}) as Row;
+  const show = (key: string, opt?: boolean) => opt !== false && cfg[key] !== false;
+  const payable = doc.total !== undefined && doc.paid !== undefined ? Math.max(0, doc.total - doc.paid) : doc.total;
+  const qrSrc = text(shop?.bankQr) || autoQrUrl(shop, payable, doc.number);
   const bankLines = [
     shop?.bankName ? `Bank: ${text(shop.bankName)}${shop?.bankBranch ? `, ${text(shop.bankBranch)}` : ""}` : "",
     shop?.accountName ? `Account name: ${text(shop.accountName)}` : "",
@@ -318,16 +334,16 @@ function SheetPage({ doc, store, size, design }: { doc: PrintDoc; store: Store; 
       {/cancelled/i.test(doc.title) && <div className="ag-sheet-cancelled-stamp" aria-hidden="true">CANCELLED</div>}
       <header className="ag-sheet-head">
         <div className="ag-sheet-shop">
-          {shop?.logo ? <img className="ag-sheet-logo" src={text(shop.logo)} alt="Shop logo" /> : null}
+          {shop?.logo && show("printShowLogo", options?.showLogo) ? <img className="ag-sheet-logo" style={options?.logoSize ? { width: `${options.logoSize}px`, height: `${options.logoSize}px` } : undefined} src={text(shop.logo)} alt="Shop logo" /> : null}
           <div>
           <h1>{text(shop?.shopName) || "Your shop"}</h1>
-          <p>{[shop?.address, shop?.town, shop?.district, shop?.state, shop?.pin].map(text).filter(Boolean).join(", ")}</p>
+          {show("printShowAddress") && <p>{[shop?.address, shop?.town, shop?.district, shop?.state, shop?.pin].map(text).filter(Boolean).join(", ")}</p>}
           <p>
-            {shop?.phone ? `Phone ${text(shop.phone)}` : ""}
-            {shop?.email ? `   Email ${text(shop.email)}` : ""}
-            {shop?.gstin ? `   GSTIN ${text(shop.gstin)}` : ""}
+            {shop?.phone && show("printShowPhone") ? `Phone ${text(shop.phone)}` : ""}
+            {shop?.email && show("printShowEmail") ? `   Email ${text(shop.email)}` : ""}
+            {shop?.gstin && show("printShowGstin") ? `   GSTIN ${text(shop.gstin)}` : ""}
           </p>
-          {licences.length > 0 && <p className="ag-sheet-licences">{licences.map(([label, value]) => `${label} ${value}`).join("   ")}</p>}
+          {licences.length > 0 && show("printShowLicences") && <p className="ag-sheet-licences">{licences.map(([label, value]) => `${label} ${value}`).join("   ")}</p>}
           </div>
         </div>
         <div className="ag-sheet-title">
@@ -483,7 +499,7 @@ function SheetPage({ doc, store, size, design }: { doc: PrintDoc; store: Store; 
                   <dt>Balance due</dt>
                   <dd>{money(balance)}</dd>
                 </div>
-                {doc.previousBalance !== undefined && (<>
+                {doc.previousBalance !== undefined && options?.showLedger !== false && cfg.printCurrentPartyBalance !== false && (<>
                 <div><dt>Previous amount</dt><dd>{money(doc.previousBalance)}</dd></div>
                 <div><dt>Current bill amount</dt><dd>{money(doc.total)}</dd></div>
                 <div className="ag-sheet-grand"><dt>Total amount</dt><dd>{money((doc.previousBalance ?? 0) + (doc.total ?? 0))}</dd></div>
@@ -553,13 +569,13 @@ function SheetPage({ doc, store, size, design }: { doc: PrintDoc; store: Store; 
       )}
 
       {doc.note && <p className="ag-sheet-note">{doc.note}</p>}
-      {isBill && doc.title.startsWith("Tax invoice") && shop?.terms ? <p className="ag-sheet-note">{text(shop.terms)}</p> : null}
+      {isBill && show("printShowTerms", options?.showTerms) && (options?.terms || shop?.terms) ? <p className="ag-sheet-note">{options?.terms || text(shop?.terms)}</p> : null}
 
-      {(bankLines.length > 0 || shop?.bankQr) && (
+      {(bankLines.length > 0 || qrSrc) && options?.showBankQr !== false && (
         <section className="ag-sheet-bank">
-          {shop?.bankQr ? <img className="ag-sheet-qr" src={text(shop.bankQr)} alt="Bank UPI QR code" /> : null}
+          {qrSrc ? <img className="ag-sheet-qr" src={qrSrc} alt="Bank UPI QR code" /> : null}
           <div>
-            <b>Bank details{shop?.bankQr ? " — scan QR to pay" : ""}</b>
+            <b>Bank details{qrSrc ? " — scan QR to pay" : ""}</b>
             {bankLines.map((line) => <p key={line}>{line}</p>)}
             {shop?.phone ? <p>Phone: {text(shop.phone)}</p> : null}
           </div>
@@ -569,7 +585,7 @@ function SheetPage({ doc, store, size, design }: { doc: PrintDoc; store: Store; 
         <footer className="ag-sheet-sign">
           <span>{doc.receiver}</span>
           <span>
-            {shop?.signature ? <img className="ag-sheet-signature" src={text(shop.signature)} alt="Authorised signature" /> : null}
+            {shop?.signature && show("printShowSignature") ? <img className="ag-sheet-signature" src={text(shop.signature)} alt="Authorised signature" /> : null}
             For {text(shop?.shopName) || "the shop"}<br />Authorised signatory
           </span>
         </footer>
@@ -580,8 +596,12 @@ function SheetPage({ doc, store, size, design }: { doc: PrintDoc; store: Store; 
 
 export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[]; store: Store; onClose: () => void; notify: (message: string) => void }) {
   const shop = shopOf(store);
-  const [size, setSize] = useState(text(shop?.invoiceSize) || "A5");
+  const cfg = ((store as unknown as { settings?: Row }).settings ?? {}) as Row;
+  const [size, setSize] = useState(text(cfg.printPaperSize) || text(shop?.invoiceSize) || "A5");
   const [design, setDesign] = useState(text(shop?.printDesign) || "Design 1 - Classic");
+  const [showAll, setShowAll] = useState(false);
+  const [options, setOptions] = useState<PrintOptions>({ showLogo: true, showBankQr: true, showTerms: true, showLedger: true, logoSize: "72", terms: text(shop?.terms) });
+  const setOpt = (patch: Partial<PrintOptions>) => setOptions((o) => ({ ...o, ...patch }));
   const doc = docs[0];
 
   useEffect(() => {
@@ -611,12 +631,21 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
           ))}
         </div>
         <div className="ag-segment" role="group" aria-label="Print design">
-          {["Design 1 - Classic", "Design 2 - Modern", "Design 3 - Compact", "Design 4 - Ledger"].map((option) => (
+          {PRINT_DESIGNS.map((option) => (
             <label key={option} className={design === option ? "ag-on" : ""}>
               <input type="radio" name="ag-sheet-design" checked={design === option} onChange={() => setDesign(option)} />
               {option.replace(" - ", " · ")}
             </label>
           ))}
+        </div>
+        <button className="ag-btn" onClick={() => setShowAll((v) => !v)}>{showAll ? "Single design" : "See all 4 designs"}</button>
+        <div className="ag-sheet-edit" aria-label="Print edit options">
+          <b>Edit print:</b>
+          {([["showLogo", "Logo"], ["showBankQr", "Bank QR"], ["showTerms", "Terms"], ["showLedger", "Previous / Current / Total"]] as const).map(([key, label]) => (
+            <label key={key}><input type="checkbox" checked={options[key] !== false} onChange={(e) => setOpt({ [key]: e.target.checked })} /> {label}</label>
+          ))}
+          <label>Logo size <select value={options.logoSize} onChange={(e) => setOpt({ logoSize: e.target.value })}><option value="48">Small</option><option value="72">Medium</option><option value="96">Big</option></select></label>
+          <label className="ag-sheet-terms-edit">Terms <input value={options.terms ?? ""} onChange={(e) => setOpt({ terms: e.target.value })} placeholder="Terms printed at bottom" /></label>
         </div>
         <span className="ag-grow" />
         <button className="ag-btn ag-btn-primary" onClick={print}>
@@ -628,26 +657,28 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
       </div>
 
       <div className="ag-sheet-scroll">
-        {/* Split F/P/S invoices print together on ONE page, not individually. */}
-        {docs.length > 1 ? (
-          <SheetPage
-            doc={{
-              ...docs[0],
-              number: docs.map((d) => d.number).filter(Boolean).join("  ·  "),
-              lines: docs.flatMap((d) => d.lines ?? []),
-              adjustments: docs.flatMap((d) => d.adjustments ?? []),
-              total: docs.reduce((sum, d) => sum + (d.total ?? 0), 0),
-              paid: docs.reduce((sum, d) => sum + (d.paid ?? 0), 0),
-              previousBalance: docs[0]?.previousBalance,
-              note: [docs.map((d) => d.note).filter(Boolean).join(" "), `${docs.length} continuation invoices on one page: ${docs.map((d) => d.number).join(", ")}`].filter(Boolean).join(" "),
-            }}
-            store={store}
-            size={size}
-            design={design}
-          />
-        ) : (
-          <SheetPage doc={doc} store={store} size={size} design={design} />
-        )}
+        {(() => {
+          const merged: PrintDoc = docs.length > 1 ? {
+            ...docs[0],
+            number: docs.map((d) => d.number).filter(Boolean).join("  ·  "),
+            lines: docs.flatMap((d) => d.lines ?? []),
+            adjustments: docs.flatMap((d) => d.adjustments ?? []),
+            total: docs.reduce((sum, d) => sum + (d.total ?? 0), 0),
+            paid: docs.reduce((sum, d) => sum + (d.paid ?? 0), 0),
+            previousBalance: docs[0]?.previousBalance,
+            note: [docs.map((d) => d.note).filter(Boolean).join(" "), `${docs.length} continuation invoices on one page: ${docs.map((d) => d.number).join(", ")}`].filter(Boolean).join(" "),
+          } : doc;
+          return showAll ? (
+            <div className="ag-sheet-all-designs">
+              {PRINT_DESIGNS.map((option) => (
+                <button key={option} type="button" className={`ag-sheet-design-card${design === option ? " ag-on" : ""}`} onClick={() => { setDesign(option); setShowAll(false); }}>
+                  <b>{option}{design === option ? " ✓ selected" : ""}</b>
+                  <span className="ag-sheet-design-preview"><SheetPage doc={merged} store={store} size={size} design={option} options={options} /></span>
+                </button>
+              ))}
+            </div>
+          ) : <SheetPage doc={merged} store={store} size={size} design={design} options={options} />;
+        })()}
       </div>
     </div>,
     document.body,

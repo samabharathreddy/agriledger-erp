@@ -1149,7 +1149,7 @@ export const MODULES: ModuleDef[] = [
       },
       {
         title: "Logo, bank and print details",
-        description: "These details print on every bill, PDF and WhatsApp bill. Upload the shop logo and bank/UPI QR once.",
+        description: "These details print on every bill, PDF and WhatsApp bill. Upload the shop logo once; bank QR auto-generates from UPI ID. All 4 print designs preview together in print preview (See all 4 designs), with edit options there.",
         fields: [
           { key: "logo", label: "Shop logo photo", type: "image", span: 3, hint: "Shows at the top-left of every print." },
           { key: "signature", label: "Authorised signature photo", type: "image", span: 3 },
@@ -1163,7 +1163,7 @@ export const MODULES: ModuleDef[] = [
           { key: "accountNo", label: "Bank account no.", type: "text", span: 3 },
           { key: "ifsc", label: "IFSC code", type: "text", span: 3 },
           { key: "upiId", label: "UPI ID", type: "text", span: 3 },
-          { key: "bankQr", label: "Bank / UPI QR photo", type: "image", span: 3, hint: "Prints with bank details so farmers can scan and pay." },
+          { key: "bankQr", label: "Bank / UPI QR photo", type: "image", span: 3, hint: "Optional. Leave empty and the bank QR is auto-generated from your UPI ID with the bill amount. Uploaded QR overrides it." },
         ],
       },
       {
