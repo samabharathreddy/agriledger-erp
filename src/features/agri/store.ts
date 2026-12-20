@@ -240,6 +240,8 @@ export interface AgriStore {
   settleSeason: (input: SettlementInput) => void;
   /** Keeps the invoice on the list as Cancelled and puts its stock and due back. */
   cancelInvoice: (id: string) => void;
+  /** Replaces all shop data from a backup file (validated by the caller). */
+  restoreBackup: (data: Store) => void;
   resetToSample: () => void;
 }
 
@@ -351,7 +353,8 @@ export function useAgriStore(): AgriStore {
     });
   }, []);
 
+  const restoreBackup = useCallback((data: Store) => setStore({ ...seedStore(), ...data }), []);
   const resetToSample = useCallback(() => setStore(seedStore()), []);
 
-  return { store, ready, create, update, remove, replace, settleSeason, cancelInvoice, resetToSample };
+  return { store, ready, create, update, remove, replace, settleSeason, cancelInvoice, restoreBackup, resetToSample };
 }

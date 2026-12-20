@@ -849,8 +849,10 @@ const byRate = (rows: Row[]) => {
 
 export function GstSummary({ api }: ScreenProps) {
   const { store } = api;
-  const sales = byRate(live(store["sales-invoices"] ?? []));
-  const purchases = byRate(store["purchase-bills"] ?? []);
+  const [month, setMonth] = useState("all");
+  const inMonth = (row: Row) => month === "all" || text(row.date).startsWith(month);
+  const sales = byRate(live(store["sales-invoices"] ?? []).filter(inMonth));
+  const purchases = byRate((store["purchase-bills"] ?? []).filter(inMonth));
   const rates = [...new Set([...sales.keys(), ...purchases.keys()])].sort((a, b) => a - b);
   const output = [...sales.values()].reduce((s, v) => s + v.tax, 0);
   const input = [...purchases.values()].reduce((s, v) => s + v.tax, 0);
@@ -863,7 +865,16 @@ export function GstSummary({ api }: ScreenProps) {
           <h1>GST summary</h1>
           <p>Worked out from your sales invoices and purchase bills. Share it with your accountant when filing.</p>
         </div>
-        <PrintPageButton />
+        <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <input type="month" aria-label="GST month" value={month === "all" ? "" : month} onChange={(e) => setMonth(e.target.value || "all")} />
+          <button className="ag-btn ag-btn-soft" onClick={() => setMonth("all")}>All months</button>
+          <button className="ag-btn ag-btn-soft" onClick={() => {
+            const rows = [["GST rate","Taxable sales","CGST","SGST","Taxable purchases","Input GST"], ...rates.map((rate) => { const sv = sales.get(rate) ?? {taxable:0,tax:0}; const pv = purchases.get(rate) ?? {taxable:0,tax:0}; return [rate+"%", Math.round(sv.taxable), Math.round(sv.tax/2), Math.round(sv.tax/2), Math.round(pv.taxable), Math.round(pv.tax)]; })];
+            const blob = new Blob([rows.map((r) => r.join(",")).join("\n")], { type: "text/csv" });
+            const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `gst-${month}.csv`; a.click(); URL.revokeObjectURL(a.href);
+          }}>Export CSV</button>
+          <PrintPageButton />
+        </span>
       </header>
       <Stats
         stats={[

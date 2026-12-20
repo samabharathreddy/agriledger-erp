@@ -45,6 +45,7 @@ interface Bill {
   /** null means "the full amount". */
   received: number | null;
   restrictedOk: boolean;
+  creditOverride?: boolean;
   /** Exact fields from the billing software currently in use. */
   biller?: string;
   time?: string;
@@ -370,6 +371,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     if (aboveMrp.length) return `${aboveMrp[0].product} is priced above its MRP of ${money(find(aboveMrp[0].product)?.mrp)}. Selling above MRP is not allowed.`;
     if (balance > 0 && walkIn) return "Choose a named customer to leave a balance on credit.";
     if (restricted.length && !bill.restrictedOk) return "Tick the restricted product check before saving.";
+    if (overLimit && !bill.creditOverride) return `${bill.customer} will cross the credit limit of ${money(party?.creditLimit)}. Tick the credit-limit override to save anyway.`;
     return "";
   };
 
@@ -406,11 +408,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     const next = rest.length ? rest : [blank()];
     write(next);
     setActiveId(next[0].id);
-    notify(
+    const lowAfter = items.map((item) => find(item.product)).filter((prod) => prod && num(prod.stock) - num(items.find((i) => i.product === prod.name)?.qty) <= num(prod.reorder)).map((prod) => text(prod?.name));
+    notify((lowAfter.length ? `Low stock: ${lowAfter.join(", ")}. ` : "") + (
       rows.length === 1
         ? `Bill saved successfully · ${text(rows[0].no)} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`
-        : `${rows.length} bills saved successfully · ${rows.map((row) => text(row.no)).join(" + ")} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`,
-    );
+        : `${rows.length} bills saved successfully · ${rows.map((row) => text(row.no)).join(" + ")} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`));
     if (thenPrint) {
       const docs = rows.map((row) => buildDoc("sales-invoices", row, store)).filter((doc): doc is PrintDoc => Boolean(doc));
       if (docs.length) ui.print(docs);
@@ -703,7 +705,17 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           {finderOpen && (
             <>
               <button className="ag-sb-shade" aria-label="Close product list" onClick={() => setFinderOpen(false)} />
-              <div className="ag-sb-drop">
+              <div className="ag-sb-drop ag-bl-productdrop">
+                <div className="ag-bl-productdrop-head">
+                  <b><Search size={17} /> Select product</b>
+                  <span>{shown.length} shown · tap a product to add it to the bill</span>
+                  <button type="button" className="ag-bl-productdrop-close" aria-label="Close product search" onClick={() => setFinderOpen(false)}><X size={16} /></button>
+                </div>
+                <label className="ag-search ag-bl-productsearch">
+                  <Search size={17} />
+                  <input value={query} placeholder="Search product, company, batch…" aria-label="Search products" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && shown[0] && num(shown[0].stock) > 0) { add(text(shown[0].name)); setQuery(""); } if (event.key === "Escape") setFinderOpen(false); }} />
+                  {query && <button type="button" aria-label="Clear product search" onClick={() => setQuery("")}><X size={15} /></button>}
+                </label>
                 <div className="ag-tabs" role="tablist" aria-label="Filter products by category">
                   {[["All","All"],["Fertilizer","Fertilizers"],["Pesticide","Pesticides"],["Seed","Seeds"],["Other","Others"]].map(([value,label]) => (
                     <button type="button" key={value} role="tab" aria-selected={category === value} className={category === value ? "ag-on" : ""} onClick={() => setCategory(value)}>
@@ -717,7 +729,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 {shown.length === 0 ? (
                   <Empty title="No product matches">Check the spelling, or add it under Stock, then Products.</Empty>
                 ) : (
-                  <ul className="ag-sb-list">
+                  <ul className="ag-sb-list ag-bl-productlist">
+                    <li className="ag-bl-productlist-head" aria-hidden="true"><span>Product · Batch · Expiry · Company</span><span>Stock</span><span>Purchase rate</span><span>Sale rate</span></li>
                     {shown.map((product) => {
                       const none = num(product.stock) === 0;
                       const inBill = items.find((item) => item.product === product.name);
@@ -735,9 +748,13 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                               {none ? "Out of stock" : `${num(product.stock)} in stock`}
                               {Boolean(product.restricted) && ", restricted"}
                             </small>
-                            <span className="ag-two ag-r">
+                            <span className="ag-two ag-r ag-bl-rate-purchase">
+                              <b className="ag-num">{money(product.purchasePrice)}</b>
+                              <em>purchase</em>
+                            </span>
+                            <span className="ag-two ag-r ag-bl-rate-sale">
                               <b className="ag-num">{money(product.sellPrice)}</b>
-                              {inBill && <em>{num(inBill.qty)} in bill</em>}
+                              {inBill ? <em>{num(inBill.qty)} in bill</em> : <em>sale</em>}
                             </span>
                           </button>
                         </li>
@@ -1034,6 +1051,10 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             {overLimit && (
               <p className="ag-notice ag-notice-warn">
                 This bill takes {bill.customer} over the credit limit of {money(party?.creditLimit)}.
+                <label style={{ display: "flex", gap: 8, marginTop: 6 }}>
+                  <input type="checkbox" checked={Boolean(bill.creditOverride)} onChange={(e) => set({ creditOverride: e.target.checked })} />
+                  Owner approved — save over the credit limit
+                </label>
               </p>
             )}
           </div>

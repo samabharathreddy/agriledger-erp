@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Menu, Palette, PanelLeftClose, PanelLeftOpen, RotateCcw, ShoppingCart, X } from "lucide-react";
+import { Check, ChevronDown, Download, Menu, Palette, PanelLeftClose, PanelLeftOpen, RotateCcw, ShoppingCart, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { daysUntil, num, stampText, text } from "./format";
 import { NAV, moduleById } from "./modules";
@@ -71,6 +71,19 @@ export function AgriApp() {
   const [collapsed,setCollapsed]=useState(false);
   const [allOpen,setAllOpen]=useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
+  const [userId, setUserId] = useState(() => { try { return window.localStorage.getItem("agriledger-user") || ""; } catch { return ""; } });
+  const staff = api.store.users ?? [];
+  const currentUser = staff.find((u) => u.id === userId && u.status !== "Inactive") ?? staff.find((u) => u.role === "Owner") ?? staff[0];
+  const isOwner = !currentUser || currentUser.role === "Owner";
+  const can = (id: string) => {
+    if (isOwner) return true;
+    if (["new-sale", "sales-invoices", "customers", "dues", "receipts", "sales-returns", "estimates"].includes(id)) return Boolean(currentUser?.canBill);
+    if (["purchase-bills", "purchase-orders", "goods-receipts", "suppliers", "supplier-payments", "purchase-returns"].includes(id)) return Boolean(currentUser?.canPurchase);
+    if (["stock", "products", "batches", "stock-adjustments"].includes(id)) return Boolean(currentUser?.canEditStock) || Boolean(currentUser?.canBill);
+    if (["gst", "reports", "cashbook", "season"].includes(id)) return Boolean(currentUser?.canSeeReports);
+    if (["shop", "users", "tax-settings", "tax-rates", "brands", "licences"].includes(id)) return false;
+    return true;
+  };
   const [sheet, setSheet] = useState<PrintDoc[] | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [history, setHistory] = useState<{ row: Row; title: string } | null>(null);
@@ -163,7 +176,7 @@ export function AgriApp() {
           {[...SIDE_GROUPS, ...(allOpen?NAV.map(g=>({label:g.label||"Home",modules:g.modules.filter(id=>!SIDE_GROUPS.some(sg=>sg.modules.includes(id)))})).filter(g=>g.modules.length):[])].map((group) => (
             <div className="ag-nav-group" key={group.label}>
               <h2>{group.label}</h2>
-              {group.modules.map((id) => { const module=moduleById(id); const Icon=module.icon; return (
+              {group.modules.filter(can).map((id) => { const module=moduleById(id); const Icon=module.icon; return (
                   <button key={id} title={module.title} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                     <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
                     <span>{module.title}</span>{badges[id]>0&&<em>{badges[id]}</em>}
@@ -175,9 +188,28 @@ export function AgriApp() {
         <div className="ag-side-foot">
           <span className="ag-avatar">{text(shop?.owner).slice(0, 1) || "A"}</span>
           <span className="ag-two ag-grow">
-            <b>{text(shop?.owner) || "Shop owner"}</b>
-            <small>Owner</small>
+            <b>{text(currentUser?.name) || text(shop?.owner) || "Shop owner"}</b>
+            <small>{text(currentUser?.role) || "Owner"}</small>
           </span>
+          <select aria-label="Current staff" value={text(currentUser?.id)} onChange={(e) => { setUserId(e.target.value); try { window.localStorage.setItem("agriledger-user", e.target.value); } catch { /* ignore */ } notify("Staff switched"); }} style={{ maxWidth: 130 }}>
+            {staff.map((u) => <option key={text(u.id)} value={text(u.id)}>{text(u.name)} · {text(u.role)}</option>)}
+          </select>
+          <button className="ag-icon-btn" title="Download backup (JSON)" aria-label="Download backup" onClick={() => {
+            const blob = new Blob([JSON.stringify({ app: "agriledger-erp", version: 1, exportedAt: new Date().toISOString(), data: api.store }, null, 2)], { type: "application/json" });
+            const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `agriledger-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(a.href); notify("Backup downloaded");
+          }}><Download size={17} /></button>
+          <label className="ag-icon-btn" title="Restore backup (JSON)" aria-label="Restore backup" style={{ cursor: "pointer" }}>
+            <Upload size={17} />
+            <input type="file" accept="application/json" hidden onChange={(e) => {
+              const file = e.target.files?.[0]; e.target.value = ""; if (!file) return;
+              file.text().then((raw) => {
+                const parsed = JSON.parse(raw) as { data?: unknown };
+                const data = (parsed && typeof parsed === "object" && parsed.data && typeof parsed.data === "object" ? parsed.data : parsed) as Record<string, unknown>;
+                if (!data || typeof data !== "object" || !Object.values(data).some(Array.isArray)) throw new Error("bad backup");
+                setConfirm({ title: "Restore this backup?", body: "Current shop data in this browser will be replaced by the backup file.", action: "Restore backup", danger: true, onConfirm: () => { api.restoreBackup(data as never); notify("Backup restored"); } });
+              }).catch(() => notify("That file is not a valid AgriLedger backup"));
+            }} />
+          </label>
           <div className="ag-theme">
             <button className="ag-icon-btn" aria-label="Change side theme" title="Side theme" aria-expanded={themeOpen} onClick={() => setThemeOpen((open) => !open)}>
               <Palette size={19} /><span className="ag-theme-label">Theme · {THEMES.find(t=>t.id===theme)?.label}</span>
@@ -243,7 +275,7 @@ export function AgriApp() {
             <p className="ag-loading">Opening your shop…</p>
           ) : (
             <div className="ag-page" key={`${active.id}-${visit}`}>
-              {Custom ? (
+              {!can(active.id) ? (<p className="ag-loading">No permission for {text(currentUser?.name)} ({text(currentUser?.role)}). Ask the owner to enable it under Staff and access.</p>) : Custom ? (
                 <Custom {...page} />
               ) : active.kind === "form" ? (
                 <FormScreen module={active} api={api} notify={notify} />

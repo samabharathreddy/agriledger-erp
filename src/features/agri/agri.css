@@ -1935,3 +1935,33 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-toast{bottom:28px;max-width:min(92vw,720px);padding:14px 20px;border-radius:16px;background:linear-gradient(135deg,#14532d,#16a34a);border:1px solid rgb(255 255 255/.35);box-shadow:0 18px 42px rgb(20 83 45/.35);font-size:15px;line-height:1.35;text-align:center}
 .ag-toast svg{flex:none;width:22px;height:22px;padding:3px;border-radius:50%;background:#fff;color:#16a34a}
 @media(max-width:900px){.ag-bl-head{grid-template-columns:minmax(0,1fr)}.ag-bl-invchips{flex-wrap:wrap}}
+
+/* Remaining Sale themes alignment + product search rates (best UI) */
+.ag-bl-theme-kisan-teal .ag-bl-head,.ag-bl-theme-kisanstore .ag-bl-head,.ag-bl-theme-kisan-cream .ag-bl-head{gap:16px;padding:16px;align-items:stretch}
+.ag-bl-theme-kisan-teal .ag-bl-party,.ag-bl-theme-kisan-teal .ag-bl-meta{background:linear-gradient(150deg,#fff,#f0fdfa);border:1px solid #99f6e4;border-radius:18px;padding:16px;box-shadow:0 10px 26px rgb(15 118 110/.10)}
+.ag-bl-theme-kisanstore .ag-bl-party,.ag-bl-theme-kisanstore .ag-bl-meta{background:linear-gradient(150deg,#fff,#f0fdfa);border:1px solid #a7e8e8;border-radius:18px;padding:16px;box-shadow:0 10px 26px rgb(13 115 119/.10)}
+.ag-bl-theme-kisan-cream .ag-bl-party,.ag-bl-theme-kisan-cream .ag-bl-meta{background:linear-gradient(150deg,#fffdf3,#fff8e1);border:1px solid #e7d8a8;border-radius:18px;padding:16px;box-shadow:0 10px 26px rgb(120 84 30/.10)}
+.ag-bl-theme-kisan-teal .ag-bl-party h2,.ag-bl-theme-kisanstore .ag-bl-party h2,.ag-bl-theme-kisan-cream .ag-bl-party h2{font-size:16px;letter-spacing:.1px}
+.ag-bl-theme-kisan-teal .ag-bl-farmer,.ag-bl-theme-kisanstore .ag-bl-farmer,.ag-bl-theme-kisan-cream .ag-bl-farmer{border-radius:16px;padding:12px}
+.ag-bl-theme-kisan-teal .ag-bl-farmer img,.ag-bl-theme-kisan-teal .ag-bl-farmer>span,.ag-bl-theme-kisanstore .ag-bl-farmer img,.ag-bl-theme-kisanstore .ag-bl-farmer>span,.ag-bl-theme-kisan-cream .ag-bl-farmer img,.ag-bl-theme-kisan-cream .ag-bl-farmer>span{width:58px;height:58px;border-radius:50%;object-fit:cover;flex:none}
+.ag-bl-theme-kisan-teal .ag-bl-grid th{background:linear-gradient(90deg,#0f766e,#115e59)}
+.ag-bl-theme-kisanstore .ag-bl-grid th{background:linear-gradient(90deg,#083f46,#0d7377);color:#fff;border-bottom:3px solid #f97316}
+.ag-bl-theme-kisan-cream .ag-bl-grid th{background:linear-gradient(90deg,#1b5e20,#2e7d32)}
+.ag-bl-theme-kisan-teal .ag-bl-totals,.ag-bl-theme-kisanstore .ag-bl-totals,.ag-bl-theme-kisan-cream .ag-bl-totals{border-radius:18px}
+.ag-bl-theme-kisan-teal .ag-bl-productsbar,.ag-bl-theme-kisanstore .ag-bl-productsbar,.ag-bl-theme-kisan-cream .ag-bl-productsbar{padding:14px 20px 4px;align-items:center}
+.ag-bl-productdrop{width:min(860px,calc(100% - 28px));padding:16px;border-radius:20px}
+.ag-bl-productdrop-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.ag-bl-productdrop-head b{display:inline-flex;align-items:center;gap:8px;font-size:17px;color:#14532d}
+.ag-bl-productdrop-head span{color:#5a6b5f;font-weight:650;font-size:13px}
+.ag-bl-productdrop-close{margin-left:auto;width:34px;height:34px;border:0;border-radius:10px;background:#fee2e2;color:#b91c1c;display:grid;place-items:center;cursor:pointer}
+.ag-bl-productsearch{display:flex;align-items:center;gap:9px;height:46px;padding:0 14px;margin-bottom:12px;border:1.5px solid #86efac;border-radius:999px;background:#fff}
+.ag-bl-productsearch input{flex:1;min-width:0;border:0!important;box-shadow:none!important;background:transparent;font-weight:700}
+.ag-bl-productsearch button{border:0;background:#eef4ef;border-radius:50%;width:28px;height:28px;display:grid;place-items:center;cursor:pointer}
+.ag-bl-productlist-head{display:grid;grid-template-columns:minmax(0,1fr) 104px 118px 118px;gap:14px;padding:6px 12px;font-size:11px;font-weight:900;letter-spacing:.6px;text-transform:uppercase;color:#64748b}
+.ag-bl-productlist-head span:not(:first-child){text-align:right}
+.ag-bl-productlist button{grid-template-columns:minmax(0,1fr) 104px 118px 118px!important}
+.ag-bl-productlist .ag-two{min-width:0}
+.ag-bl-productlist .ag-two b,.ag-bl-productlist .ag-two small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-bl-rate-purchase b{color:#92400e!important}.ag-bl-rate-sale b{color:#14532d!important}
+.ag-bl-rate-purchase em,.ag-bl-rate-sale em{font-style:normal;font-size:11px;font-weight:800;color:#7a8a7f;text-transform:uppercase;letter-spacing:.4px}
+@media(max-width:760px){.ag-bl-productlist-head{display:none}.ag-bl-productlist button{grid-template-columns:minmax(0,1fr) auto auto!important}.ag-bl-productlist button>small{display:none}.ag-bl-rate-purchase{display:none}}
