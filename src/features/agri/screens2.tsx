@@ -799,9 +799,26 @@ export function Customers(props: PageProps) {
           <span className="ag-fl-total">Total due <b>{money(totalDue)}</b></span>
         </div>
         {ledgerDesign === "khataPremium" && (<>
-          <div className="ag-fl-premium-hero">
-            <div className="ag-fl-premium-title"><small>FARMER LEDGER · CREDIT BOOK</small><h3>Farmer Ledger</h3><p>Fertiliser, Pesticide &amp; Seed — Credit account for every farmer.</p></div>
-            {kpiRow([["Total Due", money(totalDue), `${debtors.length} farmers`], ["Overdue", money(overdue60), "Needs follow-up"], ["Collected This Season", money(collectedMonth), "This month"], ["Clear Accounts", String(clearCount), `${named.length ? Math.round((clearCount / named.length) * 100) : 0}% of total`]])}
+          <div className="ag-fl-vd-top">
+            <div className="ag-fl-vd-intro">
+              <span className="ag-fl-vd-badge"><Sprout size={14} /> PREMIUM VILLAGE DUES</span>
+              <h3>Farmer Ledger.<br />Village Dues.<br /><em>Perfectly in Order.</em></h3>
+              <p>Track, collect and reconcile every farmer due in one clean ledger — fertiliser, pesticide and seed bills, village by village.</p>
+              <div className="ag-fl-vd-btns">
+                <button className="ag-fl-vd-primary" onClick={() => setLedgerDesign("village")}>View Village Dues →</button>
+                <button className="ag-fl-vd-ghost" onClick={() => { const csv = ["Farmer,Village,Phone,Bought,Balance Due", ...named.map((c) => [text(c.name), text(c.village), text(c.phone), bought.get(text(c.name)) ?? 0, num(c.balance)].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))].join("\n"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "farmer-ledger.csv"; a.click(); URL.revokeObjectURL(a.href); }}><Download size={15} /> Download Ledger</button>
+              </div>
+              <p className="ag-fl-vd-trust"><Users size={15} /> {named.length} farmers · {villages.length} villages · {clearCount} clear accounts</p>
+            </div>
+            <section className="ag-fl-vd-overview" aria-label="Village dues overview">
+              <header><span className="ag-fl-vd-home"><Building2 size={20} /></span><span className="ag-grow"><b>Village Dues Overview</b><small><MapPin size={12} /> {ledgerVillage === "All villages" ? "All villages" : ledgerVillage} · Updated today</small></span><span className="ag-fl-vd-live">● Live Ledger</span></header>
+              <div className="ag-fl-vd-kpis">
+                <div><span className="ag-fl-vd-ic ag-fl-vd-ic-g">₹</span><small>TOTAL COLLECTED</small><b>{money(collectedMonth)}</b><em>this month</em></div>
+                <div><span className="ag-fl-vd-ic ag-fl-vd-ic-o"><Clock3 size={16} /></span><small>PENDING DUES</small><b>{money(totalDue)}</b><em>{debtors.length} farmers</em></div>
+                <div><span className="ag-fl-vd-ic ag-fl-vd-ic-b"><Users size={16} /></span><small>FARMERS</small><b>{named.length}</b><em>{villages.length} villages</em></div>
+                <div><span className="ag-fl-vd-ic ag-fl-vd-ic-g"><Target size={16} /></span><small>COLLECTION RATE</small><b>{targetPct}%</b><em>of {money(target)}</em></div>
+              </div>
+            </section>
           </div>
           <div className="ag-fl-village-chips" aria-label="Villages">
             <button className={ledgerVillage === "All villages" ? "ag-fl-chip-on" : ""} onClick={() => setLedgerVillage("All villages")}><MapPin size={14} /> All Villages <b>{named.length}</b></button>
