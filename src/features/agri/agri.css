@@ -1972,3 +1972,13 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-qty-stepper button:hover{background:#d9efe3}
 .ag-qty-stepper input{width:34px!important;height:28px;font-size:13px;border:0!important;text-align:center;padding:0 2px!important;-moz-appearance:textfield;appearance:textfield}
 .ag-qty-stepper input::-webkit-outer-spin-button,.ag-qty-stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+
+/* Product search popup — clearly different from bill grid */
+.ag-sb-shade{background:rgba(6,40,28,.55)!important;backdrop-filter:blur(3px);z-index:60!important}
+.ag-bl-productdrop{position:fixed!important;z-index:61!important;top:50%!important;left:50%!important;transform:translate(-50%,-50%);width:min(920px,calc(100vw - 32px))!important;max-height:calc(100vh - 48px);overflow:auto;padding:0 18px 18px!important;background:#f4fbf6!important;border:3px solid #0f766e!important;border-radius:24px!important;box-shadow:0 30px 90px rgba(0,0,0,.45)!important}
+.ag-bl-productdrop-head{position:sticky;top:0;z-index:2;margin:0 -18px 14px;padding:16px 18px;background:linear-gradient(90deg,#064e3b,#0f766e);color:#fff}
+.ag-bl-productdrop-head b{color:#fff!important;font-size:20px!important}
+.ag-bl-productdrop-head span{color:#ccfbf1!important}
+.ag-bl-productdrop .ag-sb-list{max-height:46vh;background:#fff;border:1px solid #bbf7d0;border-radius:16px;padding:6px}
+.ag-bl-productlist-head{background:#ecfdf5;border-radius:10px}
+@media(max-width:760px){.ag-bl-productdrop{width:calc(100vw - 16px)!important;max-height:calc(100vh - 20px)}}

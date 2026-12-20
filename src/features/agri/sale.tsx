@@ -707,7 +707,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               <button className="ag-sb-shade" aria-label="Close product list" onClick={() => setFinderOpen(false)} />
               <div className="ag-sb-drop ag-bl-productdrop">
                 <div className="ag-bl-productdrop-head">
-                  <b><Search size={17} /> Select product</b>
+                  <b><Search size={17} /> PRODUCT SEARCH — Select product</b>
                   <span>{shown.length} shown · tap a product to add it to the bill</span>
                   <button type="button" className="ag-bl-productdrop-close" aria-label="Close product search" onClick={() => setFinderOpen(false)}><X size={16} /></button>
                 </div>
