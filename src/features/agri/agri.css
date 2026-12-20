@@ -891,7 +891,7 @@ button.ag-kpi:hover { border-color: var(--kpi); box-shadow: 0 6px 18px rgb(var(-
 
 /* The grid looks and behaves like a spreadsheet: ruled cells you type straight into. */
 .ag-bl-grid { width: 100%; min-width: 1070px; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
-.ag-bl-grid th { padding: 8px 6px; border: 1px solid var(--ag-line); border-left: 0; background: var(--ag-line-soft); text-align: left; vertical-align: bottom; font-size: 12px; font-weight: 700; color: var(--ag-ink-2); white-space: nowrap; overflow: hidden; }
+.ag-bl-grid th { padding: 8px 6px; border: 1px solid #e7dfcf; border-left: 0; background: #f6f1e7; text-align: left; vertical-align: bottom; font-size: 12px; font-weight: 700; color: var(--ag-ink-2); white-space: nowrap; overflow: hidden; }
 .ag-bl-grid th small { display: block; font-size: 10.5px; font-weight: 500; color: var(--ag-muted); }
 .ag-bl-grid td { height: 42px; padding: 0; border: 1px solid var(--ag-line); border-left: 0; vertical-align: middle; }
 .ag-bl-grid th:last-child, .ag-bl-grid td:last-child { border-right: 0; }
@@ -1804,7 +1804,7 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-bl-theme-pick select{height:34px;border-radius:9px;font-weight:700}
 .ag-bl-theme-kisansale{--ag-primary:#15803d;--ag-primary-deep:#14532d;--ag-primary-wash:#dcfce7;--ag-head:#f0fdf4;--ag-field:#f0fdf4}
 .ag-bl-theme-kisansale .ag-bl-sheet{border:2px solid #bbf7d0;border-radius:18px;overflow:hidden}
-.ag-bl-theme-kisansale .ag-bl-grid th{background:#166534;color:#fff}
+.ag-bl-theme-kisansale .ag-bl-grid th{background:#334155;color:#fff}
 .ag-bl-theme-kisansale .ag-bl-farmer{background:#f0fdf4;border:1px solid #86efac}
 .ag-bl-theme-kisan-teal{--ag-primary:#0f766e;--ag-primary-deep:#134e4a;--ag-primary-wash:#ccfbf1;--ag-head:#f0fdfa}
 .ag-bl-theme-kisan-teal .ag-bl-sheet{border-radius:20px;box-shadow:0 10px 30px rgba(15,118,110,.14)}
@@ -1816,7 +1816,7 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-bl-theme-kisanstore .ag-bl-farmer{background:#ecfdf5;border:1px solid #6ee7b7;border-radius:14px}
 .ag-bl-theme-kisan-cream{--ag-primary:#2e7d32;--ag-primary-deep:#1b5e20;--ag-primary-wash:#e8f5e9;--ag-head:#fff8e1;--ag-field:#fffdf3}
 .ag-bl-theme-kisan-cream .ag-bl-sheet{background:#fffdf3;border:1px solid #e7d8a8;border-radius:18px}
-.ag-bl-theme-kisan-cream .ag-bl-grid th{background:#1b5e20;color:#fff}
+.ag-bl-theme-kisan-cream .ag-bl-grid th{background:#57534e;color:#fff}
 .ag-bl-theme-kisan-cream .ag-bl-totals{background:#fff8e1}
 .ag-bl-theme-kisansale .ag-bl-totals,.ag-bl-theme-kisan-teal .ag-bl-totals{background:var(--ag-primary-wash)}
 
@@ -1945,8 +1945,8 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-bl-theme-kisan-teal .ag-bl-farmer,.ag-bl-theme-kisanstore .ag-bl-farmer,.ag-bl-theme-kisan-cream .ag-bl-farmer{border-radius:16px;padding:12px}
 .ag-bl-theme-kisan-teal .ag-bl-farmer img,.ag-bl-theme-kisan-teal .ag-bl-farmer>span,.ag-bl-theme-kisanstore .ag-bl-farmer img,.ag-bl-theme-kisanstore .ag-bl-farmer>span,.ag-bl-theme-kisan-cream .ag-bl-farmer img,.ag-bl-theme-kisan-cream .ag-bl-farmer>span{width:58px;height:58px;border-radius:50%;object-fit:cover;flex:none}
 .ag-bl-theme-kisan-teal .ag-bl-grid th{background:linear-gradient(90deg,#0f766e,#115e59)}
-.ag-bl-theme-kisanstore .ag-bl-grid th{background:linear-gradient(90deg,#083f46,#0d7377);color:#fff;border-bottom:3px solid #f97316}
-.ag-bl-theme-kisan-cream .ag-bl-grid th{background:linear-gradient(90deg,#1b5e20,#2e7d32)}
+.ag-bl-theme-kisanstore .ag-bl-grid th{background:#f3ede0;color:#334155;border-bottom:3px solid #f97316}
+.ag-bl-theme-kisan-cream .ag-bl-grid th{background:linear-gradient(90deg,#57534e,#78716c)}
 .ag-bl-theme-kisan-teal .ag-bl-totals,.ag-bl-theme-kisanstore .ag-bl-totals,.ag-bl-theme-kisan-cream .ag-bl-totals{border-radius:18px}
 .ag-bl-theme-kisan-teal .ag-bl-productsbar,.ag-bl-theme-kisanstore .ag-bl-productsbar,.ag-bl-theme-kisan-cream .ag-bl-productsbar{padding:14px 20px 4px;align-items:center}
 .ag-bl-productdrop{width:min(860px,calc(100% - 28px));padding:16px;border-radius:20px}
@@ -2002,3 +2002,5 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-bl-grid td.ag-bl-item>span{max-width:calc(100% - 40px)}
 .ag-bl-grid td.ag-bl-item b{font-size:13.5px;font-weight:650;line-height:1.3;color:var(--ag-ink)}
 .ag-bl-grid td.ag-bl-item small{margin-top:1px;font-size:11px;line-height:1.3;color:var(--ag-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.ag-bl .ag-bl-grid th .ag-bl-taxmode{display:block;width:100%;height:24px;min-height:0;margin-top:3px;padding:0 20px 0 6px;border:1px solid #cbd5e1;border-radius:6px;background-color:#fff;color:#0f766e;font-size:11px;font-weight:700;box-shadow:none}

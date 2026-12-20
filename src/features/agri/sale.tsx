@@ -832,11 +832,15 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 <th>Qty</th>
                 <th>Unit</th>
                 <th>
-                  Price/Unit <small>{withTax ? "With Tax" : "Without Tax"}</small>
+                  Price/Unit (₹)
+                  <select className="ag-bl-taxmode" aria-label="Price includes tax or not" value={bill.priceMode} onChange={(event) => set({ priceMode: event.target.value as Bill["priceMode"] })}>
+                    <option value="with">With Tax</option>
+                    <option value="without">Without Tax</option>
+                  </select>
                 </th>
                 <th>Tax %</th>
                 <th>Tax Amount</th>
-                {extra.brand && <th>Brand</th>}{extra.packSize && <th>Pack Size</th>}{extra.hsn && <th>HSN</th>}{extra.stock && <th>Stock</th>}{extra.purchaseRate && <th>Purchase Rate</th>}{extra.discount && <th>Discount %</th>}
+                {extra.brand && <th>Brand</th>}{extra.packSize && <th>Pack Size</th>}{extra.hsn && <th>HSN</th>}{extra.stock && <th>Stock</th>}{extra.purchaseRate && <th>Purchase Rate</th>}{extra.discount && <th>Discount</th>}
                 <th>
                   Amount <small>{withTax ? "with GST" : "without GST"}</small>
                 </th>
