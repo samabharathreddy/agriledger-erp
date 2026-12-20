@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Download, Menu, Palette, PanelLeftClose, PanelLeftOpen, RotateCcw, ShoppingCart, Upload, X } from "lucide-react";
+import { Ban, Check, ChevronDown, Download, Info, Menu, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RotateCcw, ShoppingCart, Trash2, TriangleAlert, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { daysUntil, num, stampText, text } from "./format";
 import { NAV, moduleById } from "./modules";
@@ -331,11 +331,19 @@ export function AgriApp() {
         </Modal>
       )}
 
-      {toast && (
-        <div className="ag-toast" role="status">
-          <Check size={16} /> {toast}
-        </div>
-      )}
+      {toast && (() => {
+        const kind = /cancel/i.test(toast) ? "cancelled" : /delet|removed/i.test(toast) ? "deleted" : /updat|edit|changed/i.test(toast) ? "edited" : /low stock|valid|blocked|not |failed|error/i.test(toast) ? "warning" : /saved|added|restored|downloaded|copied|switched/i.test(toast) ? "saved" : "info";
+        const Icon = kind === "cancelled" ? Ban : kind === "deleted" ? Trash2 : kind === "edited" ? Pencil : kind === "warning" ? TriangleAlert : kind === "saved" ? Check : Info;
+        const title = kind === "cancelled" ? "Cancelled" : kind === "deleted" ? "Deleted" : kind === "edited" ? "Updated" : kind === "warning" ? "Check this" : kind === "saved" ? "Saved" : "Done";
+        return (
+          <div className={`ag-toast ag-toast-${kind}`} role="status" aria-live="polite">
+            <span className="ag-toast-icon"><Icon size={18} /></span>
+            <span className="ag-toast-text"><b>{title}</b><small>{toast}</small></span>
+            <button type="button" className="ag-toast-close" aria-label="Close notification" onClick={() => setToast("")}><X size={15} /></button>
+            <i className="ag-toast-bar" />
+          </div>
+        );
+      })()}
     </div>
   );
 }

@@ -2004,3 +2004,22 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-bl-grid td.ag-bl-item small{margin-top:1px;font-size:11px;line-height:1.3;color:var(--ag-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 .ag-bl .ag-bl-grid th .ag-bl-taxmode{display:block;width:100%;height:24px;min-height:0;margin-top:3px;padding:0 20px 0 6px;border:1px solid #cbd5e1;border-radius:6px;background-color:#fff;color:#0f766e;font-size:11px;font-weight:700;box-shadow:none}
+
+/* Cursor fix + typed notifications */
+.ag-sb-shade{cursor:pointer!important;pointer-events:auto!important}
+.ag-bl-productdrop{cursor:auto!important;pointer-events:auto!important}
+.ag-bl-productdrop input{cursor:text!important}
+.ag-bl-productdrop button,.ag-bl-productlist button{cursor:pointer!important}
+.ag-bl-productlist button:disabled{cursor:not-allowed!important}
+.ag-toast{left:auto!important;right:22px;bottom:22px;transform:none!important;align-items:center;gap:12px;min-width:min(340px,calc(100vw - 32px));max-width:min(440px,calc(100vw - 32px));padding:14px 14px 17px!important;border-radius:18px!important;background:#12332e!important;color:#fff;text-align:left!important;overflow:hidden}
+.ag-toast-icon{flex:none;width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:#16a34a;color:#fff}
+.ag-toast-icon svg{width:19px;height:19px;padding:0;background:transparent;color:#fff}
+.ag-toast-text{flex:1;min-width:0;display:grid;gap:2px}.ag-toast-text b{font-size:15px}.ag-toast-text small{font-size:13px;line-height:1.35;color:rgb(255 255 255/.82);overflow-wrap:anywhere}
+.ag-toast-close{flex:none;width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:50%;background:rgb(255 255 255/.14);color:#fff;cursor:pointer}
+.ag-toast-bar{position:absolute;left:0;bottom:0;height:4px;width:100%;background:#22c55e;transform-origin:left;animation:ag-toast-time 3.2s linear forwards}
+.ag-toast-edited .ag-toast-icon{background:#2563eb}.ag-toast-edited .ag-toast-bar{background:#3b82f6}
+.ag-toast-deleted .ag-toast-icon,.ag-toast-cancelled .ag-toast-icon{background:#dc2626}.ag-toast-deleted .ag-toast-bar,.ag-toast-cancelled .ag-toast-bar{background:#ef4444}
+.ag-toast-warning .ag-toast-icon{background:#d97706}.ag-toast-warning .ag-toast-bar{background:#f59e0b}
+.ag-toast-info .ag-toast-icon{background:#0f766e}.ag-toast-info .ag-toast-bar{background:#14b8a6}
+@keyframes ag-toast-time{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@media(max-width:760px){.ag-toast{right:12px;bottom:12px}}
