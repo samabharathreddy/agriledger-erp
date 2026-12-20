@@ -2023,3 +2023,7 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-toast-info .ag-toast-icon{background:#0f766e}.ag-toast-info .ag-toast-bar{background:#14b8a6}
 @keyframes ag-toast-time{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 @media(max-width:760px){.ag-toast{right:12px;bottom:12px}}
+
+/* Search popup: always centred, background page can still scroll */
+.ag-bl-productdrop{position:fixed!important;top:50%!important;left:50%!important;right:auto!important;bottom:auto!important;margin:0!important;transform:translate(-50%,-50%)!important;max-height:calc(100dvh - 40px)!important;overflow-y:auto!important;overscroll-behavior:contain}
+.ag-sb-shade{position:fixed!important;inset:0!important;touch-action:pan-y;overscroll-behavior:auto}

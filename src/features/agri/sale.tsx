@@ -135,15 +135,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const [farmerQuery, setFarmerQuery] = useState("");
   const [plusOpen, setPlusOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  // Search popup open: background page must not move/scroll behind it.
-  useEffect(() => {
-    if (!finderOpen) return;
-    const prevBody = document.body.style.overflow;
-    const prevHtml = document.documentElement.style.overflow;
-    document.body.style.overflow = "hidden";
-    document.documentElement.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prevBody; document.documentElement.style.overflow = prevHtml; };
-  }, [finderOpen]);
+  // Search popup stays centred in the viewport; the background page is
+  // deliberately NOT scroll-locked, so it can still be scrolled to the top
+  // while the popup is open.
   const [shareOpen, setShareOpen] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
   const [adding, setAdding] = useState<{ name: string; phone: string; village: string; type: string } | null>(null);
