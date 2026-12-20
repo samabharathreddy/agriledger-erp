@@ -628,17 +628,31 @@ export function RowMenu({ actions, label }: { actions: Action[]; label: string }
 
   useEffect(() => {
     if (!at) return;
-    const close = () => setAt(null);
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && close();
-    window.addEventListener("resize", close);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("resize", close);
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("keydown", onKey);
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setAt(null);
+    // The background page keeps scrolling while the options are open; the
+    // menu follows its three-dot button instead of locking the page.
+    const follow = () => {
+      const box = button.current?.getBoundingClientRect();
+      if (!box || box.bottom < 0 || box.top > window.innerHeight) return setAt(null);
+      const height = Math.min(actions.length * 38 + 16, window.innerHeight - 16);
+      const top = box.bottom + height > window.innerHeight ? Math.max(8, box.top - height) : box.bottom + 4;
+      setAt({ top, left: Math.max(8, Math.min(box.right - 252, window.innerWidth - 260)) });
     };
-  }, [at]);
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Element;
+      if (!target.closest(".ag-menu") && !button.current?.contains(target)) setAt(null);
+    };
+    window.addEventListener("resize", follow);
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", outside, true);
+    return () => {
+      window.removeEventListener("resize", follow);
+      window.removeEventListener("scroll", follow, true);
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", outside, true);
+    };
+  }, [at, actions.length]);
 
   const open = () => {
     const box = button.current?.getBoundingClientRect();
@@ -646,7 +660,7 @@ export function RowMenu({ actions, label }: { actions: Action[]; label: string }
     // The menu is drawn on top of the page, so a table's scroll area never clips it.
     const height = actions.length * 38 + 16;
     const top = box.bottom + height > window.innerHeight ? Math.max(8, box.top - height) : box.bottom + 4;
-    setAt({ top, left: Math.max(8, box.right - 232) });
+    setAt({ top, left: Math.max(8, Math.min(box.right - 252, window.innerWidth - 260)) });
   };
 
   return (
@@ -667,7 +681,7 @@ export function RowMenu({ actions, label }: { actions: Action[]; label: string }
       </button>
       {at &&
         createPortal(
-          <div className="ag-menu-layer" onClick={(event) => { event.stopPropagation(); setAt(null); }}>
+          <div className="ag-menu-layer">
             <ul className="ag-menu" role="menu" style={{ top: at.top, left: at.left }}>
               {actions.map((action) => {
                 const Icon = action.icon;

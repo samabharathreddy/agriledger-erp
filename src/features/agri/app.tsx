@@ -323,7 +323,12 @@ export function AgriApp() {
               {[...entries].reverse().map((entry, index) => (
                 <li key={index}>
                   <b>{entry.what}</b>
-                  <small>{stampText(entry.at)}</small>
+                  <small>{stampText(entry.at)}{entry.by ? ` · by ${entry.by}` : ""}</small>
+                  {entry.details && entry.details.length > 0 && (
+                    <ul className="ag-history-details">
+                      {entry.details.map((detail, i) => <li key={i}>{detail}</li>)}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ol>

@@ -12,13 +12,63 @@ const seedStore = (): Store =>
 export interface HistoryEntry {
   at: string;
   what: string;
+  /** Who made the change (signed-in staff, else the shop owner). */
+  by?: string;
+  /** Field-by-field changes: farmer name, amount, products, qty, money. */
+  details?: string[];
 }
 
+/** The person making changes now: signed-in staff from the switcher, else owner. */
+const personOf = (store?: Store): string => {
+  try {
+    const id = window.localStorage.getItem("agriledger-user");
+    const user = (store?.users ?? []).find((u) => u.id === id);
+    if (user) return text(user.name);
+  } catch { /* storage blocked */ }
+  const owner = (store?.users ?? []).find((u) => u.role === "Owner");
+  return text(owner?.name) || text((store?.shop ?? [])[0]?.owner) || "Owner";
+};
+
 /** Adds one line to a record's history. History is what "View history" shows. */
-const withHistory = (row: Row, what: string): Row => ({
+const withHistory = (row: Row, what: string, by?: string, details?: string[]): Row => ({
   ...row,
-  history: [...(Array.isArray(row.history) ? (row.history as HistoryEntry[]) : []), { at: stamp(), what }],
+  history: [...(Array.isArray(row.history) ? (row.history as HistoryEntry[]) : []),
+    { at: stamp(), what, ...(by ? { by } : {}), ...(details?.length ? { details } : {}) }],
 });
+
+const inr = (value: unknown) => `₹ ${num(value).toLocaleString("en-IN")}`;
+
+/** Every meaningful change between two versions of a bill, for View History. */
+const diffDetails = (before: Row, after: Row): string[] => {
+  const details: string[] = [];
+  const fields: [string, string][] = [
+    ["customer", "Farmer"], ["supplier", "Supplier"], ["name", "Name"], ["date", "Date"],
+    ["status", "Status"], ["payMode", "Payment"], ["saleType", "Sale type"], ["notes", "Notes"],
+  ];
+  fields.forEach(([key, label]) => {
+    if (text(before[key]) !== text(after[key])) details.push(`${label}: ${text(before[key]) || "—"} → ${text(after[key]) || "—"}`);
+  });
+  (["paid", "discount", "freight"] as const).forEach((key) => {
+    if (num(before[key]) !== num(after[key])) details.push(`${key === "paid" ? "Paid amount" : key}: ${inr(before[key])} → ${inr(after[key])}`);
+  });
+  const oldTotal = totalsOf(before).total, newTotal = totalsOf(after).total;
+  if (oldTotal !== newTotal) details.push(`Bill amount: ${inr(oldTotal)} → ${inr(newTotal)}`);
+  const keyOf = (l: { product: string; batch?: string }) => `${l.product}|${l.batch ?? ""}`;
+  const oldLines = new Map(linesOf(before).map((l) => [keyOf(l), l]));
+  const newLines = new Map(linesOf(after).map((l) => [keyOf(l), l]));
+  newLines.forEach((line, key) => {
+    const old = oldLines.get(key);
+    if (!old) details.push(`Product added: ${line.product}${line.batch ? ` (batch ${line.batch})` : ""} · qty ${num(line.qty)} · ${inr(num(line.qty) * num(line.rate))}`);
+    else {
+      if (num(old.qty) !== num(line.qty)) details.push(`Qty changed: ${line.product} ${num(old.qty)} → ${num(line.qty)}`);
+      if (num(old.rate) !== num(line.rate)) details.push(`Price/Unit changed: ${line.product} ${inr(old.rate)} → ${inr(line.rate)}`);
+    }
+  });
+  oldLines.forEach((line, key) => {
+    if (!newLines.has(key)) details.push(`Product removed: ${line.product} · qty ${num(line.qty)} · ${inr(num(line.qty) * num(line.rate))}`);
+  });
+  return details;
+};
 
 const adjustStock = (store: Store, product: string, delta: number): Store => ({
   ...store,
@@ -50,7 +100,7 @@ const settleBill = (store: Store, module: string, no: unknown, amount: number, p
     if (!no || row.no !== no || row.status === "Cancelled") return row;
     const total = totalsOf(row).total;
     const paid = Math.min(total, num(row.paid) + amount);
-    return withHistory({ ...row, paid, status: paid >= total ? "Paid" : "Partial" }, `${paidWord} ₹ ${amount.toLocaleString("en-IN")}`);
+    return withHistory({ ...row, paid, status: paid >= total ? "Paid" : "Partial" }, `${paidWord} ₹ ${amount.toLocaleString("en-IN")}`, personOf(store), [`Paid: ${inr(row.paid)} → ${inr(paid)}`, `Balance due: ${inr(Math.max(0, total - paid - num(row.returnedAmount)))}`]);
   }),
 });
 
@@ -77,7 +127,7 @@ const allocate = (store: Store, customer: string, amount: number, word: string):
       if (!take) return row;
       const total = totalsOf(row).total;
       const paid = num(row.paid) + take;
-      return withHistory({ ...row, paid, status: paid >= total ? "Paid" : "Partial" }, `${word} ₹ ${take.toLocaleString("en-IN")}`);
+      return withHistory({ ...row, paid, status: paid >= total ? "Paid" : "Partial" }, `${word} ₹ ${take.toLocaleString("en-IN")}`, personOf(store), [`Paid: ${inr(row.paid)} → ${inr(paid)}`]);
     }),
   };
 };
@@ -147,9 +197,7 @@ export const applyEffects = (input: Store, moduleId: string, row: Row): Store =>
       return store;
     }
     case "sales-returns": {
-      if (row.restock) lines.forEach((line) => (store = adjustStock(store, line.product, num(line.qty))));
-      if (row.refundMode === "Adjust in ledger") store = adjustBalance(store, "customers", text(row.customer), -total);
-      return store;
+      return applyReturn(store, row);
     }
     case "goods-receipts": {
       const batches = [...(store.batches ?? [])];
@@ -216,6 +264,64 @@ export const applyEffects = (input: Store, moduleId: string, row: Row): Store =>
   }
 };
 
+/**
+ * A sales return: qty goes back to product AND batch stock, the invoice's
+ * returned amount rises (so its due falls), and money splits exactly —
+ * the unpaid part leaves the farmer's ledger, only the paid part is refunded.
+ * The split is stored on the return so edit/delete can reverse it exactly.
+ */
+const applyReturn = (input: Store, row: Row): Store => {
+  let store = input;
+  const total = totalsOf(row).total;
+  if (row.restock) linesOf(row).forEach((line) => {
+    store = adjustStock(store, line.product, num(line.qty));
+    store = adjustBatch(store, line.product, line.batch, num(line.qty));
+  });
+  const invoice = (store["sales-invoices"] ?? []).find((r) => r.no === row.invoiceNo && r.status !== "Cancelled");
+  const dueBefore = invoice ? Math.max(0, totalsOf(invoice).total - num(invoice.paid) - num(invoice.returnedAmount)) : 0;
+  const ledgerAmount = invoice ? Math.min(total, dueBefore) : row.refundMode === "Adjust in ledger" ? total : 0;
+  const refundAmount = Math.max(0, total - ledgerAmount);
+  if (ledgerAmount > 0) store = adjustBalance(store, "customers", text(row.customer), -ledgerAmount);
+  if (invoice) {
+    store = { ...store, "sales-invoices": (store["sales-invoices"] ?? []).map((r) => {
+      if (r.id !== invoice.id) return r;
+      const returnedAmount = num(r.returnedAmount) + total;
+      const due = Math.max(0, totalsOf(r).total - num(r.paid) - returnedAmount);
+      const status = due <= 0 ? "Paid" : num(r.paid) > 0 ? "Partial" : "Credit";
+      return withHistory({ ...r, returnedAmount, status }, `Return ${text(row.no)} received`,
+        personOf(store), [`Returned qty: ${linesOf(row).reduce((a, l) => a + num(l.qty), 0)}`, `Returned amount: ${inr(total)}`,
+          `Ledger reduced: ${inr(ledgerAmount)}`, ...(refundAmount ? [`Refund to farmer: ${inr(refundAmount)} (${text(row.refundMode) || "Cash refund"})`] : []),
+          `Balance due now: ${inr(due)}`]);
+    }) };
+  }
+  return { ...store, "sales-returns": (store["sales-returns"] ?? []).map((r) =>
+    r.id === row.id ? { ...r, ledgerAmount, refundAmount } : r) };
+};
+
+/** Exact reverse of applyReturn, for editing or deleting a return. */
+const reverseReturn = (input: Store, row: Row): Store => {
+  let store = input;
+  const total = totalsOf(row).total;
+  if (row.restock) linesOf(row).forEach((line) => {
+    store = adjustStock(store, line.product, -num(line.qty));
+    store = adjustBatch(store, line.product, line.batch, -num(line.qty));
+  });
+  const ledgerAmount = num(row.ledgerAmount);
+  if (ledgerAmount > 0) store = adjustBalance(store, "customers", text(row.customer), ledgerAmount);
+  const invoice = (store["sales-invoices"] ?? []).find((r) => r.no === row.invoiceNo && r.status !== "Cancelled");
+  if (invoice) {
+    store = { ...store, "sales-invoices": (store["sales-invoices"] ?? []).map((r) => {
+      if (r.id !== invoice.id) return r;
+      const returnedAmount = Math.max(0, num(r.returnedAmount) - total);
+      const due = Math.max(0, totalsOf(r).total - num(r.paid) - returnedAmount);
+      const status = due <= 0 ? "Paid" : num(r.paid) > 0 ? "Partial" : "Credit";
+      return withHistory({ ...r, returnedAmount, status }, `Return ${text(row.no)} reversed`,
+        personOf(store), [`Returned amount removed: ${inr(total)}`, `Balance due now: ${inr(due)}`]);
+    }) };
+  }
+  return store;
+};
+
 /** Undoes a sale: goods go back on the shelf and the unpaid part leaves the customer's due. */
 const reverseSale = (input: Store, row: Row): Store => {
   let store = input;
@@ -223,7 +329,7 @@ const reverseSale = (input: Store, row: Row): Store => {
     store = adjustStock(store, line.product, num(line.qty));
     store = adjustBatch(store, line.product, line.batch, num(line.qty));
   });
-  return adjustBalance(store, "customers", text(row.customer), -Math.max(0, totalsOf(row).total - num(row.paid)));
+  return adjustBalance(store, "customers", text(row.customer), -Math.max(0, totalsOf(row).total - num(row.paid) - num(row.returnedAmount)));
 };
 
 export interface AgriStore {
@@ -272,17 +378,47 @@ export function useAgriStore(): AgriStore {
   }, [store, ready]);
 
   const create = useCallback((moduleId: string, input: Row) => {
-    const row = withHistory(input, "Created");
+    const row = withHistory(input, "Created", personOf(), [
+      ...(input.customer ? [`Farmer: ${text(input.customer)}`] : []),
+      ...(linesOf(input).length ? [`Items: ${linesOf(input).map((l) => `${l.product} × ${num(l.qty)}`).join(", ")}`, `Amount: ${inr(totalsOf(input).total)}`] : []),
+    ]);
     setStore((current) =>
       applyEffects({ ...current, [moduleId]: [row, ...(current[moduleId] ?? [])] }, moduleId, row),
     );
   }, []);
 
   const update = useCallback((moduleId: string, row: Row, note = "Edited") => {
-    setStore((current) => ({
-      ...current,
-      [moduleId]: (current[moduleId] ?? []).map((existing) => (existing.id === row.id ? withHistory(row, note) : existing)),
-    }));
+    setStore((current) => {
+      const before = (current[moduleId] ?? []).find((existing) => existing.id === row.id);
+      if (!before) return current;
+      let next = current;
+      // Editing a bill reconciles qty and money exactly: undo the old bill's
+      // stock/due, then apply the new bill's. Cancelled bills hold neither.
+      if (moduleId === "sales-invoices") {
+        if (before.status !== "Cancelled") next = reverseSale(next, before);
+        if (row.status !== "Cancelled") {
+          linesOf(row).forEach((line) => {
+            next = adjustStock(next, line.product, -num(line.qty));
+            next = adjustBatch(next, line.product, line.batch, -num(line.qty));
+          });
+          next = adjustBalance(next, "customers", text(row.customer),
+            Math.max(0, totalsOf(row).total - num(row.paid) - num(row.returnedAmount)));
+        }
+      }
+      if (moduleId === "sales-returns") {
+        next = reverseReturn(next, before);
+        next = { ...next, [moduleId]: (next[moduleId] ?? []).map((r) => (r.id === row.id ? row : r)) };
+        next = applyReturn(next, row);
+        const applied = (next[moduleId] ?? []).find((r) => r.id === row.id) ?? row;
+        return { ...next, [moduleId]: (next[moduleId] ?? []).map((r) =>
+          r.id === row.id ? withHistory(applied, note, personOf(current), diffDetails(before, row)) : r) };
+      }
+      return {
+        ...next,
+        [moduleId]: (next[moduleId] ?? []).map((existing) =>
+          existing.id === row.id ? withHistory(row, note, personOf(current), diffDetails(before, row)) : existing),
+      };
+    });
   }, []);
 
   const remove = useCallback((moduleId: string, id: string) => {
@@ -291,6 +427,7 @@ export function useAgriStore(): AgriStore {
       let next = current;
       // Deleting a live invoice must not leave its stock and due behind.
       if (target && moduleId === "sales-invoices" && target.status !== "Cancelled") next = reverseSale(next, target);
+      if (target && moduleId === "sales-returns") next = reverseReturn(next, target);
       return { ...next, [moduleId]: (next[moduleId] ?? []).filter((row) => row.id !== id) };
     });
   }, []);
@@ -303,7 +440,11 @@ export function useAgriStore(): AgriStore {
       return {
         ...next,
         "sales-invoices": (next["sales-invoices"] ?? []).map((row) =>
-          row.id === id ? withHistory({ ...row, status: "Cancelled" }, "Cancelled. Stock and due were put back.") : row,
+          row.id === id ? withHistory({ ...row, status: "Cancelled" }, "Cancelled. Stock and due were put back.", personOf(current),
+            [`Farmer: ${text(row.customer)}`, `Bill amount: ${inr(totalsOf(row).total)}`,
+             `Qty back to stock: ${linesOf(row).reduce((a, l) => a + num(l.qty), 0)}`,
+             `Due removed: ${inr(Math.max(0, totalsOf(row).total - num(row.paid) - num(row.returnedAmount)))}`,
+             ...(num(row.paid) > 0 ? [`Already received (refund or advance): ${inr(row.paid)}`] : [])]) : row,
         ),
       };
     });

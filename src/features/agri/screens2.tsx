@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Building2, CalendarDays, ChevronLeft, ChevronRight, Download, Ellipsis, EllipsisVertical, Clock3, HandCoins, Landmark, LayoutGrid, MapPin, Pencil, Phone, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Building2, CalendarDays, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, MapPin, Pencil, Phone, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, num, seasonOf, sum, text, todayIso, totalsOf } from "./format";
 import { PAY_MODES, moduleById } from "./modules";
@@ -6,7 +6,8 @@ import { buildDoc, statementDoc, statementEntries } from "./print";
 import { RecordsScreen } from "./record-screen";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
-import { Empty, Modal, Pill } from "./ui";
+import { Empty, Modal, Pill, RowMenu } from "./ui";
+import { actionsFor } from "./actions";
 
 interface PageProps extends ScreenProps {
   openNew?: boolean;
@@ -54,8 +55,8 @@ const DEFAULT_INVOICE_COLUMNS: InvoiceColumn[] = ["invoice","farmer","village","
 // re-aligns existing columns — extra fields extend the table and the side
 // scrollbar moves across them.
 const INVOICE_COLUMN_WIDTHS: Record<InvoiceColumn, number> = {
-  invoice:105, farmer:155, village:115, phone:105, date:95, payment:90,
-  amount:85, paid:85, balance:90, status:90, saleType:85, items:70, gst:85, actions:175,
+  invoice:112, farmer:155, village:115, phone:105, date:95, payment:108,
+  amount:92, paid:85, balance:98, status:122, saleType:85, items:70, gst:85, actions:175,
 };
 const INVOICE_COLUMNS_KEY = "agriledger-sales-grid-columns";
 const initialsOf = (name:string) => name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase() || "?";
@@ -208,7 +209,7 @@ export function SalesInvoices(props: PageProps) {
     const phone = text(customer?.phone).replace(/\D/g, "");
     const waPhone = phone.length === 10 ? `91${phone}` : phone;
     return (
-      <section className="ag-receipt" aria-label={`Invoice ${text(selected.no)} detail`}>
+      <section className={`ag-receipt${selected.status==="Cancelled" ? " ag-receipt-cancelled" : ""}`} aria-label={`Invoice ${text(selected.no)} detail`}>{selected.status==="Cancelled" && <div className="ag-cancelled-banner">⦸ CANCELLED BILL — stock &amp; due removed</div>}
         <header>
           <div>
             <span className="ag-id">{text(selected.no)}</span>
@@ -329,24 +330,23 @@ export function SalesInvoices(props: PageProps) {
       {wa && due>0 ? <a className="ag-wa-only" aria-label="WhatsApp reminder" title="WhatsApp reminder" target="_blank" rel="noreferrer" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Namaste ${text(row.customer)}, bill ${text(row.no)} balance is ${money(due)}.`)}`}><WhatsAppIcon size={20}/></a> : <span className="ag-wa-only ag-wa-off" aria-hidden="true"><WhatsAppIcon size={20}/></span>}
       <button type="button" aria-label={`Print ${text(row.no)}`} title="Print"
         onClick={()=>{ const doc=buildDoc("sales-invoices", row, api.store); if(doc) ui.print(doc); }}><Printer size={16}/></button>
-      <button type="button" aria-label={`More actions for ${text(row.no)}`} title="More actions"
-        onClick={()=>{ setSelectedId(row.id); setEditId(row.id); if(theme==="D"||theme==="AD") setTheme("A"); }}><EllipsisVertical size={16}/></button>
+      <RowMenu label={`More actions for ${text(row.no)}`} actions={actionsFor("sales-invoices", row, { ...props, edit: () => { setSelectedId(row.id); setEditId(row.id); if(theme==="D"||theme==="AD") setTheme("A"); } })} />
     </span>;
   };
   const cellFor = (row:Row,key:InvoiceColumn) => {
     const customer=customerOf(row), due=dueOf(row), totals=totalsOf(row);
     const phone=text(customer?.phone).replace(/\D/g,""); const wa=phone.length===10?`91${phone}`:phone;
     switch(key){
-      case "invoice": return <span className="ag-id">{text(row.no)}</span>;
+      case "invoice": return row.status==="Cancelled" ? <span className="ag-id ag-invoice-cancelled"><s>{text(row.no)}</s><em>⦸ CANCELLED</em></span> : <span className="ag-id">{text(row.no)}</span>;
       case "farmer": return <span className="ag-farmer-cell"><span className={`ag-farmer-avatar ag-av-${avatarTone(text(row.customer))}`}>{initialsOf(text(row.customer))}</span><span className="ag-two"><b>{text(row.customer)}</b><small>{maskedPhone(customer?.phone)}</small></span></span>;
       case "village": return <span className="ag-village"><span className="ag-village-pin"><MapPin size={12} fill="currentColor"/></span>{text(customer?.village)||"—"}</span>;
       case "phone": return maskedPhone(customer?.phone)||"—";
       case "date": return <span>{date(row.date)}</span>;
-      case "payment": return text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><UpiIcon size={15}/></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)||"—"}</span>;
-      case "amount": return <b className="ag-num">{money(totals.total)}</b>;
+      case "payment": return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><UpiIcon size={15}/></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)||"—"}</span>;
+      case "amount": return row.status==="Cancelled" ? <s className="ag-num ag-amount-cancelled">{money(totals.total)}</s> : <b className="ag-num">{money(totals.total)}</b>;
       case "paid": return <span className="ag-num">{money(row.paid)}</span>;
-      case "balance": return <span className={`ag-num ${due>0?"ag-tone-bad":""}`}>{due>0?money(due):"₹0"}</span>;
-      case "status": return <span className={`ag-status-pill ag-status-${text(row.status).toLowerCase()}`}>{text(row.status)}</span>;
+      case "balance": return row.status==="Cancelled" ? <span className="ag-two ag-cancelled-balance"><s>{money(totals.total - num(row.paid))}</s><small>not due</small></span> : <span className={`ag-num ${due>0?"ag-tone-bad":""}`}>{due>0?money(due):"₹0"}</span>;
+      case "status": return row.status==="Cancelled" ? <span className="ag-status-pill ag-status-cancelled ag-cancelled-stamp">⦸ CANCELLED</span> : <span className={`ag-status-pill ag-status-${text(row.status).toLowerCase()}`}>{text(row.status)}</span>;
       case "saleType": return text(row.saleType)||"—";
       case "items": return `${linesOf(row).length} items`;
       case "gst": return <span className="ag-num">{money(totals.tax)}</span>;
@@ -490,7 +490,7 @@ export function SalesInvoices(props: PageProps) {
     <div className="ag-sales-filterbar">
       <div className="ag-status-tabs" role="tablist" aria-label="Invoice status">
         {["All","Paid","Partial","Credit","Cancelled"].map(value=>(
-          <button key={value} role="tab" aria-selected={status===value} className={status===value?"ag-on":""} onClick={()=>setStatus(value)}>
+          <button key={value} role="tab" aria-selected={status===value} className={`ag-tab-${value.toLowerCase()}${status===value?" ag-on":""}`} onClick={()=>setStatus(value)}>
             {value} <b>{statusCount(value)}</b></button>))}
       </div>
       <label className="ag-grid-search"><Search size={16}/><input aria-label="Search sales invoices" placeholder="Search invoice, farmer, village..." value={query} onChange={e=>setQuery(e.target.value)}/></label>
@@ -530,12 +530,12 @@ export function SalesInvoices(props: PageProps) {
     const billCard = (row: Row) => {
       const customer = customerOf(row); const due = dueOf(row);
       return (
-        <article key={row.id} className={`ag-bill-card${selected?.id === row.id ? " ag-on" : ""}`} onClick={() => setSelectedId(row.id)}>
+        <article key={row.id} className={`ag-bill-card${selected?.id === row.id ? " ag-on" : ""}${row.status==="Cancelled" ? " ag-card-cancelled" : ""}`} onClick={() => setSelectedId(row.id)}>
           <span className={`ag-farmer-avatar ag-av-${avatarTone(text(row.customer))}`}>{initialsOf(text(row.customer))}</span>
           <span className="ag-two ag-grow"><b>{text(row.customer)}</b>
             <small className="ag-village"><span className="ag-village-pin"><MapPin size={11} fill="currentColor" /></span>{text(customer?.village) || "—"} · {text(row.no)} · {date(row.date)}</small></span>
           <span className="ag-two ag-invoice-card-money"><b className="ag-num">{money(totalsOf(row).total)}</b>
-            <small className={due > 0 ? "ag-tone-bad" : "ag-tone-good"}>{due > 0 ? `${money(due)} due` : "Paid"}</small></span>
+            <small className={row.status==="Cancelled" ? "ag-cancelled-text" : due > 0 ? "ag-tone-bad" : "ag-tone-good"}>{row.status==="Cancelled" ? "⦸ CANCELLED" : due > 0 ? `${money(due)} due` : "Paid"}</small></span>
           {rowActions(row)}
         </article>
       );
@@ -599,7 +599,7 @@ export function SalesInvoices(props: PageProps) {
           <section className="ag-invoice-list" aria-label="Invoices">
             {visibleRows.length === 0 && <Empty title="No invoices">No bills match these filters.</Empty>}
             {visibleRows.map((row) => (
-              <button key={row.id} className={`ag-invoice-card${selected?.id === row.id ? " ag-on" : ""}`} onClick={() => setSelectedId(row.id)}>
+              <button key={row.id} className={`ag-invoice-card${selected?.id === row.id ? " ag-on" : ""}${row.status==="Cancelled" ? " ag-card-cancelled" : ""}`} onClick={() => setSelectedId(row.id)}>
                 <span className="ag-avatar ag-avatar-soft">{text(row.customer).slice(0, 1)}</span>
                 <span className="ag-two ag-grow">
                   <b>{text(row.customer)}</b>
@@ -607,7 +607,7 @@ export function SalesInvoices(props: PageProps) {
                 </span>
                 <span className="ag-two ag-invoice-card-money">
                   <b className="ag-num">{money(totalsOf(row).total)}</b>
-                  <small className={dueOf(row) > 0 ? "ag-tone-bad" : "ag-tone-good"}>{dueOf(row) > 0 ? `${money(dueOf(row))} due` : "Paid"}</small>
+                  <small className={row.status==="Cancelled" ? "ag-cancelled-text" : dueOf(row) > 0 ? "ag-tone-bad" : "ag-tone-good"}>{row.status==="Cancelled" ? "⦸ CANCELLED" : dueOf(row) > 0 ? `${money(dueOf(row))} due` : "Paid"}</small>
                 </span>
                 <Pill value={text(row.status)} />
               </button>

@@ -306,7 +306,8 @@ function SheetPage({ doc, store, size }: { doc: PrintDoc; store: Store; size: st
   const isBill = lines.length > 0 && !doc.hidePrices;
 
   return (
-    <article className={`ag-sheet ag-sheet-${size.split(" ")[0].toLowerCase()}`}>
+    <article className={`ag-sheet ag-sheet-${size.split(" ")[0].toLowerCase()}${/cancelled/i.test(doc.title) ? " ag-sheet-cancelled" : ""}`}>
+      {/cancelled/i.test(doc.title) && <div className="ag-sheet-cancelled-stamp" aria-hidden="true">CANCELLED</div>}
       <header className="ag-sheet-head">
         <div>
           <h1>{text(shop?.shopName) || "Your shop"}</h1>

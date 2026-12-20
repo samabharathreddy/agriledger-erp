@@ -4,6 +4,8 @@ import {
   Banknote,
   ClipboardCheck,
   Copy,
+  Eye,
+  FileDown,
   FileText,
   HandCoins,
   History,
@@ -18,7 +20,7 @@ import {
   Truck,
   Undo2,
 } from "lucide-react";
-import { dueOf, linesOf, money, num, text, todayIso, totalsOf } from "./format";
+import { date, dueOf, linesOf, money, num, text, todayIso, totalsOf } from "./format";
 import { moduleById } from "./modules";
 import { buildDoc, detailDoc, statementDoc } from "./print";
 import type { ScreenProps } from "./shell";
@@ -38,8 +40,13 @@ const copyLines = (row: Row, keepBatch = true) =>
 
 /** Copies a record's own fields without its identity, number, status or history. */
 const duplicateOf = (row: Row): Record<string, unknown> => {
-  const { id: _id, no: _no, history: _history, status: _status, paid: _paid, ...rest } = row;
-  return { ...rest, date: todayIso(), lines: Array.isArray(row.lines) ? copyLines(row) : undefined };
+  // A duplicate is a brand-new bill: no number, payments, returns, e-Invoice
+  // or previous balance carry over — only farmer and products.
+  const { id: _id, no: _no, history: _history, status: _status, paid: _paid,
+    payments: _payments, returnedAmount: _returned, previousBalance: _prev,
+    eInvoiceStatus: _eStatus, eInvoiceGeneratedAt: _eAt, fromEstimate: _from, ...rest } = row;
+  return { ...rest, date: todayIso(), paid: 0, payMode: "Credit", duplicatedFrom: row.no,
+    lines: Array.isArray(row.lines) ? copyLines(row) : undefined };
 };
 
 /**
@@ -86,37 +93,119 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
   switch (moduleId) {
     case "sales-invoices": {
       const due = dueOf(row);
+      const totals = totalsOf(row);
       const challan = buildDoc(moduleId, row, api.store, "challan");
+      const customer = (api.store.customers ?? []).find((c) => c.name === row.customer);
+      const shop = (api.store.shop ?? [])[0];
+      const download = (filename: string, content: string, type: string) => {
+        const url = URL.createObjectURL(new Blob([content], { type }));
+        const a = document.createElement("a");
+        a.href = url; a.download = filename; a.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+      const generateEInvoice = () => {
+        if (cancelled) return notify(`Invoice ${name} is cancelled — e-Invoice cannot be generated`);
+        if (row.gstEnabled === false) return notify(`Invoice ${name} is No GST — e-Invoice is not applicable`);
+        const payload = {
+          Version: "1.1",
+          TranDtls: { TaxSch: "GST", SupTyp: customer?.gstin ? "B2B" : "B2C" },
+          DocDtls: { Typ: "INV", No: text(row.no), Dt: date(row.date) },
+          SellerDtls: { Gstin: text(shop?.gstin), LglNm: text(shop?.name), Addr1: text(shop?.address), Loc: text(shop?.city), Pin: num(shop?.pin) || undefined, Stcd: text(shop?.stateCode) },
+          BuyerDtls: { Gstin: text(customer?.gstin) || "URP", LglNm: text(row.customer), Addr1: text(customer?.village), Loc: text(customer?.mandal), Pin: num(customer?.pin) || undefined, Stcd: text(customer?.stateCode) },
+          ItemList: linesOf(row).map((line, i) => ({ SlNo: String(i + 1), PrdDesc: line.product, HsnCd: text(line.hsn), Qty: num(line.qty), Unit: text(line.unit) || "NOS", UnitPrice: num(line.rate), TotAmt: num(line.qty) * num(line.rate), GstRt: num(line.gst), Batch: line.batch || undefined, ExpDt: line.expiry || undefined })),
+          ValDtls: { AssVal: totals.taxable, CgstVal: totals.tax / 2, SgstVal: totals.tax / 2, TotInvVal: totals.total },
+        };
+        download(`e-invoice-${text(row.no).replace(/[^\w-]+/g, "-")}.json`, JSON.stringify(payload, null, 2), "application/json");
+        api.update(moduleId, { ...row, eInvoiceStatus: "Generated", eInvoiceGeneratedAt: todayIso() }, "e-Invoice JSON generated");
+        notify(customer?.gstin ? `e-Invoice generated for ${name}` : `e-Invoice JSON generated for ${name} — add farmer GSTIN before portal upload`);
+      };
+      const paymentHistory = () => {
+        const receipts = (api.store.receipts ?? []).filter((r) => text(r.againstInvoice) === text(row.no))
+          .sort((a, b) => text(a.date).localeCompare(text(b.date)));
+        const entries: [string, string, string, number, string][] = receipts.length
+          ? receipts.map((r) => [date(r.date), text(r.no), text(r.mode) || "—", num(r.amount), text(r.notes)])
+          : num(row.paid) > 0
+            ? [[date(row.date), "At billing", text(row.payMode) || "—", num(row.paid), "Received with the bill"]]
+            : [];
+        let running = totals.total - num(row.returnedAmount);
+        const rows = entries.length
+          ? entries.map(([when, receipt, mode, amount, note]) => {
+              running = Math.max(0, running - amount);
+              return [when, receipt, mode, money(amount), money(running), note];
+            })
+          : [["—", "No payment yet", "—", money(0), cancelled ? "Cancelled" : money(due), cancelled ? "Invoice cancelled" : "Full amount due"]];
+        ui.print({
+          title: "Payment history", number: text(row.no), date: text(row.date),
+          partyLabel: "Farmer", partyName: text(row.customer),
+          meta: [["Invoice total", money(totals.total)],
+            ...(num(row.returnedAmount) ? [["Returned", money(row.returnedAmount)] as [string, string]] : []),
+            ["Paid", money(row.paid)], ["Balance", cancelled ? "Cancelled — not due" : money(due)], ["Status", text(row.status)]],
+          table: { head: ["Date", "Receipt", "Mode", "Received", "Balance after", "Note"], rows, right: [3, 4],
+            foot: ["Total paid", "", "", money(row.paid), cancelled ? "—" : money(due), ""] },
+        });
+      };
+      const openPdf = () => {
+        if (!doc) return notify("PDF is not available for this invoice");
+        const esc = (v: unknown) => text(v).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+        const shopName = text(shop?.shopName) || "Your shop";
+        const lineRows = linesOf(row).map((l, i) => `<tr><td>${i + 1}</td><td><b>${esc(l.product)}</b>${l.batch ? `<br><small>Batch ${esc(l.batch)}${l.expiry ? ` · Exp ${esc(date(l.expiry))}` : ""}</small>` : ""}</td><td class="r">${num(l.qty)}</td><td class="r">${money(l.rate)}</td><td class="r">${num(l.gst)}%</td><td class="r"><b>${money(num(l.qty) * num(l.rate))}</b></td></tr>`).join("");
+        const html = `<!doctype html><title>${esc(row.no)} invoice</title><style>
+          @page{margin:14mm}body{font-family:'Segoe UI',Arial,sans-serif;margin:0;color:darkslategray;background:oldlace}
+          .page{max-width:820px;margin:24px auto;background:white;border-radius:18px;overflow:hidden;box-shadow:0 18px 50px darkgray}
+          .head{background:linear-gradient(120deg,teal,darkslategray);color:white;padding:26px 32px;display:flex;justify-content:space-between;gap:20px}
+          .head h1{margin:0;font-size:26px}.head p{margin:4px 0 0;opacity:.85;font-size:13px}
+          .doc{text-align:right}.doc h2{margin:0;font-size:20px;color:sandybrown}.doc p{margin:4px 0 0;font-size:13px}
+          .party{display:flex;justify-content:space-between;gap:20px;padding:20px 32px;background:seashell;border-bottom:1px dashed peachpuff}
+          .party small{color:saddlebrown;font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:11px}
+          .party b{font-size:18px;display:block;margin-top:3px}.meta{text-align:right;font-size:13px;line-height:1.7}
+          table{width:calc(100% - 64px);margin:20px 32px;border-collapse:collapse;font-size:14px}
+          th{background:teal;color:white;text-align:left;padding:10px 12px}th:first-child{border-radius:10px 0 0 10px}th:last-child{border-radius:0 10px 10px 0}
+          td{padding:10px 12px;border-bottom:1px solid antiquewhite}td small{color:dimgray}.r{text-align:right}
+          .totals{margin:0 32px 8px auto;width:320px;font-size:14px}.totals div{display:flex;justify-content:space-between;padding:6px 0}
+          .grand{background:teal;color:white;border-radius:12px;padding:12px 16px;font-size:18px;font-weight:800;margin-top:8px}
+          .cancelled{color:firebrick;border:4px solid firebrick;display:inline-block;padding:6px 22px;transform:rotate(-4deg);font-weight:900;letter-spacing:3px;font-size:26px;border-radius:8px}
+          .foot{padding:18px 32px 26px;color:dimgray;font-size:12px;display:flex;justify-content:space-between}
+          @media print{body{background:white}.page{box-shadow:none;margin:0;max-width:none}}
+        </style><div class="page">
+          <div class="head"><div><h1>${esc(shopName)}</h1><p>${esc([shop?.address, shop?.town, shop?.district].map(text).filter(Boolean).join(", "))}</p><p>${shop?.gstin ? `GSTIN ${esc(shop.gstin)}` : ""}${shop?.phone ? ` · Phone ${esc(shop.phone)}` : ""}</p></div>
+          <div class="doc"><h2>${esc(doc.title)}</h2><p><b>${esc(row.no)}</b></p><p>${esc(date(row.date))}</p></div></div>
+          <div class="party"><div><small>Billed to</small><b>${esc(row.customer)}</b><p>${esc(customer?.village)}</p>${cancelled ? '<p class="cancelled">CANCELLED</p>' : ""}</div>
+          <div class="meta">Status: <b>${esc(row.status)}</b><br>Payment: <b>${esc(row.payMode) || "—"}</b><br>Paid: <b>${money(row.paid)}</b><br>Balance: <b>${cancelled ? "Not due" : money(due)}</b></div></div>
+          <table><tr><th>No.</th><th>Product</th><th class="r">Qty</th><th class="r">Price/Unit</th><th class="r">GST</th><th class="r">Amount</th></tr>${lineRows}</table>
+          <div class="totals"><div><span>Taxable</span><b>${money(totals.taxable)}</b></div><div><span>GST</span><b>${money(totals.tax)}</b></div>
+          ${num(row.discount) ? `<div><span>Discount</span><b>− ${money(row.discount)}</b></div>` : ""}
+          <div class="grand"><span>Grand Total</span><span>${money(totals.total)}</span></div>
+          <div><span>Paid</span><b>${money(row.paid)}</b></div><div><span>Balance due</span><b>${cancelled ? "Cancelled — not due" : money(due)}</b></div></div>
+          <div class="foot"><span>Thank you for your business</span><span>For ${esc(shopName)}</span></div>
+        </div><script>window.onload=()=>window.print()<\/script>`;
+        const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+        const opened = window.open(url, "_blank");
+        if (!opened) { download(`invoice-${text(row.no).replace(/[^\w-]+/g, "-")}.html`, html, "text/html"); notify("Popup blocked — invoice file downloaded, open it and Save as PDF"); }
+        else notify(`PDF opened for ${name} — choose Save as PDF`);
+      };
+      // Exact 3-dots menu from the reference: every function stays visible and
+      // works; cancelled bills clearly block return / e-Invoice / re-cancel.
       return [
-        edit,
-        ...print,
-        ...(challan ? [{ label: "Print delivery challan", icon: Truck, onSelect: () => ui.print(challan) }] : []),
-        ...(due > 0 ? [{ label: `Receive payment (${money(due)} due)`, icon: HandCoins, onSelect: () => go("receipts", true, { customer: row.customer, againstInvoice: row.no, amount: due }) }] : []),
-        ...(!cancelled ? [{ label: "Convert to return", icon: Undo2, onSelect: () => go("sales-returns", true, { customer: row.customer, invoiceNo: row.no, lines: copyLines(row) }) }] : []),
+        { label: "View/Edit", icon: Pencil, onSelect: ctx.edit },
+        { label: "Generate e-Invoice", icon: FileText, onSelect: generateEInvoice },
+        { label: "Convert To Return", icon: Undo2, onSelect: () => cancelled ? notify(`Invoice ${name} is cancelled — return cannot be created`) : go("sales-returns", true, { customer: row.customer, invoiceNo: row.no, lines: copyLines(row) }) },
+        { label: "Preview Delivery Challan", icon: Truck, onSelect: () => challan ? ui.print(challan) : notify("Delivery challan is not available") },
+        { label: "Payment History", icon: HandCoins, onSelect: paymentHistory },
+        {
+          label: "Cancel Invoice", icon: Ban, danger: true, divider: true,
+          onSelect: () => cancelled ? notify(`Invoice ${name} is already cancelled`) : ui.confirm({
+            title: `Cancel invoice ${name}?`,
+            body: `The invoice stays on the list clearly marked CANCELLED. Its stock goes back on the shelf and ${money(due)} leaves the customer's due.${num(row.paid) > 0 ? ` ${money(row.paid)} already received stays in the cash book, so refund it or keep it as an advance.` : ""}`,
+            action: "Cancel invoice", danger: true,
+            onConfirm: () => { api.cancelInvoice(row.id); notify(`Invoice ${name} cancelled`); },
+          }),
+        },
+        { ...remove, label: "Delete", divider: false },
         duplicate,
-        history,
-        ...(!cancelled
-          ? [
-              {
-                label: "Cancel invoice",
-                icon: Ban,
-                danger: true,
-                divider: true,
-                onSelect: () =>
-                  ui.confirm({
-                    title: `Cancel invoice ${name}?`,
-                    body: `The invoice stays on the list marked Cancelled. Its stock goes back on the shelf and ${money(due)} leaves the customer's due.${num(row.paid) > 0 ? ` ${money(row.paid)} already received stays in the cash book, so refund it or keep it as an advance.` : ""}`,
-                    action: "Cancel invoice",
-                    danger: true,
-                    onConfirm: () => {
-                      api.cancelInvoice(row.id);
-                      notify(`Invoice ${name} cancelled`);
-                    },
-                  }),
-              },
-            ]
-          : []),
-        { ...remove, divider: cancelled },
+        { label: "Open PDF", icon: FileDown, onSelect: openPdf },
+        { label: "Preview", icon: Eye, onSelect: () => doc ? ui.print(doc) : notify("Preview is not available") },
+        { label: "Print", icon: Printer, onSelect: () => doc ? ui.print(doc) : notify("Print is not available") },
+        { label: "View History", icon: History, onSelect: () => ui.history(row, `Invoice ${name}`) },
       ];
     }
     case "estimates":

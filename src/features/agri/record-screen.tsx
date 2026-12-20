@@ -156,7 +156,9 @@ const uniqueProductRows = (rows: Row[]): Row[] => {
 
 export function RecordsScreen(props: RecordsScreenProps) {
   const { module, api, notify, go, ui, openNew, prefill, onOpened, filter, above, toolbarExtra, primary, onRowOpen, openEditId, filterLabel } = props;
-  const savedRows = api.store[module.id] ?? [];\n  // Group duplicate product names in the catalogue without deleting or merging source records.\n  const rows = module.id === "products" ? uniqueProductRows(savedRows) : savedRows;
+  const savedRows = api.store[module.id] ?? [];
+  // Group duplicate product names in the catalogue without deleting or merging source records.
+  const rows = module.id === "products" ? uniqueProductRows(savedRows) : savedRows;
   const columns = module.columns ?? [];
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState("All");
@@ -240,7 +242,8 @@ export function RecordsScreen(props: RecordsScreenProps) {
     if ((module.id === "sales-invoices" || module.id === "purchase-bills") && editing.values.status !== "Cancelled") {
       const total = totalsOf(editing.values).total;
       const paid = num(editing.values.paid);
-      editing.values.status = paid >= total && total > 0 ? "Paid" : paid > 0 ? "Partial" : module.id === "sales-invoices" ? "Credit" : "Unpaid";
+      const settled = paid + num(editing.values.returnedAmount);
+      editing.values.status = settled >= total && total > 0 ? "Paid" : paid > 0 ? "Partial" : module.id === "sales-invoices" ? "Credit" : "Unpaid";
     }
     if (editing.isNew) {
       api.create(module.id, { ...editing.values, id: uid() });
@@ -419,8 +422,10 @@ export function RecordsScreen(props: RecordsScreenProps) {
       {editing && (
         <Drawer
           wide={hasLines}
-          title={editing.isNew ? `New ${module.singular}` : `Edit ${module.singular}`}
-          subtitle={editing.isNew ? undefined : text(editing.values[titleKey])}
+          title={editing.isNew ? (editing.values.duplicatedFrom ? `Duplicate ${module.singular} — new bill` : `New ${module.singular}`) : `View / Edit ${module.singular}`}
+          subtitle={editing.isNew
+            ? (editing.values.duplicatedFrom ? `Copied from ${text(editing.values.duplicatedFrom)} · new number, payments reset` : undefined)
+            : `${text(editing.values[titleKey])}${editing.values.status ? ` · ${text(editing.values.status)}` : ""}`}
           onClose={close}
           footer={
             <>
@@ -464,6 +469,12 @@ export function RecordsScreen(props: RecordsScreenProps) {
             </>
           }
         >
+          {editing.isNew && Boolean(editing.values.duplicatedFrom) && (
+            <p className="ag-duplicate-banner">Duplicate of {text(editing.values.duplicatedFrom)} — this saves as a new bill with a new number. Paid amount is reset; check farmer, products and qty before saving.</p>
+          )}
+          {!editing.isNew && editing.values.status === "Cancelled" && (
+            <p className="ag-cancelled-banner">⦸ CANCELLED BILL — stock &amp; due already removed</p>
+          )}
           {Object.keys(errors).length > 0 && (
             <p className="ag-form-alert" role="alert">
               {Object.keys(errors).length === 1 ? "One field needs attention before this can be saved." : `${Object.keys(errors).length} fields need attention before this can be saved.`}

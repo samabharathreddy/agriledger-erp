@@ -2101,3 +2101,44 @@ html,body{overscroll-behavior:none}
 .ag-counter-sales table,.ag-dash-counter table{table-layout:fixed;width:100%}
 .ag-counter-sales td,.ag-dash-counter td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .ag-counter-sales td:first-child,.ag-dash-counter td:first-child{width:132px;white-space:normal;word-break:break-all}
+
+/* Cancelled invoice: best identification — red stamp, stripes, strikethrough */
+.ag-menu{max-height:min(78vh,560px);overflow-y:auto}
+.ag-row-cancelled td{background:repeating-linear-gradient(-45deg,#fff7f7 0 14px,#fef2f2 14px 28px)!important;opacity:1}
+.ag-row-cancelled td:first-child{box-shadow:inset 5px 0 0 #dc2626}
+.ag-invoice-cancelled{display:inline-flex;flex-direction:column;gap:2px}
+.ag-invoice-cancelled s{color:#991b1b;text-decoration-thickness:2px}
+.ag-invoice-cancelled em{font-style:normal;font-size:9px;font-weight:900;letter-spacing:.08em;color:#dc2626}
+.ag-amount-cancelled{color:#991b1b;text-decoration-thickness:2px}
+.ag-cancelled-dash{color:#dc2626;font-weight:900}
+.ag-status-pill.ag-cancelled-stamp{background:#dc2626!important;color:#fff!important;border:2px solid #991b1b;transform:rotate(-2deg);font-weight:900;letter-spacing:.04em;box-shadow:0 2px 8px rgb(220 38 38/.35)}
+.ag-card-cancelled{background:repeating-linear-gradient(-45deg,#fff7f7 0 14px,#fef2f2 14px 28px)!important;border-color:#fca5a5!important;box-shadow:inset 5px 0 0 #dc2626}
+.ag-cancelled-text{color:#dc2626!important;font-weight:900;letter-spacing:.03em}
+.ag-cancelled-banner{background:#dc2626;color:#fff;font-weight:900;letter-spacing:.06em;text-align:center;padding:8px;border-radius:10px;margin-bottom:10px}
+.ag-receipt-cancelled{border-color:#fca5a5!important}
+
+/* Cancelled screens, credit vs cancelled colours, menu scroll, history, preview/PDF */
+.ag-menu-layer{pointer-events:none}
+.ag-menu{pointer-events:auto;width:252px;max-height:min(78vh,560px);overflow-y:auto;overscroll-behavior:contain;border-radius:16px;padding:8px;box-shadow:0 24px 60px rgb(19 78 74/.28)}
+.ag-menu button{min-height:38px;border-radius:10px;font-weight:600}
+.ag-status-tabs .ag-tab-credit{color:#c2410c}.ag-status-tabs .ag-tab-credit.ag-on{background:#ea580c!important;color:#fff!important;border-color:#ea580c!important}
+.ag-status-tabs .ag-tab-cancelled{color:#dc2626}.ag-status-tabs .ag-tab-cancelled.ag-on{background:#dc2626!important;color:#fff!important;border-color:#dc2626!important}
+.ag-status-pill.ag-status-credit,.ag-pay-pill.ag-pay-credit{background:#ffedd5!important;color:#c2410c!important;border:1px solid #fdba74}
+.ag-pay-pill.ag-pay-cancelled{background:#dc2626!important;color:#fff!important;border:1px solid #991b1b;font-weight:900;white-space:nowrap}
+.ag-sales-grid td{vertical-align:middle}
+.ag-row-cancelled .ag-status-pill.ag-cancelled-stamp{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;padding:5px 10px}
+.ag-cancelled-balance s{color:#991b1b;font-weight:800}.ag-cancelled-balance small{color:#dc2626;font-weight:800}
+.ag-cell-payment .ag-pay-pill,.ag-cell-status .ag-status-pill{white-space:nowrap}
+.ag-modal:has(.ag-history){width:min(620px,100%)}
+.ag-history li{padding-bottom:16px}
+.ag-history-details{margin:6px 0 0;padding:10px 12px 10px 26px;background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;color:#7c2d12;font-size:13px;line-height:1.65}
+.ag-duplicate-banner{background:#eff6ff;border:1px solid #93c5fd;color:#1e40af;font-weight:700;border-radius:12px;padding:12px 14px;margin:14px 0 4px}
+.ag-drawer-head{background:linear-gradient(120deg,#0f766e,#134e4a);color:#fff;border-bottom:0}
+.ag-drawer-head p{color:#ccfbf1}.ag-drawer-head .ag-icon-btn{color:#fff}
+.ag-drawer-body{background:#faf3e7}.ag-drawer-foot{background:#fff}
+.ag-sheet{position:relative}
+.ag-sheet-cancelled-stamp{position:absolute;top:42%;left:50%;transform:translate(-50%,-50%) rotate(-14deg);z-index:3;color:#dc2626;border:5px solid #dc2626;border-radius:10px;padding:8px 30px;font-size:44px;font-weight:900;letter-spacing:.18em;opacity:.32;pointer-events:none;white-space:nowrap}
+.ag-sheet-head{border-bottom:3px solid #0f766e}
+.ag-sheet-table th{background:#0f766e;color:#fff}
+.ag-sheet-grand{background:#0f766e;color:#fff;border-radius:10px;padding:8px 12px}
+@media print{.ag-menu-layer{display:none!important}}
