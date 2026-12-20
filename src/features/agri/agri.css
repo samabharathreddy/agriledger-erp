@@ -2305,3 +2305,45 @@ html,body{overscroll-behavior:none}
 .ag-bl-gfields .ag-bl-gcheck{flex-direction:row;align-items:center;gap:8px;padding-top:22px}
 .ag-bl-gfields .ag-bl-gcheck input{width:18px;height:18px}
 @media(max-width:700px){.ag-bl-gfields .ag-bl-gwide{grid-column:span 1}}
+
+/* Farmers Ledger - all designs (Khata / Village / Collection / Professional) */
+.ag-fl{background:linear-gradient(160deg,#fffaf0,#fff);border:1px solid var(--ag-line);border-radius:18px;padding:16px;margin:14px 0}
+.ag-fl-head{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:center}
+.ag-fl-head h2{margin:0;color:#064e3b}.ag-fl-head p{margin:3px 0 0;color:#64748b;font-size:12px}
+.ag-fl-design{display:flex;align-items:center;gap:8px;font-weight:800;font-size:12px;color:#475569}
+.ag-fl-design select,.ag-fl-tools select{padding:10px 12px;border:1px solid var(--ag-line);border-radius:999px;background:#fff;font:inherit;font-weight:750}
+.ag-fl-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
+.ag-fl-search{flex:1;min-width:220px;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--ag-line);border-radius:999px;padding:0 14px}
+.ag-fl-search input{flex:1;border:0;outline:0;padding:11px 0;font:inherit;background:transparent}
+.ag-fl-total{margin-left:auto;font-size:13px;color:#475569}.ag-fl-total b{color:#b45309;font-size:17px}
+.ag-fl-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
+.ag-fl-cards-one{grid-template-columns:1fr}
+.ag-fl-card{background:#fff;border:1px solid var(--ag-line);border-left:5px solid #94a3b8;border-radius:14px;padding:12px}
+.ag-fl-card.ag-fl-due{border-left-color:#f97316}.ag-fl-card.ag-fl-clear{border-left-color:#16a34a}
+.ag-fl-card-main{display:flex;gap:11px;align-items:center;width:100%;text-align:left;background:none;border:0;cursor:pointer;font:inherit;padding:0}
+.ag-fl-card-main small{display:block;color:#64748b;margin-top:2px}
+.ag-fl-amount{text-align:right}.ag-fl-amount b{font-size:18px;color:#9a3412}.ag-fl-clear .ag-fl-amount b{color:#15803d}
+.ag-fl-amount small{display:block;color:#64748b}
+.ag-fl-meter{display:block;margin:10px 0 4px;height:7px;border-radius:999px;background:#e2e8f0;position:relative}
+.ag-fl-meter i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#0f766e,#f97316)}
+.ag-fl-meter small{position:absolute;right:0;top:9px;color:#64748b;font-size:10px}
+.ag-fl-card-foot{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:24px;flex-wrap:wrap}
+.ag-fl-actions{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ag-fl-collect{border:0;border-radius:999px;padding:8px 16px;background:#ea580c;color:#fff;font-weight:850;cursor:pointer}
+.ag-fl-icon{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--ag-line);border-radius:999px;padding:7px 11px;background:#fff;color:#334155;font-weight:750;font-size:12px;cursor:pointer;text-decoration:none}
+.ag-fl-wa{background:#22c55e;border-color:#22c55e;color:#fff;font-weight:900}
+.ag-fl-village{display:grid;grid-template-columns:260px minmax(0,1fr) 300px;gap:12px;align-items:start}
+.ag-fl-collection{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,.85fr);gap:12px;align-items:start}
+.ag-fl-on{outline:2px solid #0f766e;border-radius:10px}
+.ag-fl-tablewrap{overflow-x:auto}
+.ag-fl-table{width:100%;border-collapse:collapse;font-size:13px;min-width:820px}
+.ag-fl-table th{text-align:left;padding:10px;background:#ecfdf5;color:#065f46;white-space:nowrap}
+.ag-fl-table td{padding:10px;border-top:1px solid var(--ag-line);vertical-align:middle}
+.ag-fl-table td small{display:block;color:#64748b}
+.ag-fl-rowdue td{background:#fff7ed}
+.ag-fl-meta{color:#64748b;font-size:12px}
+.ag-fl-pro1{background:#fff}.ag-fl-pro1 .ag-fl-table th{background:#f1f5f9;color:#334155}
+.ag-fl-pro2{background:#fff}.ag-fl-pro3{background:linear-gradient(160deg,#ecfdf5,#fff)}
+.ag-fl-pro3 .ag-fl-table th{background:#064e3b;color:#fff}
+.ag-fl-collection .ag-fl-card{box-shadow:0 8px 22px rgb(154 52 18/.08)}
+@media(max-width:1100px){.ag-fl-village{grid-template-columns:1fr}.ag-fl-collection{grid-template-columns:1fr}}
