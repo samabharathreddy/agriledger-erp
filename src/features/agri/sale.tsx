@@ -41,6 +41,21 @@ interface Bill {
   priceMode: "with" | "without";
   /** GST is optional per bill. Undefined (older open bills) means GST on. */
   gstEnabled?: boolean;
+  /** Same page, two kinds: normal Sale Bill, or shop-to-shop G-Invoice
+   *  (GST e-Invoice) with its extra fields and unwanted fields removed. */
+  billKind?: "sale" | "g-invoice";
+  buyerGstin?: string;
+  buyerAddress?: string;
+  buyerPin?: string;
+  supplyType?: string;
+  reverseCharge?: boolean;
+  poNo?: string;
+  transporter?: string;
+  transporterId?: string;
+  vehicleNo?: string;
+  distanceKm?: number | "";
+  ewayBillNo?: string;
+  shipTo?: string;
   discountKind: "₹" | "%";
   discountValue: number;
   payMode: string;
@@ -166,6 +181,10 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     items: [],
     priceMode: "with",
     gstEnabled: true,
+    billKind: "sale",
+    buyerGstin: "", buyerAddress: "", buyerPin: "", supplyType: "B2B",
+    reverseCharge: false, poNo: "", transporter: "", transporterId: "",
+    vehicleNo: "", distanceKm: "", ewayBillNo: "", shipTo: "",
     discountKind: "₹",
     discountValue: 0,
     payMode: "Cash",
@@ -271,7 +290,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const items = bill.items;
   const party = customers.find((c) => c.name === bill.customer);
   const walkIn = bill.customer === "Walk-in customer";
-  const gstEnabled = bill.gstEnabled !== false;
+  const gInvoice = bill.billKind === "g-invoice";
+  const gstEnabled = gInvoice || bill.gstEnabled !== false;
   const withTax = gstEnabled && bill.priceMode === "with";
   const effectiveGst = (item: Item) => (gstEnabled ? num(item.gst) : 0);
   const taxableItem = (item: Item) => netOf(item) / (1 + effectiveGst(item) / 100);
@@ -405,6 +425,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     if (expiredLine) return `${expiredLine.product} has an expiry date in the past. Expired stock cannot be sold.`;
     if (aboveMrp.length) return `${aboveMrp[0].product} is priced above its MRP of ${money(find(aboveMrp[0].product)?.mrp)}. Selling above MRP is not allowed.`;
     if (balance > 0 && walkIn) return "Choose a named customer to leave a balance on credit.";
+    if (gInvoice && walkIn) return "G-Invoice is shop to shop — select the buyer shop / dealer.";
+    if (gInvoice && (bill.supplyType || "B2B") === "B2B" && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]{3}$/i.test((bill.buyerGstin || text(party?.gstin)).trim()))
+      return "Enter the buyer shop GSTIN (15 characters) for a B2B G-Invoice.";
     if (restricted.length && !bill.restrictedOk) return "Tick the restricted product check before saving.";
     if (overLimit && !bill.creditOverride) return `${bill.customer} will cross the credit limit of ${money(party?.creditLimit)}. Tick the credit-limit override to save anyway.`;
     return "";
@@ -438,9 +461,38 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       // Invoices saved from one bill share this id, so they can be traced back together.
       billGroup: bill.id,
       billType: part.category,
+      ...(gInvoice ? {
+        billKind: "g-invoice",
+        buyerGstin: (bill.buyerGstin || text(party?.gstin)).trim().toUpperCase(),
+        sellerGstin: text(shop?.gstin).trim().toUpperCase(),
+        buyerAddress: (bill.buyerAddress ?? "").trim(), buyerPin: (bill.buyerPin ?? "").trim(),
+        supplyType: bill.supplyType || "B2B", reverseCharge: Boolean(bill.reverseCharge),
+        poNo: (bill.poNo ?? "").trim(), transporter: (bill.transporter ?? "").trim(),
+        transporterId: (bill.transporterId ?? "").trim(), vehicleNo: (bill.vehicleNo ?? "").trim().toUpperCase(),
+        distanceKm: bill.distanceKm === "" || bill.distanceKm == null ? "" : num(bill.distanceKm),
+        ewayBillNo: (bill.ewayBillNo ?? "").trim(), shipTo: (bill.shipTo ?? "").trim(),
+        eInvoiceStatus: "Draft",
+      } : {}),
       notes: (bill.description ?? "").trim(),
     }));
     rows.forEach((row) => api.create("sales-invoices", row));
+    if (gInvoice) {
+      // Linked e-Invoice record(s) for the GST portal JSON / IRN, same bill.
+      const existing = [...(store["e-invoices"] ?? [])];
+      rows.forEach((row) => {
+        const no = nextNumber(existing, "no", "EI");
+        existing.push({ id: no, no });
+        api.create("e-invoices", {
+          id: uid(), no, invoiceNo: row.no, date: bill.date, customer: bill.customer,
+          buyerGstin: row.buyerGstin, sellerGstin: row.sellerGstin,
+          supplyType: row.supplyType, placeOfSupply: bill.place, reverseCharge: row.reverseCharge,
+          transporter: row.transporter, transporterId: row.transporterId, vehicleNo: row.vehicleNo,
+          distanceKm: row.distanceKm, ewayBillNo: row.ewayBillNo,
+          lines: row.lines, discount: row.discount, freight: 0, paid: row.paid,
+          status: "Draft", notes: row.notes,
+        });
+      });
+    }
     // The saved bill leaves its tab. With other bills open you land on the next one.
     const rest = bills.filter((entry) => entry.id !== bill.id);
     const next = rest.length ? rest : [blank()];
@@ -449,7 +501,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     const lowAfter = items.map((item) => find(item.product)).filter((prod) => prod && num(prod.stock) - num(items.find((i) => i.product === prod.name)?.qty) <= num(prod.reorder)).map((prod) => text(prod?.name));
     notify((lowAfter.length ? `Low stock: ${lowAfter.join(", ")}. ` : "") + (
       rows.length === 1
-        ? `Bill saved successfully · ${text(rows[0].no)} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`
+        ? `${gInvoice ? "G-Invoice" : "Bill"} saved successfully · ${text(rows[0].no)} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`
         : `${rows.length} bills saved successfully · ${rows.map((row) => text(row.no)).join(" + ")} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`));
     if (thenPrint) {
       const docs = rows.map((row) => buildDoc("sales-invoices", row, store)).filter((doc): doc is PrintDoc => Boolean(doc));
@@ -486,7 +538,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         {bills.map((entry, index) => (
           <div key={entry.id} className={`ag-bl-tab ${entry.id === bill.id ? "ag-on" : ""}`}>
             <button role="tab" aria-selected={entry.id === bill.id} onClick={() => { write(bills.map((e)=>e.id===entry.id?{...e,held:false}:e)); setActiveId(entry.id); setError(""); }}>
-              <b>{entry.held ? "Held" : "Sale"} #{index + 1}</b>
+              <b>{entry.held ? "Held" : entry.billKind === "g-invoice" ? "G-Invoice" : "Sale"} #{index + 1}</b>
               <span>{entry.billTo || (entry.customer === "Walk-in customer" ? "Counter sale" : entry.customer)}</span>
               <em className="ag-num">{money(tabTotal(entry))}</em>
             </button>
@@ -515,6 +567,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       <section className="ag-bl-sheet">
         {/* ---------- Exact fields from the current billing software ---------- */}
         <div className="ag-bl-exact-top">
+          <div className="ag-bl-kindpick" role="tablist" aria-label="Bill kind">
+            <button type="button" role="tab" aria-selected={!gInvoice} className={!gInvoice ? "ag-on" : ""} onClick={() => set({ billKind: "sale" })}>Sale Bill</button>
+            <button type="button" role="tab" aria-selected={gInvoice} className={gInvoice ? "ag-on" : ""} onClick={() => set({ billKind: "g-invoice", gstEnabled: true, saleType: "Wholesale", buyerGstin: bill.buyerGstin || text(party?.gstin) })}>G-Invoice</button>
+          </div>
+          {gInvoice ? null : (
           <div className="ag-bl-creditcash">
             <b>Sale</b>
             <span className={bill.payMode === "Credit" ? "ag-on" : ""}>Credit</span>
@@ -530,6 +587,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             </button>
             <span className={bill.payMode !== "Credit" ? "ag-on" : ""}>Cash</span>
           </div>
+          )}
           <div className="ag-bl-shopname" title={shopTitle}>
             <i>{shopTitle.slice(0, 1)}</i>
             <b>{shopTitle}</b>
@@ -539,19 +597,19 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         {/* ---------- Who and when ---------- */}
         <div className="ag-bl-head">
           <div className="ag-bl-party">
-            <h2>Bill to</h2>
+            <h2>{gInvoice ? "Buyer shop" : "Bill to"}</h2>
             <div className="ag-sb-row">
               {/* Farmer name is dropdown-only: pick from the list, no free typing. */}
               <div className="ag-bl-farmer-pick">
                 <button
                   type="button"
-                  aria-label="Select farmer"
+                  aria-label={gInvoice ? "Select buyer shop" : "Select farmer"}
                   aria-haspopup="listbox"
                   aria-expanded={farmerOpen}
                   className="ag-bl-farmer-btn"
                   onClick={() => { setFarmerOpen((open) => !open); setFarmerQuery(""); }}
                 >
-                  <span className={walkIn ? "ag-bl-farmer-placeholder" : ""}>{walkIn ? "Select farmer *" : bill.customer}</span>
+                  <span className={walkIn ? "ag-bl-farmer-placeholder" : ""}>{walkIn ? (gInvoice ? "Select buyer shop *" : "Select farmer *") : bill.customer}</span>
                   <ChevronDown size={16} />
                 </button>
                 {farmerOpen ? (
@@ -605,9 +663,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             </div>
             <div className="ag-sb-pair">
               <input aria-label="Phone No." type="tel" value={bill.phone || text(party?.phone)} placeholder="Phone No." onChange={(event) => set({ phone: event.target.value })} />
-              <input aria-label="Biller's Name" value={bill.biller ?? ""} placeholder="BILLER'S NAME" onChange={(event) => set({ biller: event.target.value })} />
+              {gInvoice ? null : <input aria-label="Biller's Name" value={bill.biller ?? ""} placeholder="BILLER'S NAME" onChange={(event) => set({ biller: event.target.value })} />}
             </div>
-            {walkIn ? null : (
+            {walkIn || gInvoice ? null : (
               <>
                 <div className="ag-bl-farmer">
                   {text(party?.photo) ? <img src={text(party?.photo)} alt={`Photo of ${bill.customer}`} /> : <span>{bill.customer.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>}
@@ -661,6 +719,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 <span className="ag-bl-timewrap"><input id="bl-time" type="time" value={/^\d{2}:\d{2}/.test(bill.time ?? "") ? bill.time : istTime()} onChange={(event) => set({ time: event.target.value })} /><button type="button" className="ag-link" onClick={() => set({ time: istTime() })}>Now</button></span>
               </dd>
             </div>
+            {gInvoice ? null : (
             <div>
               <dt>
                 <label htmlFor="bl-type">Sale type</label>
@@ -672,6 +731,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 </select>
               </dd>
             </div>
+            )}
             <div>
               <dt>
                 <label htmlFor="bl-place">Place of supply</label>
@@ -686,6 +746,24 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             </div>
           </dl>
         </div>
+
+        {gInvoice && (
+          <div className="ag-bl-gfields" aria-label="G-Invoice additional fields">
+            <label><span>Buyer GSTIN *</span><input value={bill.buyerGstin ?? ""} placeholder="15-character GSTIN" maxLength={15} onChange={(e) => set({ buyerGstin: e.target.value.toUpperCase() })} /></label>
+            <label><span>Seller GSTIN (our shop)</span><input value={text(shop?.gstin)} placeholder="Add in Shop Profile" readOnly /></label>
+            <label><span>Supply type</span><select value={bill.supplyType || "B2B"} onChange={(e) => set({ supplyType: e.target.value })}><option>B2B</option><option>B2C</option><option>SEZ</option><option>Export</option></select></label>
+            <label className="ag-bl-gwide"><span>Buyer address</span><input value={bill.buyerAddress ?? ""} placeholder="Shop address" onChange={(e) => set({ buyerAddress: e.target.value })} /></label>
+            <label><span>PIN code</span><input value={bill.buyerPin ?? ""} placeholder="506001" maxLength={6} onChange={(e) => set({ buyerPin: e.target.value })} /></label>
+            <label><span>PO number</span><input value={bill.poNo ?? ""} placeholder="Optional" onChange={(e) => set({ poNo: e.target.value })} /></label>
+            <label><span>Transporter</span><input value={bill.transporter ?? ""} placeholder="Transport name" onChange={(e) => set({ transporter: e.target.value })} /></label>
+            <label><span>Transporter GSTIN / ID</span><input value={bill.transporterId ?? ""} onChange={(e) => set({ transporterId: e.target.value.toUpperCase() })} /></label>
+            <label><span>Vehicle number</span><input value={bill.vehicleNo ?? ""} placeholder="TS 03 AB 1234" onChange={(e) => set({ vehicleNo: e.target.value.toUpperCase() })} /></label>
+            <label><span>Distance (km)</span><input type="number" min="0" value={bill.distanceKm ?? ""} onChange={(e) => set({ distanceKm: e.target.value === "" ? "" : num(e.target.value) })} /></label>
+            <label><span>e-Way bill number</span><input value={bill.ewayBillNo ?? ""} placeholder="If generated" onChange={(e) => set({ ewayBillNo: e.target.value })} /></label>
+            <label><span>Ship to</span><input value={bill.shipTo ?? ""} placeholder="If different from buyer" onChange={(e) => set({ shipTo: e.target.value })} /></label>
+            <label className="ag-bl-gcheck"><input type="checkbox" checked={Boolean(bill.reverseCharge)} onChange={(e) => set({ reverseCharge: e.target.checked })} /><span>Reverse charge</span></label>
+          </div>
+        )}
 
         {/* ---------- Add items ---------- */}
         <div className="ag-bl-productsbar">
@@ -852,9 +930,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 {extra.category && <th>Item Category</th>}
                 {extra.code && <th>Item Code</th>}
                 {extra.description && <th>Description</th>}
-                <th>Cases</th>
+                {gInvoice ? <th>HSN</th> : <th>Cases</th>}
                 <th>Batch no.</th>
-                <th>Lot no.</th>
+                {gInvoice ? null : <th>Lot no.</th>}
                 <th>Exp. date</th>
                 <th>Mfg. date</th>
                 <th>Company</th>
@@ -905,6 +983,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                         <input aria-label={`Description of ${item.product}`} value={item.description ?? ""} placeholder="Description" onChange={(event) => patch(index, { description: event.target.value })} />
                       </td>
                     )}
+                    {gInvoice ? <td>{text(product?.hsn) || "-"}</td> : (
                     <td>
                       <input
                         aria-label={`Cases of ${item.product}`}
@@ -921,6 +1000,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                         }}
                       />
                     </td>
+                    )}
                     <td>
                       <input aria-label={`Batch number of ${item.product}`} list={listId} value={item.batch} placeholder="Batch no." onChange={(event) => patch(index, { batch: event.target.value, ...fromBatch(item.product, event.target.value) })} />
                       <datalist id={listId}>
@@ -931,9 +1011,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                         ))}
                       </datalist>
                     </td>
+                    {gInvoice ? null : (
                     <td>
                       <input aria-label={`Lot number of ${item.product}`} value={item.lot} placeholder="Lot" onChange={(event) => patch(index, { lot: event.target.value })} />
                     </td>
+                    )}
                     <td className={item.exp && daysUntil(item.exp) < 0 ? "ag-bl-cell-bad" : item.exp && daysUntil(item.exp) <= 60 ? "ag-bl-cell-warn" : ""}>
                       <input className="ag-bl-date" aria-label={`Expiry date of ${item.product}`} type="date" value={item.exp} onChange={(event) => patch(index, { exp: event.target.value })} />
                     </td>
@@ -1016,8 +1098,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                     </button>
                     <span className="ag-bl-totalword">TOTAL</span>
                   </td>
-                  <td className="ag-r">{items.reduce((s, item) => s + num(item.cases), 0) || ""}</td>
-                  <td colSpan={5} />
+                  <td className="ag-r">{gInvoice ? "" : items.reduce((s, item) => s + num(item.cases), 0) || ""}</td>
+                  <td colSpan={gInvoice ? 4 : 5} />
                   <td className="ag-r">{items.reduce((s, item) => s + num(item.qty), 0)}</td>
                   <td colSpan={3} />
                   <td className="ag-r ag-num">{money(round2(gst))}</td>
@@ -1047,10 +1129,13 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               <button type="button" className="ag-btn ag-btn-outline" onClick={() => setDescOpen(!descOpen)}>
                 <Plus size={15} /> ADD DESCRIPTION
               </button>
+              {gInvoice ? null : (
               <label className="ag-btn ag-btn-outline ag-bl-image">
                 <ImagePlus size={15} /> {bill.imageName ? bill.imageName : "ADD IMAGE"}
                 <input type="file" accept="image/*" hidden onChange={(event) => set({ imageName: event.target.files?.[0]?.name ?? "" })} />
               </label>
+              )}
+              {gInvoice ? null : (
               <label className="ag-bl-copies">
                 <span>No. of copies</span>
                 <select value={bill.copies || "Original"} onChange={(event) => set({ copies: event.target.value })}>
@@ -1060,6 +1145,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                   <option>Original + Duplicate</option>
                 </select>
               </label>
+              )}
             </div>
             {descOpen && (
               <textarea aria-label="Description" rows={2} value={bill.description ?? ""} placeholder="Description / notes on the bill" onChange={(event) => set({ description: event.target.value })} />
@@ -1095,6 +1181,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 </p>
               </>
             )}
+            {gInvoice ? null : (
             <div className="ag-bl-splitpay">
               <span>Split payment</span>
               <label>Cash<input type="number" min="0" value={bill.payCash ?? ""} placeholder="0" onChange={(e)=>set({payCash:e.target.value===""?null:num(e.target.value)})} /></label>
@@ -1102,6 +1189,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               <b>Credit {money(balance)}</b>
               {splitPay && <button type="button" onClick={()=>set({payCash:null,payUpi:null})}>Clear split</button>}
             </div>
+            )}
             {restricted.length > 0 && (
               <label className="ag-notice ag-notice-bad">
                 <input type="checkbox" checked={bill.restrictedOk} onChange={(event) => set({ restrictedOk: event.target.checked })} />
@@ -1135,6 +1223,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                     className={`ag-bl-gst-small${gstEnabled ? " ag-on" : ""}`}
                     aria-pressed={gstEnabled}
                     title="GST optional — tap to turn GST on or off for this bill"
+                    disabled={gInvoice}
                     onClick={() => set({ gstEnabled: !gstEnabled, ...(gstEnabled ? { priceMode: "with" as const } : {}) })}
                   >
                     GST {gstEnabled ? "ON" : "OFF"}
@@ -1158,6 +1247,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                   <input id="sb-discount" type="number" min="0" value={bill.discountValue || ""} placeholder="0" onChange={(event) => set({ discountValue: num(event.target.value) })} />
                 </dd>
               </div>
+              {gInvoice ? null : (
               <div>
                 <dt>
                   <label htmlFor="bl-interest">Interest</label>
@@ -1172,6 +1262,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                   <b className="ag-num">{money(interestAmt)}</b>
                 </dd>
               </div>
+              )}
               <div>
                 <dt>
                   <label className="ag-bl-roundoff">
@@ -1247,7 +1338,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           )}
         </div>
         <button className="ag-btn ag-btn-primary ag-sb-save" onClick={() => save(false)}>
-          <Save size={17} /> Save <kbd>F9</kbd>
+          <Save size={17} /> {gInvoice ? "Save G-Invoice" : "Save"} <kbd>F9</kbd>
         </button>
       </footer>
 
