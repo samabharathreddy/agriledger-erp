@@ -1,6 +1,6 @@
-import { Banknote, CalendarDays, ChevronDown, Clock3, CreditCard, ImagePlus, Landmark, NotebookText, Plus, Printer, Save, Search, Settings, Share2, Smartphone, Trash2, UserPlus, X } from "lucide-react";
+import { Banknote, CalendarDays, ChevronDown, Clock3, CreditCard, Minus, ImagePlus, Landmark, NotebookText, Plus, Printer, Save, Search, Settings, Share2, Smartphone, Trash2, UserPlus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { date, daysUntil, linesOf, live, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
+import { date, daysUntil, istTime, linesOf, live, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
 import { GST_RATES, PAY_MODES, UNITS } from "./modules";
 import { buildDoc } from "./print";
 import type { PrintDoc } from "./print";
@@ -159,7 +159,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     received: null,
     restrictedOk: false,
     biller: "",
-    time: new Date().toTimeString().slice(0, 5),
+    time: istTime(),
     copies: "Original",
     description: "",
     imageName: "",
@@ -383,7 +383,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       id: uid(),
       no: part.no,
       date: bill.date,
-      time: bill.time || new Date().toTimeString().slice(0, 5),
+      time: bill.time || istTime(),
       biller: (bill.biller ?? "").trim(),
       copies: bill.copies || "Original",
       interest: interestAmt,
@@ -898,7 +898,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                       <input aria-label={`Company of ${item.product}`} value={item.company} placeholder="Company" onChange={(event) => patch(index, { company: event.target.value })} />
                     </td>
                     <td className={short ? "ag-bl-cell-bad" : ""}>
-                      <input aria-label={`Quantity of ${item.product}`} className="ag-r ag-bl-strong" type="number" min="0" value={item.qty} onChange={(event) => patch(index, { qty: num(event.target.value) })} />
+                      <span className="ag-qty-stepper">
+                        <button type="button" aria-label={`Decrease qty of ${item.product}`} onClick={() => patch(index, { qty: Math.max(0, num(item.qty) - 1) })}><Minus size={14} /></button>
+                        <input aria-label={`Qty of ${item.product}`} className="ag-bl-strong" type="number" inputMode="decimal" min="0" value={item.qty} onChange={(event) => patch(index, { qty: num(event.target.value) })} />
+                        <button type="button" aria-label={`Increase qty of ${item.product}`} onClick={() => patch(index, { qty: num(item.qty) + 1 })}><Plus size={14} /></button>
+                      </span>
                     </td>
                     <td>
                       <select aria-label={`Unit of ${item.product}`} value={item.unit} onChange={(event) => patch(index, { unit: event.target.value })}>

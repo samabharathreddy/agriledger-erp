@@ -1965,3 +1965,10 @@ th.ag-r .ag-sort { flex-direction: row-reverse; }
 .ag-bl-rate-purchase b{color:#92400e!important}.ag-bl-rate-sale b{color:#14532d!important}
 .ag-bl-rate-purchase em,.ag-bl-rate-sale em{font-style:normal;font-size:11px;font-weight:800;color:#7a8a7f;text-transform:uppercase;letter-spacing:.4px}
 @media(max-width:760px){.ag-bl-productlist-head{display:none}.ag-bl-productlist button{grid-template-columns:minmax(0,1fr) auto auto!important}.ag-bl-productlist button>small{display:none}.ag-bl-rate-purchase{display:none}}
+
+/* Sale Qty stepper: clean − Qty + , no native number arrows */
+.ag-qty-stepper{display:inline-flex;align-items:center;gap:0;border:1px solid #cbd5d1;border-radius:9px;overflow:hidden;background:#fff;vertical-align:middle}
+.ag-qty-stepper button{width:26px;height:32px;display:grid;place-items:center;border:0;background:#eef7f2;color:#0f766e;cursor:pointer;flex:none}
+.ag-qty-stepper button:hover{background:#d9efe3}
+.ag-qty-stepper input{width:42px!important;height:32px;border:0!important;text-align:center;padding:0 2px!important;-moz-appearance:textfield;appearance:textfield}
+.ag-qty-stepper input::-webkit-outer-spin-button,.ag-qty-stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}

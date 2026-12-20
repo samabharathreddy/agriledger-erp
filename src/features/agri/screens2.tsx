@@ -61,7 +61,7 @@ const INVOICE_COLUMNS_KEY = "agriledger-sales-grid-columns";
 const initialsOf = (name:string) => name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase() || "?";
 const avatarTone = (name:string) => [...name].reduce((a,c)=>a+c.charCodeAt(0),0)%6;
 const maskedPhone = (phone:unknown) => { const d=text(phone).replace(/\D/g,""); return d.length>=6 ? `${d.slice(0,6)}xxxx` : text(phone); };
-const itemsSummary = (row:Row) => { const lines=linesOf(row); if(!lines.length) return text(row.saleType); const names=lines.slice(0,2).map(l=>l.product.replace(/\s*\(.*\)/,"").split(" ").slice(0,2).join(" ")).join(", "); const qty=lines.reduce((a,l)=>a+num(l.qty),0); return `${names} • ${qty} bags`; };
+const itemsSummary = (row:Row) => { const lines=linesOf(row); if(!lines.length) return text(row.saleType); const names=lines.slice(0,2).map(l=>l.product.replace(/\s*\(.*\)/,"").split(" ").slice(0,2).join(" ")).join(", "); const qty=lines.reduce((a,l)=>a+num(l.qty),0); return `${names} • Qty ${qty}`; };
 
 /** Original UPI mark: navy italic UPI wordmark + orange/green NPCI arrows. */
 export function UpiIcon({ size = 22 }: { size?: number }) {
@@ -480,8 +480,8 @@ export function SalesInvoices(props: PageProps) {
       </div>
       <div className="ag-d4-datetime" aria-label="Today date and live time">
         <span className="ag-d4-clock"><Clock3 size={18} /></span>
-        <b>{now.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"})}</b>
-        <span>{now.toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",second:"2-digit"})} · IST</span>
+        <b>{now.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata",weekday:"short",day:"numeric",month:"short",year:"numeric"})}</b>
+        <span>{now.toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"numeric",minute:"2-digit",second:"2-digit"})} · IST</span>
         <span className="ag-d4-live"><i /> Live</span>
       </div>
     </header>

@@ -34,10 +34,19 @@ export const date = (value: unknown): string => {
   return `${parts[2]} ${MONTHS[Number(parts[1]) - 1] ?? ""} ${parts[0]}`;
 };
 
+const IST = "Asia/Kolkata";
+const istParts = (when = new Date()) => Object.fromEntries(
+  new Intl.DateTimeFormat("en-GB", { timeZone: IST, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(when).map((part) => [part.type, part.value]),
+);
 export const todayIso = (): string => {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const p = istParts();
+  return `${p.year}-${p.month}-${p.day}`;
+};
+/** Current India time for a time input, HH:mm in IST on every device. */
+export const istTime = (): string => {
+  const p = istParts();
+  return `${p.hour}:${p.minute}`;
 };
 
 export const addDays = (iso: string, days: number): string => {
@@ -114,13 +123,13 @@ export const dueOf = (row: Row): number =>
 
 export const stamp = (): string => new Date().toISOString();
 
-/** "2026-11-12T09:14:00Z" → "12 Nov 2026, 2:44 pm" in the viewer's own time zone. */
+/** "2026-11-12T09:14:00Z" → "12 Nov 2026, 2:44 pm" in IST on every device. */
 export const stampText = (iso: unknown): string => {
   const when = new Date(text(iso));
   if (Number.isNaN(when.getTime())) return "—";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const hours = when.getHours();
-  return `${pad(when.getDate())} ${MONTHS[when.getMonth()]} ${when.getFullYear()}, ${hours % 12 || 12}:${pad(when.getMinutes())} ${hours < 12 ? "am" : "pm"}`;
+  const p = istParts(when);
+  const hours = Number(p.hour);
+  return `${p.day} ${MONTHS[Number(p.month) - 1]} ${p.year}, ${hours % 12 || 12}:${p.minute} ${hours < 12 ? "am" : "pm"}`;
 };
 
 export const monthLabel = (iso: string): string => `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(2, 4)}`;
