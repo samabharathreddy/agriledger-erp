@@ -8,6 +8,7 @@ import {
 import svgr from "vite-plugin-svgr";
 import { defaultServerConditions, defineConfig } from "vite";
 import { fileURLToPath } from "node:url";
+import { pwaIconsPlugin } from "./src/lib/pwa-icons";
 
 // The vendored @higgsfield/quanta components import their glyphs from the private
 // Nexus-only `@higgsfield-ai/icons`. Generated sites build on the PUBLIC npm
@@ -107,6 +108,9 @@ export default defineConfig(({ command, mode }) => {
         },
       }),
       tailwindcss(),
+      // PWA manifest icons, generated into dist/client/icons at build time
+      // (binary PNGs can't be pushed through the GitHub connector).
+      pwaIconsPlugin(),
     ],
   };
 });

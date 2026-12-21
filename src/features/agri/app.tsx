@@ -9,6 +9,7 @@ import { SaleBill } from "./sale";
 import { Cashbook, Dashboard, Dues, GstSummary, Reports, StockOverview } from "./screens";
 import { Customers, SalesInvoices } from "./screens2";
 import { SeasonSettlement } from "./screens3";
+import { InstallApp } from "./install-app";
 import { TaxSettings } from "./tax-settings";
 import { Settings } from "./settings";
 import type { Go, ScreenProps, Ui } from "./shell";
@@ -327,6 +328,7 @@ export function AgriApp() {
         </nav>
 
         <div className="ag-side-foot">
+          <InstallApp />
           <div className="ag-owner-row">
             <span className="ag-avatar ag-owner-avatar">{text(currentUser?.name || shop?.owner).slice(0, 1) || "A"}</span>
             <span className="ag-two ag-grow">

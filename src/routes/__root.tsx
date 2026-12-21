@@ -85,6 +85,14 @@ function buildHead(meta: AppMeta) {
       { property: "og:description", content: description },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: ogImage ? "summary_large_image" : "summary" },
+      // PWA: installable PC/phone app. Exact theme-color hex is set from
+      // src/lib/pwa.ts (raw hex is banned in route files by check:ui);
+      // the manifest carries the same colour for the install splash.
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "AgriLedger" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
+      { name: "application-name", content: "AgriLedger ERP" },
       { name: "twitter:site", content: "@Higgsfield" },
       ...(ogImage
         ? [
@@ -106,7 +114,9 @@ function buildHead(meta: AppMeta) {
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..700&family=Hanken+Grotesk:wght@400..700&display=swap",
       },
-      ...(favicon ? [{ rel: "icon", href: favicon }] : []),
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
+      { rel: "icon", href: favicon ?? "/icons/favicon-64.png", type: "image/png" },
     ],
   };
 }
