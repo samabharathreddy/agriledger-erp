@@ -356,7 +356,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <Pill value={daysUntil(b.expiryDate)<0?"Expired":`${daysUntil(b.expiryDate)} days`} tone={daysUntil(b.expiryDate)<0?"bad":"warn"} /></li>))}</ul>}
         <button className="ag-link ag-card-foot" onClick={()=>go("batches")}>All batches <ArrowRight size={14} /></button>
       </section>
-      <section className="ag-card ag-table-card" style={{display:widgetOn("counter")?undefined:"none"}}>
+      <section className="ag-card ag-table-card">
         <header className="ag-card-head ag-card-head-pad">
           <h2>Counter Sales</h2>
           <button className="ag-link" onClick={() => go("sales-invoices")}>
@@ -446,7 +446,7 @@ export function StockOverview({ api, go }: ScreenProps) {
           { label: "Out of stock", value: String(products.filter((p) => stockState(p) === "Out of stock").length), tone: "bad" },
         ]}
       />
-      <section className="ag-card ag-table-card" style={{display:widgetOn("counter")?undefined:"none"}}>
+      <section className="ag-card ag-table-card">
         <div className="ag-toolbar">
           <div className="ag-tabs" role="tablist" aria-label="Filter by stock level">
             {["All", "Out of stock", "Low", "In stock"].map((value) => (
@@ -587,7 +587,7 @@ export function Dues({ api, go, ui }: ScreenProps) {
         </section>
       </div>
       {picked && (
-        <section className="ag-card ag-table-card" style={{display:widgetOn("counter")?undefined:"none"}}>
+        <section className="ag-card ag-table-card">
           <header className="ag-card-head ag-card-head-pad">
             <h2>Statement for {picked.name}</h2>
             <button className="ag-btn ag-btn-soft" onClick={() => ui.print(statementDoc(store, picked.side, picked.name))}>
@@ -669,7 +669,7 @@ export function Cashbook({ api, go }: ScreenProps) {
           { label: "Net movement", value: money(totalIn - totalOut), note: totalIn - totalOut < 0 ? "More went out than came in" : "More came in than went out" },
         ]}
       />
-      <section className="ag-card ag-table-card" style={{display:widgetOn("counter")?undefined:"none"}}>
+      <section className="ag-card ag-table-card">
         <div className="ag-toolbar">
           <div className="ag-tabs" role="tablist" aria-label="Filter by cash or bank">
             {["All", "Cash", "Bank and UPI"].map((value) => (
@@ -771,7 +771,7 @@ export function GstSummary({ api }: ScreenProps) {
             : { label: "Credit carried forward", value: money(Math.round(-net)), tone: "good" },
         ]}
       />
-      <section className="ag-card ag-table-card" style={{display:widgetOn("counter")?undefined:"none"}}>
+      <section className="ag-card ag-table-card">
         <div className="ag-table-scroll">
           <table className="ag-table">
             <thead>
@@ -937,7 +937,7 @@ export function Reports({ api }: ScreenProps) {
           </section>
         </div>
       </div>
-      <section className="ag-card ag-table-card" style={{display:widgetOn("counter")?undefined:"none"}}>
+      <section className="ag-card ag-table-card">
         <header className="ag-card-head ag-card-head-pad">
           <h2>Best sellers</h2>
         </header>

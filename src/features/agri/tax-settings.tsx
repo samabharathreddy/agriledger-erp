@@ -38,7 +38,7 @@ export function TaxSettings({ api, go, notify, ui }: ScreenProps) {
   const [taxDrawer, setTaxDrawer] = useState<"rates" | "groups" | null>(null);
   const settings: Row = store["tax-settings"]?.[0] ?? { id: "tax-settings-main", enableGst: true, enableHsn: true, reverseCharge: false, placeOfSupply: true, composite: false, tcs: false };
   const parts = useMemo(() => store["tax-components"]?.length ? asParts(store["tax-components"]) : defaultParts, [store]);
-  const groups = useMemo(() => {
+  const groups = useMemo<TaxGroup[]>(() => {
     if (store["tax-groups"]?.length) return asGroups(store["tax-groups"]);
     return [0, 0.25, 3, 5, 12, 18].map((rate) => {
       const components = parts.filter((p) => (p.type === "SGST" || p.type === "CGST") && p.rate === rate / 2);

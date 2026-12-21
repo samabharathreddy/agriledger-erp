@@ -223,7 +223,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
           DocDtls: { Typ: "INV", No: text(row.invoiceNo) || text(row.no), Dt: date(row.date) },
           SellerDtls: { Gstin: text(row.sellerGstin) || text(shop?.gstin), LglNm: text(shop?.shopName) || text(shop?.name), Addr1: text(shop?.address), Loc: text(shop?.town) || text(shop?.city), Pin: num(shop?.pin) || undefined, Stcd: text(shop?.stateCode) },
           BuyerDtls: { Gstin: text(row.buyerGstin) || "URP", LglNm: text(row.customer), Pos: text(row.placeOfSupply) },
-          ItemList: linesOf(row).map((line, i) => ({ SlNo: String(i + 1), PrdDesc: line.product, HsnCd: text((line as Row).hsn), Qty: num(line.qty), Unit: text(line.unit) || "NOS", UnitPrice: num(line.rate), TotAmt: num(line.qty) * num(line.rate), GstRt: num(line.gst), Batch: line.batch || undefined, ExpDt: line.expiry || undefined })),
+          ItemList: linesOf(row).map((line, i) => ({ SlNo: String(i + 1), PrdDesc: line.product, HsnCd: text((line as unknown as Row).hsn), Qty: num(line.qty), Unit: text(line.unit) || "NOS", UnitPrice: num(line.rate), TotAmt: num(line.qty) * num(line.rate), GstRt: num(line.gst), Batch: line.batch || undefined, ExpDt: line.expiry || undefined })),
           ValDtls: { AssVal: totals.taxable, CgstVal: totals.tax / 2, SgstVal: totals.tax / 2, TotInvVal: totals.total },
           ...(text(row.transporter) || text(row.vehicleNo) ? { EwbDtls: { TransId: text(row.transporterId), TransName: text(row.transporter), Distance: num(row.distanceKm) || undefined, VehNo: text(row.vehicleNo), EwbNo: text(row.ewayBillNo) || undefined } } : {}),
         };

@@ -297,9 +297,9 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
         </div>
         <label className="ag-il-search"><Search size={15} /><input value={query} onChange={(ev) => { setQuery(ev.target.value); setPage(1); }} placeholder="Search entry, crop, party or bill no..." /></label>
         <span className="ag-il-head-actions">
-          <button type="button" className="ag-il-iconbtn" title="Notifications" onClick={() => go("dues")}><Bell size={16} />{overdueAllocs.length > 0 && <i>{overdueAllocs.length}</i>}</button>
           <button type="button" className="ag-btn ag-btn-soft ag-il-btn" onClick={exportCsv}><Download size={15} /> Export</button>
           <button type="button" className="ag-btn ag-il-newentry" onClick={() => go("new-sale", false, { customer: name })}><Plus size={15} /> New Entry</button>
+          <button type="button" className="ag-il-iconbtn" title="Notifications" onClick={() => go("dues")}><Bell size={16} />{overdueAllocs.length > 0 && <i>{overdueAllocs.length}</i>}</button>
         </span>
       </header>
 
@@ -613,13 +613,13 @@ function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAl
         <div className="ag-il-preview">
           <b>{bills.length} bills · about {pages} A4 page{pages > 1 ? "s" : ""}</b>
           <ul>
-            <li><span>Total billed</span><b>{money(totalBilled)}</b></li>
+            <li><span>Total billed ({opts.season}, bills only)</span><b>{money(totalBilled)}</b></li>
             <li><span>Paid (oldest bill first)</span><b>− {money(totalPaid)}</b></li>
             <li><span>Opening balance</span><b>+ {money(openingDue)}</b></li>{cashDue > 0 && <li><span>Cash lent (not in bills)</span><b>+ {money(cashDue)}</b></li>}<li><span>Pending (carries to next crop)</span><b>{money(totalPending + openingDue + cashDue)}</b></li><li><span>Ledger balance</span><b>{money(balance)}</b></li>
             <li><span>Interest</span><b>+ {money(totalInterest)}</b></li>
             <li><span>Total to pay</span><b>{money(payable)}</b></li>
           </ul>
-          <small>{moneyShort(payable)} · {inWords(payable)}</small>
+          <small>Print shows {opts.season} bills only; farmer card Bought/Paid is all seasons gross, so totals differ by season. {moneyShort(payable)} · {inWords(payable)}</small>
         </div>
         <footer className="ag-il-formfoot">
           <button type="button" className="ag-btn ag-btn-cancel" onClick={onClose}><X size={15} /> Cancel</button>

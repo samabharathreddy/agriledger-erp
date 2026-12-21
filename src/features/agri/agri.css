@@ -3169,3 +3169,20 @@ html,body{overscroll-behavior:none}
 /* Sale Bill density: product/qty/rate wider */
 .ag-bl-items th:first-child,.ag-bl-items td:first-child{min-width:220px}
 .ag-bl-items th,.ag-bl-items td{padding:6px 7px!important}
+
+/* Urgent round: bell single row far right, More in viewport, ID beside form */
+.ag-fl-headbar{flex-wrap:nowrap!important;overflow:visible}
+.ag-fl-bell{margin-left:auto!important;order:99!important}
+.ag-fl-newfarmer{order:98;flex:0 0 auto;white-space:nowrap}
+.ag-il-head{flex-wrap:nowrap!important}
+.ag-il-head-actions{margin-left:auto!important;flex:0 0 auto}
+@media(max-width:1250px){.ag-fl-nav,.ag-fl-datepill{display:none!important}.ag-fl-design span{display:none}.ag-il-search{min-width:120px}}
+@media(max-width:760px){.ag-fl-headbar{flex-wrap:wrap!important}.ag-il-head{flex-wrap:wrap!important}}
+.ag-fl-village-chips{overflow:visible!important}
+.ag-fl-villagemore{right:0!important;left:auto!important;width:min(300px,calc(100vw - 24px))!important;max-width:calc(100vw - 24px);z-index:200!important}
+.ag-fl-cashnote{color:#92400e;font-weight:700}
+.ag-nf-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start}
+.ag-nf-main{display:grid;gap:14px;min-width:0}
+.ag-nf-side{position:sticky;top:12px}
+@media(max-width:900px){.ag-nf-layout{grid-template-columns:1fr}.ag-nf-side{position:static}}
+.ag-settings-noresults{color:#bfe8d8;font-size:12px;padding:8px}

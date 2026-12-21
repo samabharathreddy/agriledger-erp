@@ -100,14 +100,16 @@ export function Settings({ api, go, notify }: ScreenProps) {
   };
   return <div className="ag-settings-page">
     <aside className="ag-settings-rail"><div className="ag-settings-rail-head"><b>Settings</b><Settings2 size={18}/></div>
-      <nav className="ag-settings-tab-list"><input className="ag-settings-search" value={tabQuery} onChange={(e) => setTabQuery(e.target.value)} placeholder="Search settings..." aria-label="Search settings" />{TABS.filter((t) => t.toLowerCase().includes(tabQuery.trim().toLowerCase())).map((t) => <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}><Settings2 size={15}/>{t}</button>)}
-        <button onClick={() => go("shop")}><Store size={15}/> Shop Profile</button>
-        <button onClick={() => go("tax-settings")}><ReceiptText size={15}/> Tax rates</button>
+      <nav className="ag-settings-tab-list"><input className="ag-settings-search" value={tabQuery} onChange={(e) => setTabQuery(e.target.value)} placeholder="Search settings..." aria-label="Search settings" />
+        {(() => { const q = tabQuery.trim().toLowerCase(); const matches = TABS.filter((t) => !q || t.toLowerCase().includes(q) || (GROUPS[t] ?? []).some(([title, keys]) => title.toLowerCase().includes(q) || keys.some((k) => labelOf(k).toLowerCase().includes(q)))); return matches.length ? matches.map((t) => <button key={t} className={tab === t ? "active" : ""} onClick={() => { setTab(t); }}>{<Settings2 size={15}/>}{t}</button>) : <p className="ag-settings-noresults">No settings match “{tabQuery}”.</p>; })()}
+        {!tabQuery.trim() && <><button onClick={() => go("shop")}><Store size={15}/> Shop Profile</button>
+        <button onClick={() => go("tax-settings")}><ReceiptText size={15}/> Tax rates</button></>}
       </nav></aside>
     <main className="ag-settings-workspace">
       <div className="ag-settings-page-head"><div><h1>{tab}</h1><p>Settings saved here are used across AgriLedger modules.</p></div>
       <div className="ag-settings-head-actions"><button className="ag-btn ag-btn-primary" onClick={save}>Save settings</button></div></div>
-      {tab === "General" ? <General values={values} set={set} toggle={toggle} firms={firms} go={(s) => go(s === "firms" ? "shop" : s)} backup={backup} notify={notify} />
+      {tabQuery.trim() ? (() => { const q = tabQuery.trim().toLowerCase(); const hits = Object.entries(GROUPS).flatMap(([t, groups]) => groups.flatMap(([title, keys]) => keys.filter((k) => labelOf(k).toLowerCase().includes(q) || title.toLowerCase().includes(q) || t.toLowerCase().includes(q)).map((k) => ({ t, title, k })))); const tabHits = TABS.filter((t) => t.toLowerCase().includes(q)); return hits.length || tabHits.length ? <div className="ag-settings-content ag-settings-content-full"><section className="ag-settings-card"><h2>Matching settings</h2><div className="ag-settings-grid">{hits.map(({ t, k }) => <span key={t+k} onClick={() => setTab(t)}>{field(k)}</span>)}{!hits.length && tabHits.map((t) => <button key={t} type="button" className="ag-btn ag-btn-soft" onClick={() => { setTab(t); setTabQuery(""); }}>Open {t}</button>)}</div></section></div> : <div className="ag-settings-placeholder"><h2>No results</h2><p>No setting matches “{tabQuery}”. Clear the search to see all settings.</p><button type="button" className="ag-btn ag-btn-primary" onClick={() => setTabQuery("")}>Clear search</button></div>; })()
+      : tab === "General" ? <General values={values} set={set} toggle={toggle} firms={firms} go={(s) => go(s === "firms" ? "shop" : s)} backup={backup} notify={notify} />
       : tab === "Party" ? nested("partySettings")
       : tab === "Item" ? nested("itemSettings")
       : tab === "Transaction Message" ? nested("transactionMessage")
