@@ -300,7 +300,7 @@ export function AgriApp() {
               {group.modules.filter(can).map((id) => { const module=moduleById(id); const Icon=module.icon; return (
                   <button key={id} title={module.title} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                     <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                    <span>{SIDE_LABELS[id] || module.title}</span>{badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
+                    <span>{SIDE_LABELS[id] || module.title}</span>{badges[id]>0&&<em>{badges[id]}</em>}
                   </button>);})}
             </div>))}
           <button className="ag-all-modules" aria-expanded={allOpen} onClick={()=>setAllOpen(!allOpen)}>
