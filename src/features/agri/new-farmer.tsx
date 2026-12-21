@@ -400,7 +400,7 @@ Village: ${form.village}`)}`;
               </div>
               <div className="ag-nf-map-panel">
                 <div className="ag-nf-map-head"><span><b>Village Map</b><small>{mapPoint.exact?`${mapPoint.label} loaded`:`${mapPoint.label} — village not mapped yet`}</small></span><em>{form.pin||"PIN"}</em></div>
-                <iframe title={`Map of ${mapPoint.label}`} loading="lazy"
+                <iframe className="ag-nf-map-frame" title={`Map of ${mapPoint.label} — click map to zoom`} loading="lazy" tabIndex={0}
                   src={`https://www.openstreetmap.org/export/embed.html?bbox=${mapPoint.lon-0.035}%2C${mapPoint.lat-0.025}%2C${mapPoint.lon+0.035}%2C${mapPoint.lat+0.025}&layer=mapnik&marker=${mapPoint.lat}%2C${mapPoint.lon}`} />
                 <div className="ag-nf-map-actions">
                   <a target="_blank" rel="noreferrer" href={`https://www.google.com/maps/@${mapPoint.lat},${mapPoint.lon},16z/data=!3m1!1e3`}>Satellite View</a>

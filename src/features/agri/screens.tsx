@@ -110,7 +110,11 @@ export function Dashboard({ api, go }: ScreenProps) {
   const collectedToday = sum(receipts.filter((r) => r.date === today), (r) => num(r.amount));
   const cashToday = sum(receipts.filter((r) => r.date === today && r.mode === "Cash"), (r) => num(r.amount));
   const upiToday = sum(receipts.filter((r) => r.date === today && r.mode !== "Cash"), (r) => num(r.amount));
-  const receivable = sum(customers, (c) => num(c.balance));
+  /* One source of truth for dues: invoice dues. Cash lent sits in ledger
+     balance only and is shown as its own line so totals reconcile. */
+  const invoiceDueOf = (name: string) => sum(invoices.filter((r) => text(r.customer) === name), (r) => Math.max(0, totalsOf(r).total - num(r.paid) - num(r.returnedAmount)));
+  const receivable = sum(customers, (c) => invoiceDueOf(text(c.name)));
+  const cashLentDue = sum(store["cash-advances"] ?? [], (r) => num(r.amount));
   const payable = sum(store.suppliers ?? [], (s) => num(s.balance));
 
   const series = Array.from({ length: span }, (_, index) => {
@@ -126,7 +130,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const low = products.filter((p) => num(p.stock) <= num(p.reorder)).sort((a, b) => num(a.stock) - num(b.stock));
   const overdueBills = bills.filter((b) => b.status !== "Paid" && daysUntil(b.dueDate) < 0);
   const licenceIssues = licences.filter((l) => l.expiryDate && daysUntil(l.expiryDate) <= 60).sort((a, b) => daysUntil(a.expiryDate) - daysUntil(b.expiryDate));
-  const debtors = customers.filter((c) => num(c.balance) > 0).sort((a, b) => num(b.balance) - num(a.balance));
+  const debtors = customers.filter((c) => invoiceDueOf(text(c.name)) > 0).sort((a, b) => invoiceDueOf(text(b.name)) - invoiceDueOf(text(a.name)));
 
   /* Category share from this season's bill lines, matched to product category. */
   const categoryOf = new Map(products.map((p) => [text(p.name), text(p.category) || "Other"]));
@@ -137,7 +141,12 @@ export function Dashboard({ api, go }: ScreenProps) {
       catTotals.set(cat, (catTotals.get(cat) ?? 0) + lineTaxable(line) + lineTax(line));
     }),
   );
-  const catRows = CATEGORIES.map((cat) => ({ cat, value: catTotals.get(cat) ?? 0 })).filter((r) => r.value > 0);
+  const catRaw = CATEGORIES.map((cat) => ({ cat, value: catTotals.get(cat) ?? 0 })).filter((r) => r.value > 0);
+  const catRawSum = catRaw.reduce((s, r) => s + r.value, 0);
+  /* Scale category lines (before discount/freight) so crop mix sums
+     exactly to season sales. */
+  const catRows = catRaw.map((r, i) => ({ ...r, value: catRawSum && seasonSales ? Math.round((r.value / catRawSum) * seasonSales) : r.value }));
+  if (catRows.length && seasonSales) catRows[catRows.length - 1].value += seasonSales - catRows.reduce((s, r) => s + r.value, 0);
   const catSum = Math.max(1, catRows.reduce((s, r) => s + r.value, 0));
   const catVars = ["var(--ag-season-teal)", "var(--ag-season-clay)", "var(--ag-p)", "var(--ag-season-sage)"];
   let cursor = 0;
@@ -154,7 +163,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   debtors.forEach((c) => {
     const village = text(c.village) || "No village";
     const entry = villageMap.get(village) ?? { due: 0, farmers: 0 };
-    entry.due += num(c.balance);
+    entry.due += invoiceDueOf(text(c.name));
     entry.farmers += 1;
     villageMap.set(village, entry);
   });
@@ -320,7 +329,7 @@ export function Dashboard({ api, go }: ScreenProps) {
       </div>
 
       <div className="ag-two-col" style={{display:widgetOn("amount")?undefined:"none"}}>
-        <section className="ag-card ag-money-get"><h2>Amount to Get</h2><b className="ag-money-big">{money(receivable)}</b><p>Logic: farmer bills − paid − returns, balance only, upto {date(viewDate)}.</p><div className="ag-segment">{["All","Today due","This week","Overdue"].map(f=><label key={f} className={getFilter===f?"ag-on":""}><input type="radio" name="get-f" checked={getFilter===f} onChange={()=>setGetFilter(f)}/>{f}</label>)}</div><button className="ag-btn ag-btn-primary" onClick={()=>go("dues")}>Collect</button></section>
+        <section className="ag-card ag-money-get"><h2>Amount to Get</h2><b className="ag-money-big">{money(receivable)}</b><p>Logic: farmer bills − paid − returns (invoice dues), upto {date(viewDate)}.{cashLentDue > 0 ? ` Cash lent ${money(cashLentDue)} is in ledger balance, not in bill dues.` : ""}</p><div className="ag-segment">{["All","Today due","This week","Overdue"].map(f=><label key={f} className={getFilter===f?"ag-on":""}><input type="radio" name="get-f" checked={getFilter===f} onChange={()=>setGetFilter(f)}/>{f}</label>)}</div><button className="ag-btn ag-btn-primary" onClick={()=>go("dues")}>Collect</button></section>
         <section className="ag-card ag-money-pay"><h2>Amount to Pay</h2><b className="ag-money-big">{money(payable)}</b><p>Logic: supplier purchases − paid, upto {date(viewDate)}. {overdueBills.length} overdue.</p><div className="ag-segment">{["All","Today due","This week","Overdue"].map(f=><label key={f} className={payFilter===f?"ag-on":""}><input type="radio" name="pay-f" checked={payFilter===f} onChange={()=>setPayFilter(f)}/>{f}</label>)}</div><button className="ag-btn ag-btn-primary" onClick={()=>go("purchase-bills")}>Pay</button></section>
       </div>
       <div className="ag-three-col ag-final-row" style={{display:widgetOn("season")?undefined:"none"}}>

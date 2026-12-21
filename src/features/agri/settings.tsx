@@ -63,6 +63,7 @@ export function Settings({ api, go, notify }: ScreenProps) {
   const saved = (api.store.settings ?? [])[0];
   const [values, setValues] = useState<Record<string, unknown>>({ ...DEFAULTS, ...(saved ?? {}) });
   const [tab, setTab] = useState<string>("General");
+  const [tabQuery, setTabQuery] = useState("");
   const shop = (api.store.shop ?? [])[0];
   const [shopValues, setShopValues] = useState<Record<string, unknown>>({ ...(shop ?? {}) });
   const setShop = (key: string, value: unknown) => setShopValues((c) => ({ ...c, [key]: value }));
@@ -99,7 +100,7 @@ export function Settings({ api, go, notify }: ScreenProps) {
   };
   return <div className="ag-settings-page">
     <aside className="ag-settings-rail"><div className="ag-settings-rail-head"><b>Settings</b><Settings2 size={18}/></div>
-      <nav className="ag-settings-tab-list">{TABS.map((t) => <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}><Settings2 size={15}/>{t}</button>)}
+      <nav className="ag-settings-tab-list"><input className="ag-settings-search" value={tabQuery} onChange={(e) => setTabQuery(e.target.value)} placeholder="Search settings..." aria-label="Search settings" />{TABS.filter((t) => t.toLowerCase().includes(tabQuery.trim().toLowerCase())).map((t) => <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}><Settings2 size={15}/>{t}</button>)}
         <button onClick={() => go("shop")}><Store size={15}/> Shop Profile</button>
         <button onClick={() => go("tax-settings")}><ReceiptText size={15}/> Tax rates</button>
       </nav></aside>

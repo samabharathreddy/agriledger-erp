@@ -195,8 +195,9 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const totalDebit = sum(live(invoices), (r) => totalsOf(r).total) + sum(lent, (r) => num(r.amount));
   const totalCredit = sum(receipts, (r) => num(r.amount));
   const monthKey = today.slice(0, 7);
-  const thisMonthBilled = sum(live(invoices).filter((r) => text(r.date).slice(0, 7) === monthKey), (r) => totalsOf(r).total);
-  const thisMonthPaid = sum(receipts.filter((r) => text(r.date).slice(0, 7) === monthKey), (r) => num(r.amount));
+  /* Same entries as the December rows in the grid, so card = rows. */
+  const thisMonthBilled = sum(entries.filter((e) => e.kind === "bill" && !e.cancelled && e.date.slice(0, 7) === monthKey) as unknown as Row[], (r) => num((r as unknown as Entry).debit));
+  const thisMonthPaid = sum(entries.filter((e) => e.kind === "payment" && e.date.slice(0, 7) === monthKey) as unknown as Row[], (r) => num((r as unknown as Entry).credit));
   const creditAvailable = Math.max(0, limit - Math.max(0, balance)) + advance;
   const phone = text(customer.phone).replace(/\s/g, "");
   const waPhone = phone.replace(/\D/g, "").length === 10 ? `91${phone.replace(/\D/g, "")}` : phone.replace(/\D/g, "");
@@ -342,7 +343,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       </div>
 
       <div className="ag-il-cards">
-        <div className="ag-il-card"><span className="ag-il-card-ic">₹</span><span><small>This Month</small><b>{money(thisMonthBilled)}</b><em>{money(thisMonthPaid)} collected</em></span></div>
+        <div className="ag-il-card"><span className="ag-il-card-ic">₹</span><span><small>This Month ({new Date(`${monthKey}-02T00:00:00`).toLocaleDateString("en-IN", { month: "short" })})</small><b>{money(thisMonthBilled)}</b><em>{money(thisMonthPaid)} collected</em></span></div>
         <div className="ag-il-card"><span className="ag-il-card-ic"><Landmark size={17} /></span><span><small>Pending Receivable</small><b>{money(Math.max(0, balance))}</b><em>{pendingBills.length} bills pending{overdueAllocs.length ? ` · ${overdueAllocs.length} overdue` : ""}</em></span></div>
         <div className="ag-il-card"><span className="ag-il-card-ic"><Tractor size={17} /></span><span><small>Credit Available</small><b>{limit > 0 ? money(creditAvailable) : "Cash only"}</b><em>{limit > 0 ? `of ${money(limit)} limit · ${creditDays} days` : "No credit limit"}</em></span></div>
         <div className="ag-il-card"><span className="ag-il-card-ic"><Scale size={17} /></span><span><small>Running Balance</small><b>{money(Math.abs(balance))} {balance < 0 ? "Cr" : "Dr"}</b><em>Updated today ●</em></span></div>
@@ -463,7 +464,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       )}
       {printOpen && (
         <PrintAllBillsModal {...props} customer={customer} allocs={allocs} receipts={receipts}
-          receiptSplit={receiptSplit} opening={opening} onClose={() => setPrintOpen(false)} />
+          receiptSplit={receiptSplit} opening={opening} cashLent={sum(lent, (r) => num(r.amount))} balance={balance} onClose={() => setPrintOpen(false)} />
       )}
       <p className="ag-il-foot-note"><MapPin size={12} /> {text(customer.village) || "—"} · Last updated {date(today)} · Sample data on the public URL is browser-local and not synced.</p>
     </section>
@@ -508,8 +509,8 @@ function CollectModal(props: ScreenProps & { customer: Row; allocs: BillAlloc[];
   );
 }
 
-function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAlloc[]; receipts: Row[]; receiptSplit: Map<string, { no: string; amount: number }[]>; opening: number; onClose: () => void }) {
-  const { ui, customer, allocs, receipts, receiptSplit, opening, onClose } = props;
+function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAlloc[]; receipts: Row[]; receiptSplit: Map<string, { no: string; amount: number }[]>; opening: number; cashLent: number; balance: number; onClose: () => void }) {
+  const { ui, customer, allocs, receipts, receiptSplit, opening, cashLent, balance, onClose } = props;
   const [opts, setOpts] = useState<PrintOpts>(() => {
     try { const saved = JSON.parse(window.localStorage.getItem(PRINT_KEY) ?? "null") as PrintOpts | null; return saved ? { ...defaultPrintOpts(), ...saved } : defaultPrintOpts(); } catch { return defaultPrintOpts(); }
   });
@@ -531,13 +532,18 @@ function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAl
   const totalPaid = sum(bills as unknown as Row[], (r) => num((r as unknown as BillAlloc).allocated));
   const totalPending = sum(bills as unknown as Row[], (r) => num((r as unknown as BillAlloc).pending));
   const totalInterest = bills.reduce((s, a) => s + interestOf(a), 0);
-  const openingDue = opts.scope === "paid" ? 0 : Math.max(0, opening); const payable = totalPending + openingDue + totalInterest;
+  const openingDue = opts.scope === "paid" ? 0 : Math.max(0, opening);
+  /* Cash lent is in ledger balance but not in bills — show it as its own
+     line so print pending reconciles with inside-ledger balance. */
+  const cashDue = opts.scope === "paid" ? 0 : Math.max(0, cashLent);
+  const payable = totalPending + openingDue + cashDue + totalInterest;
   const itemRows = bills.reduce((s, a) => s + (opts.itemWise ? linesOf(a.bill).length : 0) + 1, 0) + (opts.payments ? receipts.length + 1 : 0);
   const pages = Math.max(1, Math.ceil(itemRows / 34));
 
   const print = () => {
     const rows: string[][] = [];
     if (openingDue > 0) rows.push(["", "Opening / carried-forward balance", "", "", money(openingDue), "", money(openingDue)]);
+    if (cashDue > 0) rows.push(["", "Cash lent (in ledger balance, not in bills)", "", "", money(cashDue), "", money(cashDue)]);
     bills.forEach((a) => {
       const status = a.pending <= 0 ? "PAID" : a.allocated > 0 ? "PART PAID" : "PENDING";
       rows.push([date(a.bill.date), `Bill ${text(a.bill.no)} — ${status}`, "", "", money(a.total), money(a.allocated), money(a.pending)]);
@@ -564,7 +570,7 @@ function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAl
         foot: ["", "Total", "", "", money(totalBilled), money(totalPaid), money(totalPending)],
       },
       total: payable,
-      note: `Summary: Opening balance ${money(openingDue)} + Total billed ${money(totalBilled)} − Paid ${money(totalPaid)} (oldest bill first) = Pending ${money(totalPending + openingDue)} + Interest ${money(totalInterest)} = Total to pay ${money(payable)}. ${inWords(payable)}.`,
+      note: `Summary: Opening balance ${money(openingDue)} + Cash lent ${money(cashDue)} + Total billed ${money(totalBilled)} − Paid ${money(totalPaid)} (oldest bill first) = Pending ${money(totalPending + openingDue + cashDue)} + Interest ${money(totalInterest)} = Total to pay ${money(payable)}. Ledger balance ${money(balance)}. ${inWords(payable)}.`,
       receiver: "Farmer signature",
     };
     ui.print(doc);
@@ -609,7 +615,7 @@ function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAl
           <ul>
             <li><span>Total billed</span><b>{money(totalBilled)}</b></li>
             <li><span>Paid (oldest bill first)</span><b>− {money(totalPaid)}</b></li>
-            <li><span>Opening balance</span><b>+ {money(openingDue)}</b></li><li><span>Pending (carries to next crop)</span><b>{money(totalPending + openingDue)}</b></li>
+            <li><span>Opening balance</span><b>+ {money(openingDue)}</b></li>{cashDue > 0 && <li><span>Cash lent (not in bills)</span><b>+ {money(cashDue)}</b></li>}<li><span>Pending (carries to next crop)</span><b>{money(totalPending + openingDue + cashDue)}</b></li><li><span>Ledger balance</span><b>{money(balance)}</b></li>
             <li><span>Interest</span><b>+ {money(totalInterest)}</b></li>
             <li><span>Total to pay</span><b>{money(payable)}</b></li>
           </ul>

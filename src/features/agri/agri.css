@@ -3110,3 +3110,62 @@ html,body{overscroll-behavior:none}
 .ag-designed-banner{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:linear-gradient(120deg,#07332e,#0b5a4a);color:#fff;border-radius:16px;padding:16px 20px;margin:0 0 14px}
 .ag-designed-banner b{font-size:20px;display:block}.ag-designed-banner small{opacity:.85}
 .ag-designed-banner label{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+/* Round 2 compact + reconcile fixes 2026-12-22 */
+/* Bell right side everywhere, incl. narrow width */
+.ag-fl-bell{margin-left:auto!important;order:98!important}
+.ag-il-head{flex-wrap:nowrap!important;gap:10px!important}
+.ag-il-head-actions{margin-left:auto;flex:0 0 auto}
+.ag-il-search{flex:1 1 220px;min-width:140px}
+@media(max-width:1100px){.ag-fl-headbar{flex-wrap:wrap}.ag-fl-bell{order:98!important;margin-left:auto!important}.ag-il-head{flex-wrap:wrap!important}}
+/* Villages one row: All + 5 + More, no wrap */
+.ag-fl-village-chips{flex-wrap:nowrap!important;overflow:visible;align-items:center}
+.ag-fl-village-chips>button{flex:0 1 auto;white-space:nowrap;padding:6px 10px!important}
+.ag-fl-villagemorewrap{position:relative;flex:0 0 auto}
+.ag-fl-villagemore{position:absolute;right:0;top:calc(100% + 6px);z-index:60;background:#fff;border:1px solid var(--ag-line);border-radius:12px;box-shadow:0 14px 34px rgb(6 78 59/.18);padding:10px;width:280px;display:block}
+.ag-fl-villagelist{display:block;max-height:240px;overflow:auto}
+.ag-fl-villagelist button{display:flex;width:100%;align-items:center;gap:6px;padding:7px 8px;border:0;background:transparent;border-radius:8px;text-align:left;cursor:pointer}
+.ag-fl-villagelist button:hover{background:#ecfdf5}
+/* Compact hero bands / cards / gaps */
+.ag-dashd-hero{padding:12px 18px!important}
+.ag-fl-vd-top,.ag-designed-banner{padding:12px 16px!important;margin-bottom:10px!important}
+.ag-card{padding:12px 14px}
+.ag-fl-panel,.ag-fl-card{padding:10px 12px!important}
+.ag-fl-vd-intro h3{font-size:22px!important;line-height:1.15!important;margin:6px 0!important}
+.ag-main{gap:10px}
+/* Tables fit / sticky actions + scroll affordance */
+.ag-table-card,.ag-fl-tablewrap,.ag-il-gridwrap{overflow-x:auto;scrollbar-gutter:stable;box-shadow:inset -14px 0 14px -14px rgb(6 78 59/.35)}
+.ag-table th:last-child,.ag-table td:last-child,.ag-fl-table th:last-child,.ag-fl-table td:last-child{position:sticky;right:0;background:var(--ag-paper);box-shadow:-8px 0 10px -8px rgb(0 0 0/.25);z-index:2}
+@media(max-width:1100px){.ag-table,.ag-fl-table{font-size:12.5px}.ag-table th,.ag-table td{padding:7px 8px}}
+/* Sales Invoices compact KPI strip */
+.ag-sales-kpis{gap:8px!important}
+.ag-sales-kpi{padding:9px 11px!important;min-height:0!important}
+.ag-sales-kpi b{font-size:17px!important}
+/* Farmers Ledger cards not tall/clipped */
+.ag-fl-card{display:flex;flex-direction:column;gap:6px}
+.ag-fl-card-foot{flex-wrap:wrap;gap:6px}
+.ag-fl-card-foot small{flex:1 1 160px;line-height:1.35}
+/* Inside header single row */
+.ag-il-head h1{font-size:22px!important;display:inline-block;margin-right:10px}
+.ag-il-head p{display:inline-block}
+/* New Farmer ID side-by-side desktop, map no scroll hijack, footer clear */
+.ag-nf-map-frame{pointer-events:none}
+.ag-nf-map-frame:focus{pointer-events:auto;outline:2px solid var(--ag-primary)}
+@media(min-width:1100px){.ag-nf-layout,.ag-nf-main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start}.ag-nf-idpreview,.ag-nf-id-card{position:sticky;top:12px}}
+.ag-nf-footer,.ag-nf-actions{position:sticky;bottom:0;z-index:30;background:var(--ag-paper);padding:8px 0}
+/* G-Invoice contrast */
+.ag-designed-banner{color:#fff}
+.ag-designed-banner small{opacity:1;color:#d7f5e8}
+.ag-designed-banner select{color:#07332e;background:#fff;border-radius:8px;padding:6px 8px}
+/* Settings nav teal + search */
+.ag-settings-rail,.ag-settings-standalone .ag-settings-rail{background:#07332e!important}
+.ag-settings-tab-list button.active,.ag-settings-standalone .ag-settings-tab-list button.active{background:#0b5a4a!important;color:#fff!important}
+.ag-settings-search{margin:4px 2px 8px;padding:8px 10px;border-radius:8px;border:1px solid rgb(255 255 255/.35);background:rgb(255 255 255/.12);color:#fff;width:calc(100% - 4px)}
+.ag-settings-search::placeholder{color:#bfe8d8}
+/* WhatsApp compact list */
+.ag-table-card .ag-table td{padding-top:6px;padding-bottom:6px}
+/* Shop Profile sticky save bar (drawer footer) */
+.ag-drawer-foot,.ag-form-foot{position:sticky;bottom:0;background:var(--ag-paper);z-index:20;padding:10px 0;border-top:1px solid var(--ag-line)}
+/* Sale Bill density: product/qty/rate wider */
+.ag-bl-items th:first-child,.ag-bl-items td:first-child{min-width:220px}
+.ag-bl-items th,.ag-bl-items td{padding:6px 7px!important}

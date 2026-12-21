@@ -269,6 +269,15 @@ export function SalesInvoices(props: PageProps) {
     {label:"BANK TRANSFER",value:modeReceived("Bank transfer"),icon:Landmark,tone:"blue",note:pct(modeReceived("Bank transfer")),sub:""},
     {label:"CREDIT SALES",value:sum(creditRows,r=>totalsOf(r).total),icon:Building2,tone:"amber",note:`${creditRows.length} invoices • On credit`,sub:"View all →"},
   ];
+  /* Largest-remainder percents so payment split always sums to 100. */
+  const splitPct = (parts: { value: number }[], total: number) => {
+    if (!total) return parts.map(() => 0);
+    const raw = parts.map((p) => (p.value / total) * 100);
+    const base = raw.map(Math.floor);
+    let left = 100 - base.reduce((s, v) => s + v, 0);
+    raw.map((v, i) => [v - base[i], i] as const).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { base[i] += 1; left -= 1; } });
+    return base;
+  };
   // Design 4: only 4 cards in the same row/place — Cash/UPI/Bank live
   // inside one Payment Split card instead of three separate cards.
   const paymentSplit = {
@@ -288,7 +297,7 @@ export function SalesInvoices(props: PageProps) {
     : [allKpis[0], allKpis[1], allKpis[2], paymentSplit, allKpis[6]];
   const above = (
     <section className={`ag-sales-kpis ag-sales-kpis-${theme.toLowerCase()}`} aria-label="Sales summary">
-      {kpis.map(k=>{ const Icon=k.icon; const split="split" in k ? k.split : null; return (
+      {kpis.map(k=>{ const Icon=k.icon; const split=("split" in k ? k.split : null) as {label:string;value:number;tone:string}[] | null; return (
         <article key={k.label} className={`ag-sales-kpi ag-kpi-${k.tone}`}>
           <span className="ag-sales-kpi-icon">{Icon ? <Icon size={16}/> : <UpiIcon size={16}/>}</span>
           {split ? (
@@ -299,7 +308,7 @@ export function SalesInvoices(props: PageProps) {
                   <span key={s.label} className={`ag-split-${s.tone}`}>
                     <small>{s.label}{s.label==="UPI" ? <UpiIcon size={11}/> : null}</small>
                     <b>{money(s.value)}</b>
-                    <em>{received ? `${((s.value/received)*100).toFixed(0)}%` : "—"}</em>
+                    <em>{received ? `${splitPct(split, received)[split.indexOf(s)]}%` : "—"}</em>
                   </span>))}
               </span>
             </span>
@@ -695,6 +704,21 @@ export function Customers(props: PageProps) {
     invoices.forEach((row) => map.set(text(row.customer), (map.get(text(row.customer)) ?? 0) + totalsOf(row).total));
     return map;
   }, [invoices]);
+  const paidMap = useMemo(() => {
+    const map = new Map<string, number>();
+    (api.store.receipts ?? []).filter(inFirm).forEach((row) => map.set(text(row.customer), (map.get(text(row.customer)) ?? 0) + num(row.amount)));
+    return map;
+  }, [api.store.receipts]);
+  const billCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    invoices.forEach((row) => map.set(text(row.customer), (map.get(text(row.customer)) ?? 0) + 1));
+    return map;
+  }, [invoices]);
+  const cashMap = useMemo(() => {
+    const map = new Map<string, number>();
+    (api.store["cash-advances"] ?? []).filter(inFirm).forEach((row) => map.set(text(row.customer), (map.get(text(row.customer)) ?? 0) + num(row.amount)));
+    return map;
+  }, [api.store["cash-advances"]]);
 
   if (farmerForm) {
     const editing = farmerForm === "new" ? undefined : customers.find((c) => c.id === farmerForm);
@@ -758,7 +782,7 @@ export function Customers(props: PageProps) {
         <span className="ag-fl-amount"><b>{money(c.balance)}</b><small>{num(c.balance) > 0 ? "Due" : "Clear"}</small></span>
       </button>
       {creditMeter(c)}
-      <div className="ag-fl-card-foot"><small>Bought {moneyShort(bought.get(text(c.name)) ?? 0)}</small>{farmerActions(c)}</div>
+      <div className="ag-fl-card-foot"><small>Bought {money(bought.get(text(c.name)) ?? 0)} · Paid {money(paidMap.get(text(c.name)) ?? 0)} · {billCountMap.get(text(c.name)) ?? 0} bills{(cashMap.get(text(c.name)) ?? 0) > 0 ? ` · incl. cash lent ${money(cashMap.get(text(c.name)) ?? 0)}` : ""}</small>{farmerActions(c)}</div>
     </article>
   );
   const farmerTable = (
@@ -943,14 +967,14 @@ export function Customers(props: PageProps) {
             {villageFull.slice(0, 5).map((row) => <button key={row.village} className={ledgerVillage === row.village ? "ag-fl-chip-on" : ""} onClick={() => setLedgerVillage(row.village)}><MapPin size={14} /> {row.village} <b>{row.farmers}</b></button>)}
             {ledgerVillage !== "All villages" && !villageFull.slice(0, 5).some((r) => r.village === ledgerVillage) && (
               <button className="ag-fl-chip-on" onClick={() => setLedgerVillage("All villages")}><MapPin size={14} /> {ledgerVillage} ✕</button>)}
-            {villageFull.length > 5 && (
+            {villageFull.length > 0 && (
               <span className="ag-fl-villagemorewrap">
-                <button type="button" onClick={() => setVillageMore((v) => !v)}>+{villageFull.length - 5} More <ChevronDown size={14} /></button>
+                <button type="button" onClick={() => setVillageMore((v) => !v)}>{villageFull.length > 5 ? `+${villageFull.length - 5} More` : "More"} <ChevronDown size={14} /></button>
                 {villageMore && (
                   <span className="ag-fl-villagemore">
                     <label className="ag-fl-search"><Search size={14} /><input value={villageSearch} onChange={(e) => setVillageSearch(e.target.value)} placeholder="Search village..." /></label>
                     <span className="ag-fl-villagelist">
-                      {villageFull.slice(5).filter((r) => r.village.toLowerCase().includes(villageSearch.trim().toLowerCase())).map((row) => (
+                      {(villageFull.length > 5 ? villageFull.slice(5) : villageFull).filter((r) => r.village.toLowerCase().includes(villageSearch.trim().toLowerCase())).map((row) => (
                         <button key={row.village} type="button" className={ledgerVillage === row.village ? "ag-fl-chip-on" : ""}
                           onClick={() => { setLedgerVillage(row.village); setVillageMore(false); }}>
                           <MapPin size={13} /> <span className="ag-grow">{row.village}</span><b>{row.farmers}</b><small>{money(row.due)} due</small>
