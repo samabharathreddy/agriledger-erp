@@ -1,4 +1,4 @@
-import { Ban, Check, ChevronDown, Download, Info, Menu, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RotateCcw, ShoppingCart, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { Ban, Check, ChevronDown, Download, Info, Lock, Menu, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, ShoppingCart, Sprout, Trash2, TriangleAlert, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { daysUntil, num, stampText, text } from "./format";
 import { NAV, moduleById } from "./modules";
@@ -47,11 +47,12 @@ const THEMES=[
 ];
 const THEME_KEY="agriledger-side-theme-v1";
 const SIDE_GROUPS=[
- {label:"Main",modules:["dashboard","new-sale","sales-invoices","customers","dues"]},
- {label:"Stock & Purchase",modules:["stock","products","batches","purchase-bills","suppliers"]},
- {label:"More",modules:["cashbook","gst","reports","licences","shop"]},
+ {label:"MAIN",modules:["dashboard","sales-invoices","customers","dues"]},
+ {label:"STOCK & PURCHASE",modules:["stock","purchase-bills","batches"]},
+ {label:"MORE",modules:["reports","shop","settings"]},
 ];
-const NAV_COLORS:Record<string,string>={dashboard:"darkcyan","new-sale":"orangered","sales-invoices":"deeppink",customers:"green",dues:"red",stock:"royalblue",products:"darkcyan",batches:"darkorange","purchase-bills":"blueviolet",suppliers:"darkorchid",cashbook:"seagreen",gst:"indigo",reports:"slateblue",licences:"darkgoldenrod",shop:"slategray"};
+const SIDE_LABELS:Record<string,string>={dashboard:"Dashboard","sales-invoices":"Counter Sales",customers:"Farmers Ledger",dues:"Village Dues",stock:"Inventory / Stock","purchase-bills":"Purchase & Suppliers",batches:"Expiry Watch",reports:"Reports",shop:"Shop Profile",settings:"Settings"};
+const NAV_COLORS:Record<string,string>={dashboard:"darkcyan","new-sale":"orangered","sales-invoices":"orangered",customers:"green",dues:"red",stock:"royalblue",products:"darkcyan",batches:"darkorange","purchase-bills":"blueviolet",suppliers:"darkorchid",cashbook:"seagreen",gst:"indigo",reports:"slateblue",licences:"darkgoldenrod",shop:"seagreen",settings:"slategray"};
 
 interface Confirm {
   title: string;
@@ -128,6 +129,116 @@ export function AgriApp() {
     }
   }, [theme, settingsZoom]);
 
+  /* Every dropdown in the app is a custom search + scroll menu (no native
+     blue list). Native <select> elements stay in the DOM hidden so all
+     existing form logic keeps working; a styled button + popover mirror
+     them and write the chosen value back with input/change events. */
+  useEffect(() => {
+    let menu: HTMLDivElement | null = null;
+    let openFor: HTMLSelectElement | null = null;
+    const closeMenu = () => { menu?.remove(); menu = null; openFor = null; };
+    const labelOf = (sel: HTMLSelectElement) => sel.selectedOptions[0]?.textContent?.trim() || sel.options[0]?.textContent?.trim() || "Select";
+    const sync = (sel: HTMLSelectElement) => {
+      const btn = sel.parentElement?.querySelector<HTMLButtonElement>(`:scope > .ag-dd-btn[data-for="${sel.dataset.ddId}"]`);
+      if (btn) {
+        const span = btn.querySelector(".ag-dd-label");
+        if (span && span.textContent !== labelOf(sel)) span.textContent = labelOf(sel);
+        btn.disabled = sel.disabled;
+        btn.classList.toggle("ag-dd-disabled", sel.disabled);
+      }
+    };
+    const openMenu = (sel: HTMLSelectElement, btn: HTMLButtonElement) => {
+      if (openFor === sel) { closeMenu(); return; }
+      closeMenu();
+      openFor = sel;
+      menu = document.createElement("div");
+      menu.className = "ag-dd-menu";
+      menu.setAttribute("role", "listbox");
+      const rect = btn.getBoundingClientRect();
+      menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 300))}px`;
+      menu.style.top = `${Math.min(rect.bottom + 6, window.innerHeight - 340)}px`;
+      menu.style.minWidth = `${Math.max(rect.width, 220)}px`;
+      const options = [...sel.options];
+      if (options.length > 7) {
+        const search = document.createElement("input");
+        search.className = "ag-dd-search";
+        search.placeholder = "Search…";
+        search.setAttribute("aria-label", "Search options");
+        search.addEventListener("input", () => {
+          const q = search.value.toLowerCase();
+          menu?.querySelectorAll<HTMLButtonElement>(".ag-dd-option").forEach((el) => {
+            el.style.display = el.textContent?.toLowerCase().includes(q) ? "" : "none";
+          });
+        });
+        menu.appendChild(search);
+        window.setTimeout(() => search.focus(), 30);
+      }
+      const list = document.createElement("div");
+      list.className = "ag-dd-list";
+      options.forEach((opt) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = `ag-dd-option${opt.value === sel.value ? " ag-dd-on" : ""}`;
+        item.disabled = opt.disabled;
+        const main = document.createElement("span");
+        main.textContent = opt.textContent?.trim() || opt.value;
+        item.appendChild(main);
+        if (opt.dataset.sub) { const sub = document.createElement("small"); sub.textContent = opt.dataset.sub; item.appendChild(sub); }
+        if (opt.value === sel.value) { const tick = document.createElement("b"); tick.textContent = "✓"; item.appendChild(tick); }
+        item.addEventListener("click", () => {
+          const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")?.set;
+          setter?.call(sel, opt.value);
+          sel.dispatchEvent(new Event("input", { bubbles: true }));
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          sync(sel);
+          closeMenu();
+          btn.focus();
+        });
+        list.appendChild(item);
+      });
+      menu.appendChild(list);
+      document.body.appendChild(menu);
+    };
+    let seq = 0;
+    const enhance = (root: ParentNode) => {
+      root.querySelectorAll<HTMLSelectElement>("select:not([data-dd-id])").forEach((sel) => {
+        if (sel.closest(".ag-dd-menu")) return;
+        seq += 1;
+        sel.dataset.ddId = String(seq);
+        sel.classList.add("ag-dd-native");
+        sel.tabIndex = -1;
+        sel.setAttribute("aria-hidden", "true");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.for = sel.dataset.ddId;
+        btn.className = `ag-dd-btn ${sel.className.replace("ag-dd-native", "").trim()}`;
+        btn.setAttribute("aria-haspopup", "listbox");
+        btn.setAttribute("aria-label", sel.getAttribute("aria-label") || labelOf(sel));
+        const span = document.createElement("span");
+        span.className = "ag-dd-label";
+        span.textContent = labelOf(sel);
+        const chev = document.createElement("i");
+        chev.className = "ag-dd-chev";
+        chev.textContent = "⌄";
+        btn.append(span, chev);
+        btn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); openMenu(sel, btn); });
+        sel.after(btn);
+        sync(sel);
+      });
+      root.querySelectorAll<HTMLSelectElement>("select[data-dd-id]").forEach(sync);
+    };
+    enhance(document.body);
+    const observer = new MutationObserver(() => enhance(document.body));
+    observer.observe(document.body, { childList: true, subtree: true });
+    const timer = window.setInterval(() => document.querySelectorAll<HTMLSelectElement>("select[data-dd-id]").forEach(sync), 700);
+    const onDoc = (e: MouseEvent) => { if (menu && !menu.contains(e.target as Node)) closeMenu(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeMenu(); };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", closeMenu);
+    return () => { observer.disconnect(); window.clearInterval(timer); document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); window.removeEventListener("resize", closeMenu); closeMenu(); };
+  }, []);
+
   const ui = useMemo<Ui>(
     () => ({
       print: (doc) => setSheet(Array.isArray(doc) ? doc : [doc]),
@@ -160,21 +271,18 @@ export function AgriApp() {
     <div className="ag-app">
       <aside data-side-theme={theme} className={`ag-side ag-side-${theme} ${collapsed?"ag-side-collapsed":""} ${menuOpen ? "ag-side-open" : ""}`}>
         <div className="ag-brand">
-          <span className="ag-brand-mark" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
+          <span className="ag-brand-mark" aria-hidden="true"><Sprout size={21} /></span>
           <span className="ag-two">
             <b>AgriLedger</b>
-            <small>{text(shop?.shopName) || "Your shop"}</small>
+            <small>FERTILIZER SHOP ERP</small>
           </span>
+          <button className="ag-icon-btn ag-collapse-btn" aria-label="Collapse menu" title="Collapse menu" onClick={() => setCollapsed(!collapsed)}>
+            {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+          </button>
           <button className="ag-icon-btn ag-side-close" aria-label="Close menu" onClick={() => setMenuOpen(false)}>
             <X size={18} />
           </button>
         </div>
-
-        <button className="ag-collapse" aria-label="Collapse menu" onClick={()=>setCollapsed(!collapsed)}>{collapsed?<PanelLeftOpen size={17}/>:<><PanelLeftClose size={17}/><span>Collapse</span></>}</button>
         <nav aria-label="Screens">
           {[...SIDE_GROUPS, ...(allOpen?NAV.map(g=>({label:g.label||"Home",modules:g.modules.filter(id=>!SIDE_GROUPS.some(sg=>sg.modules.includes(id)))})).filter(g=>g.modules.length):[])].map((group) => (
             <div className="ag-nav-group" key={group.label}>
@@ -182,19 +290,23 @@ export function AgriApp() {
               {group.modules.filter(can).map((id) => { const module=moduleById(id); const Icon=module.icon; return (
                   <button key={id} title={module.title} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                     <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                    <span>{module.title}</span>{badges[id]>0&&<em>{badges[id]}</em>}
+                    <span>{SIDE_LABELS[id] || module.title}</span>{badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                   </button>);})}
             </div>))}
           <button className="ag-all-modules" onClick={()=>setAllOpen(!allOpen)}><span>{allOpen?"Hide all modules":"All modules"}</span><ChevronDown size={16}/></button>
         </nav>
 
         <div className="ag-side-foot">
-          <span className="ag-avatar">{text(shop?.owner).slice(0, 1) || "A"}</span>
-          <span className="ag-two ag-grow">
-            <b>{text(currentUser?.name) || text(shop?.owner) || "Shop owner"}</b>
-            <small>{text(currentUser?.role) || "Owner"}</small>
-          </span>
-          <select aria-label="Current staff" value={text(currentUser?.id)} onChange={(e) => { setUserId(e.target.value); try { window.localStorage.setItem("agriledger-user", e.target.value); } catch { /* ignore */ } notify("Staff switched"); }} style={{ maxWidth: 130 }}>
+          <div className="ag-owner-row">
+            <span className="ag-avatar ag-owner-avatar">{text(currentUser?.name || shop?.owner).slice(0, 1) || "A"}</span>
+            <span className="ag-two ag-grow">
+              <b>{text(currentUser?.name) || text(shop?.owner) || "Shop owner"}</b>
+              <small>{text(currentUser?.role) || "Owner"} · signed in</small>
+            </span>
+            <Lock size={15} className="ag-owner-icon" />
+            <button className="ag-icon-btn" title="Restore the sample data" aria-label="Restore the sample data" onClick={() => setConfirm({ title: "Restore the sample data?", body: "Everything you have entered in this browser is replaced by the sample shop.", action: "Restore", danger: true, onConfirm: () => { api.resetToSample(); notify("Sample data restored"); } })}><RefreshCw size={15} /></button>
+          </div>
+          <select aria-label="Current staff" className="ag-staff-select" value={text(currentUser?.id)} onChange={(e) => { setUserId(e.target.value); try { window.localStorage.setItem("agriledger-user", e.target.value); } catch { /* ignore */ } notify("Staff switched"); }}>
             {staff.map((u) => <option key={text(u.id)} value={text(u.id)}>{text(u.name)} · {text(u.role)}</option>)}
           </select>
           <button className="ag-icon-btn" title="Download backup (JSON)" aria-label="Download backup" onClick={() => {
@@ -214,8 +326,11 @@ export function AgriApp() {
             }} />
           </label>
           <div className="ag-theme">
-            <button className="ag-icon-btn" aria-label="Change side theme" title="Side theme" aria-expanded={themeOpen} onClick={() => setThemeOpen((open) => !open)}>
-              <Palette size={19} /><span className="ag-theme-label">Theme · {THEMES.find(t=>t.id===theme)?.label}</span>
+            <button className="ag-theme-card" aria-label="Change side theme" title="Side theme" aria-expanded={themeOpen} onClick={() => setThemeOpen((open) => !open)}>
+              <span className="ag-theme-palette"><Palette size={17} /></span>
+              <span className="ag-two ag-grow"><b>Theme</b><small>{THEMES.find(t=>t.id===theme)?.label}</small></span>
+              <span className="ag-theme-dots ag-theme-dots-col">{THEMES.find(t=>t.id===theme)?.dots.map(d=><i key={d} style={{background:d}}/>)}</span>
+              <ChevronDown size={16} />
             </button>
             {themeOpen && (
               <ul className="ag-theme-list"><li className="ag-theme-now">Now: {THEMES.find(t=>t.id===theme)?.label}</li>
@@ -236,31 +351,12 @@ export function AgriApp() {
               </ul>
             )}
           </div>
-          <button
-            className="ag-icon-btn"
-            title="Restore the sample data"
-            aria-label="Restore the sample data"
-            onClick={() =>
-              setConfirm({
-                title: "Restore the sample data?",
-                body: "Everything you have entered in this browser is replaced by the sample shop.",
-                action: "Restore",
-                danger: true,
-                onConfirm: () => {
-                  api.resetToSample();
-                  notify("Sample data restored");
-                },
-              })
-            }
-          >
-            <RotateCcw size={16} />
-          </button>
         </div>
       </aside>
       {menuOpen && <button className="ag-scrim ag-scrim-menu" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
 
       <div className="ag-main">
-        <header className="ag-top">
+        {activeId !== "dashboard" && <header className="ag-top">
           <button className="ag-icon-btn ag-menu-btn" aria-label="Open menu" onClick={() => setMenuOpen(true)}>
             <Menu size={20} />
           </button>
@@ -271,7 +367,7 @@ export function AgriApp() {
               <ShoppingCart size={17} /> <span>New sale</span>
             </button>
           )}
-        </header>
+        </header>}
 
         <main className="ag-content" ref={mainRef}>
           {!api.ready ? (
