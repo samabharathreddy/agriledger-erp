@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, CloudSun, Droplets, HandCoins, Landmark, LayoutGrid, MapPin, Minus, PackagePlus, Plus, Printer, RefreshCw, Search, ShoppingCart, Sprout, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, CloudSun, Droplets, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, Plus, Printer, RefreshCw, Search, ShoppingBag, Sprout, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
 import { SmallCalendar } from "./new-farmer";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, sum, text, todayIso, totalsOf, uid } from "./format";
@@ -369,13 +369,13 @@ export function Dashboard({ api, go }: ScreenProps) {
 
       <div className="ag-dashd-kpis">
         <button onClick={()=>go("sales-invoices")}>
-          <span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><ShoppingCart size={19} /></span>
+          <span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><ShoppingBag size={19} /></span>
           <small>TODAY COUNTER SALES</small><b>{money(daySales)}</b>
           <span className="ag-dashd-kpi-foot"><span>{dayInvoices.length} bills · avg {money(dayInvoices.length?daySales/dayInvoices.length:0)} / bill · {dayQty} qty</span><svg viewBox="0 0 72 28" aria-hidden="true"><polyline points={spark(last7Sales)} /></svg></span>
           <em>{daySales?"Counter active today":"No sales yet today"}</em>
         </button>
         <button onClick={()=>go("receipts")}>
-          <span className="ag-dashd-kpi-icon ag-dashd-kpi-blue"><Wallet size={19} /></span>
+          <span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Wallet size={19} /></span>
           <small>TODAY COLLECTIONS</small><b>{money(dayCollected)}</b>
           <span className="ag-dashd-kpi-foot"><span>Cash {money(dayCash)} · UPI {money(dayUpi)}</span><svg viewBox="0 0 72 28" aria-hidden="true"><polyline points={spark(last7Coll)} /></svg></span>
           <em>{dayCollected?"Collections received":"No collections yet"}</em>
@@ -387,7 +387,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <em>at the counter today</em>
         </button>
         <button onClick={()=>go("stock")}>
-          <span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><LayoutGrid size={19} /></span>
+          <span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Layers size={19} /></span>
           <small>STOCK VALUE (READY)</small><b>{moneyShort(stockValue)}</b>
           <span className="ag-dashd-kpi-foot"><span>{stockUnits} units · {products.length} products</span></span>
           <span className="ag-dashd-health"><i style={{width:`${healthy}%`}} /><small>{healthy}% healthy stock</small></span>

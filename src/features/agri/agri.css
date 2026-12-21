@@ -3624,3 +3624,64 @@ html,body{overscroll-behavior:none}
   .ag-muse-cashboxes{grid-template-columns:1fr}
   .ag-muse-table{display:block;overflow-x:auto}
 }
+
+/* Muse photo compare 2026-12-22: top bar ONE row at Bharath width (~1366),
+   hero Live Updated full, KPI peach icons. Overrides wrap rules above. */
+@media(min-width:761px){
+  .ag-dashd-top{flex-wrap:nowrap!important}
+  .ag-dashd-top>*{flex:none}
+  .ag-dashd-search{flex:1 1 140px!important;min-width:105px!important;max-width:190px!important}
+  .ag-dashd-pill,.ag-dashd-counter,.ag-dashd-purchase{white-space:nowrap}
+  .ag-dashd-updated{white-space:nowrap;flex:none}
+  .ag-dashd-hero-meta>*{flex:none}
+}
+@media(min-width:761px) and (max-width:1750px){
+  .ag-dashd-top{gap:8px!important}
+  .ag-dashd-shop{min-width:0!important}
+  .ag-dashd-shop h1{font-size:22px!important;white-space:nowrap}
+  .ag-dashd-shop p{font-size:12.5px!important;white-space:nowrap}
+  .ag-dashd-search{height:48px!important;max-width:175px!important;padding:0 13px!important}
+  .ag-dashd-search input{font-size:14px!important;min-width:0}
+  .ag-dashd-pill,.ag-dashd-counter,.ag-dashd-purchase{height:48px!important;padding:0 13px!important;font-size:14px!important;gap:6px!important}
+  .ag-dashd-bell{width:48px!important;height:48px!important}
+  .ag-dashd-quick{flex-wrap:nowrap!important}
+}
+@media(min-width:761px) and (max-width:1500px){
+  .ag-dashd-top{gap:6px!important}
+  .ag-dashd-shop h1{font-size:19.5px!important}
+  .ag-dashd-shop p{font-size:11.5px!important}
+  .ag-dashd-search{height:44px!important;min-width:92px!important;max-width:132px!important;padding:0 10px!important;gap:6px!important}
+  .ag-dashd-search input{font-size:13px!important}
+  .ag-dashd-pill,.ag-dashd-counter,.ag-dashd-purchase{height:44px!important;padding:0 10px!important;font-size:13px!important;gap:5px!important;border-radius:11px!important}
+  .ag-dashd-pill svg,.ag-dashd-counter svg,.ag-dashd-purchase svg{width:15px;height:15px}
+  .ag-dashd-bell{width:42px!important;height:44px!important;border-radius:11px!important}
+  .ag-dashd-quick{gap:8px!important;padding:10px 12px!important;min-height:60px}
+  .ag-dashd-quick button{height:40px;padding:0 16px!important;font-size:13.5px!important}
+  /* Hero: narrower forecast column so meta (Live Updated) fits full */
+  .ag-dashd-hero{grid-template-columns:minmax(0,1fr) 400px!important;gap:16px!important;padding:20px 20px 18px!important}
+  .ag-dashd-hero-meta{gap:8px!important}
+  .ag-dashd-live{height:30px;padding:0 6px 0 10px!important;font-size:11px!important}
+  .ag-dashd-live b{padding:3px 8px!important;font-size:11px}
+  .ag-dashd-place{height:32px;padding:0 11px!important;font-size:13px!important}
+  .ag-dashd-updated{font-size:12.5px!important}
+  .ag-dashd-refresh{height:32px;padding:0 11px!important;font-size:12.5px!important}
+  .ag-dashd-hero h2{font-size:34px!important;margin:14px 0 6px!important}
+  .ag-dashd-hero-sub{font-size:14.5px!important}
+  .ag-dashd-weather-row{margin-top:18px!important}
+  .ag-dashd-weather-row>span{padding:0 10px!important;gap:8px!important}
+  .ag-dashd-weather-row>span:first-child{padding-left:0!important}
+  .ag-dashd-weather-row>span>svg{width:36px!important;height:36px!important;padding:8px}
+  .ag-dashd-weather-row b{font-size:18px!important}
+  .ag-dashd-weather-row small{font-size:11.5px!important}
+  .ag-dashd-sun{margin-top:14px!important;font-size:13.5px!important}
+  .ag-dashd-forecast{gap:7px!important}
+  .ag-dashd-forecast>span{min-height:112px;padding:10px 2px 9px!important;border-radius:14px!important}
+  .ag-dashd-forecast small{font-size:11.5px!important}
+  .ag-dashd-forecast b{font-size:15px!important}
+  .ag-dashd-advisory{padding:12px 14px!important;font-size:14px!important;min-height:68px;gap:10px!important}
+  .ag-dashd-advisory>svg:first-child{width:36px!important;height:36px!important;padding:8px}
+}
+@media(max-width:760px){
+  .ag-dashd-top{flex-wrap:wrap!important}
+  .ag-dashd-hero-meta{flex-wrap:wrap!important}
+}
