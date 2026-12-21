@@ -1,5 +1,5 @@
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, BookOpen, CheckCircle2, Trophy, Target, Users } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappBillText, whatsappLink } from "./format";
 import { NewFarmerEntry, RangeCalendar } from "./new-farmer";
 import { InsideLedger } from "./inside-ledger";
@@ -667,6 +667,23 @@ export function Customers(props: PageProps) {
   const [firmMenu, setFirmMenu] = useState(false);
   const [newFirmName, setNewFirmName] = useState("");
   const [villageMore, setVillageMore] = useState(false);
+  const [villageMoreUp, setVillageMoreUp] = useState(false);
+  const villageMoreRef = useRef<HTMLSpanElement>(null);
+  const placeVillageMore = useCallback(() => {
+    const el = villageMoreRef.current; if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const menuH = 330;
+    // Near the top there is room below: open downward. Near the bottom,
+    // flip upward so the menu is never clipped by the viewport.
+    setVillageMoreUp(rect.bottom + menuH > window.innerHeight && rect.top > menuH);
+  }, []);
+  useEffect(() => {
+    if (!villageMore) return;
+    placeVillageMore();
+    window.addEventListener("resize", placeVillageMore);
+    window.addEventListener("scroll", placeVillageMore, true);
+    return () => { window.removeEventListener("resize", placeVillageMore); window.removeEventListener("scroll", placeVillageMore, true); };
+  }, [villageMore, placeVillageMore]);
   useEffect(() => { if (!villageMore) return; const key = (e: KeyboardEvent) => { if (e.key === "Escape") setVillageMore(false); }; const down = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest(".ag-fl-villagemorewrap")) setVillageMore(false); }; document.addEventListener("keydown", key); document.addEventListener("mousedown", down); return () => { document.removeEventListener("keydown", key); document.removeEventListener("mousedown", down); }; }, [villageMore]);
   const [villageSearch, setVillageSearch] = useState("");
   const [ledgerStatus, setLedgerStatus] = useState("All");
@@ -824,14 +841,61 @@ export function Customers(props: PageProps) {
   const seasonOf = (iso: string) => { const y = Number(iso.slice(0,4)), m = Number(iso.slice(5,7)); if (m >= 11) return `Rabi ${y}-${String(y+1).slice(2)}`; if (m <= 3) return `Rabi ${y-1}-${String(y).slice(2)}`; if (m <= 5) return `Summer ${y}`; return `Kharif ${y}`; };
   const trendSeasons = [...new Set([seasonOf(today), ...invoices, ...receiptsAll].map((r) => typeof r === "string" ? r : seasonOf(text(r.date))).filter((x) => !x.includes("NaN")))].sort().reverse();
   const inTrend = (iso: string) => (trendSeason === "All seasons" || seasonOf(iso) === trendSeason) && (!trendFrom || iso >= trendFrom) && (!trendTo || iso <= trendTo);
-  const trendInvoices = invoices.filter((r) => inTrend(text(r.date)));
-  const trendReceipts = receiptsAll.filter((r) => inTrend(text(r.date)));
+  // Same source as overview + farmer cards: named farmers only. Walk-in
+  // bills/receipts are excluded everywhere here, so trend, overview and
+  // cards reconcile instead of differing by the walk-in amount.
+  const namedNames = new Set(named.map((c) => text(c.name)));
+  const overviewBought = sum(named, (c) => bought.get(text(c.name)) ?? 0);
+  const overviewCollected = sum(named, (c) => paidMap.get(text(c.name)) ?? 0);
+  const trendInvoices = invoices.filter((r) => namedNames.has(text(r.customer)) && inTrend(text(r.date)));
+  const trendReceipts = receiptsAll.filter((r) => namedNames.has(text(r.customer)) && inTrend(text(r.date)));
   const trendTotal = sum(trendInvoices, (r) => totalsOf(r).total);
   const trendCollected = sum(trendReceipts, (r) => num(r.amount));
   const trendDue = Math.max(0, trendTotal - trendCollected);
-  const trendMonths = [...new Set([...trendInvoices, ...trendReceipts].map((r) => text(r.date).slice(0,7)).filter(Boolean))].sort().map((mk) => ({ mk, label: new Date(`${mk}-02`).toLocaleDateString("en-IN",{month:"short",year:"2-digit"}), collected: sum(trendReceipts.filter((r) => text(r.date).slice(0,7) === mk), (r) => num(r.amount)), billed: sum(trendInvoices.filter((r) => text(r.date).slice(0,7) === mk), (r) => totalsOf(r).total) }));
-  const trendMax = Math.max(1, ...trendMonths.flatMap((m) => [m.collected, m.billed]));
-  const trendPts = trendMonths.map((m,i) => `${trendMonths.length === 1 ? 50 : (i/(trendMonths.length-1))*100},${96-(m.collected/trendMax)*88}`).join(" "); const trendBilledPts = trendMonths.map((m,i) => `${trendMonths.length === 1 ? 50 : (i/(trendMonths.length-1))*100},${96-(m.billed/trendMax)*88}`).join(" ");
+  // Continuous month axis (zero months included) so the chart is never a
+  // flat/empty line: season months up to today, custom range months, or
+  // first-to-last data month for All seasons.
+  const monthKeys = (() => {
+    const keys: string[] = [];
+    const pushRange = (fromMk: string, toMk: string) => {
+      let [y, m] = fromMk.split("-").map(Number);
+      const [ey, em] = toMk.split("-").map(Number);
+      while ((y < ey || (y === ey && m <= em)) && keys.length < 24) {
+        keys.push(`${y}-${String(m).padStart(2, "0")}`);
+        m += 1; if (m > 12) { m = 1; y += 1; }
+      }
+    };
+    if (trendFrom || trendTo) {
+      const data = [...trendInvoices, ...trendReceipts].map((r) => text(r.date).slice(0, 7)).filter(Boolean).sort();
+      pushRange((trendFrom || data[0] || today).slice(0, 7), (trendTo || data[data.length - 1] || today).slice(0, 7));
+    } else if (trendSeason.startsWith("Rabi")) {
+      const y = Number(trendSeason.slice(5, 9));
+      const end = seasonOf(today) === trendSeason ? today.slice(0, 7) : `${y + 1}-03`;
+      pushRange(`${y}-11`, end);
+    } else if (trendSeason.startsWith("Kharif")) {
+      const y = Number(trendSeason.slice(7, 11));
+      pushRange(`${y}-06`, seasonOf(today) === trendSeason ? today.slice(0, 7) : `${y}-10`);
+    } else if (trendSeason.startsWith("Summer")) {
+      const y = Number(trendSeason.slice(7, 11));
+      pushRange(`${y}-04`, seasonOf(today) === trendSeason ? today.slice(0, 7) : `${y}-05`);
+    } else {
+      const data = [...trendInvoices, ...trendReceipts].map((r) => text(r.date).slice(0, 7)).filter(Boolean).sort();
+      if (data.length) pushRange(data[0], data[data.length - 1]);
+    }
+    return keys;
+  })();
+  const trendMonths = monthKeys.map((mk) => ({ mk, label: new Date(`${mk}-02`).toLocaleDateString("en-IN",{month:"short",year:"2-digit"}), collected: sum(trendReceipts.filter((r) => text(r.date).slice(0,7) === mk), (r) => num(r.amount)), billed: sum(trendInvoices.filter((r) => text(r.date).slice(0,7) === mk), (r) => totalsOf(r).total) }));
+  // Nice axis scale: round the peak up to a 1/2/5 step so gridlines land on
+  // readable amounts (e.g. peak 4,40,877 -> axis 0..5,00,000 in 1,25,000s
+  // is avoided; step 1,00,000, top 5,00,000).
+  const trendRawMax = Math.max(1, ...trendMonths.flatMap((m) => [m.collected, m.billed]));
+  const trendStep = (() => { const rough = trendRawMax / 4; const pow = Math.pow(10, Math.floor(Math.log10(rough))); const n = rough / pow; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * pow; })();
+  const trendMax = Math.ceil(trendRawMax / trendStep) * trendStep;
+  const trendTicks = Array.from({ length: Math.round(trendMax / trendStep) + 1 }, (_, i) => i * trendStep);
+  const trendX = (i: number) => trendMonths.length === 1 ? 50 : 4 + (i / (trendMonths.length - 1)) * 92;
+  const trendY = (v: number) => 96 - (v / trendMax) * 90;
+  const trendPts = trendMonths.map((m,i) => `${trendX(i)},${trendY(m.collected)}`).join(" ");
+  const trendBilledPts = trendMonths.map((m,i) => `${trendX(i)},${trendY(m.billed)}`).join(" ");
   const trendRate = trendTotal ? Math.round((trendCollected/trendTotal)*100) : 0;
   const overdue60 = ageing[2].value + ageing[3].value;
   const clearCount = named.filter((c) => num(c.balance) <= 0).length;
@@ -928,10 +992,10 @@ export function Customers(props: PageProps) {
             <section className="ag-fl-vd-overview" aria-label="Village dues overview">
               <header><span className="ag-fl-vd-home"><Building2 size={20} /></span><span className="ag-grow"><b>Village Dues Overview</b><small><MapPin size={12} /> {ledgerVillage === "All villages" ? "All villages" : ledgerVillage} · Updated today</small></span><span className="ag-fl-vd-live">● Live Ledger</span></header>
               <div className="ag-fl-vd-kpis">
-                <div className="ag-fl-kpi-total"><span className="ag-fl-vd-ic ag-fl-vd-ic-b">₹</span><small>TOTAL BOUGHT (ALL BILLS)</small><b>{money(sum(named,(c)=>bought.get(text(c.name))??0))}</b><em>{sum(named,(c)=>billCountMap.get(text(c.name))??0)} bills · all seasons, same as farmer cards</em></div>
-                <div className="ag-fl-kpi-collected"><span className="ag-fl-vd-ic ag-fl-vd-ic-g"><CheckCircle2 size={16} /></span><small>COLLECTED (RECEIPTS)</small><b>{money(sum(named,(c)=>paidMap.get(text(c.name))??0))}</b><em>same Paid as farmer cards</em></div>
+                <div className="ag-fl-kpi-total"><span className="ag-fl-vd-ic ag-fl-vd-ic-b">₹</span><small>TOTAL BOUGHT (ALL BILLS)</small><b>{money(overviewBought)}</b><em>{sum(named,(c)=>billCountMap.get(text(c.name))??0)} bills · all seasons, same as farmer cards</em></div>
+                <div className="ag-fl-kpi-collected"><span className="ag-fl-vd-ic ag-fl-vd-ic-g"><CheckCircle2 size={16} /></span><small>COLLECTED (RECEIPTS)</small><b>{money(overviewCollected)}</b><em>same Paid as farmer cards</em></div>
                 <div className="ag-fl-kpi-due"><span className="ag-fl-vd-ic ag-fl-vd-ic-o"><Clock3 size={16} /></span><small>DUE (INCL. CASH LENT)</small><b>{money(totalDue)}</b><em>{debtors.length} farmers owing · incl. cash lent {money(sum(named,(c)=>cashMap.get(text(c.name))??0))}</em></div>
-                <div className="ag-fl-kpi-rate"><span className="ag-fl-vd-ic ag-fl-vd-ic-v"><Target size={16} /></span><small>COLLECTION RATE</small><b>{(() => { const b = sum(named,(c)=>bought.get(text(c.name))??0); return b ? Math.round((sum(named,(c)=>paidMap.get(text(c.name))??0)/b)*100) : 100; })()}%</b><em>{named.length} farmers · {villages.length} villages</em></div>
+                <div className="ag-fl-kpi-rate"><span className="ag-fl-vd-ic ag-fl-vd-ic-v"><Target size={16} /></span><small>COLLECTION RATE</small><b>{overviewBought ? Math.round((overviewCollected/overviewBought)*100) : 100}%</b><em>{named.length} farmers · {villages.length} villages</em></div>
               </div>
               <section className="ag-fl-trend" aria-label="Collection trend">
                 <header><b>Collection Trend</b><span className="ag-fl-trend-views">{(["line","bars","lollipop","donut"] as const).map((v) => <button key={v} type="button" className={trendView===v?"ag-fl-chip-on":""} onClick={() => setTrendView(v)}>{v[0].toUpperCase()+v.slice(1)}</button>)}</span></header>
@@ -956,10 +1020,30 @@ export function Customers(props: PageProps) {
                 ) : trendView === "bars" ? (
                   <div className="ag-fl-trend-bars">{trendMonths.map((m) => <span key={m.mk} title={`${m.label}: collected ${money(m.collected)} of ${money(m.billed)}`}><i className="ag-fl-bar-billed" style={{height:`${Math.max(4,(m.billed/trendMax)*100)}%`}} /><i className="ag-fl-bar-collected" style={{height:`${Math.max(4,(m.collected/trendMax)*100)}%`}} /><small>{m.label}</small></span>)}</div>
                 ) : (
-                  <><svg className="ag-fl-trend-svg" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Monthly collected trend"><line x1="0" y1="96" x2="100" y2="96" stroke="currentColor" strokeWidth="0.5" opacity="0.35"/><polyline points={trendBilledPts} fill="none" stroke="var(--ag-info)" strokeWidth="2" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" /><polyline points={trendPts} fill="none" stroke="var(--ag-good)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />{trendMonths.map((m,i)=><circle key={m.mk} cx={trendMonths.length===1?50:(i/(trendMonths.length-1))*100} cy={96-(m.collected/trendMax)*88} r="1.8" fill="var(--ag-good)"><title>{m.label}: collected {money(m.collected)} of billed {money(m.billed)}</title></circle>)}</svg>
-                  <div className="ag-fl-trend-labels">{trendMonths.map((m) => <span key={m.mk}>{m.label}<b>{moneyShort(m.collected)}</b></span>)}</div></>
+                  <div className="ag-fl-trend-chart">
+                    <div className="ag-fl-trend-yaxis" aria-hidden="true">{[...trendTicks].reverse().map((t) => <span key={t}>{moneyShort(t)}</span>)}</div>
+                    <div className="ag-fl-trend-plot">
+                      <svg className="ag-fl-trend-svg" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Monthly billed and collected, axis 0 to ${money(trendMax)}`}>
+                        {trendTicks.map((t) => <line key={t} x1="0" y1={trendY(t)} x2="100" y2={trendY(t)} stroke="currentColor" strokeWidth="0.4" opacity={t === 0 ? 0.45 : 0.16} vectorEffect="non-scaling-stroke" />)}
+                        <polyline points={trendBilledPts} fill="none" stroke="var(--ag-info)" strokeWidth="2" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+                        <polyline points={trendPts} fill="none" stroke="var(--ag-good)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+                        {trendMonths.map((m,i)=><circle key={`b-${m.mk}`} cx={trendX(i)} cy={trendY(m.billed)} r="1.6" fill="var(--ag-info)"><title>{m.label}: billed {money(m.billed)}</title></circle>)}
+                        {trendMonths.map((m,i)=><circle key={`c-${m.mk}`} cx={trendX(i)} cy={trendY(m.collected)} r="1.8" fill="var(--ag-good)"><title>{m.label}: collected {money(m.collected)} of billed {money(m.billed)}</title></circle>)}
+                      </svg>
+                      <div className="ag-fl-trend-labels">{trendMonths.map((m) => <span key={m.mk}>{m.label}<b>{moneyShort(m.collected)}</b><small>of {moneyShort(m.billed)}</small></span>)}</div>
+                    </div>
+                  </div>
                 )}
-                <p className="ag-fl-meta"><i className="ag-fl-dot" style={{background:"var(--ag-good)"}} /> Collected · <i className="ag-fl-dot" style={{background:"var(--ag-info)"}} /> Billed · {trendSeason}{trendFrom||trendTo ? ` · ${trendFrom||"…"} to ${trendTo||"…"}` : ""}</p>
+                <p className="ag-fl-meta"><i className="ag-fl-dot" style={{background:"var(--ag-good)"}} /> Collected · <i className="ag-fl-dot" style={{background:"var(--ag-info)"}} /> Billed · {trendSeason}{trendFrom||trendTo ? ` · ${trendFrom||"…"} to ${trendTo||"…"}` : ""} · Named farmers only (Walk-in excluded, same as cards)</p>
+                <div className="ag-fl-trend-totals" aria-label="Collection trend totals">
+                  <span><small>Billed ({trendMonths.map((m) => m.label.split(" ")[0]).join(" + ") || trendSeason})</small><b>{money(trendTotal)}</b></span>
+                  <span><small>Collected</small><b>{money(trendCollected)}</b></span>
+                  <span><small>Due in period</small><b>{money(trendDue)}</b></span>
+                  <span><small>Collection rate</small><b>{trendRate}%</b></span>
+                </div>
+                <p className="ag-fl-meta ag-fl-trend-recon">{trendSeason === "All seasons" && !trendFrom && !trendTo
+                  ? <>Matches overview &amp; farmer cards exactly: Bought {money(overviewBought)} · Collected {money(overviewCollected)}.</>
+                  : <>Overview &amp; farmer cards are all seasons: Bought {money(overviewBought)} · Collected {money(overviewCollected)}. Difference is other periods: Bought {money(overviewBought - trendTotal)} · Collected {money(overviewCollected - trendCollected)}. Trend + difference = overview.</>}</p>
               </section>
             </section>
           </div>
@@ -969,10 +1053,10 @@ export function Customers(props: PageProps) {
             {ledgerVillage !== "All villages" && !villageFull.slice(0, 5).some((r) => r.village === ledgerVillage) && (
               <button className="ag-fl-chip-on" onClick={() => setLedgerVillage("All villages")}><MapPin size={14} /> {ledgerVillage} ✕</button>)}
             {villageFull.length > 0 && (
-              <span className="ag-fl-villagemorewrap">
+              <span className="ag-fl-villagemorewrap" ref={villageMoreRef}>
                 <button type="button" onClick={() => setVillageMore((v) => !v)}>{villageFull.length > 5 ? `+${villageFull.length - 5} More` : "More"} <ChevronDown size={14} /></button>
                 {villageMore && (
-                  <span className="ag-fl-villagemore">
+                  <span className={`ag-fl-villagemore${villageMoreUp ? " ag-fl-villagemore-up" : ""}`}>
                     <label className="ag-fl-search"><Search size={14} /><input value={villageSearch} onChange={(e) => setVillageSearch(e.target.value)} placeholder="Search village..." /></label>
                     <span className="ag-fl-villagelist">
                       {villageFull.slice(5).filter((r) => r.village.toLowerCase().includes(villageSearch.trim().toLowerCase())).map((row) => (
