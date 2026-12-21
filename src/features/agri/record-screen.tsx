@@ -360,6 +360,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
   /** Click a column heading to sort by it; click again to reverse. */
   const [sort, setSort] = useState<{ key: string; down: boolean } | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Row | null>(null);
+  const [seasonSel, setSeasonSel] = useState("Rabi 2026-27");
   const [productTab, setProductTab] = useState<"Overview" | "Manufacturers & Batches" | "Transactions">("Overview");
 
   // Opened from a shortcut elsewhere (for example "Receive payment" on an invoice).
@@ -387,6 +388,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     const list = rows.filter((row) => {
       if (filter && !filter(row)) return false;
       if (module.tabs && tab !== "All" && text(row[module.tabs.key]) !== tab) return false;
+      if (["purchase-bills","e-invoices"].includes(module.id) && seasonSel !== "All seasons" && row.date) { const d=text(row.date); const y=Number(d.slice(0,4)),m=Number(d.slice(5,7)); const sn=m>=11?`Rabi ${y}-${String(y+1).slice(2)}`:m<=3?`Rabi ${y-1}-${String(y).slice(2)}`:`Kharif ${y}`; if (sn!==seasonSel) return false; }
       if (!needle) return true;
       return searchKeys.some((key) => text(row[key]).toLowerCase().includes(needle));
     });
@@ -406,7 +408,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     }
     const expiryKey = columns.find((column) => column.kind === "expiry")?.key;
     return expiryKey ? [...list].sort((a, b) => daysUntil(a[expiryKey]) - daysUntil(b[expiryKey])) : list;
-  }, [rows, query, tab, module.tabs, searchKeys, columns, filter, sort]);
+  }, [rows, query, tab, module.tabs, module.id, seasonSel, searchKeys, columns, filter, sort]);
 
   // Tab counts follow the outer filter, so "Paid 12" means 12 in the chosen period.
   const scoped = filter ? rows.filter(filter) : rows;
@@ -533,6 +535,15 @@ export function RecordsScreen(props: RecordsScreenProps) {
         </button>
       </header>
 
+      {["purchase-bills","e-invoices","shop","whatsapp-queue"].includes(module.id) && (
+        <section className="ag-designed-banner">
+          <div><b>{module.id==="purchase-bills"?"Purchase & Suppliers":module.id==="e-invoices"?"G-Invoice · Shop to Shop":module.id==="shop"?"Shop Profile":"WhatsApp Queue"}</b>
+          <small>{module.id==="purchase-bills"?"Product search, batch, expiry and GST on every purchase line.":module.id==="e-invoices"?"Generate IRN, save Ack and e-Way details.":module.id==="shop"?"Logo, bank QR and print preview for every bill.":"Templates and queue ready. API connects later — messages stay queued."}</small></div>
+          {["purchase-bills","e-invoices"].includes(module.id) && <label>Season <select aria-label="Season" value={seasonSel} onChange={(e)=>setSeasonSel(e.target.value)}><option>Rabi 2026-27</option><option>Kharif 2026</option><option>All seasons</option></select></label>}
+          {module.id==="e-invoices" && <button className="ag-btn ag-btn-primary" onClick={()=>{const r=filtered[0]; if(!r){notify("Add a G-Invoice first");return;} api.update("e-invoices",{...r,irn:text(r.irn)||`IRN-${Date.now().toString(36).toUpperCase()}`,status:"IRN generated"},"IRN generated"); notify("IRN generated and saved");}}>Generate IRN</button>}
+          {module.id==="whatsapp-queue" && <><button className="ag-btn ag-btn-primary" onClick={()=>notify("WhatsApp API not connected yet — messages stay in queue")}>Send queued</button><button className="ag-btn ag-btn-soft" onClick={()=>notify("Retry queued — API connects later")}>Retry failed</button></>}
+          {module.id==="shop" && <button className="ag-btn ag-btn-soft" onClick={()=>notify("Print preview is in any bill Print — 4 designs there")}>Print preview</button>}
+        </section>)}
       {above ?? (module.stats && <Stats stats={module.stats(rows, api.store)} />)}
 
       <section className="ag-card ag-table-card">

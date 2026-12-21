@@ -56,10 +56,10 @@ const SIDE_GROUPS=[
 ];
 const ALL_MODULE_GROUPS=[
  {label:"SALES",modules:["new-sale","estimates","sales-returns","receipts"]},
- {label:"STOCK & PURCHASE",modules:["products","purchase-orders","goods-receipts","purchase-returns","suppliers","stock-adjustments"]},
+ {label:"PURCHASE & PRODUCTS",modules:["products","purchase-orders","goods-receipts","purchase-returns","suppliers","stock-adjustments"]},
  {label:"MONEY",modules:["cash-advances","season","supplier-payments","expenses","cashbook","whatsapp-queue"]},
  {label:"COMPLIANCE & REPORTS",modules:["e-invoices","licences","gst"]},
- {label:"SETUP",modules:["users","brands","tax-rates","tax-settings"]},
+ {label:"MORE SETUP",modules:["users","brands","tax-rates","tax-settings"]},
 ];
 const SIDE_LABELS:Record<string,string>={dashboard:"Dashboard","sales-invoices":"Counter Sales",customers:"Farmers Ledger",dues:"Village Dues",stock:"Inventory / Stock","purchase-bills":"Purchase & Suppliers",batches:"Expiry Watch",reports:"Reports",shop:"Shop Profile",settings:"Settings","new-sale":"Sale Bill","e-invoices":"G-Invoice","whatsapp-queue":"WhatsApp","customers2":""};
 const NAV_COLORS:Record<string,string>={dashboard:"darkcyan","new-sale":"orangered","sales-invoices":"orangered",customers:"green",dues:"red",stock:"royalblue",products:"darkcyan",batches:"darkorange","purchase-bills":"blueviolet",suppliers:"darkorchid",cashbook:"seagreen",gst:"indigo",reports:"slateblue",licences:"darkgoldenrod",shop:"seagreen",settings:"slategray","estimates":"teal","sales-returns":"violet","receipts":"seagreen","purchase-orders":"indigo","goods-receipts":"darkcyan","purchase-returns":"crimson","suppliers":"darkorchid","stock-adjustments":"slateblue","cash-advances":"darkgoldenrod","season":"forestgreen","supplier-payments":"chocolate","expenses":"firebrick","whatsapp-queue":"seagreen","e-invoices":"royalblue","users":"steelblue","brands":"mediumvioletred","tax-rates":"darkslateblue","tax-settings":"darkslategray"};
@@ -110,6 +110,7 @@ export function AgriApp() {
     // A new visit number remounts the screen, so a prefilled form always opens fresh.
     setVisit((count) => count + 1);
     setMenuOpen(false);
+    setThemeOpen(false);
     mainRef.current?.scrollTo({ top: 0 });
   }, []);
 
@@ -249,6 +250,7 @@ export function AgriApp() {
     return () => { observer.disconnect(); window.clearInterval(timer); document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); window.removeEventListener("resize", closeMenu); closeMenu(); };
   }, []);
 
+  useEffect(()=>{if(!themeOpen)return;const down=(e:MouseEvent)=>{if(!(e.target as HTMLElement).closest(".ag-theme"))setThemeOpen(false)};const key=(e:KeyboardEvent)=>{if(e.key==="Escape")setThemeOpen(false)};document.addEventListener("mousedown",down);document.addEventListener("keydown",key);return()=>{document.removeEventListener("mousedown",down);document.removeEventListener("keydown",key)}},[themeOpen]);
   const ui = useMemo<Ui>(
     () => ({
       print: (doc) => setSheet(Array.isArray(doc) ? doc : [doc]),
@@ -342,7 +344,7 @@ export function AgriApp() {
                     <button
                       className={theme === option.id ? "ag-on" : ""}
                       onClick={() => {
-                        setTheme(option.id);
+                        setTheme(option.id); setThemeOpen(false);
                       }}
                     >
                       <span className="ag-theme-dots">{option.dots.map(d=><i key={d} style={{background:d}}/>)}</span>

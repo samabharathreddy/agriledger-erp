@@ -7,6 +7,7 @@ import type { PrintDoc } from "./print";
 import type { ScreenProps } from "./shell";
 import type { Line, Row } from "./types";
 import { Empty, Modal, productSubline } from "./ui";
+import { NewFarmerEntry } from "./new-farmer";
 
 /** One row of a bill while it is being typed. */
 interface Item {
@@ -164,7 +165,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   // while the popup is open.
   const [shareOpen, setShareOpen] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
-  const [adding, setAdding] = useState<{ name: string; phone: string; village: string; type: string } | null>(null);
+  const [adding, setAdding] = useState(false);
   const [saleTheme, setSaleTheme] = useState<SaleTheme>(() => {
     try { const saved = window.localStorage.getItem("agriledger-sale-theme"); return saved === "classic" ? "kisansale" : SALE_THEMES.some((t) => t.id === saved) ? (saved as SaleTheme) : "kisansale"; } catch { return "kisansale"; }
   });
@@ -522,16 +523,6 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   };
   keys.current = { save, newBill };
 
-  const saveCustomer = () => {
-    if (!adding || !adding.name.trim()) return;
-    const existing = customers.find((c) => text(c.name).toLowerCase() === adding.name.trim().toLowerCase());
-    if (!existing) {
-      api.create("customers", { id: uid(), name: adding.name.trim(), phone: adding.phone.trim(), village: adding.village.trim(), type: adding.type, creditLimit: 0, creditDays: 0, balance: 0, status: "Active" });
-      notify(`${adding.name.trim()} added`);
-    }
-    set({ customer: existing ? text(existing.name) : adding.name.trim() });
-    setAdding(null);
-  };
 
   const tabTotal = (entry: Bill) => {
     const g = grossOf(entry.items);
@@ -543,6 +534,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const shopTitle = /venkateswara/i.test(text(shop?.name)) ? "SRI VENKATESWARA FERTILIZER AND PESTICIDES AND SEEDS" : (text(shop?.name) || "SRI VENKATESWARA FERTILIZER AND PESTICIDES AND SEEDS").toUpperCase();
   const shareText = [`*${shopTitle}*`,`Namaste ${bill.customer},`,`Bill: *${seasonPrefix}* · ${date(bill.date)}`,...items.map((i,x)=>`${x+1}. ${i.product}${i.batch?` (${i.batch})`:""} × ${num(i.qty)} = ${money(num(i.qty)*num(i.price))}`),`Current bill: *${money(total)}*`,num(party?.balance)>0?`Previous amount: ${money(party?.balance)}\nTotal amount: *${money(num(party?.balance)+total)}*`:"",balance>0?`Balance due: *${money(balance)}*`:"Paid in full ✅","Thank you 🙏"].filter(Boolean).join("\n");
 
+  if (adding) return <NewFarmerEntry api={api} go={go} notify={notify} ui={ui} firmId="main" shopName={text(shop?.shopName) || "Sri Venkateswara Agro"} onBack={() => setAdding(false)} onSaved={(row) => { setAdding(false); set({ customer: text(row.name), phone: text(row.phone), billTo: "" }); }} />;
   return (
     <div className={`ag-sb ag-bl ag-bl-theme-${saleTheme} ag-bl-kisan`}>
       {/* ---------- Open bills ---------- */}
@@ -645,7 +637,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                       <span className="ag-bl-farmer-avatar">W</span>
                       <span className="ag-bl-farmer-meta"><b>Walk-in customer</b><small>Counter sale, no ledger</small></span>
                     </button>
-                    {customers
+                    {customers.filter((c) => text(c.name) !== "Walk-in customer")
                       .filter((c) => {
                         const needle = farmerQuery.trim().toLowerCase();
                         return !needle || [c.name, c.phone, c.village].some((v) => text(v).toLowerCase().includes(needle));
@@ -671,7 +663,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                   </div>
                 ) : null}
               </div>
-              <button className="ag-btn ag-btn-outline ag-btn-icon" title="Add a new customer" aria-label="Add a new customer" onClick={() => setAdding({ name: "", phone: "", village: "", type: "Farmer" })}>
+              <button className="ag-btn ag-btn-outline ag-btn-icon" title="Add a new customer" aria-label="Add a new customer" onClick={() => { setFarmerOpen(false); setFinderOpen(false); setAdding(true); }}>
                 <UserPlus size={17} />
               </button>
             </div>
@@ -1372,46 +1364,6 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         );
       })()}
 
-      {adding && (
-        <Modal
-          title="Add a new customer"
-          onClose={() => setAdding(null)}
-          footer={
-            <>
-              <button className="ag-btn ag-btn-cancel" onClick={() => setAdding(null)}>
-                Cancel
-              </button>
-              <button className="ag-btn ag-btn-primary" disabled={!adding.name.trim()} onClick={saveCustomer}>
-                Save customer
-              </button>
-            </>
-          }
-        >
-          <div className="ag-sb-newcust">
-            <label>
-              <span>Full name</span>
-              <input autoFocus value={adding.name} onChange={(event) => setAdding({ ...adding, name: event.target.value })} />
-            </label>
-            <label>
-              <span>Mobile number</span>
-              <input type="tel" value={adding.phone} onChange={(event) => setAdding({ ...adding, phone: event.target.value })} />
-            </label>
-            <label>
-              <span>Village or town</span>
-              <input value={adding.village} onChange={(event) => setAdding({ ...adding, village: event.target.value })} />
-            </label>
-            <label>
-              <span>Type</span>
-              <select value={adding.type} onChange={(event) => setAdding({ ...adding, type: event.target.value })}>
-                <option>Farmer</option>
-                <option>Retail customer</option>
-                <option>Dealer</option>
-              </select>
-            </label>
-            <p>Photo, Aadhaar, credit limit and farm details can be added later under Customers and farmers.</p>
-          </div>
-        </Modal>
-      )}
     </div>
   );
 }

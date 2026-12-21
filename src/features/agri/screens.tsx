@@ -182,7 +182,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const stockValue=sum(products,p=>num(p.stock)*num(p.purchasePrice));
   const healthy=products.length?Math.round(products.filter(p=>num(p.stock)>num(p.reorder)).length/products.length*100):0;
   const expiring30=batches.filter(b=>num(b.qty)>0&&daysUntil(b.expiryDate)>=0&&daysUntil(b.expiryDate)<=30);
-  const greeting=new Date().getHours()<12?"Good morning":new Date().getHours()<17?"Good afternoon":"Good evening";
+  const istHour=Number(new Intl.DateTimeFormat("en-GB",{hour:"numeric",hour12:false,timeZone:"Asia/Kolkata"}).format(new Date())); const greeting=istHour<5?"Good night":istHour<12?"Good morning":istHour<17?"Good afternoon":istHour<21?"Good evening":"Good night";
   const dashTokens=dashQuery.toLowerCase().split(/\s+/).filter(Boolean);
   const dashMatch=(hay:string)=>{const h=hay.toLowerCase().replace(/\s+/g," ");const flat=h.replace(/\s/g,"");return dashTokens.every(t=>h.includes(t)||flat.includes(t))};
   const searchHits=dashTokens.length?[...customers.filter(c=>dashMatch(`${text(c.name)} ${text(c.village)} ${text(c.phone)}`)).slice(0,4).map(c=>({label:text(c.name),sub:`Farmer · ${text(c.village)}`,to:"customers"})),...invoices.filter(r=>dashMatch(`${text(r.no)} ${text(r.customer)}`)).slice(0,4).map(r=>({label:text(r.no),sub:`Bill · ${text(r.customer)} · ${money(totalsOf(r).total)}`,to:"sales-invoices"}))]:[];
@@ -247,7 +247,6 @@ export function Dashboard({ api, go }: ScreenProps) {
         <button onClick={()=>go("products",true)}>Add Product</button>
         <button onClick={()=>go("expenses",true)}>Add Expense</button>
         <button onClick={()=>go("reports")}>Day Report</button>
-        <span className="ag-dashd-saved" title="Saved" />
       </div>
 
       <section className="ag-dashd-hero">
@@ -331,7 +330,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <ol className="ag-stages">{["Sowing","Vegetative","Flowering","Harvest"].map((st,i)=><li key={st} className={seasonDone>=i*25?"ag-on":""}>{st}</li>)}</ol>
           <small>Next action: push Urea + DAP for top-dress where soil is dry.</small></section>
         <section className="ag-card"><header className="ag-card-head"><h2>Crop-wise Sales</h2><div className="ag-segment">{(["donut","bars","trend","top"] as const).map(v=><label key={v} className={cropView===v?"ag-on":""}><input type="radio" name="crop-view" checked={cropView===v} onChange={()=>setCropView(v)}/>{v}</label>)}</div></header>
-          {cropView==="donut"&&<div className="ag-donut" style={{background:`conic-gradient(${donut})`}}><span><b>{moneyShort(catSum)}</b><small>season</small></span></div>}
+          {cropView==="donut"&&<><div className="ag-donut" style={{background:`conic-gradient(${donut})`}}><span><b>{moneyShort(catSum)}</b><small>season</small></span></div><ul className="ag-donut-legend">{catRows.map((r,i)=><li key={r.cat}><i style={{background:catVars[i%4]}}/><span>{r.cat}</span><b>{catSum?Math.round(r.value/catSum*100):0}%</b></li>)}</ul></>}
           {cropView!=="donut"&&<ul className="ag-split">{catRows.map((r,i)=><li key={r.cat}><span><b>{r.cat}</b><small>{Math.round(r.value/catSum*100)}%</small></span><span className="ag-meter ag-meter-primary"><i style={{width:`${r.value/catSum*100}%`,background:catVars[i%4]}}/></span><b className="ag-num">{moneyShort(r.value)}</b></li>)}</ul>}</section>
         <section className="ag-card ag-village-dues-card"><header className="ag-card-head"><h2>Village Dues</h2><span className="ag-count">{villages.length}</span></header>
           {villages.length===0?<Empty title="No customer owes you" />:<ul className="ag-split">{villages.map(([village,v])=>(

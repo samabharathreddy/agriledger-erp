@@ -509,7 +509,7 @@ function CollectModal(props: ScreenProps & { customer: Row; allocs: BillAlloc[];
 }
 
 function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAlloc[]; receipts: Row[]; receiptSplit: Map<string, { no: string; amount: number }[]>; opening: number; onClose: () => void }) {
-  const { ui, customer, allocs, receipts, receiptSplit, onClose } = props;
+  const { ui, customer, allocs, receipts, receiptSplit, opening, onClose } = props;
   const [opts, setOpts] = useState<PrintOpts>(() => {
     try { const saved = JSON.parse(window.localStorage.getItem(PRINT_KEY) ?? "null") as PrintOpts | null; return saved ? { ...defaultPrintOpts(), ...saved } : defaultPrintOpts(); } catch { return defaultPrintOpts(); }
   });
@@ -531,12 +531,13 @@ function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAl
   const totalPaid = sum(bills as unknown as Row[], (r) => num((r as unknown as BillAlloc).allocated));
   const totalPending = sum(bills as unknown as Row[], (r) => num((r as unknown as BillAlloc).pending));
   const totalInterest = bills.reduce((s, a) => s + interestOf(a), 0);
-  const payable = totalPending + totalInterest;
+  const openingDue = opts.scope === "paid" ? 0 : Math.max(0, opening); const payable = totalPending + openingDue + totalInterest;
   const itemRows = bills.reduce((s, a) => s + (opts.itemWise ? linesOf(a.bill).length : 0) + 1, 0) + (opts.payments ? receipts.length + 1 : 0);
   const pages = Math.max(1, Math.ceil(itemRows / 34));
 
   const print = () => {
     const rows: string[][] = [];
+    if (openingDue > 0) rows.push(["", "Opening / carried-forward balance", "", "", money(openingDue), "", money(openingDue)]);
     bills.forEach((a) => {
       const status = a.pending <= 0 ? "PAID" : a.allocated > 0 ? "PART PAID" : "PENDING";
       rows.push([date(a.bill.date), `Bill ${text(a.bill.no)} — ${status}`, "", "", money(a.total), money(a.allocated), money(a.pending)]);
@@ -563,7 +564,7 @@ function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAl
         foot: ["", "Total", "", "", money(totalBilled), money(totalPaid), money(totalPending)],
       },
       total: payable,
-      note: `Summary: Total billed ${money(totalBilled)} − Paid ${money(totalPaid)} (oldest bill first) = Pending ${money(totalPending)} + Interest ${money(totalInterest)} = Total to pay ${money(payable)}. ${inWords(payable)}.`,
+      note: `Summary: Opening balance ${money(openingDue)} + Total billed ${money(totalBilled)} − Paid ${money(totalPaid)} (oldest bill first) = Pending ${money(totalPending + openingDue)} + Interest ${money(totalInterest)} = Total to pay ${money(payable)}. ${inWords(payable)}.`,
       receiver: "Farmer signature",
     };
     ui.print(doc);
@@ -608,7 +609,7 @@ function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAl
           <ul>
             <li><span>Total billed</span><b>{money(totalBilled)}</b></li>
             <li><span>Paid (oldest bill first)</span><b>− {money(totalPaid)}</b></li>
-            <li><span>Pending (carries to next crop)</span><b>{money(totalPending)}</b></li>
+            <li><span>Opening balance</span><b>+ {money(openingDue)}</b></li><li><span>Pending (carries to next crop)</span><b>{money(totalPending + openingDue)}</b></li>
             <li><span>Interest</span><b>+ {money(totalInterest)}</b></li>
             <li><span>Total to pay</span><b>{money(payable)}</b></li>
           </ul>

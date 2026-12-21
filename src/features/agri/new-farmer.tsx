@@ -265,11 +265,10 @@ export function NewFarmerEntry({ api, go, notify, customer, firmId, shopName, on
       <select value={form[key]} onChange={(e) => set(key, e.target.value)}>{options.map((o) => <option key={o}>{o}</option>)}</select>
     </label>
   );
-  const qrCells = useMemo(() => {
-    const seed = `${form.name}|${form.phone}|${form.village}`;
-    let h = 2166136261;
-    return Array.from({ length: 121 }, (_, i) => { h = Math.imul(h ^ seed.charCodeAt(i % Math.max(1, seed.length)), 16777619); return (h >>> 8) % 2 === 0; });
-  }, [form.name, form.phone, form.village]);
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(`AgriLedger Farmer ID
+Name: ${form.name || "Farmer"}
+Phone: ${form.phone}
+Village: ${form.village}`)}`;
   const existing = (api.store.customers ?? []).filter((c) => c.name !== "Walk-in customer" && c.id !== customer?.id);
 
   return (
@@ -501,7 +500,7 @@ export function NewFarmerEntry({ api, go, notify, customer, firmId, shopName, on
                 <small>{form.phone ? `+91 ${phoneFmt(form.phone)}` : "Mobile not added"}</small>
                 <small>{form.landAcres || 0} {form.landUnit}{crops.length ? ` · ${crops.slice(0, 2).join(", ")}` : ""}</small>
               </div>
-              <span className="ag-nf-qrwrap"><span className="ag-nf-qr" aria-hidden="true">{qrCells.map((on, i) => <i key={i} className={on ? "ag-nf-qr-on" : ""} />)}</span><small>Scan ID</small></span>
+              <span className="ag-nf-qrwrap"><img className="ag-nf-qrimg" src={qrUrl} alt="Farmer ID QR code" width={64} height={64} /><small>Scan ID</small></span>
             </div>
           </section>
           <section className="ag-nf-card ag-nf-strength">

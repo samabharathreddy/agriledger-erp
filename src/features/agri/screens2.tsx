@@ -716,7 +716,7 @@ export function Customers(props: PageProps) {
   const topBuyers = [...named].sort((a, b) => (bought.get(text(b.name)) ?? 0) - (bought.get(text(a.name)) ?? 0)).filter((c) => bought.get(text(c.name)));
   const active = named.filter((c) => invoices.some((r) => r.customer === c.name && daysUntil(r.date, today) >= -30)).length;
   const overLimit = named.filter((c) => num(c.creditLimit) > 0 && num(c.balance) > num(c.creditLimit)).length;
-  const totalDue = sum(named, (c) => num(c.balance));
+  const totalDue = sum(named, (c) => Math.max(0, num(c.balance)));
   const villages = [...new Set(named.map((c) => text(c.village)).filter(Boolean))].sort();
   const villageDues = villages.map((village) => ({ village, due: sum(named.filter((c) => text(c.village) === village), (c) => num(c.balance)), count: named.filter((c) => text(c.village) === village && num(c.balance) > 0).length })).sort((a, b) => b.due - a.due);
   const ledgerRows = [...named]
@@ -811,7 +811,7 @@ export function Customers(props: PageProps) {
   const clearCount = named.filter((c) => num(c.balance) <= 0).length;
   const lastPaidOf = (c: Row) => [...receiptsAll.filter((r) => r.customer === c.name)].sort((a, b) => (text(a.date) < text(b.date) ? 1 : -1))[0];
   const dueAgeOf = (c: Row) => { const rows = invoices.filter((r) => r.customer === c.name && dueOf(r) > 0); return rows.length ? Math.max(...rows.map((r) => -daysUntil(r.date, today))) : 0; };
-  const agePill = (c: Row) => { const a = dueAgeOf(c); return num(c.balance) <= 0 ? <span className="ag-fl-pill ag-fl-pill-ok">Cleared</span> : <span className={`ag-fl-pill ${a > 60 ? "ag-fl-pill-bad" : a > 30 ? "ag-fl-pill-warn" : "ag-fl-pill-ok"}`}>{a} days overdue</span>; };
+  const agePill = (c: Row) => { const a = dueAgeOf(c); if (num(c.balance) <= 0) return <span className="ag-fl-pill ag-fl-pill-ok">Cleared</span>; if (a <= 0) return <span className="ag-fl-pill ag-fl-pill-warn">Due now</span>; return <span className={`ag-fl-pill ${a > 60 ? "ag-fl-pill-bad" : a > 30 ? "ag-fl-pill-warn" : "ag-fl-pill-warn"}`}>{a} {a === 1 ? "day" : "days"} overdue</span>; };
   const villageFull = villageDues.map((row) => { const billedV = sum(named.filter((c) => text(c.village) === row.village), (c) => bought.get(text(c.name)) ?? 0); const collectedV = Math.max(0, billedV - row.due); return { ...row, billed: billedV, collected: collectedV, pct: billedV ? Math.round((collectedV / billedV) * 100) : 100, farmers: named.filter((c) => text(c.village) === row.village).length }; });
   const ageingTotal = Math.max(1, sum(ageing, (b) => b.value));
   const ageingColors = ["var(--ag-good)", "var(--ag-warn)", "var(--ag-pesticide)", "var(--ag-bad)"];

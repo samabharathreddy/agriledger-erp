@@ -3080,3 +3080,33 @@ html,body{overscroll-behavior:none}
   .ag-il-money { border-left: 0; padding-left: 0; }
   .ag-il-search { margin-left: 0; max-width: none; }
 }
+
+/* URL vs Space compare fixes 2026-12-22 */
+.ag-dashd-hero{min-height:0!important;padding:18px 22px!important}
+.ag-dashd-hero h2{font-size:clamp(24px,2.4vw,34px)!important;margin:6px 0 2px!important}
+.ag-dashd-weather-row{margin-top:10px!important}
+.ag-three-col.ag-final-row{align-items:stretch}
+.ag-three-col.ag-final-row>.ag-card{height:100%;display:flex;flex-direction:column}
+.ag-donut-legend{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:5px}
+.ag-donut-legend li{display:flex;align-items:center;gap:8px}
+.ag-donut-legend i{width:11px;height:11px;border-radius:3px;flex:0 0 auto}
+.ag-donut-legend span{flex:1;white-space:normal;overflow:visible;text-overflow:clip}
+.ag-village-dues-card .ag-split b,.ag-village-dues-card .ag-split span{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+.ag-sales-kpis,.ag-fl-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;overflow:visible}
+.ag-sales-kpis>*,.ag-fl-kpis>*{min-width:0;overflow:hidden}
+.ag-fl-headbar{flex-wrap:nowrap}
+.ag-fl-bell{margin-left:auto;order:99;flex:0 0 auto}
+.ag-fl-card b,.ag-fl-card small,.ag-fl-rankrow b,.ag-fl-rankrow small{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+.ag-fl-pill{white-space:nowrap;flex:0 0 auto}
+.ag-fl-wa{width:34px!important;height:34px!important;min-width:34px;padding:0!important;border-radius:50%!important}
+.ag-il-summary,.ag-il-head{padding-top:10px!important;padding-bottom:10px!important}
+.ag-bl-productlist li,.ag-bl-productlist small{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+.ag-bl-items th,.ag-bl-items td{white-space:nowrap}
+.ag-bl-items-wrap,.ag-bl-tablewrap{overflow-x:auto}
+.ag-bl-theme-kisanstore .ag-bl-head{grid-template-columns:1.2fr .8fr}
+.ag-bl-theme-kisan-cream .ag-bl-head,.ag-bl-theme-combined .ag-bl-head{border-radius:18px}
+.ag-bl-theme-kisan-teal .ag-bl-tabs{border-radius:14px 14px 0 0}
+@media(max-width:1100px){.ag-sales-kpis,.ag-fl-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ag-fl-headbar{flex-wrap:wrap}.ag-fl-bell{order:0;margin-left:0}}
+.ag-designed-banner{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:linear-gradient(120deg,#07332e,#0b5a4a);color:#fff;border-radius:16px;padding:16px 20px;margin:0 0 14px}
+.ag-designed-banner b{font-size:20px;display:block}.ag-designed-banner small{opacity:.85}
+.ag-designed-banner label{margin-left:auto;display:flex;gap:8px;align-items:center}

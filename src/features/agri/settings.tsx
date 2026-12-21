@@ -67,7 +67,7 @@ export function Settings({ api, go, notify }: ScreenProps) {
   const [shopValues, setShopValues] = useState<Record<string, unknown>>({ ...(shop ?? {}) });
   const setShop = (key: string, value: unknown) => setShopValues((c) => ({ ...c, [key]: value }));
   const uploadShop = (key: string) => (e: { target: { files?: FileList | null } }) => { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = () => setShop(key, String(r.result)); r.readAsDataURL(f); };
-  const firms = shop ? [{ id: shop.id, firmName: String(shop.shopName ?? ""), gstin: String(shop.gstin ?? ""), isDefault: true }] : [];
+  const firms = shop ? [{ id: "main", firmName: String(shop.shopName ?? ""), gstin: String(shop.gstin ?? ""), isDefault: true }, ...(api.store.firms ?? []).map((f) => ({ id: String(f.id), firmName: String(f.shopName ?? f.firmName ?? ""), gstin: String(f.gstin ?? ""), isDefault: false }))] : [];
   const set = (key: string, value: unknown) => setValues((c) => ({ ...c, [key]: value }));
   const toggle = (key: string, label: string, hint?: string) => (
     <label className="ag-setting-toggle"><input type="checkbox" checked={Boolean(values[key])} onChange={(e) => set(key, e.target.checked)} /><span><b>{label}</b>{hint ? <small>{hint}</small> : null}</span></label>
