@@ -42,18 +42,21 @@ export function PrintPageButton() {
 function useCallbackPlace(place:{lat:number;lon:number},setWeather:(w:any)=>void){
   return useCallback(()=>{
     let live=true;
-    const url=`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,wind_speed_10m,wind_gusts_10m&hourly=dew_point_2m,soil_moisture_0_to_1cm,soil_moisture_1_to_3cm,soil_moisture_3_to_9cm&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=5&timezone=Asia%2FKolkata`;
+    const url=`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code&hourly=dew_point_2m,soil_moisture_0_to_1cm,soil_moisture_1_to_3cm,soil_moisture_3_to_9cm&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=5&timezone=Asia%2FKolkata`;
     fetch(url).then(r=>r.json()).then(j=>{
       if(!live)return;
       const hour=Math.min(23,new Date().getHours());
       const layers=[j.hourly?.soil_moisture_0_to_1cm?.[hour],j.hourly?.soil_moisture_1_to_3cm?.[hour],j.hourly?.soil_moisture_3_to_9cm?.[hour]].filter((x:any)=>typeof x==="number");
       const soil=layers.length?Math.round((layers.reduce((a:number,b:number)=>a+b,0)/layers.length)*1000)/10:undefined;
       const time=(iso?:string)=>iso?new Date(iso).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",hour12:true}).toLowerCase():"";
-      setWeather({temp:j.current?.temperature_2m,feels:j.current?.apparent_temperature,humidity:j.current?.relative_humidity_2m,dew:j.hourly?.dew_point_2m?.[hour],wind:j.current?.wind_speed_10m,gust:j.current?.wind_gusts_10m,rain:j.current?.precipitation,soil,sunrise:time(j.daily?.sunrise?.[0]),sunset:time(j.daily?.sunset?.[0]),updated:new Date().toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",hour12:true}).toLowerCase(),forecast:(j.daily?.time??[]).map((day:string,i:number)=>({day,max:Math.round(j.daily.temperature_2m_max[i]),min:Math.round(j.daily.temperature_2m_min[i]),rain:j.daily.precipitation_probability_max?.[i]??0}))});
+      setWeather({temp:j.current?.temperature_2m,feels:j.current?.apparent_temperature,humidity:j.current?.relative_humidity_2m,dew:j.hourly?.dew_point_2m?.[hour],wind:j.current?.wind_speed_10m,gust:j.current?.wind_gusts_10m,rain:j.current?.precipitation,rainChance:j.daily?.precipitation_probability_max?.[0]??0,windDir:j.current?.wind_direction_10m,code:j.current?.weather_code,soil,sunrise:time(j.daily?.sunrise?.[0]),sunset:time(j.daily?.sunset?.[0]),updated:new Date().toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",hour12:true}).toLowerCase(),forecast:(j.daily?.time??[]).map((day:string,i:number)=>({day,max:Math.round(j.daily.temperature_2m_max[i]),min:Math.round(j.daily.temperature_2m_min[i]),rain:j.daily.precipitation_probability_max?.[i]??0}))});
     }).catch(()=>{});
     return()=>{live=false};
   },[place.lat,place.lon,setWeather]);
 }
+
+const wxCondition=(c?:number)=>c===undefined?"—":c===0?"Clear Sky":c<=2?"Partly Cloudy":c===3?"Overcast":c===45||c===48?"Fog":c>=51&&c<=57?"Drizzle":c>=61&&c<=67?"Rain":c>=80&&c<=82?"Rain Showers":c>=95?"Thunderstorm":"Cloudy";
+const wxCompass=(d?:number)=>d===undefined?"":["N","NE","E","SE","S","SW","W","NW"][Math.round(d/45)%8];
 
 export function Dashboard({ api, go }: ScreenProps) {
   const { store } = api;
@@ -62,7 +65,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const [viewDate,setViewDate]=useState(todayIso());
   const [cropView,setCropView]=useState<"donut"|"bars"|"trend"|"top">("donut");
   const [getFilter,setGetFilter]=useState("All"); const [payFilter,setPayFilter]=useState("All");
-  const [weather,setWeather]=useState<{temp?:number;feels?:number;humidity?:number;dew?:number;wind?:number;gust?:number;rain?:number;soil?:number;sunrise?:string;sunset?:string;updated?:string;forecast:{day:string;max:number;min:number;rain:number}[]}>({forecast:[]});
+  const [weather,setWeather]=useState<{temp?:number;feels?:number;humidity?:number;dew?:number;wind?:number;gust?:number;rain?:number;rainChance?:number;windDir?:number;code?:number;soil?:number;sunrise?:string;sunset?:string;updated?:string;forecast:{day:string;max:number;min:number;rain:number}[]}>({forecast:[]});
   const [place,setPlace]=useState({name:"Hanamkonda, Warangal",lat:18.0059,lon:79.5582});
   const [placeOpen,setPlaceOpen]=useState(false); const [placeQuery,setPlaceQuery]=useState("");
   const [placeResults,setPlaceResults]=useState<{name:string;lat:number;lon:number}[]>([]);
@@ -318,6 +321,7 @@ export function Dashboard({ api, go }: ScreenProps) {
         <button onClick={()=>go("products",true)}>Add Product</button>
         <button onClick={()=>go("expenses",true)}>Add Expense</button>
         <button onClick={()=>go("reports")}>Day Report</button>
+        <span className="ag-dashd-quick-dot" aria-hidden="true" />
       </div>
 
       <section className="ag-dashd-hero">
@@ -337,8 +341,8 @@ export function Dashboard({ api, go }: ScreenProps) {
           <h2>{season.name.split(" ")[0]} Season in <em>Full Swing</em></h2>
           <p className="ag-dashd-hero-sub">Wheat • Gram • Mustard • Vegetables thriving — irrigation on track.</p>
           <div className="ag-dashd-weather-row">
-            <span><CloudSun size={22} /><span><b>{weather.temp!==undefined?`${weather.temp.toFixed(1)}°C`:"—"}</b><small>Clear Sky · Feels {weather.feels!==undefined?`${weather.feels.toFixed(1)}°C`:"—"}<br />Rain {weather.rain??0}% today · {(weather.rain??0).toFixed(1)} mm now</small></span></span>
-            <span><Droplets size={22} /><span><b>{weather.humidity??"—"}%</b><small>Humidity · Dew {weather.dew!==undefined?`${weather.dew.toFixed(1)}°C`:"—"}<br />Wind N {weather.wind?.toFixed(1)??"—"} km/h · Gusts {weather.gust?Math.round(weather.gust):"—"}</small></span></span>
+            <span><CloudSun size={22} /><span><b>{weather.temp!==undefined?`${weather.temp.toFixed(1)}°C`:"—"}</b><small>{wxCondition(weather.code)} · Feels {weather.feels!==undefined?`${weather.feels.toFixed(1)}°C`:"—"}<br />Rain {weather.rainChance??0}% today · {(weather.rain??0).toFixed(1)} mm now</small></span></span>
+            <span><Droplets size={22} /><span><b>{weather.humidity??"—"}%</b><small>Humidity · Dew {weather.dew!==undefined?`${weather.dew.toFixed(1)}°C`:"—"}<br />Wind {wxCompass(weather.windDir)} {weather.wind?.toFixed(1)??"—"} km/h · Gusts {weather.gust?Math.round(weather.gust):"—"}</small></span></span>
             <span><Sprout size={22} /><span><b>{weather.soil!==undefined?`${weather.soil}%`:"—"}</b><small>Soil Moisture<br />{weather.soil===undefined?"Loading":weather.soil<15?"Dry · Irrigate first":weather.soil<25?"Medium":"Good"}</small></span></span>
           </div>
           <p className="ag-dashd-sun"><Sunrise size={15} /> Sunrise {weather.sunrise||"—"} · Sunset {weather.sunset||"—"}</p>
@@ -396,7 +400,6 @@ export function Dashboard({ api, go }: ScreenProps) {
           <div className="ag-muse-head"><div><h2>Amount to Get</h2><p>Farmers owe you this money</p></div><span className="ag-muse-ic ag-muse-ic-green"><HandCoins size={20}/></span></div>
           <b className="ag-muse-big ag-muse-green">{money(getAmount)}</b>
           <p className="ag-muse-sub">{debtors.length} of {debtors.length} farmers · {overdueGetCount?`${overdueGetCount} overdue`:"Nothing overdue"} · Oldest due {date(oldestGet)}</p>
-          <div className="ag-muse-logic">Logic: Bills {moneyShort(billsTotal)} − Paid {moneyShort(billsPaid)} − Returns {money(returnsTotal)} = {money(receivable)} · only farmers with balance &gt; 0 · Ledger balance {money(ledgerBalance)} (Village Dues) includes {money(cashLentDue)} opening/other dues not in bills{getFilter!=="All"?` · Filtered: ${getFilter} ${money(getAmount)} + cash lent ${money(cashLentDue)} = ${money(getAmount+cashLentDue)}`:""}</div>
           <div className="ag-muse-filterrow"><div className="ag-muse-seg">{["All","Today due","This week","Overdue"].map(f=><button key={f} className={getFilter===f?"ag-on":""} onClick={()=>setGetFilter(f)}>{f}</button>)}</div><span className="ag-muse-asof">As of <button onClick={()=>setCalOpen(true)}><CalendarDays size={14}/> {date(viewDate)} <ChevronDown size={13}/></button></span></div>
           <ul className="ag-muse-rows">{debtors.slice(0,3).map(c=>{const dd=debtorDueDate(text(c.name));const dleft=daysUntil(dd,viewDate);return <li key={text(c.name)}><span><b>{text(c.name)}</b><small>{text(c.village)} · {dleft<0?`${-dleft} days overdue`:`Due in ${dleft} days`}</small></span><b className="ag-muse-green">{money(invoiceDueOf(text(c.name)))}</b></li>})}</ul>
           <div className="ag-muse-foot"><button className="ag-muse-collect" onClick={()=>go("dues")}>Collect</button><button className="ag-muse-link orange" onClick={()=>go("dues")}>All Dues <ArrowRight size={15}/></button></div>
@@ -405,7 +408,6 @@ export function Dashboard({ api, go }: ScreenProps) {
           <div className="ag-muse-head"><div><h2>Amount to Pay</h2><p>You owe suppliers this money</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Truck size={20}/></span></div>
           <b className="ag-muse-big ag-muse-orange">{money(payAmount)}</b>
           <p className="ag-muse-sub">{supplierRows.length} of {supplierRows.length} suppliers · {overdueBills.length?`${overdueBills.length} overdue`:"Nothing overdue"} · Oldest due {supplierRows.length?date(text(bills.filter(b=>Math.max(0,totalsOf(b).total-num(b.paid))>0).map(b=>text(b.dueDate)||text(b.date)).sort()[0]||viewDate)):date(viewDate)}</p>
-          <div className="ag-muse-logic">Logic: Purchases {moneyShort(purchTotal)} − Paid {money(purchPaid)} = {money(payable)} · only suppliers with balance &gt; 0</div>
           <div className="ag-muse-filterrow"><div className="ag-muse-seg">{["All","Today due","This week","Overdue"].map(f=><button key={f} className={payFilter===f?"ag-on":""} onClick={()=>setPayFilter(f)}>{f}</button>)}</div><span className="ag-muse-asof">As of <button onClick={()=>setCalOpen(true)}><CalendarDays size={14}/> {date(viewDate)} <ChevronDown size={13}/></button></span></div>
           <ul className="ag-muse-rows">{supplierRows.slice(0,3).map(x=>{const bb=bills.filter(b=>text(b.supplier)===text(x.name)&&Math.max(0,totalsOf(b).total-num(b.paid))>0).map(b=>text(b.dueDate)||text(b.date)).sort()[0]||viewDate;const dleft=daysUntil(bb,viewDate);return <li key={text(x.name)}><span><b>{text(x.name)}</b><small>{dleft<0?`${-dleft} days overdue`:`Due in ${dleft} days`} · {fmtDay(bb)}</small></span><b className="ag-muse-orange">{money(num(x.balance))}</b></li>})}</ul>
           <div className="ag-muse-foot"><button className="ag-muse-pay" onClick={()=>go("purchase-bills")}>Pay</button><button className="ag-muse-link" onClick={()=>go("purchase-bills")}>All Suppliers <ArrowRight size={15}/></button></div>
