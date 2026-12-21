@@ -1,15 +1,9 @@
-/* AgriLedger ERP service worker — basic offline shell.
- *
- * Strategy (deliberately conservative so a deploy is never masked):
- * - Page navigations: network-first. The fresh HTML is cached as the shell;
- *   only when the network fails do we serve the cached shell, then the
- *   offline page.
- * - Same-origin static assets (JS/CSS/images/fonts): stale-while-revalidate,
- *   so repeat opens are instant and updates land in the background.
- * - Everything else (non-GET, cross-origin, API/server calls): untouched,
- *   straight to the network. Shop data is never cached here.
+/* AgriLedger ERP service worker — offline shell, never stale app.
+ * v2: network-first for navigations AND JS/CSS so a new deploy is seen
+ * immediately (v1 stale-while-revalidate served the old dashboard after
+ * deploys). Cache is only an offline fallback.
  */
-const CACHE = "agriledger-shell-v1";
+const CACHE = "agriledger-shell-v2";
 const PRECACHE = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -45,10 +39,9 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Navigations: network-first, cached shell / offline page as fallback.
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: "no-store" })
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
@@ -64,22 +57,22 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Static assets only — never cache data/API responses.
   const isStatic =
     /\.(?:js|css|png|jpg|jpeg|webp|svg|ico|woff2?|ttf)$/i.test(url.pathname) ||
     url.pathname === "/manifest.webmanifest";
   if (!isStatic) return;
 
+  const isCode = /\.(?:js|css)$/i.test(url.pathname);
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const cached = await cache.match(request);
-      const network = fetch(request)
+      const network = fetch(request, isCode ? { cache: "no-store" } : undefined)
         .then((response) => {
           if (response.ok) cache.put(request, response.clone());
           return response;
         })
         .catch(() => cached);
-      return cached || network;
+      return isCode ? network.then((r) => r || cached) : cached || network;
     }),
   );
 });

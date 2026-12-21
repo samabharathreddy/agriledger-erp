@@ -38,10 +38,22 @@ export function registerPwa(): void {
   if (!import.meta.env.PROD) return;
   if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
 
+  // When a new service worker takes over (new deploy), reload once so the
+  // user never stays on the old dashboard. Guarded against reload loops.
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
+
   const register = () => {
-    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
-      // Offline shell is a bonus; never break the shop app over it.
-    });
+    navigator.serviceWorker
+      .register("/sw.js", { scope: "/", updateViaCache: "none" })
+      .then((registration) => registration.update())
+      .catch(() => {
+        // Offline shell is a bonus; never break the shop app over it.
+      });
   };
   if (document.readyState === "complete") register();
   else window.addEventListener("load", register, { once: true });
