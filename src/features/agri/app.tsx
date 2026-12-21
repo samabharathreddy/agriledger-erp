@@ -38,13 +38,13 @@ const CUSTOM: Record<string, (props: PageProps) => React.ReactNode> = {
 
 /** 7 distinct side-menu designs; dashboard colours stay fixed. */
 const THEMES=[
- {id:"classic",label:"Classic Teal",dots:["teal","sienna","oldlace"]},
- {id:"white",label:"White Clean",dots:["white","teal","sienna"]},
- {id:"dark",label:"Dark Premium",dots:["black","goldenrod","sienna"]},
- {id:"glass",label:"Glass Gradient",dots:["darkcyan","limegreen","paleturquoise"]},
- {id:"floating",label:"Floating Command",dots:["darkslategray","darkorange","cornsilk"]},
- {id:"crop",label:"Crop Field",dots:["darkolivegreen","gold","saddlebrown"]},
- {id:"dual",label:"Dual Panel",dots:["darkslategray","oldlace","sienna"]},
+ {id:"classic",label:"Classic",dots:["teal","sienna","oldlace"]},
+ {id:"white",label:"White",dots:["white","teal","sienna"]},
+ {id:"dark",label:"Dark",dots:["black","goldenrod","sienna"]},
+ {id:"glass",label:"Glass",dots:["darkcyan","limegreen","paleturquoise"]},
+ {id:"floating",label:"Floating",dots:["darkslategray","darkorange","cornsilk"]},
+ {id:"crop",label:"Crop",dots:["darkolivegreen","gold","saddlebrown"]},
+ {id:"dual",label:"Dual",dots:["darkslategray","oldlace","sienna"]},
 ];
 const THEME_KEY="agriledger-side-theme-v1";
 /* Space sidebar exactly: main fields top, compact groups, remaining

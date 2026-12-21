@@ -116,6 +116,18 @@ export function Dashboard({ api, go }: ScreenProps) {
   const receivable = sum(customers, (c) => invoiceDueOf(text(c.name)));
   const cashLentDue = sum(store["cash-advances"] ?? [], (r) => num(r.amount));
   const payable = sum(store.suppliers ?? [], (s) => num(s.balance));
+  /* Amount to Get/Pay calendar filters: due date = promise/due date on the
+     bill, else bill date + farmer credit days. Filters really filter. */
+  const creditDaysOf = (name: string) => num(customers.find((c) => text(c.name) === name)?.creditDays) || 30;
+  const invDueDate = (r: Row) => text(r.promiseDate) || text(r.dueDate) || addDays(text(r.date), creditDaysOf(text(r.customer)));
+  const invDueAmt = (r: Row) => Math.max(0, totalsOf(r).total - num(r.paid) - num(r.returnedAmount));
+  const inDueFilter = (dueIso: string, f: string) => f === "All" ? true : f === "Overdue" ? dueIso < viewDate : f === "Today due" ? dueIso === viewDate : dueIso >= viewDate && dueIso <= addDays(viewDate, 6);
+  const getRows = invoices.filter((r) => invDueAmt(r) > 0 && inDueFilter(invDueDate(r), getFilter));
+  const getAmount = getFilter === "All" ? receivable : sum(getRows, invDueAmt);
+  const payRows = bills.filter((b) => Math.max(0, totalsOf(b).total - num(b.paid)) > 0 && inDueFilter(text(b.dueDate) || text(b.date), payFilter));
+  const payAmount = payFilter === "All" ? payable : sum(payRows, (b) => Math.max(0, totalsOf(b).total - num(b.paid)));
+  const HOLIDAYS = [["2026-12-25","Christmas"],["2027-01-01","New Year"],["2027-01-14","Sankranti"],["2027-01-26","Republic Day"],["2027-03-03","Holi"],["2027-03-26","Sri Rama Navami"],["2027-04-14","Ambedkar Jayanti"],["2027-08-15","Independence Day"],["2027-10-02","Gandhi Jayanti"],["2027-10-20","Dussehra"],["2027-11-08","Diwali"],["2027-12-25","Christmas"]];
+  const nextHolidays = HOLIDAYS.filter(([d]) => d >= viewDate).slice(0, 4);
 
   const series = Array.from({ length: span }, (_, index) => {
     const day = addDays(today, index - (span - 1));
@@ -217,20 +229,20 @@ export function Dashboard({ api, go }: ScreenProps) {
         </div>
         <div className="ag-dashd-search">
           <Search size={17} />
-          <input value={dashQuery} onChange={(e)=>setDashQuery(e.target.value)} placeholder="Search farmer, bill..." aria-label="Search farmer or bill" />
+          <input value={dashQuery} onChange={(e)=>setDashQuery(e.target.value)} onKeyDown={(e)=>{if(e.key==="Escape")setDashQuery("")}} placeholder="Search farmer, bill..." aria-label="Search farmer or bill" />
           {searchHits.length>0 && <div className="ag-dashd-pop ag-dashd-search-pop">{searchHits.map((h,i)=><button key={i} onClick={()=>go(h.to)}><b>{h.label}</b><small>{h.sub}</small></button>)}</div>}
         </div>
         <div className="ag-dashd-rel">
           <button className="ag-dashd-pill" onClick={()=>{setCalOpen(!calOpen);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false)}}>
             <CalendarDays size={16} /> {weekday(viewDate)}, {Number(viewDate.slice(8))} {["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(viewDate.slice(5,7))-1]} <ChevronDown size={14} />
           </button>
-          {calOpen && <div className="ag-dashd-pop ag-dashd-cal-pop"><SmallCalendar value={viewDate} max={today} onPick={(iso)=>{if(iso)setViewDate(iso);setCalOpen(false)}} /><small>★ Christmas 25 Dec · Sankranti 14 Jan · Republic Day 26 Jan</small></div>}
+          {calOpen && <div className="ag-dashd-pop ag-dashd-cal-pop"><SmallCalendar value={viewDate} max={today} onPick={(iso)=>{if(iso)setViewDate(iso);setCalOpen(false)}} /><div className="ag-dashd-holidays"><b>Upcoming holidays</b>{nextHolidays.map(([d,n])=><span key={d}><small>{date(d)}</small>{n}</span>)}</div></div>}
         </div>
         <div className="ag-dashd-rel">
           <button className="ag-dashd-pill ag-dashd-widgets-btn" onClick={()=>{setWidgetsOpen(!widgetsOpen);setCalOpen(false);setBellOpen(false);setFirmOpen(false)}}>
             <LayoutGrid size={16} /> Widgets <ChevronDown size={14} />
           </button>
-          {widgetsOpen && <div className="ag-dashd-pop ag-dashd-widgets-pop"><b>Add Widgets</b>{[["amount","Amount to Get / Pay"],["season","Season Progress / Crop / Village Dues"],["expiry","Expiry Watch"],["counter","Counter Sales"],["attention","Needs Attention"]].map(([k,label])=><label key={k}><input type="checkbox" checked={widgetOn(k)} onChange={()=>toggleWidget(k)} /> {label}</label>)}</div>}
+          {widgetsOpen && <div className="ag-dashd-pop ag-dashd-widgets-pop"><b>Add Widgets</b>{[["amount","Amount to Get / Pay"],["season","Season Progress / Crop / Village Dues"],["expiry","Expiry Watch"],["counter","Counter Sales"],["profit","Profit"],["efficiency","Collection Efficiency / Credit Aging"],["cashflow","Cash Flow"],["balances","Cash / Bank / UPI"],["gst","GST"],["holidays","Holiday Calendar"],["attention","Needs Attention"]].map(([k,label])=><label key={k}><input type="checkbox" checked={widgetOn(k)} onChange={()=>toggleWidget(k)} /> {label}</label>)}</div>}
         </div>
         <button className="ag-dashd-counter" onClick={()=>go("new-sale")}><Plus size={17} /> Counter Bill</button>
         <button className="ag-dashd-purchase" onClick={()=>go("purchase-bills",true)}><Truck size={17} /> Purchase Bill</button>
@@ -288,7 +300,7 @@ export function Dashboard({ api, go }: ScreenProps) {
                 <small>{i===0?"TODAY":weekday(f.day)}</small>
                 <small>{Number(f.day.slice(8))} {["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(f.day.slice(5,7))-1]}</small>
                 <CloudSun size={19} />
-                <b>{f.max}°/{f.min}°</b>
+                <b>{weather.forecast.length?`${f.max}°/${f.min}°`:"—°"}</b>
                 <small><Umbrella size={11} /> {f.rain}%</small>
               </span>
             ))}
@@ -316,22 +328,18 @@ export function Dashboard({ api, go }: ScreenProps) {
         </button>
         <button onClick={()=>go("customers")}>
           <span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Users size={19} /></span>
-          <small>FARMERS SERVED TODAY</small><b>{dayFarmers}</b>
+          <small>FARMERS SERVED</small><b>{dayFarmers}</b>
           <span className="ag-dashd-kpi-foot"><span>{dayNewFarmers} new · {Math.max(0,dayFarmers-dayNewFarmers)} repeat</span></span>
           <em>at the counter today</em>
         </button>
         <button onClick={()=>go("stock")}>
           <span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><LayoutGrid size={19} /></span>
-          <small>STOCK VALUE (READY)</small><b>{moneyShort(stockValue)}</b>
+          <small>STOCK VALUE</small><b>{moneyShort(stockValue)}</b>
           <span className="ag-dashd-kpi-foot"><span>{stockUnits} units · {products.length} products</span></span>
           <span className="ag-dashd-health"><i style={{width:`${healthy}%`}} /><small>{healthy}% healthy stock</small></span>
         </button>
       </div>
 
-      <div className="ag-two-col" style={{display:widgetOn("amount")?undefined:"none"}}>
-        <section className="ag-card ag-money-get"><h2>Amount to Get <small>(bill dues only)</small></h2><b className="ag-money-big">{money(receivable)}</b><p>Logic: farmer bills − paid − returns (invoice dues only), upto {date(viewDate)}.</p>{cashLentDue > 0 && <p className="ag-money-excl"><b>Excludes cash lent {money(cashLentDue)}</b> — cash lent is in ledger balance, not bill dues. Total to collect incl. cash lent: <b>{money(receivable + cashLentDue)}</b>.</p>}<div className="ag-segment">{["All","Today due","This week","Overdue"].map(f=><label key={f} className={getFilter===f?"ag-on":""}><input type="radio" name="get-f" checked={getFilter===f} onChange={()=>setGetFilter(f)}/>{f}</label>)}</div><button className="ag-btn ag-btn-primary" onClick={()=>go("dues")}>Collect</button></section>
-        <section className="ag-card ag-money-pay"><h2>Amount to Pay</h2><b className="ag-money-big">{money(payable)}</b><p>Logic: supplier purchases − paid, upto {date(viewDate)}. {overdueBills.length} overdue.</p><div className="ag-segment">{["All","Today due","This week","Overdue"].map(f=><label key={f} className={payFilter===f?"ag-on":""}><input type="radio" name="pay-f" checked={payFilter===f} onChange={()=>setPayFilter(f)}/>{f}</label>)}</div><button className="ag-btn ag-btn-primary" onClick={()=>go("purchase-bills")}>Pay</button></section>
-      </div>
       <div className="ag-three-col ag-final-row" style={{display:widgetOn("season")?undefined:"none"}}>
         <section className="ag-card ag-season-progress"><header className="ag-card-head"><h2>Season Progress</h2><span className="ag-count">{seasonDone}%</span></header>
           <div className="ag-ring" style={{background:`conic-gradient(var(--ag-season-clay) ${seasonDone}%,var(--ag-line) 0)`}}><span><b>{seasonDone}%</b><small>{season.name}</small></span></div>
@@ -348,6 +356,10 @@ export function Dashboard({ api, go }: ScreenProps) {
             <b className="ag-num">{moneyShort(v.due)}</b></li>))}</ul>}
           <button className="ag-link ag-card-foot" onClick={()=>go("dues")}>All village dues <ArrowRight size={14} /></button></section>
       </div>
+      <div className="ag-two-col" style={{display:widgetOn("amount")?undefined:"none"}}>
+        <section className="ag-card ag-money-get"><h2>Amount to Get <small>(bill dues only)</small></h2><b className="ag-money-big">{money(getAmount)}</b><p>Logic: farmer bills − paid − returns (invoice dues only), upto {date(viewDate)}. {getFilter==="All"?`${debtors.length} farmers due`:`${getRows.length} bills · ${getFilter.toLowerCase()}`}.</p>{cashLentDue > 0 && <p className="ag-money-excl"><b>Excludes cash lent {money(cashLentDue)}</b> — cash lent is in ledger balance, not bill dues. Total to collect incl. cash lent: <b>{money(receivable + cashLentDue)}</b>.</p>}<div className="ag-segment">{["All","Today due","This week","Overdue"].map(f=><label key={f} className={getFilter===f?"ag-on":""}><input type="radio" name="get-f" checked={getFilter===f} onChange={()=>setGetFilter(f)}/>{f}</label>)}</div><button className="ag-btn ag-btn-primary" onClick={()=>go("dues")}>Collect</button></section>
+        <section className="ag-card ag-money-pay"><h2>Amount to Pay</h2><b className="ag-money-big">{money(payAmount)}</b><p>Logic: supplier purchases − paid, upto {date(viewDate)}. {payFilter==="All"?`${overdueBills.length} overdue`:`${payRows.length} bills · ${payFilter.toLowerCase()}`}.</p><div className="ag-segment">{["All","Today due","This week","Overdue"].map(f=><label key={f} className={payFilter===f?"ag-on":""}><input type="radio" name="pay-f" checked={payFilter===f} onChange={()=>setPayFilter(f)}/>{f}</label>)}</div><button className="ag-btn ag-btn-primary" onClick={()=>go("purchase-bills")}>Pay</button></section>
+      </div>
       <section className="ag-card" style={{display:widgetOn("expiry")?undefined:"none"}}>
         <header className="ag-card-head"><h2>Expiry Watch</h2><span className="ag-count ag-count-bad">{expired.length+expiring.length}</span></header>
         {expired.length+expiring.length===0?<Empty title="Nothing expires in 60 days" />:
@@ -356,7 +368,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <Pill value={daysUntil(b.expiryDate)<0?"Expired":`${daysUntil(b.expiryDate)} days`} tone={daysUntil(b.expiryDate)<0?"bad":"warn"} /></li>))}</ul>}
         <button className="ag-link ag-card-foot" onClick={()=>go("batches")}>All batches <ArrowRight size={14} /></button>
       </section>
-      <section className="ag-card ag-table-card">
+      <section className="ag-card ag-table-card" style={{display:widgetOn("counter")?undefined:"none"}}>
         <header className="ag-card-head ag-card-head-pad">
           <h2>Counter Sales</h2>
           <button className="ag-link" onClick={() => go("sales-invoices")}>
@@ -395,15 +407,19 @@ export function Dashboard({ api, go }: ScreenProps) {
         </div>
       </section>
       <div className="ag-three-col">
-        <section className="ag-card"><header className="ag-card-head"><h2>Profit This Month</h2></header><b className="ag-money-big">{money(Math.max(0,salesMonth*0.12))}</b><p>Estimated from sales {money(salesMonth)} this month.</p></section>
-        <section className="ag-card"><header className="ag-card-head"><h2>Collection Efficiency</h2></header><b className="ag-money-big">{seasonSales?Math.round(seasonCollected/seasonSales*100):0}%</b><p>Collected {money(seasonCollected)} of {money(seasonSales)} season sales.</p><h3>Credit Aging</h3><p>Due farmers {debtors.length} · Total due {money(receivable)}</p></section>
-        <section className="ag-card"><header className="ag-card-head"><h2>Cash Flow Next 7 Days</h2></header><p>Expected collections from {debtors.length} farmers: <b>{money(receivable)}</b></p><p>Supplier payable: <b>{money(payable)}</b></p></section>
+        <section className="ag-card" style={{display:widgetOn("profit")?undefined:"none"}}><header className="ag-card-head"><h2>Profit This Month</h2></header><b className="ag-money-big">{money(Math.max(0,salesMonth*0.12))}</b><p>Estimated from sales {money(salesMonth)} this month.</p></section>
+        <section className="ag-card" style={{display:widgetOn("efficiency")?undefined:"none"}}><header className="ag-card-head"><h2>Collection Efficiency</h2></header><b className="ag-money-big">{seasonSales?Math.round(seasonCollected/seasonSales*100):0}%</b><p>Collected {money(seasonCollected)} of {money(seasonSales)} season sales.</p><h3>Credit Aging</h3><p>Due farmers {debtors.length} · Total due {money(receivable)}</p></section>
+        <section className="ag-card" style={{display:widgetOn("cashflow")?undefined:"none"}}><header className="ag-card-head"><h2>Cash Flow Next 7 Days</h2></header><p>Expected collections from {debtors.length} farmers: <b>{money(receivable)}</b></p><p>Supplier payable: <b>{money(payable)}</b></p></section>
       </div>
       <div className="ag-three-col">
-        <section className="ag-card"><header className="ag-card-head"><h2>Cash / Bank / UPI Balance</h2></header><ul className="ag-money"><li>Cash today <b>{money(cashToday)}</b></li><li>UPI / Bank today <b>{money(upiToday)}</b></li><li>Money out (payable) <b>{money(payable)}</b></li></ul></section>
-        <section className="ag-card"><header className="ag-card-head"><h2>GST to Pay</h2></header><b className="ag-money-big">{money(sum(invoices.filter(inSeason),r=>totalsOf(r).tax))}</b><p>Season GST collected on bills.</p><button className="ag-link" onClick={()=>go("gst")}>Open GST summary</button></section>
-        <section className="ag-card ag-attention"><header className="ag-card-head"><h2>Needs Attention</h2><span className="ag-count ag-count-warn">{alerts.length}</span></header>{alerts.length===0?<Empty title="All clear" />:<ul>{alerts.slice(0,6).map(a=><li key={a.label}><span className={`ag-dot ag-dot-${a.tone}`} /><span><b>{a.label}</b></span><button className="ag-link" onClick={()=>go(a.to)}>Fix</button></li>)}</ul>}</section>
+        <section className="ag-card" style={{display:widgetOn("balances")?undefined:"none"}}><header className="ag-card-head"><h2>Cash / Bank / UPI Balance</h2></header><ul className="ag-money"><li>Cash today <b>{money(cashToday)}</b></li><li>UPI / Bank today <b>{money(upiToday)}</b></li><li>Money out (payable) <b>{money(payable)}</b></li></ul></section>
+        <section className="ag-card" style={{display:widgetOn("gst")?undefined:"none"}}><header className="ag-card-head"><h2>GST to Pay</h2></header><b className="ag-money-big">{money(sum(invoices.filter(inSeason),r=>totalsOf(r).tax))}</b><p>Season GST collected on bills.</p><button className="ag-link" onClick={()=>go("gst")}>Open GST summary</button></section>
+        <section className="ag-card ag-attention" style={{display:widgetOn("attention")?undefined:"none"}}><header className="ag-card-head"><h2>Needs Attention</h2><span className="ag-count ag-count-warn">{alerts.length}</span></header>{alerts.length===0?<Empty title="All clear" />:<ul>{alerts.slice(0,6).map(a=><li key={a.label}><span className={`ag-dot ag-dot-${a.tone}`} /><span><b>{a.label}</b></span><button className="ag-link" onClick={()=>go(a.to)}>Fix</button></li>)}</ul>}</section>
       </div>
+      <section className="ag-card ag-dashd-holiday-card" style={{display:widgetOn("holidays")?undefined:"none"}}>
+        <header className="ag-card-head"><h2><CalendarDays size={17} /> Holiday Calendar</h2><span className="ag-count">{nextHolidays.length}</span></header>
+        <ul className="ag-dashd-holiday-list">{nextHolidays.map(([d,n])=><li key={d}><span><b>{n}</b><small>{weekday(d)}, {date(d)}</small></span><em>{daysUntil(d, viewDate)===0?"Today":`in ${daysUntil(d, viewDate)} days`}</em></li>)}</ul>
+      </section>
     </div>
   );
 }

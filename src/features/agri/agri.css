@@ -3224,3 +3224,51 @@ html,body{overscroll-behavior:none}
 .ag-fl-villagemore-up{top:auto!important;bottom:calc(100% + 6px)!important}
 .ag-money-get h2 small{font-size:12px;color:#64748b;font-weight:700}
 .ag-money-excl{background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:8px 10px;color:#7c2d12}
+
+/* Dashboard screen-by-screen match: compact Dash D, aligned rows */
+.ag-dashd{gap:12px}
+.ag-dashd-top{gap:9px}
+.ag-dashd-shop h1{font-size:24px;line-height:1.1}
+.ag-dashd-shop p{font-size:13px}
+.ag-dashd-search,.ag-dashd-pill,.ag-dashd-counter,.ag-dashd-purchase{height:42px;border-radius:12px}
+.ag-dashd-bell{width:42px;height:42px;border-radius:12px}
+.ag-dashd-quick{padding:8px 12px;gap:8px;border-radius:14px}
+.ag-dashd-quick button{padding:7px 15px}
+.ag-dashd-hero{padding:16px 20px;gap:18px;border-radius:20px}
+.ag-dashd-hero h2{margin:10px 0 3px;font-size:34px}
+.ag-dashd-hero-sub{font-size:14px}
+.ag-dashd-weather-row{gap:26px;margin-top:12px}
+.ag-dashd-weather-row b{font-size:19px}
+.ag-dashd-weather-row small{font-size:12px}
+.ag-dashd-sun{margin-top:10px;font-size:13px}
+.ag-dashd-hero-side{gap:10px}
+.ag-dashd-forecast>span{padding:9px 4px;border-radius:14px}
+.ag-dashd-advisory{padding:10px 16px;border-radius:16px;font-size:14px}
+.ag-dashd-kpis{gap:12px}
+.ag-dashd-kpis>button{padding:14px;border-radius:18px}
+.ag-dashd-kpis b{font-size:27px}
+.ag-dashd-kpi-icon{top:13px;left:13px;width:38px;height:38px}
+.ag-dashd-kpis>button>small{margin-left:46px;padding-top:10px;font-size:11px}
+.ag-dashd .ag-three-col,.ag-dashd .ag-two-col{gap:12px;align-items:stretch}
+.ag-dashd .ag-three-col>.ag-card,.ag-dashd .ag-two-col>.ag-card{height:100%}
+.ag-dashd .ag-card{padding:16px;border-radius:18px}
+.ag-dashd .ag-card-head h2{font-size:16px}
+.ag-dashd .ag-donut{width:138px;height:138px;margin:4px auto}
+.ag-dashd .ag-donut>span{width:86px;height:86px}
+.ag-dashd .ag-ring{width:104px;height:104px;margin:4px auto}
+.ag-dashd .ag-ring span{width:78px;height:78px}
+.ag-dashd .ag-donut-legend{gap:8px;min-width:0}
+.ag-dashd .ag-split li{min-width:0}
+.ag-dashd .ag-split b{white-space:normal}
+.ag-dashd .ag-money-big{font-size:30px}
+.ag-dashd-holidays{display:grid;gap:5px;padding:6px 4px 2px}
+.ag-dashd-holidays span{display:flex;gap:9px;align-items:center;font-weight:750}
+.ag-dashd-holidays small{min-width:86px;color:#9a3d1c;font-weight:850}
+.ag-dashd-holiday-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.ag-dashd-holiday-list li{display:flex;justify-content:space-between;gap:10px;align-items:center;background:#fff8ec;border:1px solid #ead9c2;border-radius:14px;padding:11px 13px}
+.ag-dashd-holiday-list span{display:grid;gap:2px;min-width:0}
+.ag-dashd-holiday-list small{color:#6b5a44;font-weight:700}
+.ag-dashd-holiday-list em{font-style:normal;background:#ffedd5;color:#9a3412;border-radius:999px;padding:4px 9px;font-size:12px;font-weight:850;white-space:nowrap}
+.ag-dashd-widgets-pop{max-height:min(430px,75vh);overflow:auto}
+@media(max-width:1100px){.ag-dashd-holiday-list{grid-template-columns:repeat(2,minmax(0,1fr))}.ag-dashd-hero h2{font-size:30px}}
+@media(max-width:760px){.ag-dashd-holiday-list{grid-template-columns:1fr}.ag-dashd-top{flex-wrap:wrap}.ag-dashd-shop h1{white-space:normal}}
