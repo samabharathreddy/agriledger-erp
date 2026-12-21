@@ -398,7 +398,9 @@ export function useAgriStore(): AgriStore {
     } catch {
       loaded = null;
     }
-    setStore(loaded ? { ...seedStore(), ...loaded } : seedStore());
+    // Drop null/corrupt rows from older saved data so no screen crashes reading fields.
+    const clean = loaded ? Object.fromEntries(Object.entries(loaded).map(([k, v]) => [k, Array.isArray(v) ? v.filter((r) => r && typeof r === "object") : v])) as Store : null;
+    setStore(clean ? { ...seedStore(), ...clean } : seedStore());
     setReady(true);
   }, []);
 

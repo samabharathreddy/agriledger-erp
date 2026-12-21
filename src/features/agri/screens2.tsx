@@ -667,6 +667,7 @@ export function Customers(props: PageProps) {
   const [firmMenu, setFirmMenu] = useState(false);
   const [newFirmName, setNewFirmName] = useState("");
   const [villageMore, setVillageMore] = useState(false);
+  useEffect(() => { if (!villageMore) return; const key = (e: KeyboardEvent) => { if (e.key === "Escape") setVillageMore(false); }; const down = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest(".ag-fl-villagemorewrap")) setVillageMore(false); }; document.addEventListener("keydown", key); document.addEventListener("mousedown", down); return () => { document.removeEventListener("keydown", key); document.removeEventListener("mousedown", down); }; }, [villageMore]);
   const [villageSearch, setVillageSearch] = useState("");
   const [ledgerStatus, setLedgerStatus] = useState("All");
   const [ledgerSort, setLedgerSort] = useState("Due first");
@@ -927,10 +928,10 @@ export function Customers(props: PageProps) {
             <section className="ag-fl-vd-overview" aria-label="Village dues overview">
               <header><span className="ag-fl-vd-home"><Building2 size={20} /></span><span className="ag-grow"><b>Village Dues Overview</b><small><MapPin size={12} /> {ledgerVillage === "All villages" ? "All villages" : ledgerVillage} · Updated today</small></span><span className="ag-fl-vd-live">● Live Ledger</span></header>
               <div className="ag-fl-vd-kpis">
-                <div className="ag-fl-kpi-total"><span className="ag-fl-vd-ic ag-fl-vd-ic-b">₹</span><small>TOTAL BOUGHT (ALL BILLS)</small><b>{money(sum(named,(c)=>bought.get(text(c.name))??0))}</b><em>{invoices.length} bills · all seasons, same as farmer cards</em></div>
+                <div className="ag-fl-kpi-total"><span className="ag-fl-vd-ic ag-fl-vd-ic-b">₹</span><small>TOTAL BOUGHT (ALL BILLS)</small><b>{money(sum(named,(c)=>bought.get(text(c.name))??0))}</b><em>{sum(named,(c)=>billCountMap.get(text(c.name))??0)} bills · all seasons, same as farmer cards</em></div>
                 <div className="ag-fl-kpi-collected"><span className="ag-fl-vd-ic ag-fl-vd-ic-g"><CheckCircle2 size={16} /></span><small>COLLECTED (RECEIPTS)</small><b>{money(sum(named,(c)=>paidMap.get(text(c.name))??0))}</b><em>same Paid as farmer cards</em></div>
                 <div className="ag-fl-kpi-due"><span className="ag-fl-vd-ic ag-fl-vd-ic-o"><Clock3 size={16} /></span><small>DUE (INCL. CASH LENT)</small><b>{money(totalDue)}</b><em>{debtors.length} farmers owing · incl. cash lent {money(sum(named,(c)=>cashMap.get(text(c.name))??0))}</em></div>
-                <div className="ag-fl-kpi-rate"><span className="ag-fl-vd-ic ag-fl-vd-ic-v"><Target size={16} /></span><small>COLLECTION RATE</small><b>{trendRate}%</b><em>{named.length} farmers · {villages.length} villages</em></div>
+                <div className="ag-fl-kpi-rate"><span className="ag-fl-vd-ic ag-fl-vd-ic-v"><Target size={16} /></span><small>COLLECTION RATE</small><b>{(() => { const b = sum(named,(c)=>bought.get(text(c.name))??0); return b ? Math.round((sum(named,(c)=>paidMap.get(text(c.name))??0)/b)*100) : 100; })()}%</b><em>{named.length} farmers · {villages.length} villages</em></div>
               </div>
               <section className="ag-fl-trend" aria-label="Collection trend">
                 <header><b>Collection Trend</b><span className="ag-fl-trend-views">{(["line","bars","lollipop","donut"] as const).map((v) => <button key={v} type="button" className={trendView===v?"ag-fl-chip-on":""} onClick={() => setTrendView(v)}>{v[0].toUpperCase()+v.slice(1)}</button>)}</span></header>
@@ -974,11 +975,12 @@ export function Customers(props: PageProps) {
                   <span className="ag-fl-villagemore">
                     <label className="ag-fl-search"><Search size={14} /><input value={villageSearch} onChange={(e) => setVillageSearch(e.target.value)} placeholder="Search village..." /></label>
                     <span className="ag-fl-villagelist">
-                      {(villageFull.length > 5 ? villageFull.slice(5) : villageFull).filter((r) => r.village.toLowerCase().includes(villageSearch.trim().toLowerCase())).map((row) => (
+                      {villageFull.slice(5).filter((r) => r.village.toLowerCase().includes(villageSearch.trim().toLowerCase())).map((row) => (
                         <button key={row.village} type="button" className={ledgerVillage === row.village ? "ag-fl-chip-on" : ""}
                           onClick={() => { setLedgerVillage(row.village); setVillageMore(false); }}>
                           <MapPin size={13} /> <span className="ag-grow">{row.village}</span><b>{row.farmers}</b><small>{money(row.due)} due{row.cash>0?` incl. cash lent ${money(row.cash)}`:" (bills only)"}</small>
                         </button>))}
+                      {villageFull.length <= 5 && <small className="ag-fl-meta">All {villageFull.length} villages are shown above. More villages will appear here.</small>}
                     </span>
                   </span>
                 )}

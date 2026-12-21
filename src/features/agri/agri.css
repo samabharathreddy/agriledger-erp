@@ -3186,3 +3186,8 @@ html,body{overscroll-behavior:none}
 .ag-nf-side{position:sticky;top:12px}
 @media(max-width:900px){.ag-nf-layout{grid-template-columns:1fr}.ag-nf-side{position:static}}
 .ag-settings-noresults{color:#bfe8d8;font-size:12px;padding:8px}
+
+/* Round 3: villages More flips up so it is never clipped at viewport bottom; ID QR always visible */
+.ag-fl-villagemore{top:auto!important;bottom:calc(100% + 6px);max-height:min(320px,70vh);overflow:auto}
+.ag-nf-qrimg{display:block;width:64px;height:64px;background:#fff;padding:4px;border:1px solid var(--ag-line);border-radius:8px;box-sizing:border-box}
+.ag-nf-field input{min-width:0}

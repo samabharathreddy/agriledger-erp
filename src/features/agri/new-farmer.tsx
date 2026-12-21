@@ -375,7 +375,7 @@ Village: ${form.village}`)}`;
                 </label>
                 <label className="ag-nf-field ag-nf-village-field"><span>Village *</span>
                   <span className="ag-nf-village-box">
-                    <input placeholder={pinPlaces.length?`Select village (${pinPlaces.length} loaded)`:"Village or town"} value={villageOpen?villageQuery:form.village}
+                    <input placeholder={pinPlaces.length?"Select village":"Village"} value={villageOpen?villageQuery:form.village}
                       onFocus={()=>{setVillageOpen(true);setVillageQuery("")}}
                       onChange={(e)=>{setVillageQuery(e.target.value);set("village",e.target.value);setVillageOpen(true)}} />
                     <button type="button" aria-label="Open village dropdown" onClick={()=>setVillageOpen(!villageOpen)}>⌄</button>
@@ -392,9 +392,9 @@ Village: ${form.village}`)}`;
                     </span>
                   </span>}
                 </label>
-                {field("Mandal", "mandal", { placeholder: "Loads from PIN" })}
-                {field("District", "district", { placeholder: "Latest district loads from PIN" })}
-                {field("State", "state", { placeholder: "Loads from PIN" })}
+                {field("Mandal", "mandal", { placeholder: "From PIN" })}
+                {field("District", "district", { placeholder: "From PIN" })}
+                {field("State", "state", { placeholder: "From PIN" })}
                 {field("Full Address", "address", { placeholder: "House No, Landmark, Near Main Road..." })}
                 <div className="ag-nf-gps-box"><MapPin size={17} /><span><b>GPS Location</b><small>{form.gps || "Not detected yet — tap Detect Location"}</small></span></div>
               </div>
