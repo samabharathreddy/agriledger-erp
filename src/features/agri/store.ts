@@ -4,7 +4,7 @@ import { MODULES } from "./modules";
 import type { Row, Store } from "./types";
 
 /** Bump the suffix when the shape of saved data changes, so old data is not misread. */
-const STORAGE_KEY = "agriledger-data-v4";
+const STORAGE_KEY = "agriledger-data-v5";
 
 const seedStore = (): Store =>
   Object.fromEntries(MODULES.filter((m) => m.seed).map((m) => [m.id, m.seed!.map((row) => ({ ...row }))]));
@@ -119,10 +119,11 @@ const adjustBatch = (store: Store, product: string, batchNo: string, delta: numb
   ),
 });
 
+/* Customer balance may go negative: that is Advance (Cr), auto-adjusted in the next bill. */
 const adjustBalance = (store: Store, module: "customers" | "suppliers", name: string, delta: number): Store => ({
   ...store,
   [module]: (store[module] ?? []).map((row) =>
-    row.name === name ? { ...row, balance: Math.max(0, num(row.balance) + delta) } : row,
+    row.name === name ? { ...row, balance: module === "customers" ? num(row.balance) + delta : Math.max(0, num(row.balance) + delta) } : row,
   ),
 });
 

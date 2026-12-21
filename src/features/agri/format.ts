@@ -103,8 +103,11 @@ export const nextNumber = (rows: Row[], key: string, prefix: string): string => 
   const letter = prefix.slice(-1);
   const highest = rows.reduce((max, row) => {
     const value = text(row[key]).trim().toUpperCase();
+    const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const noDash = escaped.replace(/-([A-Z])$/, "$1");
     const match =
-      value.match(new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-?(\\d+)$`)) ||
+      value.match(new RegExp(`^${escaped}-?(\\d+)$`)) ||
+      value.match(new RegExp(`^${noDash}-?(\\d+)$`)) ||
       (/^[A-Z]$/.test(letter) ? value.match(new RegExp(`^${letter}-(\\d+)$`)) : null);
     return match ? Math.max(max, Number(match[1])) : max;
   }, 0);

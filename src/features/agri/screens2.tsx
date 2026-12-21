@@ -1,7 +1,8 @@
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, BookOpen, CheckCircle2, Trophy, Target, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, num, seasonOf, sum, text, todayIso, totalsOf, uid, whatsappBillText, whatsappLink } from "./format";
+import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappBillText, whatsappLink } from "./format";
 import { NewFarmerEntry, RangeCalendar } from "./new-farmer";
+import { InsideLedger } from "./inside-ledger";
 import { PAY_MODES, moduleById } from "./modules";
 import { buildDoc, statementDoc, statementEntries } from "./print";
 import { RecordsScreen } from "./record-screen";
@@ -648,7 +649,7 @@ export function Customers(props: PageProps) {
   const [ledgerQuery, setLedgerQuery] = useState("");
   const [ledgerVillage, setLedgerVillage] = useState("All villages");
   const [ledgerPick, setLedgerPick] = useState("");
-  const [trendSeason, setTrendSeason] = useState("All seasons");
+  const [trendSeason, setTrendSeason] = useState(() => seasonOfDate(todayIso()));
   const [trendFrom, setTrendFrom] = useState("");
   const [trendTo, setTrendTo] = useState("");
   const [trendView, setTrendView] = useState<"line"|"bars"|"lollipop"|"donut">("line");
@@ -701,14 +702,11 @@ export function Customers(props: PageProps) {
   }
   if (picked) {
     return (
-      <CustomerDashboard
+      <InsideLedger
         {...props}
         customer={picked}
         onBack={() => setOpenId("")}
-        onEdit={() => {
-          setEditId(picked.id);
-          setOpenId("");
-        }}
+        onEdit={() => setFarmerForm(picked.id)}
       />
     );
   }
@@ -798,7 +796,7 @@ export function Customers(props: PageProps) {
   const monthKey = today.slice(0, 7);
   const collectedMonth = sum(receiptsAll.filter((r) => text(r.date).slice(0, 7) === monthKey), (r) => num(r.amount));
   const seasonOf = (iso: string) => { const y = Number(iso.slice(0,4)), m = Number(iso.slice(5,7)); if (m >= 11) return `Rabi ${y}-${String(y+1).slice(2)}`; if (m <= 3) return `Rabi ${y-1}-${String(y).slice(2)}`; if (m <= 5) return `Summer ${y}`; return `Kharif ${y}`; };
-  const trendSeasons = [...new Set([...invoices, ...receiptsAll].map((r) => seasonOf(text(r.date))).filter((x) => !x.includes("NaN")))].sort().reverse();
+  const trendSeasons = [...new Set([seasonOf(today), ...invoices, ...receiptsAll].map((r) => typeof r === "string" ? r : seasonOf(text(r.date))).filter((x) => !x.includes("NaN")))].sort().reverse();
   const inTrend = (iso: string) => (trendSeason === "All seasons" || seasonOf(iso) === trendSeason) && (!trendFrom || iso >= trendFrom) && (!trendTo || iso <= trendTo);
   const trendInvoices = invoices.filter((r) => inTrend(text(r.date)));
   const trendReceipts = receiptsAll.filter((r) => inTrend(text(r.date)));
@@ -919,7 +917,7 @@ export function Customers(props: PageProps) {
                     {showRangeCal && <RangeCalendar from={trendFrom} to={trendTo}
                       onRange={(f, t) => { setTrendFrom(f); setTrendTo(t); }} onClose={() => setShowRangeCal(false)} />}
                   </span>
-                  {(trendFrom || trendTo || trendSeason !== "All seasons") && <button type="button" onClick={() => { setTrendFrom(""); setTrendTo(""); setTrendSeason("All seasons"); }}>Clear</button>}
+                  {(trendFrom || trendTo || trendSeason !== seasonOf(today)) && <button type="button" onClick={() => { setTrendFrom(""); setTrendTo(""); setTrendSeason(seasonOf(today)); }}>Clear</button>}
                 </div>
                 {trendMonths.length === 0 ? <p className="ag-fl-meta">No bills or payments in this period.</p> : trendView === "donut" ? (
                   <div className="ag-fl-donutwrap"><div className="ag-fl-donut" style={{ background: `conic-gradient(var(--ag-good) 0 ${trendRate}%, var(--ag-warn) ${trendRate}% 100%)` }}><span><b>{trendRate}%</b><small>Collected</small></span></div><ul className="ag-mini ag-grow"><li><span className="ag-grow">Collected</span><b>{money(trendCollected)}</b></li><li><span className="ag-grow">Due</span><b>{money(trendDue)}</b></li><li><span className="ag-grow">Total Amount</span><b>{money(trendTotal)}</b></li></ul></div>
@@ -1028,399 +1026,3 @@ export function Customers(props: PageProps) {
   return <>{above}</>;
 }
 
-function CustomerDashboard({ customer, onBack, onEdit, api, go, ui }: PageProps & { customer: Row; onBack: () => void; onEdit: () => void }) {
-  const { store } = api;
-  const today = todayIso();
-  const name = text(customer.name);
-  const [showCard, setShowCard] = useState(false);
-  const invoices = (store["sales-invoices"] ?? []).filter((row) => row.customer === name);
-  const billed = live(invoices);
-  const receipts = (store.receipts ?? []).filter((row) => row.customer === name);
-  const lent = (store["cash-advances"] ?? []).filter((row) => row.customer === name);
-
-  const lifetime = sum(billed, (r) => totalsOf(r).total);
-  const paid = sum(receipts, (r) => num(r.amount));
-  const cashLent = sum(lent, (r) => num(r.amount));
-  const balance = num(customer.balance);
-  const limit = num(customer.creditLimit);
-  const used = limit > 0 ? Math.min(100, (balance / limit) * 100) : 0;
-  const last = [...billed].sort((a, b) => (text(a.date) < text(b.date) ? 1 : -1))[0];
-  const firstBill = [...billed].sort((a, b) => (text(a.date) < text(b.date) ? -1 : 1))[0];
-
-  // The ledger: every entry that raised or lowered the due, with the balance after it.
-  const entries = statementEntries(store, "customer", name);
-  const opening = balance - entries.reduce((s, e) => s + e.added - e.settled, 0);
-  let running = opening;
-  const ledger = entries.map((entry) => {
-    running += entry.added - entry.settled;
-    return { ...entry, balance: running };
-  });
-
-  // How old the unpaid bills are. Old dues are the ones to chase first.
-  const ageing = [
-    { label: "0 to 30 days", from: 0, to: 30 },
-    { label: "31 to 60 days", from: 31, to: 60 },
-    { label: "61 to 90 days", from: 61, to: 90 },
-    { label: "Over 90 days", from: 91, to: 99999 },
-  ].map((bucket) => ({
-    ...bucket,
-    value: sum(billed.filter((r) => { const age = -daysUntil(r.date, today); return age >= bucket.from && age <= bucket.to; }), dueOf),
-  }));
-  const overdue = billed.filter((r) => dueOf(r) > 0 && -daysUntil(r.date, today) > num(customer.creditDays)).length;
-
-  // Season by season: what was bought and what was paid.
-  const seasons = [...new Set([...billed.map((r) => seasonOf(text(r.date))), ...receipts.map((r) => seasonOf(text(r.date)))])]
-    .map((season) => ({
-      season,
-      bought: sum(billed.filter((r) => seasonOf(text(r.date)) === season), (r) => totalsOf(r).total),
-      paid: sum(receipts.filter((r) => seasonOf(text(r.date)) === season), (r) => num(r.amount)),
-      latest: [...billed, ...receipts].filter((r) => seasonOf(text(r.date)) === season).map((r) => text(r.date)).sort().pop() ?? "",
-    }))
-    .sort((a, b) => (a.latest < b.latest ? 1 : -1));
-
-  const items = new Map<string, { qty: number; value: number }>();
-  billed.forEach((row) =>
-    linesOf(row).forEach((line) => {
-      const entry = items.get(line.product) ?? { qty: 0, value: 0 };
-      entry.qty += num(line.qty);
-      entry.value += lineTaxable(line) + lineTax(line);
-      items.set(line.product, entry);
-    }),
-  );
-  const favourites = [...items.entries()].sort((a, b) => b[1].value - a[1].value).slice(0, 5);
-  const favPeak = Math.max(1, ...favourites.map(([, v]) => v.value));
-
-  const details: [string, string][] = [
-    ["Mobile", text(customer.phone)],
-    ["Father's or husband's name", text(customer.fatherName)],
-    ["Village or town", text(customer.village)],
-    ["Mandal", text(customer.mandal)],
-    ["District", text(customer.district)],
-    ["Land held", customer.landAcres ? `${num(customer.landAcres)} acres` : ""],
-    ["Main crops", text(customer.crops)],
-    ["GSTIN", text(customer.gstin)],
-    ["Customer since", firstBill ? date(firstBill.date) : ""],
-    ["Last bought", last ? `${date(last.date)} (${-daysUntil(last.date, today)} days ago)` : ""],
-    ["Days allowed to pay", num(customer.creditDays) ? `${num(customer.creditDays)} days` : "Cash only"],
-    ["Last season settlement", customer.lastSettled ? date(customer.lastSettled) : ""],
-  ];
-
-  return (
-    <>
-      <button className="ag-link ag-back ag-noprint" onClick={onBack}>
-        <ArrowLeft size={15} /> All customers
-      </button>
-
-      <header className="ag-profile">
-        {customer.photo ? <img className="ag-profile-photo" src={text(customer.photo)} alt={`Photo of ${name}`} /> : <span className="ag-avatar ag-avatar-lg">{name.slice(0, 1)}</span>}
-        <div className="ag-grow">
-          <h1>
-            {name} <Pill value={text(customer.type)} tone="plain" />
-            {customer.status === "Blocked" && <Pill value="Blocked" />}
-          </h1>
-          <p>
-            {customer.phone ? (
-              <span>
-                <Phone size={14} /> {text(customer.phone)}
-              </span>
-            ) : null}
-            {customer.village ? (
-              <span>
-                <MapPin size={14} /> {[customer.village, customer.mandal, customer.district].map(text).filter(Boolean).join(", ")}
-              </span>
-            ) : null}
-            {customer.type === "Farmer" && (customer.landAcres || customer.crops) ? (
-              <span>
-                <Sprout size={14} /> {customer.landAcres ? `${num(customer.landAcres)} acres` : ""}
-                {customer.landAcres && customer.crops ? ", " : ""}
-                {text(customer.crops)}
-              </span>
-            ) : null}
-          </p>
-        </div>
-        <div className="ag-actions ag-noprint">
-          <button className="ag-btn ag-btn-primary" onClick={() => go("new-sale", false, { customer: name })}>
-            <ShoppingCart size={16} /> New sale
-          </button>
-          <button className="ag-btn ag-btn-soft" disabled={balance <= 0} onClick={() => go("receipts", true, { customer: name, amount: balance })}>
-            <HandCoins size={16} /> Receive payment
-          </button>
-          <button className="ag-btn ag-btn-soft" onClick={() => go("cash-advances", true, { customer: name })}>
-            <Banknote size={16} /> Lend cash
-          </button>
-          <button className="ag-btn ag-btn-soft" disabled={balance <= 0} onClick={() => go("season", false, { customer: name })}>
-            <Sprout size={16} /> Settle season
-          </button>
-          <button className="ag-btn ag-btn-soft" onClick={() => ui.print(statementDoc(store, "customer", name))}>
-            <Printer size={16} /> Statement
-          </button>
-          <button className="ag-btn ag-btn-soft" onClick={onEdit}>
-            <Pencil size={16} /> Edit
-          </button>
-        </div>
-      </header>
-
-      {/* ---------- Money at a glance ---------- */}
-      <div className="ag-kpis">
-        <div className="ag-kpi ag-kpi-blue">
-          <span className="ag-kpi-label">Total bought</span>
-          <b>{money(lifetime)}</b>
-          <small>
-            {billed.length} {billed.length === 1 ? "bill" : "bills"}, average {money(billed.length ? Math.round(lifetime / billed.length) : 0)}
-          </small>
-        </div>
-        <div className="ag-kpi ag-kpi-green">
-          <span className="ag-kpi-label">Total paid</span>
-          <b>{money(paid)}</b>
-          <small>
-            {receipts.length} {receipts.length === 1 ? "receipt" : "receipts"}
-            {lifetime + cashLent > 0 ? `, ${Math.round((paid / (lifetime + cashLent)) * 100)}% of what was owed` : ""}
-          </small>
-        </div>
-        <div className={`ag-kpi ${balance > 0 ? "ag-kpi-red" : "ag-kpi-green"}`}>
-          <span className="ag-kpi-label">Due now</span>
-          <b>{money(balance)}</b>
-          <small>
-            {customer.promiseDate && balance > 0
-              ? `promised by ${date(customer.promiseDate)}${daysUntil(customer.promiseDate) < 0 ? `, ${-daysUntil(customer.promiseDate)} days late` : ""}`
-              : overdue
-                ? `${overdue} ${overdue === 1 ? "bill is" : "bills are"} past ${num(customer.creditDays)} days`
-                : balance > 0
-                  ? "all within the credit period"
-                  : "nothing to collect"}
-          </small>
-        </div>
-        <div className="ag-kpi ag-kpi-amber">
-          <span className="ag-kpi-label">Credit limit</span>
-          <b>{limit > 0 ? money(limit) : "Cash only"}</b>
-          {limit > 0 ? (
-            <>
-              <span className={`ag-meter ${used >= 100 ? "ag-meter-bad" : "ag-meter-primary"}`}>
-                <i style={{ width: `${used}%` }} />
-              </span>
-              <small>
-                {Math.round(used)}% used, {money(Math.max(0, limit - balance))} left
-              </small>
-            </>
-          ) : (
-            <small>no credit allowed</small>
-          )}
-        </div>
-      </div>
-
-      {/* ---------- Details and the make-up of the due ---------- */}
-      <div className="ag-two-col">
-        <section className="ag-card">
-          <header className="ag-card-head">
-            <h2>Customer details</h2>
-          </header>
-          <dl className="ag-details">
-            {details.map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{value || <span className="ag-dim">Not entered</span>}</dd>
-              </div>
-            ))}
-            <div>
-              <dt>Aadhaar</dt>
-              <dd>
-                {maskAadhaar(customer.aadhaarNo) || <span className="ag-dim">Not entered</span>}
-                {customer.aadhaarPhoto ? (
-                  <button className="ag-link ag-noprint" onClick={() => setShowCard(true)}>
-                    View card
-                  </button>
-                ) : null}
-              </dd>
-            </div>
-          </dl>
-          {(!customer.photo || !customer.aadhaarNo) && (
-            <button className="ag-link ag-card-foot ag-noprint" onClick={onEdit}>
-              Add {!customer.photo ? "photo" : ""}
-              {!customer.photo && !customer.aadhaarNo ? " and " : ""}
-              {!customer.aadhaarNo ? "Aadhaar" : ""}
-            </button>
-          )}
-        </section>
-
-        <div className="ag-dash-side">
-          <section className="ag-card">
-            <header className="ag-card-head">
-              <h2>How the due of {money(balance)} is made up</h2>
-            </header>
-            <ul className="ag-ageing">
-              {ageing.map((bucket, index) => (
-                <li key={bucket.label} className={bucket.value > 0 ? `ag-age-${index}` : ""}>
-                  <span>Bills {bucket.label.toLowerCase()} old</span>
-                  <b className="ag-num">{money(bucket.value)}</b>
-                </li>
-              ))}
-            </ul>
-            <dl className="ag-ledger ag-ledger-tight">
-              <div>
-                <dt>Cash lent in hand, all time</dt>
-                <dd>{money(cashLent)}</dd>
-              </div>
-              {opening !== 0 && (
-                <div>
-                  <dt>Opening balance when the account was added</dt>
-                  <dd>{money(opening)}</dd>
-                </div>
-              )}
-            </dl>
-          </section>
-          <section className="ag-card ag-table-card">
-            <header className="ag-card-head ag-card-head-pad">
-              <h2>Season by season</h2>
-            </header>
-            {seasons.length === 0 ? (
-              <Empty title="No purchases yet" />
-            ) : (
-              <table className="ag-table">
-                <thead>
-                  <tr>
-                    <th>Season</th>
-                    <th className="ag-r">Bought</th>
-                    <th className="ag-r">Paid</th>
-                    <th className="ag-r">Paid %</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {seasons.map((entry) => (
-                    <tr key={entry.season}>
-                      <td className="ag-strong">{entry.season}</td>
-                      <td className="ag-r ag-num">{money(entry.bought)}</td>
-                      <td className="ag-r ag-num ag-tone-good">{money(entry.paid)}</td>
-                      <td className="ag-r ag-num">{entry.bought ? `${Math.min(999, Math.round((entry.paid / entry.bought) * 100))}%` : "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </section>
-        </div>
-      </div>
-
-      {/* ---------- Ledger ---------- */}
-      <section className="ag-card ag-table-card">
-        <header className="ag-card-head ag-card-head-pad">
-          <div>
-            <h2>Ledger</h2>
-            <p className="ag-card-sub">Every bill, payment, cash advance and settlement, with the balance after each. Newest first.</p>
-          </div>
-          <button className="ag-btn ag-btn-soft ag-noprint" onClick={() => ui.print(statementDoc(store, "customer", name))}>
-            <Printer size={16} /> Print ledger
-          </button>
-        </header>
-        {ledger.length === 0 ? (
-          <Empty title="No entries yet">{balance > 0 ? "The due was entered as an opening balance." : "Bills and payments appear here as you save them."}</Empty>
-        ) : (
-          <div className="ag-table-scroll ag-table-short">
-            <table className="ag-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Particulars</th>
-                  <th className="ag-r">Added to due</th>
-                  <th className="ag-r">Received or reduced</th>
-                  <th className="ag-r">Balance</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...ledger].reverse().map((entry, index) => (
-                  <tr key={index}>
-                    <td>{date(entry.date)}</td>
-                    <td className="ag-strong">{entry.what}</td>
-                    <td className="ag-r ag-num">{entry.added ? money(entry.added) : ""}</td>
-                    <td className="ag-r ag-num ag-tone-good">{entry.settled ? money(entry.settled) : ""}</td>
-                    <td className={`ag-r ag-num ag-strong ${entry.balance > 0 ? "ag-tone-bad" : ""}`}>{money(Math.round(entry.balance))}</td>
-                  </tr>
-                ))}
-                {opening !== 0 && (
-                  <tr>
-                    <td />
-                    <td className="ag-dim">Opening balance</td>
-                    <td />
-                    <td />
-                    <td className="ag-r ag-num">{money(Math.round(opening))}</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      {/* ---------- Bills and buying habits ---------- */}
-      <div className="ag-two-col">
-        <section className="ag-card ag-table-card">
-          <header className="ag-card-head ag-card-head-pad">
-            <h2>Bills</h2>
-            <small>Click a bill to print it</small>
-          </header>
-          {invoices.length === 0 ? (
-            <Empty title="No bills yet" />
-          ) : (
-            <div className="ag-table-scroll ag-table-short">
-              <table className="ag-table">
-                <thead>
-                  <tr>
-                    <th>Invoice</th>
-                    <th>Date</th>
-                    <th className="ag-r">Amount</th>
-                    <th className="ag-r">Balance</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {invoices.map((row) => (
-                    <tr key={row.id} className={row.status === "Cancelled" ? "ag-row-void" : ""} onClick={() => ui.print(buildDoc("sales-invoices", row, store)!)}>
-                      <td>
-                        <span className="ag-id">{text(row.no)}</span>
-                      </td>
-                      <td>{date(row.date)}</td>
-                      <td className="ag-r ag-num ag-strong">{money(totalsOf(row).total)}</td>
-                      <td className={`ag-r ag-num ${dueOf(row) > 0 ? "ag-tone-bad" : ""}`}>{dueOf(row) > 0 ? money(dueOf(row)) : "Nil"}</td>
-                      <td>
-                        <Pill value={text(row.status)} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-        <section className="ag-card">
-          <header className="ag-card-head">
-            <h2>What they buy most</h2>
-          </header>
-          {favourites.length === 0 ? (
-            <Empty title="No purchases yet" />
-          ) : (
-            <ul className="ag-split">
-              {favourites.map(([product, entry]) => (
-                <li key={product}>
-                  <span>
-                    <b>{product}</b>
-                    <small>{entry.qty} bought</small>
-                  </span>
-                  <span className="ag-meter ag-meter-primary">
-                    <i style={{ width: `${(entry.value / favPeak) * 100}%` }} />
-                  </span>
-                  <b className="ag-num">{moneyShort(entry.value)}</b>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
-
-      {showCard && (
-        <Modal title={`Aadhaar card of ${name}`} onClose={() => setShowCard(false)}>
-          <img className="ag-card-image" src={text(customer.aadhaarPhoto)} alt={`Aadhaar card of ${name}`} />
-          <p>Number: {maskAadhaar(customer.aadhaarNo) || "not entered"}</p>
-        </Modal>
-      )}
-    </>
-  );
-}

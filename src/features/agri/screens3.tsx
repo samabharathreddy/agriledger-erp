@@ -258,7 +258,7 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
           onClose={() => setForm(null)}
           footer={
             <>
-              <button className="ag-btn ag-btn-soft" onClick={() => setForm(null)}>
+              <button className="ag-btn ag-btn-cancel" onClick={() => setForm(null)}>
                 Cancel
               </button>
               <button className="ag-btn ag-btn-outline" onClick={() => save(true)}>

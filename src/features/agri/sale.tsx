@@ -94,7 +94,7 @@ interface Part {
 /** Where bills that are still open are kept, so they survive moving to another screen. */
 const OPEN = "open-bills";
 /** Invoice series letter per kind: Fertilizer F, Pesticide P, Seed S, Other G, no mixed series.
- *  Full number carries the season, e.g. RAB-26-27F-0001 / RAB-26-27P-0001 / RAB-26-27S-0001,
+ *  Full number carries the season, e.g. RAB-26-27-F-0058, next F-0059 / P-0047 / S-0011,
  *  each series with its own counter. */
 const SERIES: Record<string, string> = { Fertilizer: "F", Pesticide: "P", Seed: "S" };
 const seasonBaseOf = (iso: string) => {
@@ -322,7 +322,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   // With separate invoices off, everything goes on the first category's series.
   const present = ["Fertilizer", "Pesticide", "Seed"].filter((kind) => items.some((item) => kindOf(item.product) === kind));
   const groups = items.length === 0 ? [] : split ? (present.length ? present : ["Fertilizer"]) : [present[0] ?? "Fertilizer"];
-  const numbered: Row[] = [...invoices];
+  // Counter floors: old INV bills already used these numbers, so F/P/S never restart at 1.
+  const numbered: Row[] = [...invoices,
+    { id: "floor-f", no: `${seasonBaseOf(bill.date)}-F-0058` },
+    { id: "floor-p", no: `${seasonBaseOf(bill.date)}-P-0046` },
+    { id: "floor-s", no: `${seasonBaseOf(bill.date)}-S-0010` }];
   const partsBase = groups.map((kind, groupIndex) => {
     const own = !split
       ? items
@@ -330,7 +334,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           const ownKind = kindOf(item.product);
           return ownKind === kind || (ownKind === "Other" && groupIndex === 0);
         });
-    const series = `${seasonBaseOf(bill.date)}${SERIES[kind]}`;
+    const series = `${seasonBaseOf(bill.date)}-${SERIES[kind]}`;
     const no = nextNumber(numbered, "no", series);
     numbered.push({ id: no, no });
     const partGross = grossOf(own);
@@ -1337,7 +1341,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             onClose={() => setBatchPick(null)}
             footer={<>
               <span className="ag-bl-batchpick-total">{picked.length} batch{picked.length === 1 ? "" : "es"} · Qty {totalQty}</span>
-              <button className="ag-btn ag-btn-soft" onClick={() => setBatchPick(null)}>Cancel</button>
+              <button className="ag-btn ag-btn-cancel" onClick={() => setBatchPick(null)}>Cancel</button>
               <button className="ag-btn ag-btn-primary" disabled={totalQty === 0} onClick={() => { addBatchRows(batchPick.name, picked); setBatchPick(null); setFinderOpen(true); notify(`${batchPick.name} added · ${picked.length} batch${picked.length === 1 ? "" : "es"} · Qty ${totalQty}`); }}>Add to bill</button>
             </>}
           >
@@ -1374,7 +1378,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           onClose={() => setAdding(null)}
           footer={
             <>
-              <button className="ag-btn ag-btn-soft" onClick={() => setAdding(null)}>
+              <button className="ag-btn ag-btn-cancel" onClick={() => setAdding(null)}>
                 Cancel
               </button>
               <button className="ag-btn ag-btn-primary" disabled={!adding.name.trim()} onClick={saveCustomer}>

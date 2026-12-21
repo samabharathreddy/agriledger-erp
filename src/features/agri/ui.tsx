@@ -238,7 +238,7 @@ export function Drawer({
             <h2 id={titleId}>{title}</h2>
             {subtitle && <p>{subtitle}</p>}
           </div>
-          <button className="ag-icon-btn" aria-label="Close" onClick={onClose}>
+          <button className="ag-icon-btn ag-modal-x" aria-label="Close" onClick={onClose}>
             <X size={18} />
           </button>
         </header>
@@ -727,7 +727,7 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
       <section className="ag-modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header>
           <h2 id={titleId}>{title}</h2>
-          <button className="ag-icon-btn" aria-label="Close" onClick={onClose}>
+          <button className="ag-icon-btn ag-modal-x" aria-label="Close" onClick={onClose}>
             <X size={18} />
           </button>
         </header>

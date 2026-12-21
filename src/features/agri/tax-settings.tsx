@@ -179,7 +179,7 @@ export function TaxSettings({ api, go, notify, ui }: ScreenProps) {
           <div className="ag-tax-form-row"><label className="ag-tax-field-label">Rate (%)<input type="number" min="0" step="0.001" placeholder="Rate" value={partDraft.rate} onChange={e=>setPartDraft({...partDraft,rate:Number(e.target.value)})}/></label><label className="ag-tax-field-label">Tax Type<select value={partDraft.type} onChange={e=>setPartDraft({...partDraft,type:e.target.value})}><option>Other</option><option>SGST</option><option>CGST</option><option>IGST</option></select></label></div>
           <div className="ag-tax-form-row"><label className="ag-tax-field-label">Effective From<input type="date" value={partDraft.effectiveFrom || ""} onChange={e=>setPartDraft({...partDraft,effectiveFrom:e.target.value})}/></label><label className="ag-tax-field-label">Effective To<input type="date" value={partDraft.effectiveTo || ""} onChange={e=>setPartDraft({...partDraft,effectiveTo:e.target.value})}/></label></div>
           <label className="ag-tax-field-label">Status<select value={partDraft.status || "Active"} onChange={e=>setPartDraft({...partDraft,status:e.target.value})}><option>Active</option><option>Inactive</option></select></label>
-          <footer><button type="button" className="ag-btn ag-btn-soft" onClick={()=>setPartDraft(null)}>Cancel</button><button type="button" className="ag-btn ag-btn-primary" onClick={savePart}>Save</button></footer>
+          <footer><button type="button" className="ag-btn ag-btn-cancel" onClick={()=>setPartDraft(null)}>Cancel</button><button type="button" className="ag-btn ag-btn-primary" onClick={savePart}>Save</button></footer>
         </section>
       </div>}
 
@@ -192,7 +192,7 @@ export function TaxSettings({ api, go, notify, ui }: ScreenProps) {
           <div className="ag-tax-group-total"><span>Total Tax Percentage</span><b>{parts.filter(p=>groupDraft.components.includes(p.id)).reduce((sum,p)=>sum+p.rate,0).toFixed(3).replace(/\\.?0+$/, "")}%</b></div>
           <b className="ag-tax-select-title">Select Taxes</b>
           <div className="ag-tax-check-list">{parts.map(part=><label key={part.id}><span>{part.name}</span><small>{part.rate}%</small><input type="checkbox" checked={groupDraft.components.includes(part.id)} onChange={e=>setGroupDraft({...groupDraft,components:e.target.checked?[...groupDraft.components,part.id]:groupDraft.components.filter(x=>x!==part.id)})}/></label>)}</div>
-          <footer><button type="button" className="ag-btn ag-btn-soft" onClick={()=>setGroupDraft(null)}>Cancel</button><button type="button" className="ag-btn ag-btn-primary" onClick={saveGroup}>Save</button></footer>
+          <footer><button type="button" className="ag-btn ag-btn-cancel" onClick={()=>setGroupDraft(null)}>Cancel</button><button type="button" className="ag-btn ag-btn-primary" onClick={saveGroup}>Save</button></footer>
         </section>
       </div>}
     </div>

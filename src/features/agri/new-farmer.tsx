@@ -1,4 +1,4 @@
-import { ArrowLeft, BadgeCheck, CalendarDays, Camera, Check, ChevronLeft, ChevronRight, Copy, MapPin, ScanLine, Search, ShieldCheck, Sprout, Trash2, UserPlus, Users } from "lucide-react";
+import { ArrowLeft, BadgeCheck, CalendarDays, Camera, Check, ChevronLeft, ChevronRight, Copy, MapPin, ScanLine, Search, ShieldCheck, Sprout, Trash2, UserPlus, Users, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { date as fmtDate, money, num, text, todayIso, uid } from "./format";
 import type { ScreenProps } from "./shell";
@@ -134,6 +134,7 @@ export function NewFarmerEntry({ api, go, notify, customer, firmId, shopName, on
   const [pinPlaces, setPinPlaces] = useState<string[]>([]);
   const [pinNote, setPinNote] = useState("");
   const [showCal, setShowCal] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(false);
   const [villageOpen, setVillageOpen] = useState(false); const [villageQuery, setVillageQuery] = useState("");
   const [mapPoint, setMapPoint] = useState<{lat:number;lon:number;label:string;exact:boolean}>({lat:18.0059,lon:79.5582,label:"Hanamkonda",exact:false});
   const [form, setForm] = useState<Form>(() => {
@@ -147,7 +148,7 @@ export function NewFarmerEntry({ api, go, notify, customer, firmId, shopName, on
     try { const draft = window.localStorage.getItem(DRAFT_KEY); if (draft) return { ...blankForm(), ...(JSON.parse(draft) as Form) }; } catch { /* no draft */ }
     return blankForm();
   });
-  const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const set = (key: string, value: string) => { setDraftSaved(false); setForm((f) => ({ ...f, [key]: value })); };
   useEffect(() => {
     const village = form.village.trim(); if (!village) return;
     const t = window.setTimeout(() => {
@@ -219,7 +220,7 @@ export function NewFarmerEntry({ api, go, notify, customer, firmId, shopName, on
     notify(ok ? "Aadhaar format & checksum correct (typing check only, not UIDAI)" : "Aadhaar number looks wrong — check the 12 digits");
   };
 
-  const saveDraft = () => { try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify(form)); notify("Draft saved — it will restore here later"); } catch { notify("Draft could not be saved in this browser"); } };
+  const saveDraft = () => { try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify(form)); setDraftSaved(true); notify("Draft saved — it will restore here later"); } catch { notify("Draft could not be saved in this browser"); } };
   const clearForm = () => { setForm(blankForm()); setStep(0); try { window.localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ } };
 
   const save = () => {
@@ -273,16 +274,27 @@ export function NewFarmerEntry({ api, go, notify, customer, firmId, shopName, on
 
   return (
     <section className="ag-nf">
-      <header className="ag-nf-head">
-        <button type="button" className="ag-nf-back" onClick={onBack}><ArrowLeft size={16} /> Farmers Ledger</button>
-        <div className="ag-grow"><h2>{customer ? "Edit Farmer" : "New Farmer Entry"} <Sprout size={18} className="ag-nf-leaf" /></h2>
-          <p>Create a complete farmer profile to start billing, credit and WhatsApp.</p></div>
-        <button type="button" className="ag-btn ag-btn-soft" onClick={clearForm}><Trash2 size={15} /> Clear Form</button>
+      <header className="ag-nf-crumbbar">
+        <nav aria-label="Breadcrumb"><button type="button" onClick={onBack}>Customers</button> › <button type="button" onClick={onBack}>Farmers</button> › <b>{customer ? "Edit Farmer" : "Add New Farmer"}</b></nav>
+        <span className="ag-grow" />
+        <button type="button" className="ag-nf-clearpill" onClick={clearForm}><Trash2 size={13} /> Clear Form</button>
+        <span className="ag-nf-savedpill">{draftSaved ? "● Draft saved" : "● Not saved yet"}</span>
+        <button type="button" className="ag-nf-x" aria-label="Close" onClick={onBack}><X size={16} /></button>
       </header>
-      <ol className="ag-nf-steps">
+      <div className="ag-nf-titlebar">
+        <div className="ag-grow"><h2>{customer ? "Edit Farmer" : "New Farmer Entry"} <Sprout size={16} className="ag-nf-leaf" /></h2>
+          <p>Create a complete farmer profile to start billing, credit and WhatsApp.</p></div>
+        <span className="ag-nf-typetabs" role="tablist" aria-label="Customer type">
+          {([["Farmer", "Farmer"], ["Retail customer", "Retail"], ["Dealer", "Dealer"]] as const).map(([value, label]) => (
+            <button key={value} type="button" role="tab" aria-selected={form.type === value}
+              className={form.type === value ? "ag-nf-typetab-on" : ""} onClick={() => set("type", value)}>{label}</button>))}
+        </span>
+      </div>
+      <ol className="ag-nf-steps ag-nf-steps-slim">
         {STEPS.map((label, i) => (
           <li key={label}><button type="button" className={i === step ? "ag-nf-step-on" : i < step ? "ag-nf-step-done" : ""} onClick={() => setStep(i)}>
-            <i>{i < step ? <Check size={14} /> : i + 1}</i><span>{label}</span></button></li>
+            <i>{i < step ? <Check size={13} /> : i + 1}</i><span>{label}<small>{["Photo, Aadhaar, address", "Land & irrigation", "Crops & interests", "Nominee & consent", "Credit & save"][i]}</small></span>
+            <em style={{ width: `${i < step ? 100 : i === step ? 55 : 0}%` }} /></button></li>
         ))}
       </ol>
       <div className="ag-nf-layout">
@@ -465,27 +477,31 @@ export function NewFarmerEntry({ api, go, notify, customer, firmId, shopName, on
               </ul>
             </section>
           )}
-          <footer className="ag-nf-foot">
-            <button type="button" className="ag-btn ag-btn-soft" onClick={saveDraft}>Save Draft</button>
-            {customer && <button type="button" className="ag-btn ag-btn-danger" onClick={() => { api.remove("customers", customer.id); notify("Farmer deleted"); onBack(); }}><Trash2 size={15} /> Delete</button>}
+          <footer className="ag-nf-foot ag-nf-foot-slim">
+            <span className="ag-nf-foot-note"><i>◷</i><span><b>{draftSaved ? "Draft saved" : "Not saved yet"}</b><small>Save draft to continue later</small></span></span>
             <span className="ag-grow" />
+            <button type="button" className="ag-btn ag-btn-cancel" onClick={onBack}><X size={15} /> Cancel</button>
+            {customer && <button type="button" className="ag-btn ag-btn-danger" onClick={() => { api.remove("customers", customer.id); notify("Farmer deleted"); onBack(); }}><Trash2 size={15} /> Delete</button>}
+            <button type="button" className="ag-btn ag-nf-draftbtn" onClick={saveDraft}>Save Draft</button>
             {step > 0 && <button type="button" className="ag-btn ag-btn-soft" onClick={() => setStep(step - 1)}>Back</button>}
-            {step < 4
-              ? <button type="button" className="ag-btn ag-btn-primary" onClick={() => setStep(step + 1)}>Continue to {STEPS[step + 1]} →</button>
-              : <button type="button" className="ag-btn ag-btn-primary" onClick={save}><UserPlus size={16} /> {customer ? "Save Farmer" : "Save Farmer"}</button>}
+            {step < 4 && <button type="button" className="ag-btn ag-nf-continue" onClick={() => setStep(step + 1)}>Continue →</button>}
+            <button type="button" className="ag-btn ag-nf-savenow" onClick={save}><Check size={15} /> Save Farmer Now</button>
           </footer>
         </div>
         <aside className="ag-nf-side">
-          <section className="ag-nf-idcard">
-            <header><b>Farmer ID Preview</b><small>● Live Preview</small></header>
+          <section className="ag-nf-idcard ag-nf-idcard-slim">
+            <header><b>Farmer ID Preview</b><small className="ag-nf-livepill">● Live Preview</small></header>
+            <div className="ag-nf-idshop">{shopName}</div>
             <div className="ag-nf-idbody">
-              <div className="ag-grow"><small className="ag-nf-shop">{shopName}</small>
-                <small>FARMER ID</small><b>{form.name || "Farmer Name"}</b>
+              {form.photo ? <img className="ag-nf-idphoto" src={form.photo} alt="Farmer" /> : <span className="ag-nf-idphoto ag-nf-idphoto-empty">{(form.name || "NF").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "NF"}</span>}
+              <div className="ag-grow">
+                <span className="ag-nf-idcode">FMR-{new Date().getFullYear()}-{String(existing.length + 1).padStart(4, "0")}</span>
+                <b>{form.name || "Farmer Name"}</b>
                 <small>{form.village || "Village"}{form.district ? `, ${form.district}` : ""}</small>
                 <small>{form.phone ? `+91 ${phoneFmt(form.phone)}` : "Mobile not added"}</small>
-                <small>{form.landAcres || 0} {form.landUnit}{crops.length ? ` · ${crops.slice(0, 2).join(", ")}` : ""}</small></div>
-              {form.photo ? <img className="ag-nf-idphoto" src={form.photo} alt="Farmer" /> : <span className="ag-nf-idphoto ag-nf-idphoto-empty"><Users size={26} /></span>}
-              <span className="ag-nf-qr" aria-hidden="true">{qrCells.map((on, i) => <i key={i} className={on ? "ag-nf-qr-on" : ""} />)}</span>
+                <small>{form.landAcres || 0} {form.landUnit}{crops.length ? ` · ${crops.slice(0, 2).join(", ")}` : ""}</small>
+              </div>
+              <span className="ag-nf-qrwrap"><span className="ag-nf-qr" aria-hidden="true">{qrCells.map((on, i) => <i key={i} className={on ? "ag-nf-qr-on" : ""} />)}</span><small>Scan ID</small></span>
             </div>
           </section>
           <section className="ag-nf-card ag-nf-strength">

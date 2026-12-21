@@ -672,7 +672,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
               )}
               {!confirmDelete && (
                 <>
-                  <button className="ag-btn ag-btn-soft" onClick={close}>
+                  <button className="ag-btn ag-btn-cancel" onClick={close}>
                     Cancel
                   </button>
                   <button className="ag-btn ag-btn-primary" onClick={save}>
