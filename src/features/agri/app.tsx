@@ -1,4 +1,4 @@
-import { Ban, Check, ChevronDown, Download, Info, Lock, Menu, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, ShoppingCart, Sprout, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { Ban, Check, ChevronDown, Info, LayoutGrid, Lock, Menu, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, ShoppingCart, Sprout, Trash2, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { daysUntil, num, stampText, text } from "./format";
 import { NAV, moduleById } from "./modules";
@@ -293,7 +293,7 @@ export function AgriApp() {
                     <span>{SIDE_LABELS[id] || module.title}</span>{badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                   </button>);})}
             </div>))}
-          <button className="ag-all-modules" onClick={()=>setAllOpen(!allOpen)}><span>{allOpen?"Hide all modules":"All modules"}</span><ChevronDown size={16}/></button>
+          <button className="ag-all-modules" onClick={()=>setAllOpen(!allOpen)}><LayoutGrid size={15}/><span>{allOpen?"Hide all modules":"All modules"}</span><ChevronDown size={16}/></button>
         </nav>
 
         <div className="ag-side-foot">
@@ -306,25 +306,6 @@ export function AgriApp() {
             <Lock size={15} className="ag-owner-icon" />
             <button className="ag-icon-btn" title="Restore the sample data" aria-label="Restore the sample data" onClick={() => setConfirm({ title: "Restore the sample data?", body: "Everything you have entered in this browser is replaced by the sample shop.", action: "Restore", danger: true, onConfirm: () => { api.resetToSample(); notify("Sample data restored"); } })}><RefreshCw size={15} /></button>
           </div>
-          <select aria-label="Current staff" className="ag-staff-select" value={text(currentUser?.id)} onChange={(e) => { setUserId(e.target.value); try { window.localStorage.setItem("agriledger-user", e.target.value); } catch { /* ignore */ } notify("Staff switched"); }}>
-            {staff.map((u) => <option key={text(u.id)} value={text(u.id)}>{text(u.name)} · {text(u.role)}</option>)}
-          </select>
-          <button className="ag-icon-btn" title="Download backup (JSON)" aria-label="Download backup" onClick={() => {
-            const blob = new Blob([JSON.stringify({ app: "agriledger-erp", version: 1, exportedAt: new Date().toISOString(), data: api.store }, null, 2)], { type: "application/json" });
-            const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `agriledger-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(a.href); notify("Backup downloaded");
-          }}><Download size={17} /></button>
-          <label className="ag-icon-btn" title="Restore backup (JSON)" aria-label="Restore backup" style={{ cursor: "pointer" }}>
-            <Upload size={17} />
-            <input type="file" accept="application/json" hidden onChange={(e) => {
-              const file = e.target.files?.[0]; e.target.value = ""; if (!file) return;
-              file.text().then((raw) => {
-                const parsed = JSON.parse(raw) as { data?: unknown };
-                const data = (parsed && typeof parsed === "object" && parsed.data && typeof parsed.data === "object" ? parsed.data : parsed) as Record<string, unknown>;
-                if (!data || typeof data !== "object" || !Object.values(data).some(Array.isArray)) throw new Error("bad backup");
-                setConfirm({ title: "Restore this backup?", body: "Current shop data in this browser will be replaced by the backup file.", action: "Restore backup", danger: true, onConfirm: () => { api.restoreBackup(data as never); notify("Backup restored"); } });
-              }).catch(() => notify("That file is not a valid AgriLedger backup"));
-            }} />
-          </label>
           <div className="ag-theme">
             <button className="ag-theme-card" aria-label="Change side theme" title="Side theme" aria-expanded={themeOpen} onClick={() => setThemeOpen((open) => !open)}>
               <span className="ag-theme-palette"><Palette size={17} /></span>

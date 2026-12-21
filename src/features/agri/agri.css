@@ -2775,3 +2775,38 @@ html,body{overscroll-behavior:none}
 .ag-nf-map-note{padding:0 12px 12px;color:#64748b;font-weight:700}
 @media(max-width:1100px){.ag-nf-address-layout{grid-template-columns:1fr}}
 @media(max-width:640px){.ag-nf-grid-2{grid-template-columns:1fr}.ag-nf-identity-actions{grid-template-columns:1fr}}
+
+/* ===== New-UI-only fixes (URL sync) ===== */
+.ag-side .ag-nav-group button>span.ag-nav-icon{flex:0 0 34px!important;width:34px;height:34px;aspect-ratio:1;border-radius:50%}
+.ag-side .ag-nav-group button>span:not(.ag-nav-icon){flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-side .ag-all-modules{justify-content:flex-start;padding:8px 14px}
+.ag-side .ag-all-modules span{flex:1;text-align:center}
+.ag-side .ag-dd-btn{background:rgb(255 255 255/.08);color:#fff;border-color:rgb(255 255 255/.18)}
+.ag-india-flag{width:24px;height:16px;border-radius:3px;flex:none;box-shadow:0 0 0 1px rgb(0 0 0/.12)}
+.ag-phone-wrap{display:flex;align-items:center;gap:8px;border:1px solid #cbd5e1;border-radius:12px;padding:0 12px;background:#fffdf8;min-height:50px}
+.ag-phone-wrap input{border:0!important;box-shadow:none!important;outline:0!important;flex:1;min-width:0;min-height:48px!important;background:transparent}
+.ag-nf-identity{background:linear-gradient(160deg,#fff8ec,#fffdf8);color:#12332e;border:1px solid #ead9c2}
+.ag-nf-identity-head h3{color:#073b45!important}.ag-nf-identity-head p{color:#64748b}
+.ag-nf-identity-head>span{background:#ccfbf1;color:#0b5563}
+.ag-nf-identity-head em{background:#fff7ed;color:#9a3d1c;border-color:#fed7aa}
+.ag-nf-identity-photo{border:2px dashed #0b5563;background:#f0fdfa;color:#0b5563}
+.ag-nf-camera-badge{background:#c85a32}
+.ag-nf-identity-chips span{border-color:#d7e8e2;color:#33524b;background:#fff}
+.ag-nf-identity-actions label{border:1px solid #d7e8e2;color:#065f46}
+.ag-nf-remove-photo{color:#b91c1c}
+.ag-nf-identity-strip{background:#073b45;color:#fff;border-color:#073b45}
+.ag-nf-identity-strip small{color:#bfe3da}
+.ag-nf-personal{background:#fff}
+.ag-nf-personal h3{color:#073b45}
+.ag-nf-personal .ag-nf-field input,.ag-nf-personal .ag-nf-field .ag-dd-btn{background:#fffdf8}
+.ag-nf-personal .ag-nf-inline button{background:#c85a32;color:#fff}
+@media(min-width:1100px){
+ .ag-dashd-top{flex-wrap:nowrap;gap:9px}
+ .ag-dashd-shop{min-width:0;flex:none}.ag-dashd-shop h1{font-size:24px}
+ .ag-dashd-search{flex:1 1 170px;min-width:150px;max-width:280px}
+ .ag-dashd-pill,.ag-dashd-counter,.ag-dashd-purchase{padding:0 12px;white-space:nowrap}
+ .ag-dashd-hero{grid-template-columns:minmax(0,1.25fr) minmax(400px,.85fr)}
+ .ag-dashd-hero-meta{flex-wrap:nowrap;gap:8px}
+ .ag-dashd-updated{white-space:nowrap;font-size:12px}
+ .ag-dashd-place,.ag-dashd-refresh,.ag-dashd-live{white-space:nowrap;padding:6px 9px}
+}

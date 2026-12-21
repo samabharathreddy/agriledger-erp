@@ -123,6 +123,9 @@ const blankForm = (): Form => ({
   gstin: "", creditLimit: "", creditDays: "90", balance: "", status: "Active",
 });
 
+const IndiaFlag = () => (
+  <svg className="ag-india-flag" viewBox="0 0 30 20" role="img" aria-label="India flag"><rect width="30" height="6.67" fill="darkorange"/><rect y="6.67" width="30" height="6.67" fill="white"/><rect y="13.33" width="30" height="6.67" fill="green"/><circle cx="15" cy="10" r="2.7" fill="none" stroke="navy" strokeWidth=".7"/><g stroke="navy" strokeWidth=".45">{Array.from({length:12},(_,i)=>{const a=i*Math.PI/6;return <line key={i} x1="15" y1="10" x2={15+2.6*Math.cos(a)} y2={10+2.6*Math.sin(a)}/>})}</g></svg>
+);
 export function NewFarmerEntry({ api, go, notify, customer, firmId, shopName, onBack, onSaved }: ScreenProps & {
   customer?: Row; firmId: string; shopName: string; onBack: () => void; onSaved: (row: Row) => void;
 }) {
@@ -246,13 +249,16 @@ export function NewFarmerEntry({ api, go, notify, customer, firmId, shopName, on
     onSaved(row);
   };
 
-  const field = (label: string, key: string, opts: { required?: boolean; placeholder?: string; inputMode?: string; maxLength?: number; transform?: (v: string) => string; type?: string } = {}) => (
-    <label className="ag-nf-field"><span>{label}{opts.required ? " *" : ""}</span>
-      <input type={opts.type ?? "text"} inputMode={opts.inputMode as never} maxLength={opts.maxLength}
+  const field = (label: string, key: string, opts: { required?: boolean; placeholder?: string; inputMode?: string; maxLength?: number; transform?: (v: string) => string; type?: string } = {}) => {
+    const input = <input type={opts.type ?? "text"} inputMode={opts.inputMode as never} maxLength={opts.maxLength}
         placeholder={opts.placeholder} value={form[key]}
-        onChange={(e) => set(key, opts.transform ? opts.transform(e.target.value) : e.target.value)} />
+        onChange={(e) => set(key, opts.transform ? opts.transform(e.target.value) : e.target.value)} />;
+    const isPhone = ["phone","altPhone","nomineeMobile"].includes(key);
+    return (
+    <label className="ag-nf-field"><span>{label}{opts.required ? " *" : ""}</span>
+      {isPhone ? <span className="ag-phone-wrap"><IndiaFlag /><b>+91</b>{input}</span> : input}
     </label>
-  );
+  );};
   const select = (label: string, key: string, options: string[]) => (
     <label className="ag-nf-field"><span>{label}</span>
       <select value={form[key]} onChange={(e) => set(key, e.target.value)}>{options.map((o) => <option key={o}>{o}</option>)}</select>

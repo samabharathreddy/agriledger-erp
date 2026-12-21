@@ -285,7 +285,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           </div>
           <button className="ag-dashd-advisory" onClick={()=>go("batches")}>
             <Sprout size={18} />
-            <span><b>Advisory:</b> {expiring30.length?`${expiring30.length} batches expire within 30 days — push to Paddy farmers first.`:"Soil is dry — irrigate first, then top-dress Urea + DAP."}</span>
+            <span><b>Advisory:</b> {expiring30.length?`${expiring30.length} batch${expiring30.length===1?" expires":"es expire"} within 30 days — push to Paddy farmers first.`:"Soil is dry — irrigate first, then top-dress Urea + DAP."}</span>
             <ArrowRight size={17} />
           </button>
         </div>
