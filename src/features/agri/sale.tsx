@@ -114,6 +114,7 @@ const SALE_THEMES = [
   { id: "kisan-teal", name: "Kisan Teal Orange" },
   { id: "kisanstore", name: "KisanStore" },
   { id: "kisan-cream", name: "Kisan Cream" },
+  { id: "combined", name: "Combined" },
 ] as const;
 type SaleTheme = (typeof SALE_THEMES)[number]["id"];
 
@@ -258,7 +259,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     const needle = query.trim().toLowerCase();
     return products.filter(
       (p) =>
-        (category === "All" || p.category === category) &&
+        (category === "All" || p.category === category || (category === "Other" && !["Fertilizer","Pesticide","Seed"].includes(text(p.category)))) &&
         (!needle || [p.name, p.brand, p.technical, p.npk, p.crop, p.hsn, p.barcode].some((v) => text(v).toLowerCase().includes(needle))),
     );
   }, [products, query, category]);
@@ -702,15 +703,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           <dl className="ag-bl-meta">
             <div>
               <dt>Invoice Number</dt>
-              <dd className="ag-bl-invchips" aria-label={`Invoice numbers ${parts.map((part) => part.no).join(", ") || "by category"}`}>
-                {(["Fertilizer", "Pesticide", "Seed"] as const).map((kind) => {
-                  const series = `${seasonBaseOf(bill.date)}${SERIES[kind]}`;
-                  const next = nextNumber(invoices, "no", series);
-                  const short = `${SERIES[kind]}-${text(next).split("-").pop() || "0001"}`;
-                  const active = parts.some((part) => part.category === kind);
-                  return <span key={kind} title={`${kind} invoice ${next}`} className={`ag-bl-invchip ag-bl-invchip-${kind.toLowerCase()} ${active ? "ag-on" : ""}`}>{short}</span>;
-                })}
-              </dd>
+              <dd><b>{parts[0]?.no || "Auto"}</b></dd>
             </div>
             <div>
               <dt>
@@ -832,7 +825,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               <button className="ag-sb-shade" aria-label="Close product list" onClick={() => setFinderOpen(false)} />
               <div className="ag-sb-drop ag-bl-productdrop">
                 <div className="ag-bl-productdrop-head">
-                  <b><Search size={17} /> PRODUCT SEARCH — Select product</b>
+                  <b><Search size={17} /> SEARCH PRODUCTS</b>
                   <span>{shown.length} shown · tap a product to add it to the bill</span>
                   <button type="button" className="ag-bl-productdrop-close" aria-label="Close product search" onClick={() => setFinderOpen(false)}><X size={16} /></button>
                 </div>
@@ -844,7 +837,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 <div className="ag-tabs" role="tablist" aria-label="Filter products by category">
                   {[["All","All"],["Fertilizer","Fertilizers"],["Pesticide","Pesticides"],["Seed","Seeds"],["Other","Others"]].map(([value,label]) => (
                     <button type="button" key={value} role="tab" aria-selected={category === value} className={category === value ? "ag-on" : ""} onClick={() => setCategory(value)}>
-                      {label} <em className="ag-bl-catcount">{value === "All" ? products.length : products.filter((x) => x.category === value).length}</em>
+                      {label} <em className="ag-bl-catcount">{value === "All" ? products.length : products.filter((x) => x.category === value || (value === "Other" && !["Fertilizer","Pesticide","Seed"].includes(text(x.category)))).length}</em>
                     </button>
                   ))}
                   <button className="ag-link" onClick={() => setFinderOpen(false)}>
@@ -970,12 +963,10 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 const short = num(item.qty) > num(product?.stock);
                 const listId = `bl-batches-${index}`;
                 return (
-                  <tr key={item.product}>
+                  <tr key={`${item.product}-${item.batch}-${index}`}>
                     <td className="ag-bl-no">{index + 1}</td>
                     <td className="ag-bl-item" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }} title="Search products">
-                      <i className={`ag-bl-kind ag-bl-kind-${kind.toLowerCase()}`} title={kind}>
-                        {SERIES[kind]}
-                      </i>
+                      
                       <span>
                         <b>{item.product}</b>
                         <small>
@@ -1281,19 +1272,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 <dd>{roundOff > 0 ? `+ ${money(roundOff)}` : roundOff < 0 ? `− ${money(-roundOff)}` : money(0)}</dd>
               </div>
             </dl>
-            {parts.length > 1 && (
-              <ul className="ag-bl-parts">
-                {parts.map((part) => (
-                  <li key={part.no}>
-                    <i className={`ag-bl-kind ag-bl-kind-${part.category.toLowerCase()}`}>{part.series}</i>
-                    <span>
-                      {part.category} invoice <b>{part.no}</b>
-                    </span>
-                    <b className="ag-num">{money(part.total)}</b>
-                  </li>
-                ))}
-              </ul>
-            )}
+            
             <div className="ag-sb-grand">
               <span>Total</span>
               <b>{money(total)}</b>
@@ -1311,11 +1290,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       {/* ---------- Actions ---------- */}
       <footer className="ag-sb-bar ag-bl-bar">
         <span className="ag-bl-will ag-grow">
-          {parts.length === 0
-            ? "Add items to start the bill."
-            : parts.length === 1
-              ? `Saves as invoice ${parts[0].no}.`
-              : `Saves as ${parts.length} invoices: ${parts.map((part) => `${part.no} (${part.category.toLowerCase()})`).join(", ")}.`}
+          {parts.length === 0 ? "Add items to start the bill." : "Ready to save."}
         </span>
         <button className="ag-btn ag-btn-outline" onClick={holdBill}>Hold bill</button>
         <button className="ag-btn ag-btn-outline" onClick={() => save(true)}>

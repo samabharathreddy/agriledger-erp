@@ -27,7 +27,7 @@ export const aadhaarChecksumOk = (v: unknown) => {
 /* Offline pincode fallback for common Telangana pincodes; the postal API
    fills mandal/district/state for the rest when online. */
 const PIN_FALLBACK: Record<string, { mandal: string; district: string; state: string; places: string[] }> = {
-  "506001": { mandal: "Hanamkonda", district: "Warangal", state: "Telangana", places: ["Hanamkonda", "Kondapur", "Kazipet", "Subedari", "Naimnagar"] },
+  "506001": { mandal: "Hanamkonda", district: "Hanamkonda", state: "Telangana", places: ["Hanamkonda", "Kondapur", "Kazipet", "Subedari", "Naimnagar"] },
   "506165": { mandal: "Eturunagaram", district: "Mulugu", state: "Telangana", places: ["Eturunagaram", "Tupakulagudem", "Kondai", "Alligudem", "Chinnaboinapalli", "Devadula", "Elchil", "Gogupalli", "Kannaigudem", "Kondapur", "Mullakatta", "Ramannagudem", "Sarangapalli", "Shivapuram", "Singaram", "Wazeedu"] },
   "506345": { mandal: "Mulugu", district: "Mulugu", state: "Telangana", places: ["Mulugu", "Ghanpur", "Palampet", "Ramappa", "Venkatapur"] },
   "506002": { mandal: "Warangal", district: "Warangal", state: "Telangana", places: ["Warangal"] },
@@ -124,7 +124,7 @@ const blankForm = (): Form => ({
 });
 
 const IndiaFlag = () => (
-  <svg className="ag-india-flag" viewBox="0 0 30 20" role="img" aria-label="India flag"><rect width="30" height="6.67" fill="darkorange"/><rect y="6.67" width="30" height="6.67" fill="white"/><rect y="13.33" width="30" height="6.67" fill="green"/><circle cx="15" cy="10" r="2.7" fill="none" stroke="navy" strokeWidth=".7"/><g stroke="navy" strokeWidth=".45">{Array.from({length:12},(_,i)=>{const a=i*Math.PI/6;return <line key={i} x1="15" y1="10" x2={15+2.6*Math.cos(a)} y2={10+2.6*Math.sin(a)}/>})}</g></svg>
+  <svg className="ag-india-flag" viewBox="0 0 30 20" role="img" aria-label="India flag"><rect width="30" height="6.67" fill="darkorange"/><rect y="6.67" width="30" height="6.67" fill="white"/><rect y="13.33" width="30" height="6.67" fill="green"/><circle cx="15" cy="10" r="2.7" fill="none" stroke="navy" strokeWidth=".7"/><g stroke="navy" strokeWidth=".45">{Array.from({length:24},(_,i)=>{const a=i*Math.PI/12;return <line key={i} x1="15" y1="10" x2={15+2.6*Math.cos(a)} y2={10+2.6*Math.sin(a)}/>})}</g></svg>
 );
 export function NewFarmerEntry({ api, go, notify, customer, firmId, shopName, onBack, onSaved }: ScreenProps & {
   customer?: Row; firmId: string; shopName: string; onBack: () => void; onSaved: (row: Row) => void;
@@ -330,8 +330,8 @@ export function NewFarmerEntry({ api, go, notify, customer, firmId, shopName, on
                     <CalendarDays size={15} /> {form.dob ? fmtDate(form.dob) : "DD / MM / YYYY"}</button>
                   {showCal && <SmallCalendar value={form.dob} max={todayIso()} onPick={(iso) => { set("dob", iso); setShowCal(false); }} />}
                 </label>
-                {field("Mobile Number", "phone", { required: true, placeholder: "10-digit mobile", inputMode: "numeric", maxLength: 10, transform: phone10 })}
-                {field("Alternate Mobile", "altPhone", { placeholder: "Optional", inputMode: "numeric", maxLength: 10, transform: phone10 })}
+                {field("Mobile Number", "phone", { required: true, placeholder: "10-digit mobile", inputMode: "numeric", maxLength: 13, transform: phone10 })}
+                {field("Alternate Mobile", "altPhone", { placeholder: "Optional", inputMode: "numeric", maxLength: 13, transform: phone10 })}
                 {field("Email Address", "email", { placeholder: "farmer@email.com", type: "email" })}
                 {select("Preferred Language", "language", ["Telugu", "Hindi", "English", "Urdu"])}
                 <label className="ag-nf-field"><span>Aadhaar Number</span>
@@ -439,7 +439,7 @@ export function NewFarmerEntry({ api, go, notify, customer, firmId, shopName, on
                 {field("Spouse Name", "spouse", { placeholder: "Optional" })}
                 {field("Nominee Name", "nominee", { placeholder: "e.g. Sunita Reddy" })}
                 {field("Relation with Farmer", "nomineeRelation", { placeholder: "Spouse / Son / Daughter" })}
-                {field("Nominee Mobile", "nomineeMobile", { placeholder: "10-digit mobile", inputMode: "numeric", maxLength: 10, transform: phone10 })}
+                {field("Nominee Mobile", "nomineeMobile", { placeholder: "10-digit mobile", inputMode: "numeric", maxLength: 13, transform: phone10 })}
               </div>
               <label className="ag-nf-consent"><input type="checkbox" checked={form.consentOffers === "yes"} onChange={(e) => set("consentOffers", e.target.checked ? "yes" : "")} />
                 <span><b>I agree to receive offers, orders &amp; crop advisory on WhatsApp / SMS</b><small>You can opt-out anytime.</small></span></label>

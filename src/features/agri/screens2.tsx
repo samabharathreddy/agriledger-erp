@@ -88,9 +88,9 @@ export function WhatsAppIcon({ size = 18 }: { size?: number }) {
 
 type InvoiceTheme = "A" | "D" | "AD" | "B" | "C";
 const INVOICE_THEMES: { value: InvoiceTheme; name: string }[] = [
-  { value: "A", name: "Best Table" },
+  { value: "A", name: "Table" },
   { value: "D", name: "Split Receipt" },
-  { value: "AD", name: "Combination" },
+  { value: "AD", name: "Table+Receipt" },
   { value: "B", name: "Farmer First" },
   { value: "C", name: "Timeline" },
 ];
@@ -828,12 +828,6 @@ export function Customers(props: PageProps) {
 
   const above = (
     <>
-      <div className="ag-kpis">
-        <div className="ag-kpi ag-kpi-blue"><span className="ag-kpi-label">Customers</span><b>{named.length}</b><small>{named.filter((c) => c.type === "Farmer").length} farmers, {named.filter((c) => c.type === "Dealer").length} dealers</small></div>
-        <div className="ag-kpi ag-kpi-violet"><span className="ag-kpi-label">Bought in the last 30 days</span><b>{active}</b><small>{named.length - active} have not bought this month</small></div>
-        <div className="ag-kpi ag-kpi-green"><span className="ag-kpi-label">Total to collect</span><b>{money(totalDue)}</b><small>{debtors.length} customers owe you</small></div>
-        <div className="ag-kpi ag-kpi-amber"><span className="ag-kpi-label">Over their credit limit</span><b>{overLimit}</b><small>{overLimit ? "stop credit until they pay" : "everyone is within limit"}</small></div>
-      </div>
       <section className={`ag-fl ag-fl-${ledgerDesign}`}>
         <header className="ag-fl-head ag-fl-headbar">
           <div className="ag-fl-firmwrap">
@@ -1031,15 +1025,7 @@ export function Customers(props: PageProps) {
     </>
   );
 
-  return (
-    <RecordsScreen
-      {...props}
-      module={moduleById("customers")}
-      above={above}
-      onRowOpen={(row) => setOpenId(row.id)}
-      openEditId={editId}
-    />
-  );
+  return <>{above}</>;
 }
 
 function CustomerDashboard({ customer, onBack, onEdit, api, go, ui }: PageProps & { customer: Row; onBack: () => void; onEdit: () => void }) {

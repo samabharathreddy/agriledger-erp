@@ -46,15 +46,19 @@ const THEMES=[
  {id:"dual",label:"Dual Panel",dots:["darkslategray","oldlace","sienna"]},
 ];
 const THEME_KEY="agriledger-side-theme-v1";
-/* Full project menu: every module is visible in the sidebar (grouped),
-   nothing is hidden behind an "All modules" toggle. Main fields stay top. */
+/* Space sidebar exactly: main fields top, compact groups, remaining
+   modules inside the All modules panel (not expanded in the rail). */
 const SIDE_GROUPS=[
  {label:"MAIN",modules:["dashboard","sales-invoices","customers","dues"]},
+ {label:"STOCK & PURCHASE",modules:["stock","purchase-bills","batches"]},
+ {label:"MORE",modules:["reports","shop","settings"]},
+];
+const ALL_MODULE_GROUPS=[
  {label:"SALES",modules:["new-sale","estimates","sales-returns","receipts"]},
- {label:"STOCK & PURCHASE",modules:["stock","products","purchase-bills","purchase-orders","goods-receipts","purchase-returns","suppliers","batches","stock-adjustments"]},
+ {label:"STOCK & PURCHASE",modules:["products","purchase-orders","goods-receipts","purchase-returns","suppliers","stock-adjustments"]},
  {label:"MONEY",modules:["cash-advances","season","supplier-payments","expenses","cashbook","whatsapp-queue"]},
- {label:"COMPLIANCE & REPORTS",modules:["e-invoices","licences","gst","reports"]},
- {label:"SETUP",modules:["shop","settings","users","brands","tax-rates","tax-settings"]},
+ {label:"COMPLIANCE & REPORTS",modules:["e-invoices","licences","gst"]},
+ {label:"SETUP",modules:["users","brands","tax-rates","tax-settings"]},
 ];
 const SIDE_LABELS:Record<string,string>={dashboard:"Dashboard","sales-invoices":"Counter Sales",customers:"Farmers Ledger",dues:"Village Dues",stock:"Inventory / Stock","purchase-bills":"Purchase & Suppliers",batches:"Expiry Watch",reports:"Reports",shop:"Shop Profile",settings:"Settings","new-sale":"Sale Bill","e-invoices":"G-Invoice","whatsapp-queue":"WhatsApp","customers2":""};
 const NAV_COLORS:Record<string,string>={dashboard:"darkcyan","new-sale":"orangered","sales-invoices":"orangered",customers:"green",dues:"red",stock:"royalblue",products:"darkcyan",batches:"darkorange","purchase-bills":"blueviolet",suppliers:"darkorchid",cashbook:"seagreen",gst:"indigo",reports:"slateblue",licences:"darkgoldenrod",shop:"seagreen",settings:"slategray","estimates":"teal","sales-returns":"violet","receipts":"seagreen","purchase-orders":"indigo","goods-receipts":"darkcyan","purchase-returns":"crimson","suppliers":"darkorchid","stock-adjustments":"slateblue","cash-advances":"darkgoldenrod","season":"forestgreen","supplier-payments":"chocolate","expenses":"firebrick","whatsapp-queue":"seagreen","e-invoices":"royalblue","users":"steelblue","brands":"mediumvioletred","tax-rates":"darkslateblue","tax-settings":"darkslategray"};
@@ -78,6 +82,7 @@ export function AgriApp() {
   const [theme, setTheme] = useState("classic");
   const [collapsed,setCollapsed]=useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
+  const [allOpen, setAllOpen] = useState(false);
   const [userId, setUserId] = useState(() => { try { return window.localStorage.getItem("agriledger-user") || ""; } catch { return ""; } });
   const staff = api.store.users ?? [];
   const settingsZoom = Number((api.store.settings ?? [])[0]?.zoom ?? 100);
@@ -297,6 +302,19 @@ export function AgriApp() {
                     <span>{SIDE_LABELS[id] || module.title}</span>{badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                   </button>);})}
             </div>))}
+          <button className="ag-all-modules" aria-expanded={allOpen} onClick={()=>setAllOpen(!allOpen)}>
+            <span className="ag-nav-icon" style={{"--nav-c":"darkcyan"} as React.CSSProperties}><Menu size={16}/></span>
+            <span>All modules</span><ChevronDown size={15} className={allOpen?"ag-rot":""}/>
+          </button>
+          {allOpen && ALL_MODULE_GROUPS.map((group)=>(
+            <div className="ag-nav-group ag-nav-children" key={group.label}>
+              <h2>{group.label}</h2>
+              {group.modules.filter(can).map((id)=>{const module=moduleById(id);const Icon=module.icon;return(
+                <button key={id} title={module.title} className={activeId===id?"ag-on":""} onClick={()=>go(id)}>
+                  <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
+                  <span>{SIDE_LABELS[id]||module.title}</span>{badges[id]>0&&<em>{badges[id]}</em>}
+                </button>);})}
+            </div>))}
         </nav>
 
         <div className="ag-side-foot">
@@ -340,7 +358,7 @@ export function AgriApp() {
       {menuOpen && <button className="ag-scrim ag-scrim-menu" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
 
       <div className="ag-main">
-        {activeId !== "dashboard" && <header className="ag-top">
+        {!Custom && <header className="ag-top">
           <button className="ag-icon-btn ag-menu-btn" aria-label="Open menu" onClick={() => setMenuOpen(true)}>
             <Menu size={20} />
           </button>
