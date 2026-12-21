@@ -629,12 +629,12 @@ export function SalesInvoices(props: PageProps) {
 
 const LEDGER_DESIGNS = [
   { id: "khataPremium", label: "Ledger Premium" },
-  { id: "khata", label: "Premium Ledger" },
+  { id: "khata", label: "Premium Cards" },
   { id: "village", label: "Village Command" },
   { id: "collection", label: "Collection First" },
-  { id: "pro1", label: "Kisan Ledger" },
-  { id: "pro2", label: "Farmer Collection" },
-  { id: "pro3", label: "KisanLedger" },
+  { id: "pro1", label: "Ageing Ledger" },
+  { id: "pro2", label: "Collection Ledger" },
+  { id: "pro3", label: "Dues Ledger" },
 ] as const;
 type LedgerDesign = (typeof LEDGER_DESIGNS)[number]["id"];
 

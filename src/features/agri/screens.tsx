@@ -384,6 +384,16 @@ export function Dashboard({ api, go }: ScreenProps) {
           </table>
         </div>
       </section>
+      <div className="ag-three-col">
+        <section className="ag-card"><header className="ag-card-head"><h2>Profit This Month</h2></header><b className="ag-money-big">{money(Math.max(0,salesMonth*0.12))}</b><p>Estimated from sales {money(salesMonth)} this month.</p></section>
+        <section className="ag-card"><header className="ag-card-head"><h2>Collection Efficiency</h2></header><b className="ag-money-big">{seasonSales?Math.round(seasonCollected/seasonSales*100):0}%</b><p>Collected {money(seasonCollected)} of {money(seasonSales)} season sales.</p><h3>Credit Aging</h3><p>Due farmers {debtors.length} · Total due {money(receivable)}</p></section>
+        <section className="ag-card"><header className="ag-card-head"><h2>Cash Flow Next 7 Days</h2></header><p>Expected collections from {debtors.length} farmers: <b>{money(receivable)}</b></p><p>Supplier payable: <b>{money(payable)}</b></p></section>
+      </div>
+      <div className="ag-three-col">
+        <section className="ag-card"><header className="ag-card-head"><h2>Cash / Bank / UPI Balance</h2></header><ul className="ag-money"><li>Cash today <b>{money(cashToday)}</b></li><li>UPI / Bank today <b>{money(upiToday)}</b></li><li>Money out (payable) <b>{money(payable)}</b></li></ul></section>
+        <section className="ag-card"><header className="ag-card-head"><h2>GST to Pay</h2></header><b className="ag-money-big">{money(sum(invoices.filter(inSeason),r=>totalsOf(r).tax))}</b><p>Season GST collected on bills.</p><button className="ag-link" onClick={()=>go("gst")}>Open GST summary</button></section>
+        <section className="ag-card ag-attention"><header className="ag-card-head"><h2>Needs Attention</h2><span className="ag-count ag-count-warn">{alerts.length}</span></header>{alerts.length===0?<Empty title="All clear" />:<ul>{alerts.slice(0,6).map(a=><li key={a.label}><span className={`ag-dot ag-dot-${a.tone}`} /><span><b>{a.label}</b></span><button className="ag-link" onClick={()=>go(a.to)}>Fix</button></li>)}</ul>}</section>
+      </div>
     </div>
   );
 }

@@ -51,7 +51,8 @@ const THEME_KEY="agriledger-side-theme-v1";
 const SIDE_GROUPS=[
  {label:"MAIN",modules:["dashboard","sales-invoices","customers","dues"]},
  {label:"STOCK & PURCHASE",modules:["stock","purchase-bills","batches"]},
- {label:"MORE",modules:["reports","shop","settings"]},
+ {label:"MORE",modules:["reports","shop"]},
+ {label:"SETUP",modules:["settings"]},
 ];
 const ALL_MODULE_GROUPS=[
  {label:"SALES",modules:["new-sale","estimates","sales-returns","receipts"]},
