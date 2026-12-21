@@ -20,9 +20,14 @@ export function isStandaloneApp(): boolean {
 let registered = false;
 
 /**
- * Register the offline-shell service worker and set the browser chrome
- * colour. Production only, secure contexts only; failures are silent —
- * the app must work exactly as before if registration is refused.
+ * Set the browser chrome colour and remove any service worker.
+ * The offline-shell SW served stale HTML pointing at deleted hashed
+ * CSS/JS after deploys (plain URL unstyled), so for now the app runs
+ * with NO service worker: unregister every registration, delete every
+ * cache, and reload once if this page was SW-controlled so HTML/CSS/JS
+ * reload fresh from the network. /sw.js is a matching kill switch for
+ * browsers that update the SW before loading new page code.
+ * Failures are silent — never break the shop app over cleanup.
  */
 export function registerPwa(): void {
   if (registered || typeof window === "undefined") return;
@@ -36,25 +41,27 @@ export function registerPwa(): void {
   }
 
   if (!import.meta.env.PROD) return;
-  if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
 
-  // When a new service worker takes over (new deploy), reload once so the
-  // user never stays on the old dashboard. Guarded against reload loops.
-  let reloading = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (reloading) return;
-    reloading = true;
-    window.location.reload();
-  });
-
-  const register = () => {
-    navigator.serviceWorker
-      .register("/sw.js", { scope: "/", updateViaCache: "none" })
-      .then((registration) => registration.update())
-      .catch(() => {
-        // Offline shell is a bonus; never break the shop app over it.
-      });
+  const cleanup = async () => {
+    try {
+      const wasControlled =
+        "serviceWorker" in navigator && !!navigator.serviceWorker.controller;
+      if ("serviceWorker" in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(registrations.map((r) => r.unregister()));
+      }
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((key) => caches.delete(key)));
+      }
+      if (wasControlled && !sessionStorage.getItem("agri-sw-removed")) {
+        sessionStorage.setItem("agri-sw-removed", "1");
+        window.location.reload();
+      }
+    } catch {
+      // Cleanup is best-effort; the kill-switch /sw.js does the same.
+    }
   };
-  if (document.readyState === "complete") register();
-  else window.addEventListener("load", register, { once: true });
+  if (document.readyState === "complete") void cleanup();
+  else window.addEventListener("load", () => void cleanup(), { once: true });
 }
