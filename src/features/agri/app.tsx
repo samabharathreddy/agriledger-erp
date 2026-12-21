@@ -273,10 +273,16 @@ export function AgriApp() {
     } as Record<string, number>;
   }, [api.store]);
 
+  const activeFirmId = (() => { try { return window.localStorage.getItem("agriledger-active-firm") || "main"; } catch { return "main"; } })();
+  const firmApi = useMemo(() => {
+    const keep = new Set(["shop","settings","users","firms"]);
+    const store = Object.fromEntries(Object.entries(api.store).map(([k,v]) => [k, Array.isArray(v) && !keep.has(k) ? v.filter((r) => (text((r as Row).firmId) || "main") === activeFirmId) : v]));
+    return { ...api, store, create: (m: string, row: Row) => api.create(m, keep.has(m) ? row : { ...row, firmId: text(row.firmId) || activeFirmId }) };
+  }, [api, activeFirmId, visit]);
   const active = moduleById(activeId);
   const shop = (api.store.shop ?? [])[0];
   const Custom = CUSTOM[active.id];
-  const page: PageProps = { api, go, notify, ui, prefill, openNew, onOpened: () => setOpenNew(false) };
+  const page: PageProps = { api: firmApi, go, notify, ui, prefill, openNew, onOpened: () => setOpenNew(false) };
   const entries = history && Array.isArray(history.row.history) ? (history.row.history as HistoryEntry[]) : [];
 
   return (
@@ -382,7 +388,7 @@ export function AgriApp() {
               {!can(active.id) ? (<p className="ag-loading">No permission for {text(currentUser?.name)} ({text(currentUser?.role)}). Ask the owner to enable it under Staff and access.</p>) : Custom ? (
                 <Custom {...page} />
               ) : active.kind === "form" ? (
-                <FormScreen module={active} api={api} notify={notify} />
+                <FormScreen module={active} api={firmApi} notify={notify} />
               ) : (
                 <RecordsScreen module={active} {...page} />
               )}

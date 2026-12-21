@@ -277,6 +277,7 @@ export function SalesInvoices(props: PageProps) {
       {label:"Cash",value:modeReceived("Cash"),tone:"green"},
       {label:"UPI",value:modeReceived("UPI"),tone:"violet"},
       {label:"Bank",value:modeReceived("Bank transfer"),tone:"blue"},
+      {label:"Other",value:Math.max(0,received-modeReceived("Cash")-modeReceived("UPI")-modeReceived("Bank transfer")),tone:"amber"},
     ],
   };
   // Whole theme changes: top cards change with the selected view too.
@@ -805,7 +806,7 @@ export function Customers(props: PageProps) {
   const trendDue = Math.max(0, trendTotal - trendCollected);
   const trendMonths = [...new Set([...trendInvoices, ...trendReceipts].map((r) => text(r.date).slice(0,7)).filter(Boolean))].sort().map((mk) => ({ mk, label: new Date(`${mk}-02`).toLocaleDateString("en-IN",{month:"short",year:"2-digit"}), collected: sum(trendReceipts.filter((r) => text(r.date).slice(0,7) === mk), (r) => num(r.amount)), billed: sum(trendInvoices.filter((r) => text(r.date).slice(0,7) === mk), (r) => totalsOf(r).total) }));
   const trendMax = Math.max(1, ...trendMonths.flatMap((m) => [m.collected, m.billed]));
-  const trendPts = trendMonths.map((m,i) => `${trendMonths.length === 1 ? 50 : (i/(trendMonths.length-1))*100},${96-(m.collected/trendMax)*88}`).join(" ");
+  const trendPts = trendMonths.map((m,i) => `${trendMonths.length === 1 ? 50 : (i/(trendMonths.length-1))*100},${96-(m.collected/trendMax)*88}`).join(" "); const trendBilledPts = trendMonths.map((m,i) => `${trendMonths.length === 1 ? 50 : (i/(trendMonths.length-1))*100},${96-(m.billed/trendMax)*88}`).join(" ");
   const trendRate = trendTotal ? Math.round((trendCollected/trendTotal)*100) : 0;
   const overdue60 = ageing[2].value + ageing[3].value;
   const clearCount = named.filter((c) => num(c.balance) <= 0).length;
@@ -930,7 +931,7 @@ export function Customers(props: PageProps) {
                 ) : trendView === "bars" ? (
                   <div className="ag-fl-trend-bars">{trendMonths.map((m) => <span key={m.mk} title={`${m.label}: collected ${money(m.collected)} of ${money(m.billed)}`}><i className="ag-fl-bar-billed" style={{height:`${Math.max(4,(m.billed/trendMax)*100)}%`}} /><i className="ag-fl-bar-collected" style={{height:`${Math.max(4,(m.collected/trendMax)*100)}%`}} /><small>{m.label}</small></span>)}</div>
                 ) : (
-                  <><svg className="ag-fl-trend-svg" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Monthly collected trend"><polyline points={trendPts} fill="none" stroke="var(--ag-good)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" /></svg>
+                  <><svg className="ag-fl-trend-svg" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Monthly collected trend"><line x1="0" y1="96" x2="100" y2="96" stroke="currentColor" strokeWidth="0.5" opacity="0.35"/><polyline points={trendBilledPts} fill="none" stroke="var(--ag-info)" strokeWidth="2" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" /><polyline points={trendPts} fill="none" stroke="var(--ag-good)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />{trendMonths.map((m,i)=><circle key={m.mk} cx={trendMonths.length===1?50:(i/(trendMonths.length-1))*100} cy={96-(m.collected/trendMax)*88} r="1.8" fill="var(--ag-good)"><title>{m.label}: collected {money(m.collected)} of billed {money(m.billed)}</title></circle>)}</svg>
                   <div className="ag-fl-trend-labels">{trendMonths.map((m) => <span key={m.mk}>{m.label}<b>{moneyShort(m.collected)}</b></span>)}</div></>
                 )}
                 <p className="ag-fl-meta"><i className="ag-fl-dot" style={{background:"var(--ag-good)"}} /> Collected · <i className="ag-fl-dot" style={{background:"var(--ag-info)"}} /> Billed · {trendSeason}{trendFrom||trendTo ? ` · ${trendFrom||"…"} to ${trendTo||"…"}` : ""}</p>
