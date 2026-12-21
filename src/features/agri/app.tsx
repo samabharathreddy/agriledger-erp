@@ -1,4 +1,4 @@
-import { Ban, Check, ChevronDown, Info, Lock, Menu, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, ShoppingCart, Sprout, Trash2, TriangleAlert, X } from "lucide-react";
+import { Ban, ChartColumn, Check, ChevronDown, Clock, Home, Info, Lock, MapPin, Menu, Package, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, ShoppingCart, Sprout, Trash2, TriangleAlert, Truck, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { daysUntil, num, stampText, text } from "./format";
 import { moduleById } from "./modules";
@@ -63,7 +63,9 @@ const ALL_MODULE_GROUPS=[
  {label:"MORE SETUP",modules:["users","brands","tax-rates","tax-settings"]},
 ];
 const SIDE_LABELS:Record<string,string>={dashboard:"Dashboard","sales-invoices":"Counter Sales",customers:"Farmers Ledger",dues:"Village Dues",stock:"Inventory / Stock","purchase-bills":"Purchase & Suppliers",batches:"Expiry Watch",reports:"Reports",shop:"Shop Profile",settings:"Settings","new-sale":"Sale Bill","e-invoices":"G-Invoice","whatsapp-queue":"WhatsApp","customers2":""};
-const NAV_COLORS:Record<string,string>={dashboard:"darkcyan","new-sale":"orangered","sales-invoices":"orangered",customers:"green",dues:"red",stock:"royalblue",products:"darkcyan",batches:"darkorange","purchase-bills":"blueviolet",suppliers:"darkorchid",cashbook:"seagreen",gst:"indigo",reports:"slateblue",licences:"darkgoldenrod",shop:"seagreen",settings:"slategray","estimates":"teal","sales-returns":"violet","receipts":"seagreen","purchase-orders":"indigo","goods-receipts":"darkcyan","purchase-returns":"crimson","stock-adjustments":"slateblue","cash-advances":"darkgoldenrod","season":"forestgreen","supplier-payments":"chocolate","expenses":"firebrick","whatsapp-queue":"seagreen","e-invoices":"royalblue","users":"steelblue","brands":"mediumvioletred","tax-rates":"darkslateblue","tax-settings":"darkslategray"};
+const NAV_COLORS:Record<string,string>={dashboard:"teal","new-sale":"orangered","sales-invoices":"orangered",customers:"green",dues:"red",stock:"royalblue",products:"darkcyan",batches:"darkorange","purchase-bills":"blueviolet",suppliers:"darkorchid",cashbook:"seagreen",gst:"indigo",reports:"purple",licences:"darkgoldenrod",shop:"seagreen",settings:"slategray","estimates":"teal","sales-returns":"violet","receipts":"seagreen","purchase-orders":"indigo","goods-receipts":"darkcyan","purchase-returns":"crimson","stock-adjustments":"slateblue","cash-advances":"darkgoldenrod","season":"forestgreen","supplier-payments":"chocolate","expenses":"firebrick","whatsapp-queue":"seagreen","e-invoices":"royalblue","users":"steelblue","brands":"mediumvioletred","tax-rates":"darkslateblue","tax-settings":"darkslategray"};
+/* Sidebar icons exactly as the Muse photo, whatever the module icon is. */
+const NAV_ICONS:Record<string,typeof Home>={dashboard:Home,"sales-invoices":ShoppingCart,customers:Users,dues:MapPin,stock:Package,"purchase-bills":Truck,batches:Clock,reports:ChartColumn};
 
 interface Confirm {
   title: string;
@@ -306,7 +308,7 @@ export function AgriApp() {
           {SIDE_GROUPS.map((group) => (
             <div className="ag-nav-group" key={group.label}>
               <h2>{group.label}</h2>
-              {group.modules.filter(can).map((id) => { const module=moduleById(id); const Icon=module.icon; return (
+              {group.modules.filter(can).map((id) => { const module=moduleById(id); const Icon=NAV_ICONS[id]||module.icon; return (
                   <button key={id} data-id={id} title={module.title} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                     <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
                     <span>{SIDE_LABELS[id] || module.title}</span>{badges[id]>0&&<em style={{background:NAV_COLORS[id]||"red"}}>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
@@ -319,7 +321,7 @@ export function AgriApp() {
           {allOpen && ALL_MODULE_GROUPS.map((group)=>(
             <div className="ag-nav-group ag-nav-children" key={group.label}>
               <h2>{group.label}</h2>
-              {group.modules.filter(can).map((id)=>{const module=moduleById(id);const Icon=module.icon;return(
+              {group.modules.filter(can).map((id)=>{const module=moduleById(id);const Icon=NAV_ICONS[id]||module.icon;return(
                 <button key={id} title={module.title} className={activeId===id?"ag-on":""} onClick={()=>go(id)}>
                   <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
                   <span>{SIDE_LABELS[id]||module.title}</span>{badges[id]>0&&<em style={{background:NAV_COLORS[id]||"red"}}>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
@@ -340,10 +342,10 @@ export function AgriApp() {
           </div>
           <div className="ag-theme">
             <button className="ag-theme-card" aria-label="Change side theme" title="Side theme" aria-expanded={themeOpen} onClick={() => setThemeOpen((open) => !open)}>
-              <span className="ag-theme-palette"><Palette size={17} /></span>
-              <span className="ag-two ag-grow"><b>Theme</b><small>{THEMES.find(t=>t.id===theme)?.label}</small></span>
-              <span className="ag-theme-dots ag-theme-dots-col">{THEMES.find(t=>t.id===theme)?.dots.map(d=><i key={d} style={{background:d}}/>)}</span>
-              <ChevronDown size={16} />
+              <span className="ag-theme-palette"><Palette size={14} /></span>
+              <span className="ag-grow ag-theme-pill-label">Theme · {THEMES.find(t=>t.id===theme)?.label}</span>
+              <span className="ag-theme-dots">{THEMES.find(t=>t.id===theme)?.dots.map(d=><i key={d} style={{background:d}}/>)}</span>
+              <ChevronDown size={14} />
             </button>
             {themeOpen && (
               <ul className="ag-theme-list"><li className="ag-theme-now">Now: {THEMES.find(t=>t.id===theme)?.label}</li>

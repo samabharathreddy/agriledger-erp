@@ -122,8 +122,8 @@ export function InstallApp() {
   if (installed) {
     return (
       <div className="ag-install-card ag-install-done" title="AgriLedger is installed on this device">
-        <span className="ag-install-icon"><Check size={17} /></span>
-        <span className="ag-two ag-grow"><b>App installed</b><small>Running as an app</small></span>
+        <span className="ag-install-icon"><Check size={14} /></span>
+        <span className="ag-grow">App installed</span>
       </div>
     );
   }
@@ -138,12 +138,9 @@ export function InstallApp() {
         title="Install AgriLedger app on this device"
         onClick={install}
       >
-        <span className="ag-install-icon"><Download size={17} /></span>
-        <span className="ag-two ag-grow">
-          <b>Install App</b>
-          <small>{deferred ? "One click — PC & phone" : "PC & phone app"}</small>
-        </span>
-        <MonitorSmartphone size={16} className="ag-install-side" />
+        <span className="ag-install-icon"><Download size={14} /></span>
+        <span className="ag-grow">Install App</span>
+        <MonitorSmartphone size={14} className="ag-install-side" />
       </button>
 
       {helpOpen && (

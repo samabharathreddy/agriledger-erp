@@ -3685,3 +3685,22 @@ html,body{overscroll-behavior:none}
   .ag-dashd-top{flex-wrap:wrap!important}
   .ag-dashd-hero-meta{flex-wrap:wrap!important}
 }
+
+/* Sidebar Muse photo: home teal ring, small Install + Theme pills only */
+.ag-side .ag-nav-group button[data-id="dashboard"] .ag-nav-icon{background:teal;box-shadow:0 0 0 2px #fff8ec,0 0 0 4px teal}
+.ag-side-foot{gap:7px;padding:10px 12px}
+.ag-install-card{order:0;min-height:34px;padding:5px 12px;border-radius:999px;background:rgb(255 255 255/.08);border:1px solid rgb(255 255 255/.16);box-shadow:none;font-size:12.5px;font-weight:600;gap:8px}
+.ag-install-card:hover{background:rgb(255 255 255/.14);filter:none}
+.ag-install-icon{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:seagreen;color:#fff;flex:none}
+.ag-side-foot .ag-owner-row{order:1}
+.ag-side-foot .ag-theme{order:2}
+.ag-theme-card{min-height:34px;padding:5px 12px;border-radius:999px;background:rgb(255 255 255/.08);border:1px solid rgb(255 255 255/.16);font-size:12.5px;font-weight:600;gap:8px}
+.ag-theme-palette{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,hotpink,darkorange);color:#fff;flex:none}
+.ag-theme-pill-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff}
+.ag-theme-card .ag-theme-dots{display:inline-flex;gap:3px;flex:none}
+.ag-theme-card .ag-theme-dots i{width:7px;height:7px;border-radius:50%;display:block}
+/* Exact sidebar photo: green sprout logo, cream active pill, badge pills */
+.ag-brand-mark{background:linear-gradient(145deg,#22a85c,#128a43);border:0;color:#fff;box-shadow:0 6px 16px rgb(0 0 0/.25)}
+.ag-side-classic .ag-nav-group button:not(.ag-on){background:transparent}
+.ag-side-classic .ag-nav-group button.ag-on{background:#fff6e3;color:#102a33}
+.ag-side .ag-nav-group button em{margin-left:auto;min-width:34px;height:26px;padding:0 9px;border-radius:999px;display:grid;place-items:center;color:#fff;font-style:normal;font-size:13px;font-weight:800}
