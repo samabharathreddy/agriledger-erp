@@ -1,9 +1,9 @@
 /* AgriLedger ERP service worker — offline shell, never stale app.
- * v2: network-first for navigations AND JS/CSS so a new deploy is seen
+ * v3: network-first for navigations AND JS/CSS so a new deploy is seen
  * immediately (v1 stale-while-revalidate served the old dashboard after
  * deploys). Cache is only an offline fallback.
  */
-const CACHE = "agriledger-shell-v2";
+const CACHE = "agriledger-shell-v3";
 const PRECACHE = [
   "/offline.html",
   "/manifest.webmanifest",

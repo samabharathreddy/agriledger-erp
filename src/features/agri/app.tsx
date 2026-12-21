@@ -38,7 +38,7 @@ const CUSTOM: Record<string, (props: PageProps) => React.ReactNode> = {
 
 /** 7 distinct side-menu designs; dashboard colours stay fixed. */
 const THEMES=[
- {id:"classic",label:"Classic",dots:["teal","sienna","oldlace"]},
+ {id:"classic",label:"Classic Teal",dots:["teal","sienna","oldlace"]},
  {id:"white",label:"White",dots:["white","teal","sienna"]},
  {id:"dark",label:"Dark",dots:["black","goldenrod","sienna"]},
  {id:"glass",label:"Glass",dots:["darkcyan","limegreen","paleturquoise"]},
@@ -307,9 +307,9 @@ export function AgriApp() {
             <div className="ag-nav-group" key={group.label}>
               <h2>{group.label}</h2>
               {group.modules.filter(can).map((id) => { const module=moduleById(id); const Icon=module.icon; return (
-                  <button key={id} title={module.title} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
+                  <button key={id} data-id={id} title={module.title} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                     <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                    <span>{SIDE_LABELS[id] || module.title}</span>{badges[id]>0&&<em>{badges[id]}</em>}
+                    <span>{SIDE_LABELS[id] || module.title}</span>{badges[id]>0&&<em style={{background:NAV_COLORS[id]||"red"}}>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                   </button>);})}
             </div>))}
           <button className="ag-all-modules" aria-expanded={allOpen} onClick={()=>setAllOpen(!allOpen)}>
@@ -322,7 +322,7 @@ export function AgriApp() {
               {group.modules.filter(can).map((id)=>{const module=moduleById(id);const Icon=module.icon;return(
                 <button key={id} title={module.title} className={activeId===id?"ag-on":""} onClick={()=>go(id)}>
                   <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                  <span>{SIDE_LABELS[id]||module.title}</span>{badges[id]>0&&<em>{badges[id]}</em>}
+                  <span>{SIDE_LABELS[id]||module.title}</span>{badges[id]>0&&<em style={{background:NAV_COLORS[id]||"red"}}>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                 </button>);})}
             </div>))}
         </nav>
