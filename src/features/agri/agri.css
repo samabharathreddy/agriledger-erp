@@ -3538,3 +3538,89 @@ html,body{overscroll-behavior:none}
 .ag-side{width:260px}
 .ag-dashd-hero{height:285px;min-height:285px;width:100%;box-sizing:border-box}
 @media(max-width:1250px){.ag-dashd-hero{height:auto;min-height:285px}}
+
+/* Dashboard screenshot fix 2026-12-22: sidebar overlap, hero title, advisory clip.
+   Root cause: final .ag-side{width:260px} overrode collapsed 84px width while
+   grid column stayed 84px, so sidebar spilled over content (floating badges).
+   Desktop sidebar is always full 260px; collapse state cannot shrink it. */
+@media(min-width:761px){
+  .ag-app,.ag-app:has(>.ag-side-collapsed){grid-template-columns:260px minmax(0,1fr)!important}
+  .ag-side,.ag-side-collapsed{width:260px!important;min-width:260px;max-width:260px;overflow:hidden}
+  .ag-main{min-width:0}
+  .ag-collapse-btn{display:none!important}
+  .ag-side-collapsed .ag-brand{flex-direction:row;gap:12px;padding:20px 18px 16px;align-items:center}
+  .ag-side-collapsed .ag-brand .ag-two,.ag-side-collapsed .ag-side-foot .ag-two{display:flex!important}
+  .ag-side-collapsed nav{padding:2px 12px 14px;scrollbar-width:thin}
+  .ag-side-collapsed .ag-nav-group h2{display:block!important}
+  .ag-side-collapsed .ag-nav-group button,.ag-side-collapsed .ag-all-modules{justify-content:flex-start;padding:6px 12px 6px 6px;width:100%}
+  .ag-side-collapsed .ag-nav-group button>span:not(.ag-nav-icon),.ag-side-collapsed .ag-all-modules>span:nth-child(2){display:block!important}
+  .ag-side-collapsed .ag-all-modules>svg{display:block!important}
+  .ag-side-collapsed .ag-nav-group em{position:static;min-width:30px;height:24px;padding:0 8px;font-size:12px}
+  .ag-side-collapsed .ag-side-foot{padding:12px;align-items:stretch}
+  .ag-side-collapsed .ag-theme,.ag-side-collapsed .ag-owner-row{width:auto;display:flex;justify-content:flex-start}
+  .ag-side-collapsed .ag-theme-card{width:100%;height:auto;padding:10px 12px;justify-content:flex-start;border-radius:999px}
+  .ag-side-collapsed .ag-theme-card .ag-two{display:flex!important}
+  .ag-side-collapsed .ag-theme-card>svg,.ag-side-collapsed .ag-owner-icon{display:block!important}
+  .ag-side-collapsed .ag-theme-dots{display:flex!important}
+  .ag-side-collapsed .ag-install-card{width:100%;height:auto;padding:10px 12px;justify-content:flex-start;border-radius:16px}
+  .ag-side-collapsed .ag-install-card .ag-two{display:flex!important}
+  .ag-side-collapsed .ag-install-side{display:block!important}
+  .ag-side-collapsed .ag-owner-row .ag-icon-btn{display:grid!important}
+}
+/* Hero title white (dashboard h2 colour rule made it dark teal on dark photo) */
+.ag-dashd-hero h2{color:#fff!important}
+.ag-dashd-hero h2 em{color:#b7e356!important}
+/* Advisory must not clip soil text: weather row fits inside hero main column */
+.ag-dashd-hero{overflow:hidden}
+.ag-dashd-hero-main{min-width:0}
+.ag-dashd-hero-side{min-width:0}
+.ag-dashd-weather-row{max-width:100%}
+.ag-dashd-weather-row>span{min-width:0;padding:0 18px!important}
+.ag-dashd-weather-row>span:first-child{padding-left:0!important}
+.ag-dashd-weather-row small{font-size:12.5px!important}
+.ag-dashd-advisory{width:100%;box-sizing:border-box;text-align:left}
+@media(max-width:1500px){
+  .ag-dashd-hero{grid-template-columns:minmax(0,1fr) 460px!important;gap:20px!important}
+  .ag-dashd-weather-row>span{padding:0 12px!important;gap:9px!important}
+  .ag-dashd-weather-row>span:first-child{padding-left:0!important}
+  .ag-dashd-weather-row>span>svg{width:38px!important;height:38px!important;padding:8px}
+  .ag-dashd-hero h2{font-size:38px!important}
+}
+
+/* Dashboard full audit 2026-12-22: no overlap/clipping at laptop widths */
+.ag-dashd>*{min-width:0}
+.ag-muse-card{min-width:0}
+.ag-muse-head>div{min-width:0}
+.ag-muse-rows li>span,.ag-muse-kv li>span{min-width:0}
+.ag-muse-rows li>b,.ag-muse-kv li>b{white-space:nowrap;flex:none}
+.ag-muse-table td,.ag-muse-table th{overflow-wrap:anywhere}
+.ag-muse-table td:first-child,.ag-muse-table td:nth-child(4),.ag-muse-table td:nth-child(5){white-space:nowrap;overflow-wrap:normal}
+.ag-muse-expirycard b,.ag-muse-expirycard p{overflow-wrap:anywhere}
+.ag-muse-cashboxes>div{min-width:0}
+.ag-muse-cashboxes b{overflow-wrap:anywhere}
+.ag-muse-attgrid button{min-width:0}
+.ag-muse-attgrid b,.ag-muse-attgrid small{overflow-wrap:anywhere}
+.ag-dashd-kpis>button{min-width:0;overflow:hidden}
+.ag-dashd-quick{overflow:hidden}
+@media(max-width:1650px){
+  .ag-dashd-top{flex-wrap:wrap!important}
+  .ag-dashd-quick{flex-wrap:wrap!important}
+  .ag-dashd-quick-dot{margin-left:0}
+}
+@media(max-width:1400px){
+  .ag-muse-villagebody{grid-template-columns:minmax(300px,.9fr) 1.1fr}
+  .ag-muse-cropbody{grid-template-columns:140px 1fr;gap:14px}
+  .ag-muse-donut{width:138px;height:138px}
+  .ag-muse-seasonbody{grid-template-columns:112px 1fr;gap:14px}
+  .ag-muse-ring{width:108px;height:108px}
+  .ag-muse-ring span{width:82px;height:82px}
+}
+@media(max-width:1250px){
+  .ag-muse-two{grid-template-columns:1fr}
+  .ag-dashd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:760px){
+  .ag-dashd-kpis{grid-template-columns:1fr!important}
+  .ag-muse-cashboxes{grid-template-columns:1fr}
+  .ag-muse-table{display:block;overflow-x:auto}
+}
