@@ -1,7 +1,7 @@
-import { Ban, Check, ChevronDown, Info, LayoutGrid, Lock, Menu, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, ShoppingCart, Sprout, Trash2, TriangleAlert, X } from "lucide-react";
+import { Ban, Check, ChevronDown, Info, Lock, Menu, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, ShoppingCart, Sprout, Trash2, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { daysUntil, num, stampText, text } from "./format";
-import { NAV, moduleById } from "./modules";
+import { moduleById } from "./modules";
 import { PrintSheet } from "./print";
 import type { PrintDoc } from "./print";
 import { FormScreen, RecordsScreen } from "./record-screen";
@@ -46,13 +46,18 @@ const THEMES=[
  {id:"dual",label:"Dual Panel",dots:["darkslategray","oldlace","sienna"]},
 ];
 const THEME_KEY="agriledger-side-theme-v1";
+/* Full project menu: every module is visible in the sidebar (grouped),
+   nothing is hidden behind an "All modules" toggle. Main fields stay top. */
 const SIDE_GROUPS=[
  {label:"MAIN",modules:["dashboard","sales-invoices","customers","dues"]},
- {label:"STOCK & PURCHASE",modules:["stock","purchase-bills","batches"]},
- {label:"MORE",modules:["reports","shop","settings"]},
+ {label:"SALES",modules:["new-sale","estimates","sales-returns","receipts"]},
+ {label:"STOCK & PURCHASE",modules:["stock","products","purchase-bills","purchase-orders","goods-receipts","purchase-returns","suppliers","batches","stock-adjustments"]},
+ {label:"MONEY",modules:["cash-advances","season","supplier-payments","expenses","cashbook","whatsapp-queue"]},
+ {label:"COMPLIANCE & REPORTS",modules:["e-invoices","licences","gst","reports"]},
+ {label:"SETUP",modules:["shop","settings","users","brands","tax-rates","tax-settings"]},
 ];
-const SIDE_LABELS:Record<string,string>={dashboard:"Dashboard","sales-invoices":"Counter Sales",customers:"Farmers Ledger",dues:"Village Dues",stock:"Inventory / Stock","purchase-bills":"Purchase & Suppliers",batches:"Expiry Watch",reports:"Reports",shop:"Shop Profile",settings:"Settings"};
-const NAV_COLORS:Record<string,string>={dashboard:"darkcyan","new-sale":"orangered","sales-invoices":"orangered",customers:"green",dues:"red",stock:"royalblue",products:"darkcyan",batches:"darkorange","purchase-bills":"blueviolet",suppliers:"darkorchid",cashbook:"seagreen",gst:"indigo",reports:"slateblue",licences:"darkgoldenrod",shop:"seagreen",settings:"slategray"};
+const SIDE_LABELS:Record<string,string>={dashboard:"Dashboard","sales-invoices":"Counter Sales",customers:"Farmers Ledger",dues:"Village Dues",stock:"Inventory / Stock","purchase-bills":"Purchase & Suppliers",batches:"Expiry Watch",reports:"Reports",shop:"Shop Profile",settings:"Settings","new-sale":"Sale Bill","e-invoices":"G-Invoice","whatsapp-queue":"WhatsApp","customers2":""};
+const NAV_COLORS:Record<string,string>={dashboard:"darkcyan","new-sale":"orangered","sales-invoices":"orangered",customers:"green",dues:"red",stock:"royalblue",products:"darkcyan",batches:"darkorange","purchase-bills":"blueviolet",suppliers:"darkorchid",cashbook:"seagreen",gst:"indigo",reports:"slateblue",licences:"darkgoldenrod",shop:"seagreen",settings:"slategray","estimates":"teal","sales-returns":"violet","receipts":"seagreen","purchase-orders":"indigo","goods-receipts":"darkcyan","purchase-returns":"crimson","suppliers":"darkorchid","stock-adjustments":"slateblue","cash-advances":"darkgoldenrod","season":"forestgreen","supplier-payments":"chocolate","expenses":"firebrick","whatsapp-queue":"seagreen","e-invoices":"royalblue","users":"steelblue","brands":"mediumvioletred","tax-rates":"darkslateblue","tax-settings":"darkslategray"};
 
 interface Confirm {
   title: string;
@@ -72,7 +77,6 @@ export function AgriApp() {
   const [toast, setToast] = useState("");
   const [theme, setTheme] = useState("classic");
   const [collapsed,setCollapsed]=useState(false);
-  const [allOpen,setAllOpen]=useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const [userId, setUserId] = useState(() => { try { return window.localStorage.getItem("agriledger-user") || ""; } catch { return ""; } });
   const staff = api.store.users ?? [];
@@ -284,7 +288,7 @@ export function AgriApp() {
           </button>
         </div>
         <nav aria-label="Screens">
-          {[...SIDE_GROUPS, ...(allOpen?NAV.map(g=>({label:g.label||"Home",modules:g.modules.filter(id=>!SIDE_GROUPS.some(sg=>sg.modules.includes(id)))})).filter(g=>g.modules.length):[])].map((group) => (
+          {SIDE_GROUPS.map((group) => (
             <div className="ag-nav-group" key={group.label}>
               <h2>{group.label}</h2>
               {group.modules.filter(can).map((id) => { const module=moduleById(id); const Icon=module.icon; return (
@@ -293,7 +297,6 @@ export function AgriApp() {
                     <span>{SIDE_LABELS[id] || module.title}</span>{badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                   </button>);})}
             </div>))}
-          <button className="ag-all-modules" onClick={()=>setAllOpen(!allOpen)}><LayoutGrid size={15}/><span>{allOpen?"Hide all modules":"All modules"}</span><ChevronDown size={16}/></button>
         </nav>
 
         <div className="ag-side-foot">
