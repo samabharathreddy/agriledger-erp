@@ -264,13 +264,13 @@ export function SalesInvoices(props: PageProps) {
   const pendingFarmers = new Set(rows.filter(r=>dueOf(r)>0).map(r=>text(r.customer))).size;
   const pct = (v:number) => received ? `${((v/received)*100).toFixed(1)}% of received` : "—";
   const allKpis = [
-    {label:"TOTAL SALES",value:total,icon:ReceiptText,tone:"deep",note:`${rows.length} invoices`,sub:"Invoice amount"},
-    {label:"TOTAL RECEIVED",value:received,icon:Wallet,tone:"teal",note:`${rows.length} invoices`,sub:change!==null?`${change>=0?"↑":"↓"} ${Math.abs(change)}% vs period before`:""},
-    {label:"BALANCE DUE",value:balance,icon:HandCoins,tone:"orange",note:`${pendingFarmers} farmers pending`,sub:`${rows.filter(r=>dueOf(r)>0).length} bills due`},
+    {label:"TOTAL SALES",value:total,icon:ReceiptText,tone:"deep",note:`${rows.length} invoice${rows.length===1?"":"s"}`,sub:"Invoice amount"},
+    {label:"TOTAL RECEIVED",value:received,icon:Wallet,tone:"teal",note:`${rows.length} invoice${rows.length===1?"":"s"}`,sub:change!==null?`${change>=0?"↑":"↓"} ${Math.abs(change)}% vs period before`:""},
+    {label:"BALANCE DUE",value:balance,icon:HandCoins,tone:"orange",note:`${pendingFarmers} farmer${pendingFarmers===1?"":"s"} pending`,sub:`${rows.filter(r=>dueOf(r)>0).length} bills due`},
     {label:"CASH COLLECTED",value:modeReceived("Cash"),icon:Banknote,tone:"green",note:pct(modeReceived("Cash")),sub:""},
     {label:"UPI COLLECTED",value:modeReceived("UPI"),icon:null,tone:"violet",note:pct(modeReceived("UPI")),sub:""},
     {label:"BANK TRANSFER",value:modeReceived("Bank transfer"),icon:Landmark,tone:"blue",note:pct(modeReceived("Bank transfer")),sub:""},
-    {label:"CREDIT SALES",value:sum(creditRows,r=>totalsOf(r).total),icon:Building2,tone:"amber",note:`${creditRows.length} invoices • On credit`,sub:"View all →"},
+    {label:"CREDIT SALES",value:sum(creditRows,r=>totalsOf(r).total),icon:Building2,tone:"amber",note:`${creditRows.length} invoice${creditRows.length===1?"":"s"} • On credit`,sub:"View all →"},
   ];
   /* Largest-remainder percents so payment split always sums to 100. */
   const splitPct = (parts: { value: number }[], total: number) => {
@@ -306,17 +306,17 @@ export function SalesInvoices(props: PageProps) {
     <section className="ag-sales-kpis ag-sales-kpis-ref" aria-label="Sales summary">
       <article className="ag-ref-kpi ag-ref-kpi-first">
         <span className="ag-ref-kpi-icon ag-ref-icon-green"><ReceiptText size={20} /></span>
-        <span className="ag-ref-kpi-text"><small>TOTAL SALES INVOICE AMOUNT</small><b>{money(total)}</b><em>{rows.length} invoices · {shownSeason?.name ?? label}</em></span>
+        <span className="ag-ref-kpi-text"><small>TOTAL SALES INVOICE AMOUNT</small><b>{money(total)}</b><em>{rows.length} invoice{rows.length===1?"":"s"} · {shownSeason?.name ?? label}</em></span>
         <span className="ag-ref-kpi-foot"><b>{collectedPct}% collected</b><em>cancelled excluded</em></span>
       </article>
       <article className="ag-ref-kpi">
         <span className="ag-ref-kpi-icon ag-ref-icon-teal">₹</span>
-        <span className="ag-ref-kpi-text"><small>TOTAL RECEIVED</small><b>{money(received)}</b><em>{rows.length} invoices · {shownSeason?.name ?? ""}</em></span>
+        <span className="ag-ref-kpi-text"><small>TOTAL RECEIVED</small><b>{money(received)}</b><em>{rows.length} invoice{rows.length===1?"":"s"} · {shownSeason?.name ?? ""}</em></span>
         <span className="ag-ref-kpi-foot"><span className="ag-ref-pill-green">{change !== null ? `${change >= 0 ? "↗" : "↘"} ${Math.abs(change)}% vs before` : "— vs before"}</span><span className="ag-ref-dots">·······</span></span>
       </article>
       <article className="ag-ref-kpi">
         <span className="ag-ref-kpi-icon ag-ref-icon-orange"><Wallet size={20} /></span>
-        <span className="ag-ref-kpi-text"><small>BALANCE DUE</small><b className="ag-ref-orange">{money(balance)}</b><em>{pendingFarmers} farmers pending</em></span>
+        <span className="ag-ref-kpi-text"><small>BALANCE DUE</small><b className="ag-ref-orange">{money(balance)}</b><em>{pendingFarmers} farmer{pendingFarmers===1?"":"s"} pending</em></span>
         <span className="ag-ref-kpi-foot"><span className="ag-ref-pill-peach">{overdueCount ? `${overdueCount} overdue` : "Nothing overdue"}</span></span>
       </article>
       <article className="ag-ref-kpi ag-ref-kpi-split">
@@ -332,7 +332,7 @@ export function SalesInvoices(props: PageProps) {
       </article>
       <article className="ag-ref-kpi">
         <span className="ag-ref-kpi-icon ag-ref-icon-red"><CreditCard size={20} /></span>
-        <span className="ag-ref-kpi-text"><small>CREDIT SALES</small><b>{money(sum(creditRows, r => totalsOf(r).total))}</b><em>{creditRows.length} invoices · On credit</em></span>
+        <span className="ag-ref-kpi-text"><small>CREDIT SALES</small><b>{money(sum(creditRows, r => totalsOf(r).total))}</b><em>{creditRows.length} invoice{creditRows.length===1?"":"s"} · On credit</em></span>
         <span className="ag-ref-kpi-foot"><button type="button" className="ag-ref-viewall" onClick={() => setStatus("Credit")}>View all →</button></span>
       </article>
     </section>
