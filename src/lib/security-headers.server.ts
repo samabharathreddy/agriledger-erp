@@ -24,6 +24,11 @@ export function applySecurityHeaders(response: Response): Response {
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   headers.set("X-XSS-Protection", "0");
+  // Cache-bust deploys: HTML must never be cached, or browsers keep loading
+  // deleted hashed CSS/JS after a push. Hashed /assets/* stay immutable.
+  if ((headers.get("content-type") ?? "").includes("text/html")) {
+    headers.set("Cache-Control", "no-cache, no-store, must-revalidate");
+  }
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
