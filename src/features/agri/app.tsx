@@ -152,6 +152,7 @@ export function AgriApp() {
     let menu: HTMLDivElement | null = null;
     let openFor: HTMLSelectElement | null = null;
     const closeMenu = () => { menu?.remove(); menu = null; openFor = null; };
+    document.addEventListener("mousedown", (e) => { const t = e.target as HTMLElement; if (menu && !t.closest(".ag-dd-menu,.ag-dd-btn")) closeMenu(); });
     const labelOf = (sel: HTMLSelectElement) => sel.selectedOptions[0]?.textContent?.trim() || sel.options[0]?.textContent?.trim() || "Select";
     const sync = (sel: HTMLSelectElement) => {
       const btn = sel.parentElement?.querySelector<HTMLButtonElement>(`:scope > .ag-dd-btn[data-for="${sel.dataset.ddId}"]`);
@@ -170,7 +171,7 @@ export function AgriApp() {
       menu.className = "ag-dd-menu";
       menu.setAttribute("role", "listbox");
       const rect = btn.getBoundingClientRect();
-      menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 300))}px`;
+      menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 348))}px`;
       const menuH=Math.min(360, 70+sel.options.length*42); menu.style.top = `${rect.bottom+menuH>window.innerHeight?Math.max(8,rect.top-menuH-6):rect.bottom+6}px`;
       menu.style.minWidth = `${Math.max(rect.width, 220)}px`;
       const options = [...sel.options];
@@ -361,7 +362,7 @@ export function AgriApp() {
             <Lock size={15} className="ag-owner-icon" />
             <button className="ag-icon-btn" title="Restore the sample data" aria-label="Restore the sample data" onClick={() => setConfirm({ title: "Restore the sample data?", body: "Everything you have entered in this browser is replaced by the sample shop.", action: "Restore", danger: true, onConfirm: () => { api.resetToSample(); notify("Sample data restored"); } })}><RefreshCw size={15} /></button>
           </div>
-          <div className="ag-build-stamp" title="App version">Build 22 Dec · 11:32 PM IST</div>
+          <div className="ag-build-stamp" title="App version">Build 22 Dec · 11:40 PM IST</div>
           <div className="ag-theme">
             <button className="ag-theme-card" aria-label="Change side theme" title="Side theme" aria-expanded={themeOpen} onClick={() => { setAllOpen(false); window.dispatchEvent(new Event("ag-close-dashboard-pops")); setThemeOpen((open) => !open); }}>
               <span className="ag-theme-palette"><Palette size={14} /></span>
