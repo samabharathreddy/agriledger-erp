@@ -22,7 +22,7 @@ export function applySecurityHeaders(response: Response): Response {
   headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)");
   headers.set("X-XSS-Protection", "0");
   // Cache-bust deploys: HTML must never be cached, or browsers keep loading
   // deleted hashed CSS/JS after a push. Hashed /assets/* stay immutable.

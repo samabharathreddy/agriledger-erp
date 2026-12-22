@@ -4423,3 +4423,141 @@ html,body{overscroll-behavior:none}
 .ag-dashd-kpi-head small{position:static!important}
 .ag-dashd-health-track i{position:static!important;width:auto}
 .ag-dashd-kpis>button{min-height:132px!important}
+
+/* Bright KPI + weather fields 2026-12-22 (Bharath: fields getting dim).
+   Contrast/opacity only — compact sizes, layout and Muse text format kept. */
+/* Weather hero: photo stays visible on the right, but every field sits on a
+   deep enough wash that white text never washes out. */
+.ag-dashd-hero{color:#fff!important;box-shadow:0 14px 32px rgb(6 46 55/.30)!important}
+.ag-dashd-hero::before{background:linear-gradient(100deg,#052a33 0%,#052a33 38%,rgba(5,42,51,.94) 52%,rgba(5,42,51,.58) 68%,rgba(5,42,51,.20) 88%,rgba(5,42,51,.12) 100%),linear-gradient(180deg,rgba(5,42,51,.10),transparent 42%,rgba(4,32,28,.42))!important}
+.ag-dashd-hero-main,.ag-dashd-hero-side{opacity:1!important}
+.ag-dashd-live{background:rgba(4,35,42,.82)!important;border-color:rgba(255,255,255,.62)!important;color:#fff!important;text-shadow:0 1px 3px rgb(0 0 0/.45)}
+.ag-dashd-live b{background:#159947!important;color:#fff!important}
+.ag-dashd-place,.ag-dashd-refresh{background:rgba(4,35,42,.72)!important;border-color:rgba(255,255,255,.68)!important;color:#fff!important;text-shadow:0 1px 3px rgb(0 0 0/.45)}
+.ag-dashd-place:hover,.ag-dashd-refresh:hover{background:rgba(4,35,42,.90)!important}
+.ag-dashd-place svg,.ag-dashd-refresh svg{color:#fff!important;stroke:#fff!important;opacity:1!important}
+.ag-dashd-updated{color:#fff!important;text-shadow:0 1px 4px rgb(0 0 0/.65)}
+.ag-dashd-hero h2{color:#fff!important;text-shadow:0 2px 8px rgb(0 0 0/.45)}
+.ag-dashd-hero h2 em{color:#d3f36b!important}
+.ag-dashd-hero-sub{color:#fff!important;text-shadow:0 1px 5px rgb(0 0 0/.55)}
+.ag-dashd-weather-row>span+span{border-left-color:rgba(255,255,255,.48)!important}
+.ag-dashd-weather-row>span>svg{border-color:rgba(255,255,255,.78)!important;background:rgba(255,255,255,.14)!important;color:#e2ff8f!important;stroke:#e2ff8f!important;opacity:1!important}
+.ag-dashd-weather-row b{color:#fff!important;text-shadow:0 1px 5px rgb(0 0 0/.55)}
+.ag-dashd-weather-row small{color:#fff!important;font-weight:750!important;text-shadow:0 1px 4px rgb(0 0 0/.60)}
+.ag-dashd-sun{color:#fff!important;text-shadow:0 1px 5px rgb(0 0 0/.60)}
+.ag-dashd-sun svg{color:#ffe9a8!important;stroke:#ffe9a8!important;opacity:1!important}
+.ag-dashd-forecast>span{background:linear-gradient(180deg,rgba(9,52,61,.66),rgba(6,38,45,.78))!important;border-color:rgba(255,255,255,.78)!important;color:#fff!important;box-shadow:0 6px 16px rgb(0 0 0/.22),inset 0 1px 0 rgba(255,255,255,.28);text-shadow:0 1px 4px rgb(0 0 0/.65)}
+.ag-dashd-forecast>span.ag-dashd-fc-on{background:linear-gradient(180deg,rgba(238,126,45,.96),rgba(164,72,18,.94))!important;border-color:#ffc38f!important}
+.ag-dashd-forecast small{color:#fff!important;font-weight:900!important;opacity:1!important}
+.ag-dashd-forecast>span.ag-dashd-fc-on small:first-child{color:#fff3df!important}
+.ag-dashd-forecast b{color:#fff!important;font-weight:900!important}
+.ag-dashd-forecast>span>svg{color:#ffd166!important;stroke:#ffd166!important;stroke-width:2.4!important;opacity:1!important;filter:drop-shadow(0 1px 3px rgb(0 0 0/.45))}
+.ag-dashd-forecast small svg{color:#ffe9a8!important;stroke:#ffe9a8!important;stroke-width:2.4!important;opacity:1!important}
+.ag-dashd-advisory{background:linear-gradient(90deg,rgba(3,43,31,.97),rgba(5,74,52,.95))!important;border-color:rgba(166,240,107,.72)!important;color:#fff!important;font-weight:800!important;box-shadow:0 8px 20px rgb(0 0 0/.28);text-shadow:0 1px 4px rgb(0 0 0/.45)}
+.ag-dashd-advisory b{color:#a6f06b!important}
+.ag-dashd-advisory>svg:first-child{border-color:rgba(166,240,107,.85)!important;background:rgba(166,240,107,.14)!important;color:#a6f06b!important;stroke:#a6f06b!important;opacity:1!important}
+.ag-dashd-advisory>svg:last-child{color:#fff!important;stroke:#fff!important;opacity:1!important}
+/* KPI cards: clean bright cream, dark crisp text, clear graph/health bar. */
+.ag-dashd-kpis>button{background:linear-gradient(180deg,#ffffff,#fff8ea)!important;border:1.5px solid #dfc69c!important;color:#173b36!important;opacity:1!important;box-shadow:0 8px 22px rgb(120 72 20/.12)!important}
+.ag-dashd-kpis>button:hover{border-color:#c85a32!important;box-shadow:0 10px 26px rgb(120 72 20/.18)!important}
+.ag-dashd-kpi-head small,.ag-dashd-kpis>button>small{color:#43331f!important;font-weight:900!important;opacity:1!important}
+.ag-dashd-kpis b{color:#052f38!important;font-weight:900!important;opacity:1!important}
+.ag-dashd-kpi-foot{color:#2e2a22!important;font-weight:750!important;opacity:1!important}
+.ag-dashd-kpi-foot>span{color:#2e2a22!important}
+.ag-dashd-kpi-foot polyline{stroke:#b8431f!important;stroke-width:3!important;filter:drop-shadow(0 1px 2px rgb(184 67 31/.35))}
+.ag-dashd-kpis em{background:#f1ddba!important;color:#43331f!important;font-weight:900!important;opacity:1!important}
+.ag-dashd-kpi-peach{background:#ffd9bd!important;color:#a83e12!important}
+.ag-dashd-kpi-blue{background:#c4e6e6!important;color:#064e5c!important}
+.ag-dashd-kpi-icon{opacity:1!important;box-shadow:inset 0 0 0 1px rgb(120 72 20/.14)}
+.ag-dashd-kpi-icon svg{stroke-width:2.4!important;opacity:1!important}
+.ag-dashd-health-track{background:#d9c39a!important;box-shadow:inset 0 1px 3px rgb(90 60 20/.35)}
+.ag-dashd-health-track i{background:linear-gradient(90deg,#f59e0b,#c2410c)!important}
+.ag-dashd-health small{color:#2e2a22!important;font-weight:900!important;opacity:1!important}
+
+/* Compact location dropdown + current-location status 2026-12-22.
+   Small floating panel (max 320px); single clean search border. */
+.ag-dashd-place{max-width:230px!important}
+.ag-dashd-place>span,.ag-dashd-place{overflow:hidden;text-overflow:ellipsis}
+.ag-dashd-pop.ag-dashd-place-pop{width:min(320px,calc(100vw - 24px))!important;min-width:0!important;max-width:320px!important;padding:10px!important;border-radius:16px!important;background:#fffdf7!important;border:1px solid #ead9bd!important;box-shadow:0 16px 36px rgb(90 55 10/.24),0 3px 10px rgb(90 55 10/.10)!important;box-sizing:border-box!important;overflow:hidden!important;text-align:left!important}
+.ag-dashd-pop>button.ag-place-gps{display:flex!important;align-items:center!important;justify-content:center!important;gap:7px!important;width:100%!important;height:38px!important;min-height:38px!important;padding:0 12px!important;border:0!important;border-radius:11px!important;background:#0b4f5c!important;color:#fff!important;font:inherit!important;font-size:14px!important;font-weight:850!important;cursor:pointer;margin:0 0 8px!important;opacity:1!important}
+.ag-dashd-pop>button.ag-place-gps:hover:not(:disabled){background:#0b6474!important}
+.ag-dashd-pop>button.ag-place-gps:disabled{opacity:.75!important;cursor:wait!important}
+.ag-dashd-pop>button.ag-place-gps svg{width:16px!important;height:16px!important;color:#fff!important;stroke:#fff!important;opacity:1!important;flex:none!important}
+.ag-place-status{display:block;margin:0 0 8px;padding:7px 9px;border-radius:9px;font-size:12px;line-height:1.4;font-weight:700;text-align:left}
+.ag-place-status-loading{background:#e6f2f2;color:#0b4f5c}
+.ag-place-status-error{background:#fdecec;color:#8f1d1d}
+.ag-place-status-ok{background:#e3f2e7;color:#0b6b4a}
+.ag-place-search{display:flex!important;align-items:center!important;gap:7px!important;height:38px!important;padding:0 11px!important;border:1.5px solid #d96c47!important;border-radius:11px!important;background:#fff!important;box-shadow:none!important;box-sizing:border-box!important;color:#0b4f5c!important}
+.ag-place-search:focus-within{border-color:#0b6474!important;box-shadow:0 0 0 3px rgb(11 100 116/.16)!important}
+.ag-place-search svg{flex:none;color:#0b4f5c!important;stroke:#0b4f5c!important}
+.ag-place-search input{flex:1!important;min-width:0!important;height:auto!important;border:0!important;outline:0!important;box-shadow:none!important;padding:0!important;margin:0!important;background:transparent!important;font:inherit!important;font-size:13.5px!important;font-weight:600!important;color:#2f2618!important;text-align:left!important}
+.ag-place-search input::placeholder{color:#8a7a63!important;font-weight:550!important}
+.ag-place-list{display:grid!important;gap:2px!important;max-height:168px!important;overflow-y:auto!important;margin-top:6px!important;padding-right:2px;scrollbar-width:thin}
+.ag-place-list button{display:grid!important;grid-template-columns:16px minmax(0,1fr) 16px!important;align-items:center!important;gap:6px!important;min-height:34px!important;padding:5px 8px!important;border-radius:9px!important;text-align:left!important;justify-items:start!important;color:#43331f!important}
+.ag-place-list button:hover{background:#f5ead6!important}
+.ag-place-list button.ag-place-on{background:#dff2e4!important}
+.ag-place-rowtext{display:grid;gap:0;min-width:0;text-align:left}
+.ag-place-rowtext b{font-size:13px!important;line-height:1.3;font-weight:800!important;color:#173b36!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-place-rowtext small{font-size:11px!important;line-height:1.3;color:#6b5636!important;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-place-empty{display:block;padding:8px;font-size:12px;font-weight:700;color:#6b5636;text-align:left}
+.ag-place-nearby{display:grid!important;gap:6px!important;margin-top:9px!important;padding-top:9px!important;border-top:1px solid #f0e2cb!important;min-width:0!important}
+.ag-place-nearby>small{font-size:12px!important;font-weight:850!important;color:#6b5636!important;text-align:left!important}
+.ag-place-chips{display:flex!important;flex-wrap:wrap!important;gap:6px!important;overflow:visible!important;max-width:100%!important;padding:0!important}
+.ag-place-chips button{flex:0 1 auto!important;max-width:100%!important;min-height:32px!important;padding:6px 11px!important;border-radius:999px!important;border:1.5px solid #e3d0ae!important;background:#fff8ec!important;color:#43331f!important;font:inherit!important;font-size:12.5px!important;font-weight:750!important;line-height:1.25;white-space:normal!important;text-align:center!important;cursor:pointer}
+.ag-place-chips button span{font-weight:600;color:#6b5636}
+.ag-place-chips button:hover{border-color:#c85a32!important}
+.ag-place-chips button.ag-place-chip-on{background:#c85a32!important;border-color:#c85a32!important;color:#fff!important}
+.ag-place-chips button.ag-place-chip-on span{color:#ffe9d6}
+@media(max-width:560px){.ag-dashd-pop.ag-dashd-place-pop{width:min(320px,calc(100vw - 24px))!important}}
+
+/* Widget layout system 2026-12-22 (Bharath: add all widgets, bulk data
+   must still come best UI; heavy widgets full-width like Village Dues).
+   Full: Amount Get/Pay, Village, Expiry, Counter, Attention, Holidays.
+   Medium pair: Season + Category. Small threes: money cards. Bulk lists
+   scroll inside the card instead of making the page huge. */
+.ag-dashd{min-width:0;overflow-x:clip}
+.ag-widget-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.ag-widget-full{width:100%;min-width:0;box-sizing:border-box}
+.ag-muse-two{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important;align-items:stretch!important;min-width:0}
+.ag-muse-three{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px!important;align-items:stretch!important;min-width:0}
+.ag-muse-two>.ag-muse-card,.ag-muse-three>.ag-muse-card{height:100%;min-height:0;box-sizing:border-box}
+.ag-muse-card>.ag-muse-foot{margin-top:auto}
+.ag-muse-card>.ag-muse-link,.ag-muse-card>.ag-muse-collect,.ag-muse-card>.ag-muse-gstbtn{align-self:flex-start}
+/* Amount lists: full-width card, two-column compact rows, capped scroll */
+.ag-widget-amount .ag-muse-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;max-height:232px;overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-width:thin;scrollbar-color:#d8c49a transparent}
+.ag-widget-amount .ag-muse-rows li{padding:8px 2px!important;border-bottom:1px solid #efe2cb}
+.ag-widget-amount .ag-muse-rows::-webkit-scrollbar,.ag-muse-tablewrap::-webkit-scrollbar,.ag-muse-expirygrid::-webkit-scrollbar,.ag-muse-attgrid::-webkit-scrollbar,.ag-dashd-holiday-list::-webkit-scrollbar,.ag-muse-villagerows::-webkit-scrollbar{width:7px;height:7px}
+.ag-widget-amount .ag-muse-rows::-webkit-scrollbar-thumb,.ag-muse-tablewrap::-webkit-scrollbar-thumb,.ag-muse-expirygrid::-webkit-scrollbar-thumb,.ag-muse-attgrid::-webkit-scrollbar-thumb,.ag-dashd-holiday-list::-webkit-scrollbar-thumb,.ag-muse-villagerows::-webkit-scrollbar-thumb{background:#d8c49a;border-radius:99px}
+/* Village: map + rows side by side full width, rows capped */
+.ag-muse-villagebody{display:grid!important;grid-template-columns:minmax(320px,.9fr) minmax(0,1.1fr)!important;gap:18px!important;min-width:0}
+.ag-muse-villagerows{max-height:300px;overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-width:thin;align-content:start!important}
+/* Expiry: full-width card grid, capped scroll */
+.ag-muse-expirygrid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(185px,1fr))!important;gap:10px!important;max-height:300px;overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-width:thin}
+.ag-muse-expirycard{min-width:0}
+/* Counter table: full width, capped scroll, sticky header */
+.ag-muse-tablewrap{max-height:320px;overflow:auto;overscroll-behavior:contain;border:1px solid #efe2cb;border-radius:12px;scrollbar-width:thin}
+.ag-muse-tablewrap .ag-muse-table{width:100%;min-width:640px;border-collapse:separate;border-spacing:0}
+.ag-muse-tablewrap .ag-muse-table thead th{position:sticky;top:0;z-index:1;background:#fff3df!important;box-shadow:0 1px 0 #ead9c2}
+.ag-muse-tablewrap .ag-muse-table tbody tr{cursor:pointer}
+.ag-muse-tablewrap .ag-muse-table tbody tr:hover{background:#fff8ec}
+/* Attention + holidays: full width grids, capped */
+.ag-muse-attgrid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))!important;gap:10px!important;max-height:300px;overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-width:thin}
+.ag-dashd-holiday-list{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important;max-height:240px;overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-width:thin}
+.ag-dashd-holiday-list li{min-width:0}
+/* Small money cards: kv lists never stretch the row */
+.ag-muse-three .ag-muse-kv{max-height:260px;overflow-y:auto;scrollbar-width:thin}
+@media(max-width:1400px){.ag-dashd-holiday-list{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(max-width:1250px){.ag-muse-three{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))!important}.ag-muse-attgrid{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))!important}}
+@media(max-width:1100px){.ag-dashd-holiday-list{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:980px){.ag-muse-two{grid-template-columns:minmax(0,1fr)!important}.ag-muse-villagebody{grid-template-columns:minmax(0,1fr)!important}.ag-widget-amount .ag-muse-rows{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.ag-muse-three{grid-template-columns:minmax(0,1fr)!important}.ag-dashd-holiday-list{grid-template-columns:minmax(0,1fr)!important}.ag-muse-expirygrid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))!important}.ag-muse-tablewrap .ag-muse-table{min-width:560px}}
+
+/* Hero stacking at laptop-narrow widths: forecast must never overlap meta */
+@media(max-width:1250px){
+ .ag-dashd-hero{grid-template-columns:minmax(0,1fr)!important;min-height:0!important}
+ .ag-dashd-hero-meta{flex-wrap:wrap!important}
+ .ag-dashd-hero-side{width:100%}
+ .ag-dashd-weather-row{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ .ag-dashd-weather-row small{white-space:normal!important}
+}
+@media(max-width:760px){.ag-dashd-weather-row{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}.ag-dashd-weather-row>span{padding:0!important}.ag-dashd-weather-row>span+span{border-left:0!important}}

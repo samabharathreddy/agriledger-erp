@@ -1,6 +1,6 @@
 import { ArrowDownRight, ChartColumn, ChartPie, Check, List, LocateFixed, Sunset, TriangleAlert, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, PartyPopper, Plus, Printer, RefreshCw, Search, ShoppingBag, Sprout, Store, ArrowUp, Sun, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
 import { SmallCalendar } from "./new-farmer";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, date, daysUntil, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, sum, text, todayIso, totalsOf, uid } from "./format";
 import { CATEGORIES, PAY_MODES } from "./modules";
 import { buildDoc, statementDoc, statementEntries } from "./print";
@@ -59,6 +59,33 @@ const wxCondition=(c?:number)=>c===undefined?"—":c===0?"Clear Sky":c<=2?"Partl
 const WxIcon=({code,size=22}:{code?:number;size?:number})=>code===0?<Sun size={size}/>:code!==undefined&&code<=2?<CloudSun size={size}/>:code===45||code===48?<CloudFog size={size}/>:code!==undefined&&code>=95?<CloudLightning size={size}/>:code!==undefined&&code>=51?<CloudRain size={size}/>:<Cloud size={size}/>;
 const wxCompass=(d?:number)=>d===undefined?"":["N","NE","E","SE","S","SW","W","NW"][Math.round(d/45)%8];
 
+type WeatherPlace={name:string;lat:number;lon:number;source?:"gps"|"manual"};
+const DEFAULT_PLACE:WeatherPlace={name:"Hanamkonda, Warangal",lat:18.0059,lon:79.5582,source:"manual"};
+const NEARBY_TOWNS:WeatherPlace[]=[
+ {name:"Hanamkonda, Warangal",lat:18.0059,lon:79.5582},{name:"Warangal, Warangal",lat:17.9689,lon:79.5941},
+ {name:"Kazipet, Hanamkonda",lat:17.974,lon:79.518},{name:"Dharmasagar, Hanamkonda",lat:17.986,lon:79.448},
+ {name:"Parkal, Hanamkonda",lat:18.195,lon:79.703},{name:"Narsampet, Warangal",lat:17.931,lon:79.894},
+ {name:"Mulugu, Mulugu",lat:18.19,lon:79.94},{name:"Jangaon, Jangaon",lat:17.723,lon:79.152},
+ {name:"Bhupalpally, Jayashankar Bhupalpally",lat:18.432,lon:79.868},{name:"Patancheru, Sangareddy",lat:17.53,lon:78.265},
+ {name:"Sangareddy, Sangareddy",lat:17.625,lon:78.091},{name:"Hyderabad, Hyderabad",lat:17.385,lon:78.487},
+];
+const kmBetween=(a:{lat:number;lon:number},b:{lat:number;lon:number})=>{const r=(d:number)=>d*Math.PI/180;const h=Math.sin(r(b.lat-a.lat)/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(r(b.lon-a.lon)/2)**2;return 6371*2*Math.asin(Math.sqrt(h))};
+const fmtKm=(km:number)=>km<1?`${Math.max(0.1,Math.round(km*10)/10)} km`:km<10?`${Math.round(km*10)/10} km`:`${Math.round(km)} km`;
+const loadSavedPlace=():{place:WeatherPlace;saved:boolean}=>{try{if(typeof window==="undefined")return{place:DEFAULT_PLACE,saved:false};const raw=window.localStorage.getItem("agriledger-weather-place");if(!raw)return{place:DEFAULT_PLACE,saved:false};const j=JSON.parse(raw);if(typeof j?.name==="string"&&Number.isFinite(j.lat)&&Number.isFinite(j.lon))return{place:{name:j.name,lat:j.lat,lon:j.lon,source:j.source==="gps"?"gps":"manual"},saved:true}}catch{}return{place:DEFAULT_PLACE,saved:false}};
+const savePlace=(p:WeatherPlace)=>{try{window.localStorage.setItem("agriledger-weather-place",JSON.stringify(p))}catch{}};
+async function reversePlaceName(lat:number,lon:number):Promise<string|null>{
+  const timed=async(url:string)=>{const c=new AbortController();const t=setTimeout(()=>c.abort(),6000);try{const r=await fetch(url,{signal:c.signal});return r.ok?await r.json():null}catch{return null}finally{clearTimeout(t)}};
+  const b=await timed(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`);
+  const bTown=b?.locality||b?.city; const bDistrict=(b?.localityInfo?.administrative??[]).find((x:any)=>/district/i.test(x?.description??""))?.name;
+  if(bTown)return bDistrict&&bDistrict!==bTown?`${bTown}, ${bDistrict}`:bTown;
+  const n=await timed(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=12&addressdetails=1`);
+  const a=n?.address; const town=a?.city||a?.town||a?.village||a?.suburb||a?.hamlet||a?.county;
+  const district=(a?.state_district||a?.district||a?.county||"").replace(/\s+district$/i,"");
+  if(town)return district&&district!==town?`${town}, ${district}`:town;
+  const near=[...NEARBY_TOWNS].sort((x,y)=>kmBetween({lat,lon},x)-kmBetween({lat,lon},y))[0];
+  return near&&kmBetween({lat,lon},near)<=75?near.name:null;
+}
+
 export function Dashboard({ api, go }: ScreenProps) {
   const { store } = api;
   const today = todayIso();
@@ -67,9 +94,31 @@ export function Dashboard({ api, go }: ScreenProps) {
   const [cropView,setCropView]=useState<"donut"|"bars"|"trend"|"top">("donut");
   const [getFilter,setGetFilter]=useState("All"); const [payFilter,setPayFilter]=useState("All");
   const [weather,setWeather]=useState<{temp?:number;feels?:number;humidity?:number;dew?:number;wind?:number;gust?:number;rain?:number;rainChance?:number;windDir?:number;code?:number;soil?:number;sunrise?:string;sunset?:string;updated?:string;forecast:{day:string;max:number;min:number;rain:number}[]}>({forecast:[]});
-  const [place,setPlace]=useState({name:"Hanamkonda, Warangal",lat:18.0059,lon:79.5582});
+  const [initialPlace]=useState(loadSavedPlace);
+  const [place,setPlace]=useState<WeatherPlace>(initialPlace.place);
   const [placeOpen,setPlaceOpen]=useState(false); const [placeQuery,setPlaceQuery]=useState("");
-  const [placeResults,setPlaceResults]=useState<{name:string;lat:number;lon:number}[]>([]);
+  const [placeResults,setPlaceResults]=useState<WeatherPlace[]>([]);
+  const [placeSearching,setPlaceSearching]=useState(false);
+  const [placeStatus,setPlaceStatus]=useState<{kind:""|"loading"|"error"|"ok";msg:string}>({kind:"",msg:""});
+  const placeAutoTried=useRef(false);
+  const choosePlace=(p:WeatherPlace,close=true)=>{setPlace(p);savePlace(p);setPlaceQuery("");setPlaceResults([]);if(close)setPlaceOpen(false)};
+  const useMyLocation=(auto=false)=>{
+    if(!navigator.geolocation){setPlace(DEFAULT_PLACE);savePlace(DEFAULT_PLACE);setPlaceStatus({kind:"error",msg:"Location is not available in this browser. Showing Hanamkonda — search your town below."});return}
+    setPlaceStatus({kind:"loading",msg:"Finding your current location…"});
+    navigator.geolocation.getCurrentPosition(async(pos)=>{
+      const lat=pos.coords.latitude,lon=pos.coords.longitude;
+      const gps:WeatherPlace={name:"Current location",lat,lon,source:"gps"};
+      setPlace(gps);savePlace(gps);
+      const name=await reversePlaceName(lat,lon);
+      const named={...gps,name:name||"Current location"};
+      setPlace(named);savePlace(named);
+      setPlaceStatus({kind:"ok",msg:`Weather loaded for ${named.name}.`});
+      if(!auto)setPlaceOpen(false);
+    },(err)=>{
+      setPlace(DEFAULT_PLACE);savePlace(DEFAULT_PLACE);
+      setPlaceStatus({kind:"error",msg:err.code===err.PERMISSION_DENIED?"Location permission denied. Showing Hanamkonda — allow location or search your town below.":"Could not get your location. Showing Hanamkonda — search your town below."});
+    },{enableHighAccuracy:true,timeout:10000,maximumAge:60000});
+  };
   const [dashQuery,setDashQuery]=useState(""); const [searchOpen,setSearchOpen]=useState(false); const [calOpen,setCalOpen]=useState(false);
   const [widgetsOpen,setWidgetsOpen]=useState(false); const [bellOpen,setBellOpen]=useState(false); const [firmOpen,setFirmOpen]=useState(false);
   const [widgets,setWidgets]=useState<Record<string,boolean>>(()=>{try{return JSON.parse(window.localStorage.getItem("agriledger-dash-widgets")||"{}")}catch{return{}}});
@@ -80,6 +129,9 @@ export function Dashboard({ api, go }: ScreenProps) {
   const toggleWidget=(k:string)=>{if(FIXED_WIDGETS.has(k))return;setWidgets(w=>{const next={...w,[k]:w[k]!==true};try{window.localStorage.setItem("agriledger-dash-widgets",JSON.stringify(next))}catch{}return next})};
   const loadWeather=useCallbackPlace(place,setWeather);
   useEffect(()=>{loadWeather()},[loadWeather]);
+  /* Load weather from the current location: first visit (nothing saved)
+     or a saved GPS choice refreshes coordinates; a manual town is kept. */
+  useEffect(()=>{if(placeAutoTried.current)return;placeAutoTried.current=true;if(!initialPlace.saved||initialPlace.place.source==="gps")useMyLocation(true)},[]);
   /* Escape closes every dashboard popover (Widgets, calendar, bell, firm, place). */
   useEffect(()=>{if(!widgetsOpen&&!calOpen&&!bellOpen&&!firmOpen&&!placeOpen)return;const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){setWidgetsOpen(false);setCalOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false);setSearchOpen(false)}};document.addEventListener("keydown",key);return()=>document.removeEventListener("keydown",key)},[widgetsOpen,calOpen,bellOpen,firmOpen,placeOpen]);
   useEffect(()=>{const close=()=>{setWidgetsOpen(false);setCalOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)};window.addEventListener("ag-close-dashboard-pops",close);return()=>window.removeEventListener("ag-close-dashboard-pops",close)},[]);
@@ -88,7 +140,7 @@ export function Dashboard({ api, go }: ScreenProps) {
      .ag-dashd-rel, so any mousedown outside that wrapper closes all.
      Calendar month/year menu (.ag-dd-menu) is portalled to body: keep open. */
   useEffect(()=>{if(!calOpen&&!widgetsOpen&&!bellOpen&&!firmOpen&&!placeOpen&&!searchOpen)return;const down=(e:MouseEvent)=>{const t=e.target as HTMLElement;if(t.closest(".ag-dd-menu"))return;if(!t.closest(".ag-dashd-rel")){setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)}if(!t.closest(".ag-dashd-search"))setSearchOpen(false)};document.addEventListener("mousedown",down);return()=>document.removeEventListener("mousedown",down)},[calOpen,widgetsOpen,bellOpen,firmOpen,placeOpen,searchOpen]);
-  useEffect(()=>{if(placeQuery.trim().length<3){setPlaceResults([]);return}const t=window.setTimeout(()=>{fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(placeQuery.trim())}&count=6&language=en&format=json`).then(r=>r.json()).then(j=>setPlaceResults((j.results??[]).map((x:any)=>({name:[x.name,x.admin2,x.admin1].filter(Boolean).join(", "),lat:x.latitude,lon:x.longitude})))).catch(()=>setPlaceResults([]))},350);return()=>window.clearTimeout(t)},[placeQuery]);
+  useEffect(()=>{const q=placeQuery.trim();if(q.length<2){setPlaceResults([]);setPlaceSearching(false);return}setPlaceSearching(true);const t=window.setTimeout(()=>{fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=en&format=json&countryCode=IN`).then(r=>r.json()).then(j=>{const rows:WeatherPlace[]=(j.results??[]).map((x:any)=>({name:[x.name,x.admin2||x.admin1].filter(Boolean).join(", "),lat:x.latitude,lon:x.longitude,source:"manual" as const}));rows.sort((a,b)=>{const ea=a.name.split(",")[0].toLowerCase()===q.toLowerCase()?0:1;const eb=b.name.split(",")[0].toLowerCase()===q.toLowerCase()?0:1;return ea-eb||kmBetween(place,a)-kmBetween(place,b)});setPlaceResults(rows)}).catch(()=>setPlaceResults([])).finally(()=>setPlaceSearching(false))},300);return()=>window.clearTimeout(t)},[placeQuery,place.lat,place.lon]);
   const invoices = live(store["sales-invoices"] ?? []);
   const products = store.products ?? [];
   const batches = store.batches ?? [];
@@ -142,7 +194,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const payRows = bills.filter((b) => Math.max(0, totalsOf(b).total - num(b.paid)) > 0 && inDueFilter(text(b.dueDate) || text(b.date), payFilter));
   const payAmount = payFilter === "All" ? payable : sum(payRows, (b) => Math.max(0, totalsOf(b).total - num(b.paid)));
   const HOLIDAYS: [string, string][] = [["2026-12-25","Christmas"],["2027-01-01","New Year"],["2027-01-14","Sankranti"],["2027-01-26","Republic Day"],["2027-03-03","Holi"],["2027-03-26","Sri Rama Navami"],["2027-04-14","Ambedkar Jayanti"],["2027-08-15","Independence Day"],["2027-10-02","Gandhi Jayanti"],["2027-10-20","Dussehra"],["2027-11-08","Diwali"],["2027-12-25","Christmas"]];
-  const nextHolidays = HOLIDAYS.filter(([d]) => d >= viewDate).slice(0, 4);
+  const nextHolidays = HOLIDAYS.filter(([d]) => d >= viewDate).slice(0, 8);
   const calDotDates = new Set([...invoices, ...receipts].map((r) => text(r.date)).filter(Boolean));
 
   const series = Array.from({ length: span }, (_, index) => {
@@ -274,8 +326,8 @@ export function Dashboard({ api, go }: ScreenProps) {
   const seasonPct=Math.min(100,Math.round(seasonSales/seasonTarget*100));
   const seasonDue=Math.max(0,seasonSales-seasonCollected);
   const daysLeft=Math.max(0,daysUntil(season.end,viewDate));
-  const expiryCards=[...expired,...expiring,...batches.filter(b=>num(b.qty)>0&&daysUntil(b.expiryDate)>60).sort((a,b)=>daysUntil(a.expiryDate)-daysUntil(b.expiryDate))].slice(0,6);
-  const counterRows=(dayInvoices.length?dayInvoices:invoices).slice(0,5);
+  const expiryCards=[...expired,...expiring,...batches.filter(b=>num(b.qty)>0&&daysUntil(b.expiryDate)>60).sort((a,b)=>daysUntil(a.expiryDate)-daysUntil(b.expiryDate))].slice(0,12);
+  const counterRows=(dayInvoices.length?dayInvoices:invoices).slice(0,10);
   const attentionItems=[
     {label:`${low.length} low-stock products`,sub:low.length?`${text(low[0].name)} — ${num(low[0].stock)===0?"out of stock":`${num(low[0].stock)} left`}`:"Stock healthy",to:"products"},
     expired.length?{label:`${expired.length} expired batch${expired.length===1?"":"es"} in stock`,sub:`${text(expired[0].product)} — remove from sale / quarantine now`,to:"batches"}:{label:`${expiring30.length} batch${expiring30.length===1?"":"es"} expiring in 30 days`,sub:"Discount or transfer to high-use farmers",to:"batches"},
@@ -350,12 +402,15 @@ export function Dashboard({ api, go }: ScreenProps) {
             <span className="ag-dashd-rel">
               <button className="ag-dashd-place" onClick={()=>{setPlaceOpen(!placeOpen);setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false)}}><MapPin size={14} /> {place.name} <ChevronDown size={13} /></button>
               {placeOpen && <span className="ag-dashd-pop ag-dashd-place-pop">
-                <button type="button" className="ag-place-gps" onClick={()=>{navigator.geolocation?.getCurrentPosition((pos)=>{setPlace({name:"My location",lat:pos.coords.latitude,lon:pos.coords.longitude});setPlaceOpen(false);setPlaceQuery("")},()=>{})}}><LocateFixed size={20} strokeWidth={2.2} aria-hidden="true" /> Use my location</button>
-                <span className="ag-place-search"><Search size={15}/><input autoFocus value={placeQuery} onChange={(e)=>setPlaceQuery(e.target.value)} placeholder="Search town / village..." aria-label="Search weather place" /></span>
+                <button type="button" className="ag-place-gps" disabled={placeStatus.kind==="loading"} onClick={()=>useMyLocation(false)}><LocateFixed size={16} strokeWidth={2.2} aria-hidden="true" /> {placeStatus.kind==="loading"?"Finding your location…":"Use my location"}</button>
+                {placeStatus.msg && <span className={`ag-place-status ag-place-status-${placeStatus.kind}`} role="status" aria-live="polite">{placeStatus.msg}</span>}
+                <span className="ag-place-search"><Search size={14}/><input autoFocus value={placeQuery} onChange={(e)=>setPlaceQuery(e.target.value)} placeholder="Search town / village..." aria-label="Search weather place" /></span>
                 {placeQuery.trim().length>=2 && <span className="ag-place-list">
-                {[...new Map([{name:"Hanamkonda, Warangal",lat:18.0059,lon:79.5582},{name:"Narsampet, Warangal",lat:17.931,lon:79.894},{name:"Dharmasagar, Hanamkonda",lat:17.986,lon:79.448},{name:"Patancheru, Sangareddy",lat:17.53,lon:78.265},{name:"Mulugu, Telangana",lat:18.19,lon:79.94},...placeResults].map(p=>[p.name,p])).values()].map((p)=><button key={p.name} className={p.name===place.name?"ag-place-on":""} onClick={()=>{setPlace(p);setPlaceOpen(false);setPlaceQuery("")}}><MapPin size={14}/><span className="ag-place-rowtext"><b>{p.name.split(",")[0]}</b><small>{p.name.split(",").slice(1).join(",").trim()||"Telangana"}</small></span>{p.name===place.name&&<Check size={15}/>}</button>)}
+                {placeSearching && <span className="ag-place-empty">Searching towns…</span>}
+                {!placeSearching && [...new Map([...NEARBY_TOWNS.filter(p=>p.name.toLowerCase().includes(placeQuery.trim().toLowerCase())),...placeResults].map(p=>[`${p.name}|${p.lat.toFixed(3)}|${p.lon.toFixed(3)}`,p])).values()].slice(0,8).map((p)=><button key={`${p.name}-${p.lat}-${p.lon}`} className={p.name===place.name?"ag-place-on":""} onClick={()=>choosePlace({...p,source:"manual"})}><MapPin size={13}/><span className="ag-place-rowtext"><b>{p.name.split(",")[0]}</b><small>{p.name.split(",").slice(1).join(",").trim()||"Telangana"} · {fmtKm(kmBetween(place,p))}</small></span>{p.name===place.name&&<Check size={14}/>}</button>)}
+                {!placeSearching && placeResults.length===0 && !NEARBY_TOWNS.some(p=>p.name.toLowerCase().includes(placeQuery.trim().toLowerCase())) && <span className="ag-place-empty">No town found. Try the full village name.</span>}
                 </span>}
-                <span className="ag-place-nearby"><small>Nearby towns · near {place.name.split(",")[0]}</small><span className="ag-place-chips">{[{name:"Hanamkonda, Warangal",lat:18.0059,lon:79.5582,km:"1.3 km"},{name:"Warangal, Telangana",lat:17.9689,lon:79.5941,km:"4.3 km"},{name:"Dharmasagar, Hanamkonda",lat:17.986,lon:79.448,km:"12 km"},{name:"Narsampet, Warangal",lat:17.931,lon:79.894,km:"38 km"},{name:"Mulugu, Telangana",lat:18.19,lon:79.94,km:"52 km"}].map((p)=><button key={p.name} type="button" className={p.name===place.name?"ag-place-chip-on":""} onClick={()=>{setPlace(p);setPlaceOpen(false);setPlaceQuery("")}}>{p.name.split(",")[0]} <span>{p.km}</span></button>)}</span></span>
+                <span className="ag-place-nearby"><small>Nearby towns · near {place.name.split(",")[0]}</small><span className="ag-place-chips">{[...NEARBY_TOWNS].sort((a,b)=>kmBetween(place,a)-kmBetween(place,b)).slice(0,5).map((p)=><button key={p.name} type="button" className={p.name===place.name?"ag-place-chip-on":""} onClick={()=>choosePlace({...p,source:"manual"})}>{p.name.split(",")[0]} <span>{fmtKm(kmBetween(place,p))}</span></button>)}</span></span>
               </span>}
             </span>
             <span className="ag-dashd-updated">Live · Updated {weather.updated || "…" } IST</span>
@@ -414,21 +469,21 @@ export function Dashboard({ api, go }: ScreenProps) {
       </div>
 
 
-      <div className="ag-muse-two" style={{display:(widgetOn("amountGet")||widgetOn("amountPay"))?undefined:"none"}}>
-        <section className="ag-muse-card" style={{display:widgetOn("amountGet")?undefined:"none"}}>
+      <div className="ag-widget-stack" style={{display:(widgetOn("amountGet")||widgetOn("amountPay"))?undefined:"none"}}>
+        <section className="ag-muse-card ag-widget-full ag-widget-amount" style={{display:widgetOn("amountGet")?undefined:"none"}}>
           <div className="ag-muse-head"><div><h2>Amount to Get</h2><p>Farmers owe you this money</p></div><span className="ag-muse-ic ag-muse-ic-green"><HandCoins size={20}/></span></div>
           <b className="ag-muse-big ag-muse-green">{money(getAmount)}</b>
           <p className="ag-muse-sub">{debtors.length} farmers · bills {money(receivable)}{cashLentDue?` + cash lent ${money(cashLentDue)}`:""} · {overdueGetCount?`${overdueGetCount} overdue`:"Nothing overdue"} · Oldest due {date(oldestGet)}</p>
           <div className="ag-muse-filterrow"><div className="ag-muse-seg">{["All","Today due","This week","Overdue"].map(f=><button key={f} className={getFilter===f?"ag-on":""} onClick={()=>setGetFilter(f)}>{f}</button>)}</div><span className="ag-muse-asof">As of <button data-cal-trigger aria-label="Choose as-of date" onClick={()=>{setCalOpen(true);window.scrollTo({top:0,behavior:"smooth"})}}><CalendarDays size={14}/> {date(viewDate)} <ChevronDown size={13}/></button></span></div>
-          <ul className="ag-muse-rows">{debtors.slice(0,3).map(c=>{const dd=debtorDueDate(text(c.name));const dleft=daysUntil(dd,viewDate);return <li key={text(c.name)}><span><b>{text(c.name)}</b><small>{text(c.village)} · {dleft<0?`${-dleft} days overdue`:`Due in ${dleft} days`}</small></span><b className="ag-muse-green">{money(invoiceDueOf(text(c.name)))}</b></li>})}</ul>
+          <ul className="ag-muse-rows">{debtors.slice(0,8).map(c=>{const dd=debtorDueDate(text(c.name));const dleft=daysUntil(dd,viewDate);return <li key={text(c.name)}><span><b>{text(c.name)}</b><small>{text(c.village)} · {dleft<0?`${-dleft} days overdue`:`Due in ${dleft} days`}</small></span><b className="ag-muse-green">{money(invoiceDueOf(text(c.name)))}</b></li>})}</ul>
           <div className="ag-muse-foot"><button className="ag-muse-collect" onClick={()=>go("dues")}>Collect</button><button className="ag-muse-link orange" onClick={()=>go("dues")}>All Dues <ArrowRight size={15}/></button></div>
         </section>
-        <section className="ag-muse-card" style={{display:widgetOn("amountPay")?undefined:"none"}}>
+        <section className="ag-muse-card ag-widget-full ag-widget-amount" style={{display:widgetOn("amountPay")?undefined:"none"}}>
           <div className="ag-muse-head"><div><h2>Amount to Pay</h2><p>You owe suppliers this money</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Truck size={20}/></span></div>
           <b className="ag-muse-big ag-muse-orange">{money(payAmount)}</b>
           <p className="ag-muse-sub">{supplierRows.length} of {supplierRows.length} suppliers · {overdueBills.length?`${overdueBills.length} overdue`:"Nothing overdue"} · Oldest due {supplierRows.length?date(text(bills.filter(b=>Math.max(0,totalsOf(b).total-num(b.paid))>0).map(b=>text(b.dueDate)||text(b.date)).sort()[0]||viewDate)):date(viewDate)}</p>
           <div className="ag-muse-filterrow"><div className="ag-muse-seg">{["All","Today due","This week","Overdue"].map(f=><button key={f} className={payFilter===f?"ag-on":""} onClick={()=>setPayFilter(f)}>{f}</button>)}</div><span className="ag-muse-asof">As of <button data-cal-trigger aria-label="Choose as-of date" onClick={()=>{setCalOpen(true);window.scrollTo({top:0,behavior:"smooth"})}}><CalendarDays size={14}/> {date(viewDate)} <ChevronDown size={13}/></button></span></div>
-          <ul className="ag-muse-rows">{supplierRows.slice(0,3).map(x=>{const bb=bills.filter(b=>text(b.supplier)===text(x.name)&&Math.max(0,totalsOf(b).total-num(b.paid))>0).map(b=>text(b.dueDate)||text(b.date)).sort()[0]||viewDate;const dleft=daysUntil(bb,viewDate);return <li key={text(x.name)}><span><b>{text(x.name)}</b><small>{dleft<0?`${-dleft} days overdue`:`Due in ${dleft} days`} · {fmtDay(bb)}</small></span><b className="ag-muse-orange">{money(num(x.balance))}</b></li>})}</ul>
+          <ul className="ag-muse-rows">{supplierRows.slice(0,8).map(x=>{const bb=bills.filter(b=>text(b.supplier)===text(x.name)&&Math.max(0,totalsOf(b).total-num(b.paid))>0).map(b=>text(b.dueDate)||text(b.date)).sort()[0]||viewDate;const dleft=daysUntil(bb,viewDate);return <li key={text(x.name)}><span><b>{text(x.name)}</b><small>{dleft<0?`${-dleft} days overdue`:`Due in ${dleft} days`} · {fmtDay(bb)}</small></span><b className="ag-muse-orange">{money(num(x.balance))}</b></li>})}</ul>
           <div className="ag-muse-note">{supplierRows.length?`Next payment: ${money(num(supplierRows[0].balance))} to ${text(supplierRows[0].name)} — pay in due-date order to keep supply running.`:"No supplier dues. Purchases are fully paid."}</div>
           <div className="ag-muse-foot"><button className="ag-muse-pay" onClick={()=>go("purchase-bills")}>Pay</button><button className="ag-muse-link" onClick={()=>go("purchase-bills")}>All Suppliers <ArrowRight size={15}/></button></div>
         </section>
@@ -455,26 +510,24 @@ export function Dashboard({ api, go }: ScreenProps) {
         </section>
       </div>
 
-      <section className="ag-muse-card ag-muse-village" style={{display:widgetOn("village")?undefined:"none"}}>
+      <section className="ag-muse-card ag-muse-village ag-widget-full" style={{display:widgetOn("village")?undefined:"none"}}>
         <div className="ag-muse-head"><div><h2>Village Dues</h2><p>Map area: Hanamkonda, Warangal · Collections due</p></div><button className="ag-muse-link orange" onClick={()=>go("dues")}>View All <ArrowRight size={15}/></button></div>
         <div className="ag-muse-villagebody">
           <div className="ag-muse-map"><iframe title="Village dues map" src="https://www.openstreetmap.org/export/embed.html?bbox=79.35%2C17.85%2C79.75%2C18.15&layer=mapnik&marker=18.0059%2C79.5582" loading="lazy"/><span className="ag-muse-mapnote">Hanamkonda, Warangal area</span><span className="ag-muse-maplegend"><i className="d"/> Your area <i className="o"/> High Due <i className="t"/> Medium Due</span>{villages.slice(0,3).map(([v,x],i)=><span key={v} className={`ag-muse-mappin pin${i}`}><i aria-hidden="true"/><span><b>{v}</b><small>{money(x.due)} due</small></span></span>)}</div>
-          <ul className="ag-muse-villagerows">{villages.slice(0,3).map(([v,x],i)=>{const dd=debtors.filter(c=>text(c.village)===v).map(c=>debtorDueDate(text(c.name))).sort()[0]||viewDate;const dleft=daysUntil(dd,viewDate);return <li key={v}><span className="ag-muse-pin"><MapPin size={16}/></span><div><div className="ag-muse-vrow"><span><b>{v}</b><small>{x.farmers} farmer · {dleft<0?`${-dleft} days overdue`:`Due in ${dleft} days`}</small></span><span className="ag-muse-vamt"><b>{money(x.due)}</b><small>{ledgerBalance?Math.round(x.due/ledgerBalance*100):0}% of total</small></span></div><div className="ag-muse-bar"><i style={{width:`${ledgerBalance?Math.max(4,x.due/ledgerBalance*100):0}%`,background:i===1?"var(--ag-p)":"var(--ag-season-clay)"}}/></div></div></li>})}</ul>
+          <ul className="ag-muse-villagerows">{villages.slice(0,5).map(([v,x],i)=>{const dd=debtors.filter(c=>text(c.village)===v).map(c=>debtorDueDate(text(c.name))).sort()[0]||viewDate;const dleft=daysUntil(dd,viewDate);return <li key={v}><span className="ag-muse-pin"><MapPin size={16}/></span><div><div className="ag-muse-vrow"><span><b>{v}</b><small>{x.farmers} farmer · {dleft<0?`${-dleft} days overdue`:`Due in ${dleft} days`}</small></span><span className="ag-muse-vamt"><b>{money(x.due)}</b><small>{ledgerBalance?Math.round(x.due/ledgerBalance*100):0}% of total</small></span></div><div className="ag-muse-bar"><i style={{width:`${ledgerBalance?Math.max(4,x.due/ledgerBalance*100):0}%`,background:i===1?"var(--ag-p)":"var(--ag-season-clay)"}}/></div></div></li>})}</ul>
         </div>
         <div className="ag-muse-outstanding"><span>Total Outstanding <b>{money(ledgerBalance)}</b></span>{villages.length>0&&<button onClick={()=>go("dues")}>Collect {money(villages[0][1].due)} first — {villages[0][0]} <ArrowRight size={15}/></button>}</div>
       </section>
 
-      <div className="ag-muse-two">
-        <section className="ag-muse-card" style={{display:widgetOn("expiry")?undefined:"none"}}>
+      <section className="ag-muse-card ag-widget-full" style={{display:widgetOn("expiry")?undefined:"none"}}>
           <div className="ag-muse-head"><div><h2>Stock Expiry Timeline</h2><p>Batches expiring · Act before it blocks</p></div><button className="ag-muse-link" onClick={()=>go("batches")}>Manage Stock <ArrowRight size={15}/></button></div>
           <div className="ag-muse-expirygrid">{expiryCards.map(b=>{const d=daysUntil(b.expiryDate);return <div key={text(b.id)} className="ag-muse-expirycard"><small>{date(b.expiryDate).slice(3).toUpperCase()}</small><b>{text(b.product)}</b><p>Batch {text(b.batchNo)} · {num(b.qty)} in stock</p><span className={d<0?"bad":d<=30?"warn":"safe"}>{d<0?`Expired ${-d} days ago`:d<=30?`Expires in ${d} days`:`Safe · ${d} days`}</span></div>})}</div>
         </section>
-        <section className="ag-muse-card" style={{display:widgetOn("counter")?undefined:"none"}}>
+        <section className="ag-muse-card ag-widget-full" style={{display:widgetOn("counter")?undefined:"none"}}>
           <div className="ag-muse-head"><div><h2>Today's Counter Sales</h2><p>Live billing · Main Counter 01</p></div><span className="ag-muse-live2">● LIVE</span><button className="ag-muse-link" onClick={()=>go("new-sale")}>Open POS <ArrowRight size={15}/></button></div>
           {dayInvoices.length===0&&<div className="ag-muse-note">No bills yet today — showing your recent bills. Tap Counter Bill to start billing.</div>}
-          <table className="ag-muse-table"><thead><tr><th>BILL</th><th>FARMER</th><th>PRODUCTS</th><th>AMOUNT</th><th>PAYMENT</th></tr></thead><tbody>{counterRows.map(r=><tr key={text(r.id)} onClick={()=>go("sales-invoices")}><td>{text(r.no)}<small className="ag-bill-time">{text(r.time)||text(r.createdAt).slice(11,16)||"—"} · {text(r.status)||"—"}</small></td><td><b>{text(r.customer)}</b></td><td title={linesOf(r).map(l=>`${l.product} x${num(l.qty)}`).join(", ")}>{linesOf(r).slice(0,2).map(l=>`${l.product} x${num(l.qty)}`).join(", ")}{linesOf(r).length>2?` +${linesOf(r).length-2} more`:""}</td><td><b>{money(totalsOf(r).total)}</b></td><td>{text(r.payMode)||text(r.status)}</td></tr>)}</tbody></table>
-        </section>
-      </div>
+          <div className="ag-muse-tablewrap"><table className="ag-muse-table"><thead><tr><th>BILL</th><th>FARMER</th><th>PRODUCTS</th><th>AMOUNT</th><th>PAYMENT</th></tr></thead><tbody>{counterRows.map(r=><tr key={text(r.id)} onClick={()=>go("sales-invoices")}><td>{text(r.no)}<small className="ag-bill-time">{text(r.time)||text(r.createdAt).slice(11,16)||"—"} · {text(r.status)||"—"}</small></td><td><b>{text(r.customer)}</b></td><td title={linesOf(r).map(l=>`${l.product} x${num(l.qty)}`).join(", ")}>{linesOf(r).slice(0,2).map(l=>`${l.product} x${num(l.qty)}`).join(", ")}{linesOf(r).length>2?` +${linesOf(r).length-2} more`:""}</td><td><b>{money(totalsOf(r).total)}</b></td><td>{text(r.payMode)||text(r.status)}</td></tr>)}</tbody></table></div>
+      </section>
 
       <div className="ag-muse-three">
         <section className="ag-muse-card" style={{display:widgetOn("profit")?undefined:"none"}}>
@@ -520,11 +573,11 @@ export function Dashboard({ api, go }: ScreenProps) {
         </section>
       </div>
 
-      <section className="ag-muse-card ag-muse-attention" style={{display:widgetOn("attention")?undefined:"none"}}>
+      <section className="ag-muse-card ag-muse-attention ag-widget-full" style={{display:widgetOn("attention")?undefined:"none"}}>
         <div className="ag-muse-head"><div><h2>Needs Attention</h2><p>Low stock, expiry, licences and dues — tap any item to act</p></div><span className="ag-muse-count">{attentionItems.length}</span></div>
         <div className="ag-muse-attgrid">{attentionItems.map(a=><button key={a.label} onClick={()=>go(a.to)}><span className="ag-muse-warn"><TriangleAlert size={17}/></span><span><b>{a.label}</b><small>{a.sub}</small></span><ArrowRight size={16}/></button>)}</div>
       </section>
-      <section className="ag-card ag-dashd-holiday-card" style={{display:widgetOn("holidays")?undefined:"none"}}>
+      <section className="ag-card ag-dashd-holiday-card ag-widget-full" style={{display:widgetOn("holidays")?undefined:"none"}}>
         <header className="ag-card-head"><h2><PartyPopper size={17} /> Holiday Calendar</h2><span className="ag-count">{nextHolidays.length}</span></header>
         <ul className="ag-dashd-holiday-list">{nextHolidays.map(([d,n])=><li key={d}><span><b>{n}</b><small>{weekday(d)}, {date(d)}</small></span><em>{daysUntil(d, viewDate)===0?"Today":`in ${daysUntil(d, viewDate)} days`}</em></li>)}</ul>
       </section>
