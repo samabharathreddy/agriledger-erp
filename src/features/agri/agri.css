@@ -5325,3 +5325,7 @@ html,body{overscroll-behavior:none}
 .ag-columns-panel{position:absolute!important;right:0!important;top:calc(100% + 8px)!important;z-index:80!important;background:#fff!important;border:1px solid #ead9c2!important;box-shadow:0 24px 55px rgb(7 59 69/.22)!important;max-height:560px!important;overflow:auto!important}
 .ag-d4-season-months{flex:0 0 auto!important;min-width:max-content!important}
 .ag-d4-season-main{flex:0 1 auto!important}
+.ag-d4-season-main{align-items:flex-start!important}
+.ag-d4-season-main .ag-dd-btn{width:auto!important;flex:none!important}
+.ag-d4-season-months{width:88px!important;min-width:88px!important;justify-content:flex-end!important}
+.ag-d4-season-months{height:18px!important;align-items:center!important}.ag-d4-season-months svg{margin:0!important;vertical-align:middle!important}
