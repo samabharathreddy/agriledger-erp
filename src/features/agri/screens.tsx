@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, PartyPopper, Plus, Printer, RefreshCw, Search, ShoppingBag, Sprout, Sun, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, PartyPopper, Plus, Printer, RefreshCw, Search, ShoppingBag, Sprout, Store, ArrowUp, Sun, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
 import { SmallCalendar } from "./new-farmer";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, sum, text, todayIso, totalsOf, uid } from "./format";
@@ -245,6 +245,8 @@ export function Dashboard({ api, go }: ScreenProps) {
   const cashBal=balBy(["Cash"]), upiBal=balBy(["UPI"]), bankBal=Math.max(0,sum(allReceipts,r=>num(r.amount))-cashBal-upiBal);
   const totalBal=cashBal+upiBal+bankBal;
   const moneyOutMonth=sum(bills.filter(inMonth),r=>num(r.paid))+monthExpenses;
+  const moneyOutAll=sum(bills,r=>num(r.paid))+sum(store.expenses??[],r=>num(r.amount));
+  const netBal=Math.max(0,totalBal-moneyOutAll);
   const gstCollected=sum(monthInvoices,r=>totalsOf(r).tax);
   const gstPaid=sum(bills.filter(inMonth),r=>totalsOf(r).tax);
   const gstPay=Math.max(0,gstCollected-gstPaid);
@@ -265,9 +267,9 @@ export function Dashboard({ api, go }: ScreenProps) {
   const expiryCards=[...expired,...expiring,...batches.filter(b=>num(b.qty)>0&&daysUntil(b.expiryDate)>60).sort((a,b)=>daysUntil(a.expiryDate)-daysUntil(b.expiryDate))].slice(0,6);
   const counterRows=(dayInvoices.length?dayInvoices:invoices).slice(0,5);
   const attentionItems=[
-    {label:`${low.length} low-stock products`,sub:low.length?`${text(low[0].name)} — ${num(low[0].stock)} left`:"Stock healthy",to:"products"},
+    {label:`${low.length} low-stock products`,sub:low.length?`${text(low[0].name)} — ${num(low[0].stock)===0?"out of stock":`${num(low[0].stock)} left`}`:"Stock healthy",to:"products"},
     expired.length?{label:`${expired.length} expired batch${expired.length===1?"":"es"} in stock`,sub:`${text(expired[0].product)} — remove from sale / quarantine now`,to:"batches"}:{label:`${expiring30.length} batch${expiring30.length===1?"":"es"} expiring in 30 days`,sub:"Discount or transfer to high-use farmers",to:"batches"},
-    {label:`${licenceIssues.length} licences due in 60 days`,sub:"Renew before they block sales",to:"licences"},
+    {label:`${licenceIssues.length} licences due in 60 days`,sub:licenceIssues.length?licenceIssues.slice(0,2).map(l=>`${text(l.name)} · ${date(l.expiryDate)}`).join("  |  "):"All licences valid",to:"licences"},
     {label:`${money(ledgerBalance)} total dues`,sub:villages.length?`${villages[0][0]} highest at ${money(villages[0][1].due)}`:"No dues",to:"dues"},
   ];
   const fmtDay=(iso:string)=>{const d=date(iso).split(" ");return `${Number(d[0])} ${d[1]}`};
@@ -309,7 +311,7 @@ export function Dashboard({ api, go }: ScreenProps) {
         <button className="ag-dashd-purchase" onClick={()=>go("purchase-bills",true)}><Truck size={17} /> Purchase Bill</button>
         <div className="ag-dashd-rel">
           <button className="ag-dashd-pill" onClick={()=>{setFirmOpen(!firmOpen);setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setPlaceOpen(false)}}>
-            <span className="ag-dashd-firm-icon">⑂</span> Main Shop <ChevronDown size={14} />
+            <Store size={16} /> Main Shop <ChevronDown size={14} />
           </button>
           {firmOpen && <div className="ag-dashd-pop"><button onClick={()=>setFirmOpen(false)}><b>Main Shop</b><small>{text(shop.shopName) || "Sri Venkateswara Agro"} ✓</small></button><button onClick={()=>go("shop")}><b>Shop Profile</b><small>Firms, logo and shop details</small></button></div>}
         </div>
@@ -427,11 +429,11 @@ export function Dashboard({ api, go }: ScreenProps) {
           <div className="ag-muse-head"><div><h2>Season Progress</h2><p>{season.name.replace("–","-")} · 1 Nov – 31 Mar</p></div><div className="ag-muse-seg ag-muse-seasonseg"><button>Kharif 2026</button><button className="ag-on">{season.name.replace("–","-")}</button></div></div>
           <div className="ag-muse-seasonbody">
             <div className="ag-muse-ring" style={{background:`conic-gradient(var(--ag-season-teal) ${seasonPct}%,var(--ag-line) 0)`}}><span><b>{seasonPct}%</b><small>of target</small></span></div>
-            <div><small className="ag-muse-label">SALES</small><b className="ag-muse-mid">{moneyShort(seasonSales)}</b><p>of {moneyShort(seasonTarget)} target</p><small className="ag-muse-label">COLLECTED</small><b className="ag-muse-mid ag-muse-green">{moneyShort(seasonCollected)}</b><p>{seasonSales?Math.round(seasonCollected/seasonSales*100):0}% of sales · {money(seasonDue)} due</p>
-            <div className="ag-muse-pills"><span className="ag-muse-pill-red">▼ {Math.max(0,seasonDone-seasonPct)}% behind · {money(daysLeft?Math.max(0,(seasonTarget-seasonSales)/daysLeft):0)}/day</span><span className="ag-muse-pill-green">{daysLeft} days left</span></div></div>
+            <div><small className="ag-muse-label">SALES</small><b className="ag-muse-mid">{moneyShort(seasonSales)}</b><p>of {moneyShort(seasonTarget)} target</p><small className="ag-muse-label">COLLECTED</small><b className="ag-muse-mid ag-muse-green">{moneyShort(seasonCollected)}</b><p>{seasonSales?Math.round(seasonCollected/seasonSales*100):0}% of sales · {money(seasonDue)} season bills due{cashLentDue?` + ${money(cashLentDue)} cash lent = ${money(seasonDue+cashLentDue)} total`:""}</p>
+            <div className="ag-muse-pills"><span className="ag-muse-pill-red" title={`Season is ${seasonDone}% over but sales are ${seasonPct}% of target`}>▼ {Math.max(0,seasonDone-seasonPct)}% behind pace · need {money(Math.round(daysLeft?Math.max(0,(seasonTarget-seasonSales)/daysLeft):0))}/day</span><span className="ag-muse-pill-green">{daysLeft} days left</span></div></div>
           </div>
           <ol className="ag-muse-stages">{[["Sowing","Nov"],["Vegetative","Dec-Jan · Now"],["Flowering","Feb"],["Harvest","Mar"]].map(([st,when],i)=><li key={st} className={i===1?"ag-now":i===0?"ag-done":""}><span>{i===0?"✓":i+1}</span><b>{st}</b><small>{when}</small></li>)}</ol>
-          <div className="ag-muse-next"><div><small>NEXT ACTION</small><p>Vegetative stage — push Urea top-dress and collect {money(seasonDue)} due.</p></div><button className="ag-muse-outline" onClick={()=>go("dues")}>Collect Dues <ArrowRight size={14}/></button></div>
+          <div className="ag-muse-next"><div><small>NEXT ACTION</small><p>Vegetative stage — push Urea top-dress and collect {money(seasonDue+cashLentDue)} total due.</p></div><button className="ag-muse-outline" onClick={()=>go("dues")}>Collect Dues <ArrowRight size={14}/></button></div>
         </section>
         <section className="ag-muse-card">
           <div className="ag-muse-head"><div><h2>Category-wise Sales</h2><p>This season (Rabi) · {moneyShort(seasonSales)}</p></div><div className="ag-muse-seg ag-muse-iconseg">{(["donut","bars","trend","top"] as const).map((v,i)=><button key={v} className={cropView===v?"ag-on":""} onClick={()=>setCropView(v)} aria-label={v}>{["◔","▥","↗","☰"][i]}</button>)}</div></div>
@@ -446,7 +448,7 @@ export function Dashboard({ api, go }: ScreenProps) {
       <section className="ag-muse-card ag-muse-village" style={{display:widgetOn("season")?undefined:"none"}}>
         <div className="ag-muse-head"><div><h2>Village Dues</h2><p>Map area: Hanamkonda, Warangal · Collections due</p></div><button className="ag-muse-link orange" onClick={()=>go("dues")}>View All <ArrowRight size={15}/></button></div>
         <div className="ag-muse-villagebody">
-          <div className="ag-muse-map"><iframe title="Village dues map" src="https://www.openstreetmap.org/export/embed.html?bbox=79.35%2C17.85%2C79.75%2C18.15&layer=mapnik&marker=18.0059%2C79.5582" loading="lazy"/><span className="ag-muse-mapnote">Hanamkonda, Warangal area</span><span className="ag-muse-maplegend"><i className="d"/> Your area <i className="o"/> High Due <i className="t"/> Medium Due</span>{villages.slice(0,3).map(([v,x],i)=><span key={v} className={`ag-muse-mappin pin${i}`}><b>{v}</b><small>{money(x.due)} due</small></span>)}</div>
+          <div className="ag-muse-map"><iframe title="Village dues map" src="https://www.openstreetmap.org/export/embed.html?bbox=79.35%2C17.85%2C79.75%2C18.15&layer=mapnik&marker=18.0059%2C79.5582" loading="lazy"/><span className="ag-muse-mapnote">Hanamkonda, Warangal area</span><span className="ag-muse-maplegend"><i className="d"/> Your area <i className="o"/> High Due <i className="t"/> Medium Due</span>{villages.slice(0,3).map(([v,x],i)=><span key={v} className={`ag-muse-mappin pin${i}`}><i aria-hidden="true"/><span><b>{v}</b><small>{money(x.due)} due</small></span></span>)}</div>
           <ul className="ag-muse-villagerows">{villages.slice(0,3).map(([v,x],i)=>{const dd=debtors.filter(c=>text(c.village)===v).map(c=>debtorDueDate(text(c.name))).sort()[0]||viewDate;const dleft=daysUntil(dd,viewDate);return <li key={v}><span className="ag-muse-pin"><MapPin size={16}/></span><div><div className="ag-muse-vrow"><span><b>{v}</b><small>{x.farmers} farmer · {dleft<0?`${-dleft} days overdue`:`Due in ${dleft} days`}</small></span><span className="ag-muse-vamt"><b>{money(x.due)}</b><small>{ledgerBalance?Math.round(x.due/ledgerBalance*100):0}% of total</small></span></div><div className="ag-muse-bar"><i style={{width:`${ledgerBalance?Math.max(4,x.due/ledgerBalance*100):0}%`,background:i===1?"var(--ag-p)":"var(--ag-season-clay)"}}/></div></div></li>})}</ul>
         </div>
         <div className="ag-muse-outstanding"><span>Total Outstanding <b>{money(ledgerBalance)}</b></span>{villages.length>0&&<button onClick={()=>go("dues")}>Collect {money(villages[0][1].due)} first — {villages[0][0]} <ArrowRight size={15}/></button>}</div>
@@ -460,7 +462,7 @@ export function Dashboard({ api, go }: ScreenProps) {
         <section className="ag-muse-card" style={{display:widgetOn("counter")?undefined:"none"}}>
           <div className="ag-muse-head"><div><h2>Today's Counter Sales</h2><p>Live billing · Main Counter 01</p></div><span className="ag-muse-live2">● LIVE</span><button className="ag-muse-link" onClick={()=>go("new-sale")}>Open POS <ArrowRight size={15}/></button></div>
           {dayInvoices.length===0&&<div className="ag-muse-note">No bills yet today — showing your recent bills. Tap Counter Bill to start billing.</div>}
-          <table className="ag-muse-table"><thead><tr><th>BILL</th><th>FARMER</th><th>PRODUCTS</th><th>AMOUNT</th><th>PAYMENT</th></tr></thead><tbody>{counterRows.map(r=><tr key={text(r.id)} onClick={()=>go("sales-invoices")}><td>{text(r.no)}</td><td><b>{text(r.customer)}</b></td><td title={linesOf(r).map(l=>`${l.product} x${num(l.qty)}`).join(", ")}>{linesOf(r).slice(0,2).map(l=>`${l.product} x${num(l.qty)}`).join(", ")}{linesOf(r).length>2?` +${linesOf(r).length-2} more`:""}</td><td><b>{money(totalsOf(r).total)}</b></td><td>{text(r.payMode)||text(r.status)}</td></tr>)}</tbody></table>
+          <table className="ag-muse-table"><thead><tr><th>BILL</th><th>FARMER</th><th>PRODUCTS</th><th>AMOUNT</th><th>PAYMENT</th></tr></thead><tbody>{counterRows.map(r=><tr key={text(r.id)} onClick={()=>go("sales-invoices")}><td>{text(r.no)}<small className="ag-bill-time">{text(r.time)||text(r.createdAt).slice(11,16)||"—"} · {text(r.status)||"—"}</small></td><td><b>{text(r.customer)}</b></td><td title={linesOf(r).map(l=>`${l.product} x${num(l.qty)}`).join(", ")}>{linesOf(r).slice(0,2).map(l=>`${l.product} x${num(l.qty)}`).join(", ")}{linesOf(r).length>2?` +${linesOf(r).length-2} more`:""}</td><td><b>{money(totalsOf(r).total)}</b></td><td>{text(r.payMode)||text(r.status)}</td></tr>)}</tbody></table>
         </section>
       </div>
 
@@ -481,8 +483,8 @@ export function Dashboard({ api, go }: ScreenProps) {
         </section>
         <section className="ag-muse-card" style={{display:widgetOn("efficiency")?undefined:"none"}}>
           <div className="ag-muse-head"><div><h2>Credit Aging</h2><p>Unpaid bills by age — chase the oldest</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Wallet size={20}/></span></div>
-          <ul className="ag-muse-aging">{aging.map(a=><li key={a.label}><div><b>{a.label}</b><small>{a.count} bills</small><b>{money(a.amt)}</b></div><div className="ag-muse-bar"><i style={{width:`${totalUnpaid?a.amt/totalUnpaid*100:0}%`,background:"var(--ag-p)"}}/></div></li>)}</ul>
-          <div className="ag-muse-foot"><b>Total unpaid bills {money(totalUnpaid)}</b><button className="ag-muse-link orange" onClick={()=>go("dues")}>All Dues <ArrowRight size={15}/></button></div>
+          <ul className="ag-muse-aging">{aging.filter(a=>a.count>0).map(a=><li key={a.label}><div><b>{a.label}</b><small>{a.count} bills</small><b>{money(a.amt)}</b></div><div className="ag-muse-bar"><i style={{width:`${totalUnpaid?a.amt/totalUnpaid*100:0}%`,background:"var(--ag-p)"}}/></div></li>)}</ul>
+          {aging.every(a=>a.count===0)&&<div className="ag-muse-note">No unpaid bills. All credit is collected.</div>}<div className="ag-muse-foot"><b>Total unpaid bills {money(totalUnpaid)}{cashLentDue?` + cash lent ${money(cashLentDue)}`:""}</b><button className="ag-muse-link orange" onClick={()=>go("dues")}>All Dues <ArrowRight size={15}/></button></div>
         </section>
       </div>
 
@@ -490,21 +492,21 @@ export function Dashboard({ api, go }: ScreenProps) {
         <section className="ag-muse-card" style={{display:widgetOn("cashflow")?undefined:"none"}}>
           <div className="ag-muse-head"><div><h2>Cash Flow — Next 7 Days</h2><p>Due this week, including overdue</p></div><span className="ag-muse-ic ag-muse-ic-blue"><CalendarDays size={20}/></span></div>
           <div className="ag-muse-cashboxes"><div><small>TO GET</small><b className="ag-muse-green">{money(weekGet)}</b><p>of {money(ledgerBalance)} total dues</p></div><div><small>TO PAY</small><b className="ag-muse-orange">{money(weekPay)}</b><p>of {money(payable)} to suppliers</p></div></div>
-          <div className="ag-muse-foot"><b>Net this week <span className="ag-muse-green">{money(weekGet-weekPay)}</span></b><button className="ag-muse-link" onClick={()=>go("cashbook")}>Cashbook <ArrowRight size={15}/></button></div>
+          {weekGet===0&&weekPay===0&&<div className="ag-muse-note">Nothing due this week. Next to collect {money(ledgerBalance)} · next to pay {money(payable)} — see Amount to Get / Pay above.</div>}<div className="ag-muse-foot"><b>Net this week <span className="ag-muse-green">{money(weekGet-weekPay)}</span></b><button className="ag-muse-link" onClick={()=>go("cashbook")}>Cashbook <ArrowRight size={15}/></button></div>
         </section>
         <section className="ag-muse-card" style={{display:widgetOn("balances")?undefined:"none"}}>
           <div className="ag-muse-head"><div><h2>Cash / Bank / UPI Balance</h2><p>From your records · no opening balance added</p></div><span className="ag-muse-ic ag-muse-ic-blue"><Landmark size={20}/></span></div>
-          <b className="ag-muse-big">{money(totalBal)}</b>
-          <p className="ag-muse-sub">Total balance · received this month {money(monthCollected)} (cash {monthCollected?Math.round(sum(monthReceipts.filter(r=>r.mode==="Cash"),r=>num(r.amount))/monthCollected*100):0}% · UPI {monthCollected?Math.round(sum(monthReceipts.filter(r=>r.mode==="UPI"),r=>num(r.amount))/monthCollected*100):0}% · bank {monthCollected?Math.max(0,100-Math.round(sum(monthReceipts.filter(r=>r.mode==="Cash"),r=>num(r.amount))/monthCollected*100)-Math.round(sum(monthReceipts.filter(r=>r.mode==="UPI"),r=>num(r.amount))/monthCollected*100)):0}%)</p>
+          <b className="ag-muse-big">{money(netBal)}</b>
+          <p className="ag-muse-sub">Net balance = received {money(totalBal)} − money out {money(moneyOutAll)} (supplier payments + expenses)</p>
           <div className="ag-muse-stackbar"><i style={{width:`${totalBal?cashBal/totalBal*100:0}%`,background:"var(--ag-season-sage)"}}/><i style={{width:`${totalBal?upiBal/totalBal*100:0}%`,background:"var(--ag-p)"}}/><i style={{width:`${totalBal?bankBal/totalBal*100:0}%`,background:"var(--ag-season-teal)"}}/></div>
-          <ul className="ag-muse-kv"><li><span><b>Cash balance</b><small>{totalBal?Math.round(cashBal/totalBal*100):0}% of balance · in hand</small></span><b>{money(cashBal)}</b></li><li><span><b>UPI balance</b><small>{totalBal?Math.round(upiBal/totalBal*100):0}% of balance</small></span><b>{money(upiBal)}</b></li><li><span><b>Bank / card balance</b><small>{totalBal?Math.round(bankBal/totalBal*100):0}% of balance</small></span><b>{money(bankBal)}</b></li><li><span><b>Money out this month</b><small>Supplier payments + expenses</small></span><b>{money(moneyOutMonth)}</b></li></ul>
+          <ul className="ag-muse-kv"><li><span><b>Cash balance</b><small>{totalBal?Math.round(cashBal/totalBal*100):0}% of balance · in hand</small></span><b>{money(cashBal)}</b></li><li><span><b>UPI balance</b><small>{totalBal?Math.round(upiBal/totalBal*100):0}% of balance</small></span><b>{money(upiBal)}</b></li><li><span><b>Bank / card balance</b><small>{totalBal?Math.round(bankBal/totalBal*100):0}% of balance</small></span><b>{money(bankBal)}</b></li><li><span><b>Money out (all records)</b><small>Supplier payments + expenses</small></span><b>{money(moneyOutAll)}</b></li></ul>
           <div className="ag-muse-foot"><b>Net this month {money(monthCollected-moneyOutMonth)}</b><button className="ag-muse-link" onClick={()=>go("cashbook")}>Cashbook <ArrowRight size={15}/></button></div>
         </section>
         <section className="ag-muse-card" style={{display:widgetOn("gst")?undefined:"none"}}>
           <div className="ag-muse-head"><div><h2>GST to Pay</h2><p>Estimate · file by 20 Jan ({Math.max(0,daysUntil(`${Number(viewDate.slice(0,4))+(Number(viewDate.slice(5,7))===12?1:0)}-${Number(viewDate.slice(5,7))===12?"01":String(Number(viewDate.slice(5,7))+1).padStart(2,"0")}-20`,viewDate))} days)</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Tags size={20}/></span></div>
           <b className="ag-muse-big">{money(Math.round(gstPay))}</b>
           <ul className="ag-muse-kv"><li><span><b>GST collected</b><small>On this month sales</small></span><b>{money(Math.round(gstCollected))}</b></li><li><span><b>GST paid on purchases</b><small>Input credit this month</small></span><b>{money(Math.round(gstPaid))}</b></li><li><span><b>Net GST to pay</b><small>Collected minus input credit</small></span><b className="ag-muse-orange">{money(Math.round(gstPay))}</b></li></ul>
-          <button className="ag-muse-gstbtn" onClick={()=>go("gst")}>Open GST Summary</button>
+          <div className="ag-muse-note">File GSTR-3B by the 20th. Input credit already reduced above.</div><button className="ag-muse-gstbtn" onClick={()=>go("gst")}>Open GST Summary</button>
         </section>
       </div>
 
@@ -516,6 +518,7 @@ export function Dashboard({ api, go }: ScreenProps) {
         <header className="ag-card-head"><h2><PartyPopper size={17} /> Holiday Calendar</h2><span className="ag-count">{nextHolidays.length}</span></header>
         <ul className="ag-dashd-holiday-list">{nextHolidays.map(([d,n])=><li key={d}><span><b>{n}</b><small>{weekday(d)}, {date(d)}</small></span><em>{daysUntil(d, viewDate)===0?"Today":`in ${daysUntil(d, viewDate)} days`}</em></li>)}</ul>
       </section>
+      <div className="ag-dashd-end"><span>Dashboard · updated {weather.updated||"today"} IST · Sample data until your real shop data is added</span><button className="ag-dashd-backtop" onClick={(e)=>{(e.currentTarget.closest(".ag-content") as HTMLElement|null)?.scrollTo({top:0,behavior:"smooth"})}}><ArrowUp size={15}/> Back to top</button></div>
     </div>
   );
 }

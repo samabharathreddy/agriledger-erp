@@ -63,7 +63,7 @@ const ALL_MODULE_GROUPS=[
  {label:"MORE SETUP",modules:["users","brands","tax-rates","tax-settings"]},
 ];
 const SIDE_LABELS:Record<string,string>={dashboard:"Dashboard","sales-invoices":"Counter Sales",customers:"Farmers Ledger",dues:"Village Dues",stock:"Inventory / Stock","purchase-bills":"Purchase & Suppliers",batches:"Expiry Watch",reports:"Reports",shop:"Shop Profile",settings:"Settings","new-sale":"Sale Bill","e-invoices":"G-Invoice","whatsapp-queue":"WhatsApp","customers2":""};
-const NAV_COLORS:Record<string,string>={dashboard:"teal","new-sale":"orangered","sales-invoices":"orangered",customers:"green",dues:"red",stock:"royalblue",products:"darkcyan",batches:"darkorange","purchase-bills":"blueviolet",suppliers:"darkorchid",cashbook:"seagreen",gst:"indigo",reports:"purple",licences:"darkgoldenrod",shop:"seagreen",settings:"slategray","estimates":"teal","sales-returns":"violet","receipts":"seagreen","purchase-orders":"indigo","goods-receipts":"darkcyan","purchase-returns":"crimson","stock-adjustments":"slateblue","cash-advances":"darkgoldenrod","season":"forestgreen","supplier-payments":"chocolate","expenses":"firebrick","whatsapp-queue":"seagreen","e-invoices":"royalblue","users":"steelblue","brands":"mediumvioletred","tax-rates":"darkslateblue","tax-settings":"darkslategray"};
+const NAV_COLORS:Record<string,string>={dashboard:"teal","sales-invoices":"teal",customers:"teal",dues:"teal",stock:"darkorange","purchase-bills":"darkorange",batches:"darkorange",reports:"purple",shop:"purple",settings:"slategray"};
 /* Sidebar icons exactly as the Muse photo, whatever the module icon is. */
 const NAV_ICONS:Record<string,typeof Home>={dashboard:Home,"sales-invoices":ShoppingCart,customers:Users,dues:MapPin,stock:Package,"purchase-bills":Truck,batches:Clock,reports:ChartColumn};
 
@@ -311,7 +311,7 @@ export function AgriApp() {
               {group.modules.filter(can).map((id) => { const module=moduleById(id); const Icon=NAV_ICONS[id]||module.icon; return (
                   <button key={id} data-id={id} title={module.title} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                     <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                    <span>{SIDE_LABELS[id] || module.title}</span>{badges[id]>0&&<em style={{background:NAV_COLORS[id]||"red"}}>{badges[id]}</em>}
+                    <span>{SIDE_LABELS[id] || module.title}</span>{badges[id]>0&&<em style={{background:"crimson"}}>{badges[id]}</em>}
                   </button>);})}
             </div>))}
           <button className="ag-all-modules" aria-expanded={allOpen} onClick={()=>setAllOpen(!allOpen)}>
@@ -324,7 +324,7 @@ export function AgriApp() {
               {group.modules.filter(can).map((id)=>{const module=moduleById(id);const Icon=NAV_ICONS[id]||module.icon;return(
                 <button key={id} title={module.title} className={activeId===id?"ag-on":""} onClick={()=>go(id)}>
                   <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                  <span>{SIDE_LABELS[id]||module.title}</span>{badges[id]>0&&<em style={{background:NAV_COLORS[id]||"red"}}>{badges[id]}</em>}
+                  <span>{SIDE_LABELS[id]||module.title}</span>{badges[id]>0&&<em style={{background:"crimson"}}>{badges[id]}</em>}
                 </button>);})}
             </div>))}
         </nav>

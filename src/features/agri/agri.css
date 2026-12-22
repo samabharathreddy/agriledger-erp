@@ -3824,3 +3824,35 @@ html,body{overscroll-behavior:none}
 .ag-dashd .ag-muse-expirycard p{color:#3f362a}
 .ag-dashd-holiday-card h2{display:flex;align-items:center;gap:8px}
 @media(max-width:1400px){.ag-dashd-hero h2{font-size:34px!important}}
+
+/* Dashboard polish round 2026-12-22: sidebar fit, sticky top, map, trim */
+.ag-brand{padding:10px 14px!important}
+.ag-side nav{padding-bottom:6px!important}
+.ag-side .ag-nav-group{margin-top:7px!important}
+.ag-side .ag-nav-group button,.ag-side .ag-all-modules{min-height:34px!important;font-size:13px}
+.ag-side .ag-nav-group button>span.ag-nav-icon,.ag-side .ag-all-modules>span.ag-nav-icon{flex-basis:27px!important;width:27px!important;height:27px!important}
+.ag-side .ag-all-modules{margin-top:7px!important}
+.ag-side-foot{gap:4px!important;padding:7px 12px!important}
+.ag-side-foot .ag-install-card{min-height:38px!important;padding:6px 10px!important}
+.ag-side-foot .ag-owner-row{min-height:30px!important}
+.ag-theme-card{min-height:36px!important}
+@media(max-height:820px){
+ .ag-brand{padding:7px 14px!important}
+ .ag-side .ag-nav-group{margin-top:5px!important}
+ .ag-side .ag-nav-group h2{font-size:10px!important;margin-bottom:1px!important}
+ .ag-side .ag-nav-group button,.ag-side .ag-all-modules{min-height:31px!important}
+ .ag-side-foot .ag-install-card{min-height:34px!important}
+ .ag-side-foot .ag-owner-row{display:none!important}
+}
+.ag-dashd-top{position:sticky!important;top:0;z-index:95;background:#faf3e7;padding:10px 0;margin:-10px 0 0;box-shadow:0 10px 18px -14px rgb(90 60 20/.45)}
+.ag-dashd-end{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;color:#5b4c36;font-size:12.5px;padding:2px 2px 8px}
+.ag-dashd-backtop{display:inline-flex;align-items:center;gap:6px;border:1px solid #e3d0ae;background:#fffaf0;border-radius:999px;padding:8px 14px;font-weight:700;color:#0b5563;cursor:pointer}
+.ag-bill-time{display:block;color:#5b4c36;font-size:11px;margin-top:2px;white-space:nowrap}
+.ag-muse-maplegend{bottom:34px!important;background:rgb(255 250 240/.94)!important;color:#2f2618!important;padding:4px 9px;border-radius:999px;box-shadow:0 2px 8px rgb(0 0 0/.18)}
+.ag-muse-mappin{display:flex!important;align-items:center;gap:7px;background:#fffaf0!important;color:#2f2618!important;border:1px solid #e3d0ae;box-shadow:0 6px 16px rgb(60 40 10/.22)}
+.ag-muse-mappin i{flex:none;width:11px;height:11px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#dc2626;border:2px solid #fff;box-shadow:0 1px 4px rgb(0 0 0/.35)}
+.ag-muse-mappin.pin1 i{background:#ea580c}.ag-muse-mappin.pin2 i{background:#0b5563}
+.ag-muse-mappin b,.ag-muse-mappin small{color:#2f2618!important;display:block;line-height:1.25}
+.ag-muse-mappin small{font-weight:700}
+.ag-muse-three>.ag-muse-card{min-height:0}
+.ag-muse-aging li{margin-bottom:10px}

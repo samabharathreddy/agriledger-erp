@@ -122,15 +122,15 @@ const suppliers: Row[] = [
 const salesInvoices: Row[] = [
   // Sample 10-item bill (Space sync): one row in the ledger, items expand on tap.
   // Taxable 81,000 + 5% GST 4,050 - discount 300 = 84,750, paid in full, balance unchanged.
-  { id: "i10", no: "RAB-26-27-F-0058", date: d(0), customer: "Sai Krishna Fertilisers", saleType: "Wholesale", payMode: "Bank transfer", lines: [
+  { id: "i10", time: "10:42", no: "RAB-26-27-F-0058", date: d(0), customer: "Sai Krishna Fertilisers", saleType: "Wholesale", payMode: "Bank transfer", lines: [
     L("Urea 46% N (neem coated)", "IF-U-2609", 60, 250, 5), L("DAP 18:46:0", "IPL-D-2608", 10, 1270, 5),
     L("MOP 0:0:60", "IPL-M-2606", 5, 1600, 5), L("Gromor NPK 10:26:26", "CR-N-2607", 10, 1400, 5),
     L("Zinc sulphate 21%", "CR-Z-2606", 4, 600, 5), L("SSP 16% P2O5", "IPL-S-2605", 8, 400, 5),
     L("Ammonium Sulphate 20.5% N", "FC-A-2604", 7, 900, 5), L("NPK 19:19:19", "CR-N-2603", 4, 2100, 5),
     L("NPK 12:32:16", "CR-N-2602", 4, 1500, 5), L("Magnesium Sulphate", "CR-M-2601", 5, 1000, 5),
   ], discount: 300, paid: 84750, status: "Paid" },
-  { id: "i1", no: "INV-0184", date: d(0), customer: "Ramesh Reddy", saleType: "Retail", payMode: "UPI", lines: [L("DAP 18:46:0", "IPL-D-2608", 10, 1285.71, 5), L("Imidacloprid 17.8% SL", "BY-IM-2601", 4, 305.08, 18)], discount: 0, paid: 14940, status: "Paid" },
-  { id: "i2", no: "INV-0183", date: d(0), customer: "Lakshmi Agro Farm", saleType: "Retail", payMode: "Credit", lines: [L("Gromor NPK 10:26:26", "CR-N-2607", 8, 1400, 5), L("Mancozeb 75% WP", "IN-MZ-2607", 2, 406.78, 18)], discount: 120, paid: 0, status: "Credit" },
+  { id: "i1", time: "11:15", no: "INV-0184", date: d(0), customer: "Ramesh Reddy", saleType: "Retail", payMode: "UPI", lines: [L("DAP 18:46:0", "IPL-D-2608", 10, 1285.71, 5), L("Imidacloprid 17.8% SL", "BY-IM-2601", 4, 305.08, 18)], discount: 0, paid: 14940, status: "Paid" },
+  { id: "i2", time: "12:03", no: "INV-0183", date: d(0), customer: "Lakshmi Agro Farm", saleType: "Retail", payMode: "Credit", lines: [L("Gromor NPK 10:26:26", "CR-N-2607", 8, 1400, 5), L("Mancozeb 75% WP", "IN-MZ-2607", 2, 406.78, 18)], discount: 120, paid: 0, status: "Credit" },
   { id: "i3", no: "INV-0182", date: d(-1), customer: "Mahesh Kumar", saleType: "Retail", payMode: "Cash", lines: [L("Urea 46% N (neem coated)", "IF-U-2609", 20, 253.81, 5), L("Zinc sulphate 21%", "CR-Z-2606", 2, 590.48, 5)], discount: 0, paid: 2370, status: "Partial" },
   { id: "i4", no: "INV-0181", date: d(-1), customer: "Sai Krishna Fertilisers", saleType: "Wholesale", payMode: "Bank transfer", lines: [L("Urea 46% N (neem coated)", "IF-U-2609", 100, 250, 5), L("DAP 18:46:0", "IPL-D-2608", 20, 1270, 5)], discount: 500, paid: 31470, status: "Partial" },
   { id: "i5", no: "INV-0180", date: d(-2), customer: "Walk-in customer", saleType: "Retail", payMode: "Cash", lines: [L("Neem oil 1500 ppm", "TS-NO-2605", 2, 390.48, 5)], discount: 0, paid: 820, status: "Paid" },
