@@ -4106,3 +4106,36 @@ html,body{overscroll-behavior:none}
 .ag-dd-chev{color:#c0562f!important;font-size:13px}
 .ag-menu-danger{color:#b42318!important}
 .ag-menu-divider{height:1px;background:#f0e2cb;margin:5px 4px;border:0}
+
+/* Exact photo match 2026-12-22: location + widgets (Bharath photos) */
+/* Widgets: photo panel ~430 wide, cream, title 20, rows ~68, green square check, plain On */
+.ag-dashd-widgets-pop{width:430px!important;min-width:430px!important;max-width:min(430px,92vw)!important;max-height:min(78vh,640px)!important;padding:18px 14px 14px 20px!important;border-radius:16px!important;background:#fffdf7!important;scrollbar-width:thin;scrollbar-color:#9aa3a0 transparent}
+.ag-dashd-widgets-pop::-webkit-scrollbar{width:10px}
+.ag-dashd-widgets-pop::-webkit-scrollbar-thumb{background:#9aa3a0;border-radius:99px;border:2px solid #fffdf7}
+.ag-widgets-head{padding:0 4px 10px!important;gap:3px!important}
+.ag-widgets-head b{font-size:20px!important;font-weight:850!important;color:#123f3a!important;letter-spacing:-.01em}
+.ag-widgets-head small{font-size:14.5px!important;font-weight:550!important;color:#3d3830!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-dashd-widgets-pop label{min-height:66px!important;padding:8px 8px 8px 2px!important;gap:14px!important;border-radius:10px;align-items:center!important}
+.ag-dashd-widgets-pop label input[type=checkbox]{position:absolute;opacity:0;width:1px!important;height:1px!important}
+.ag-widget-check{flex:none;width:28px;height:28px;border-radius:7px;background:#fff;border:2px solid #cbd5cf;display:grid;place-items:center;color:#fff;box-sizing:border-box}
+.ag-dashd-widgets-pop label.ag-widget-on .ag-widget-check{background:#0b8a5f;border-color:#0b8a5f}
+.ag-dashd-widgets-pop label>span:nth-of-type(2){flex:1;min-width:0;display:grid;gap:2px}
+.ag-dashd-widgets-pop label b{font-size:16.5px!important;font-weight:800!important;color:#123f3a!important;line-height:1.25}
+.ag-dashd-widgets-pop label small{font-size:14px!important;font-weight:550!important;color:#4a4238!important;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-dashd-widgets-pop label em{background:transparent!important;padding:0 6px 0 0!important;font-size:14px!important;font-weight:800!important;color:#c0562f!important}
+.ag-dashd-widgets-pop label.ag-widget-on em{background:transparent!important;color:#0b8a5f!important}
+/* Location: photo panel, big teal Use button, orange search, nearby chips with km */
+.ag-dashd-place-pop{width:460px!important;min-width:460px!important;max-width:min(460px,calc(100vw - 32px))!important;padding:14px!important;border-radius:18px!important;background:#fffdf7!important;left:0!important}
+.ag-place-gps{height:52px!important;border-radius:12px!important;background:#0b4f5c!important;font-size:16.5px!important;font-weight:800!important;gap:10px!important;margin-bottom:12px!important}
+.ag-place-target{font-size:20px;line-height:1}
+.ag-place-search{height:52px!important;border:1.5px solid #d96c47!important;border-radius:12px!important;padding:0 14px!important;gap:10px;background:#fff!important}
+.ag-place-search input{font-size:15.5px!important;font-weight:550!important;color:#2f2618}
+.ag-place-search input::placeholder{color:#8a7a63!important}
+.ag-place-nearby{border-top:0!important;margin-top:14px!important;padding-top:0!important;gap:10px!important}
+.ag-place-nearby>small{font-size:14px!important;font-weight:800!important;color:#6b5636!important}
+.ag-place-chips{gap:10px!important;padding-bottom:2px}
+.ag-place-chips button{min-height:48px!important;padding:8px 18px!important;border-radius:999px!important;border:1.5px solid #e3d0ae!important;background:#fff8ec!important;color:#4a4238!important;font-size:15px!important;font-weight:650!important}
+.ag-place-chips button span{font-weight:550}
+.ag-place-chips button.ag-place-chip-on{background:#c85a32!important;border-color:#c85a32!important;color:#fff!important}
+.ag-place-list{margin-top:10px!important;max-height:220px!important}
+@media(max-width:900px){.ag-dashd-widgets-pop{width:min(430px,92vw)!important;min-width:0!important}.ag-dashd-place-pop{width:min(460px,calc(100vw - 32px))!important;min-width:0!important}}

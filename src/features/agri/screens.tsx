@@ -305,7 +305,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <button className="ag-dashd-pill ag-dashd-widgets-btn" onClick={()=>{setWidgetsOpen(!widgetsOpen);setCalOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)}}>
             <LayoutGrid size={16} /> Widgets <ChevronDown size={14} />
           </button>
-          {widgetsOpen && <div className="ag-dashd-pop ag-dashd-widgets-pop"><div className="ag-widgets-head"><b>Add Widgets</b><small>Tick to show on dashboard</small></div>{[["amount","Amount to Get / Pay","Collect and pay dues"],["season","Season Progress","Category and village dues"],["expiry","Expiry Watch","Batches expiring soon"],["counter","Counter Sales","Today at the counter"],["profit","Profit","This month"],["efficiency","Collection Efficiency","Credit aging"],["cashflow","Cash Flow","Next 7 days"],["balances","Cash / Bank / UPI","Balances"],["gst","GST","GST to pay"],["holidays","Holiday Calendar","Upcoming holidays"],["attention","Needs Attention","Alerts and actions"]].map(([k,label,hint])=><label key={k} className={widgetOn(k)?"ag-widget-on":""}><input type="checkbox" checked={widgetOn(k)} onChange={()=>toggleWidget(k)} /><span><b>{label}</b><small>{hint}</small></span><em>{widgetOn(k)?"On":"Add"}</em></label>)}<button type="button" className="ag-widgets-done" onClick={()=>setWidgetsOpen(false)}>Done</button></div>}
+          {widgetsOpen && <div className="ag-dashd-pop ag-dashd-widgets-pop"><div className="ag-widgets-head"><b>Add Widgets</b><small>Tick a widget to show it on this dashboard. Your choice is saved.</small></div>{[["quick","Quick Actions","Collect, add farmer/product, day report"],["hero","Live Season + Weather","Season hero, forecast and advisory"],["kpi","KPI Cards (by date)","Sales, collections, farmers for the calendar date"],["amountGet","Amount to Get","Money farmers owe you — collect first"],["amountPay","Amount to Pay","Money you owe suppliers — due dates"],["season","Season Progress","Kharif vs Rabi sales and target"],["category","Category-wise Sales","Fertilizer, pesticide, seed share"],["village","Village Dues","Village-wise outstanding and map"],["expiry","Stock Expiry Timeline","Batches expiring soon"],["counter","Today's Counter Sales","Today at the counter"],["profit","Profit This Month","Sales minus purchase cost"],["efficiency","Collection Efficiency","Collected vs billed"],["aging","Credit Aging","Due age buckets"],["cashflow","Cash Flow","Next 7 days"],["balances","Cash / Bank / UPI Balance","Balances"],["gst","GST to Pay","GST collected minus paid"],["attention","Needs Attention","Alerts and actions"],["holidays","Holiday Calendar","Upcoming holidays"]].map(([k,label,hint])=><label key={k} className={widgetOn(k)?"ag-widget-on":""}><input type="checkbox" checked={widgetOn(k)} onChange={()=>toggleWidget(k)} /><span className="ag-widget-check" aria-hidden="true">{widgetOn(k)&&<Check size={17} strokeWidth={3.2}/>}</span><span><b>{label}</b><small>{hint}</small></span><em>{widgetOn(k)?"On":"Add"}</em></label>)}<button type="button" className="ag-widgets-done" onClick={()=>setWidgetsOpen(false)}>Done</button></div>}
         </div>
         <button className="ag-dashd-counter" onClick={()=>go("new-sale")}><Plus size={17} /> Counter Bill</button>
         <button className="ag-dashd-purchase" onClick={()=>go("purchase-bills",true)}><Truck size={17} /> Purchase Bill</button>
@@ -323,7 +323,7 @@ export function Dashboard({ api, go }: ScreenProps) {
         </div>
       </header>
 
-      <div className="ag-dashd-quick">
+      <div className="ag-dashd-quick" style={{display:widgetOn("quick")?undefined:"none"}}>
         <span className="ag-dashd-quick-label"><Zap size={16} /> Quick:</span>
         <button onClick={()=>go("dues")}>Collect Due</button>
         <button onClick={()=>go("purchase-bills")}>Pay Supplier</button>
@@ -333,20 +333,19 @@ export function Dashboard({ api, go }: ScreenProps) {
         <button onClick={()=>go("reports")}>Day Report</button>
       </div>
 
-      <section className="ag-dashd-hero">
+      <section className="ag-dashd-hero" style={{display:widgetOn("hero")?undefined:"none"}}>
         <div className="ag-dashd-hero-main">
           <div className="ag-dashd-hero-meta">
             <span className="ag-dashd-live"><i /> LIVE SEASON <b>{season.name.split(" ")[0].toUpperCase()}</b></span>
             <span className="ag-dashd-rel">
               <button className="ag-dashd-place" onClick={()=>{setPlaceOpen(!placeOpen);setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false)}}><MapPin size={14} /> {place.name} <ChevronDown size={13} /></button>
               {placeOpen && <span className="ag-dashd-pop ag-dashd-place-pop">
-                <span className="ag-place-head"><MapPin size={15}/><b>Weather location</b><small>Search any town</small></span>
-                <button type="button" className="ag-place-gps" onClick={()=>{navigator.geolocation?.getCurrentPosition((pos)=>{setPlace({name:"My location",lat:pos.coords.latitude,lon:pos.coords.longitude});setPlaceOpen(false);setPlaceQuery("")},()=>{})}}><MapPin size={14}/> Use my location</button>
-                <span className="ag-place-search"><Search size={15}/><input autoFocus value={placeQuery} onChange={(e)=>setPlaceQuery(e.target.value)} placeholder="Search town / village" aria-label="Search weather place" /></span>
-                <span className="ag-place-list">
+                <button type="button" className="ag-place-gps" onClick={()=>{navigator.geolocation?.getCurrentPosition((pos)=>{setPlace({name:"My location",lat:pos.coords.latitude,lon:pos.coords.longitude});setPlaceOpen(false);setPlaceQuery("")},()=>{})}}><span className="ag-place-target" aria-hidden="true">◎</span> Use my location</button>
+                <span className="ag-place-search"><Search size={15}/><input autoFocus value={placeQuery} onChange={(e)=>setPlaceQuery(e.target.value)} placeholder="Search town / village..." aria-label="Search weather place" /></span>
+                {placeQuery.trim().length>=2 && <span className="ag-place-list">
                 {[...new Map([{name:"Hanamkonda, Warangal",lat:18.0059,lon:79.5582},{name:"Narsampet, Warangal",lat:17.931,lon:79.894},{name:"Dharmasagar, Hanamkonda",lat:17.986,lon:79.448},{name:"Patancheru, Sangareddy",lat:17.53,lon:78.265},{name:"Mulugu, Telangana",lat:18.19,lon:79.94},...placeResults].map(p=>[p.name,p])).values()].map((p)=><button key={p.name} className={p.name===place.name?"ag-place-on":""} onClick={()=>{setPlace(p);setPlaceOpen(false);setPlaceQuery("")}}><MapPin size={14}/><span className="ag-place-rowtext"><b>{p.name.split(",")[0]}</b><small>{p.name.split(",").slice(1).join(",").trim()||"Telangana"}</small></span>{p.name===place.name&&<Check size={15}/>}</button>)}
-                </span>
-                <span className="ag-place-nearby"><small>Nearby towns</small><span className="ag-place-chips">{[{name:"Hanamkonda, Warangal",lat:18.0059,lon:79.5582},{name:"Narsampet, Warangal",lat:17.931,lon:79.894},{name:"Dharmasagar, Hanamkonda",lat:17.986,lon:79.448},{name:"Patancheru, Sangareddy",lat:17.53,lon:78.265},{name:"Mulugu, Telangana",lat:18.19,lon:79.94}].map((p)=><button key={p.name} type="button" className={p.name===place.name?"ag-place-chip-on":""} onClick={()=>{setPlace(p);setPlaceOpen(false);setPlaceQuery("")}}>{p.name.split(",")[0]}</button>)}</span></span>
+                </span>}
+                <span className="ag-place-nearby"><small>Nearby towns · near {place.name.split(",")[0]}</small><span className="ag-place-chips">{[{name:"Hanamkonda, Warangal",lat:18.0059,lon:79.5582,km:"1.3 km"},{name:"Warangal, Telangana",lat:17.9689,lon:79.5941,km:"4.3 km"},{name:"Dharmasagar, Hanamkonda",lat:17.986,lon:79.448,km:"12 km"},{name:"Narsampet, Warangal",lat:17.931,lon:79.894,km:"38 km"},{name:"Mulugu, Telangana",lat:18.19,lon:79.94,km:"52 km"}].map((p)=><button key={p.name} type="button" className={p.name===place.name?"ag-place-chip-on":""} onClick={()=>{setPlace(p);setPlaceOpen(false);setPlaceQuery("")}}>{p.name.split(",")[0]} <span>{p.km}</span></button>)}</span></span>
               </span>}
             </span>
             <span className="ag-dashd-updated">Live · Updated {weather.updated || "…" } IST</span>
@@ -381,7 +380,7 @@ export function Dashboard({ api, go }: ScreenProps) {
         </div>
       </section>
 
-      <div className="ag-dashd-kpis">
+      <div className="ag-dashd-kpis" style={{display:widgetOn("kpi")?undefined:"none"}}>
         <button onClick={()=>go("sales-invoices")}>
           <span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><ShoppingBag size={19} /></span>
           <small>TODAY COUNTER SALES</small><b>{money(daySales)}</b>
@@ -409,8 +408,8 @@ export function Dashboard({ api, go }: ScreenProps) {
       </div>
 
 
-      <div className="ag-muse-two" style={{display:widgetOn("amount")?undefined:"none"}}>
-        <section className="ag-muse-card">
+      <div className="ag-muse-two" style={{display:(widgetOn("amountGet")||widgetOn("amountPay"))?undefined:"none"}}>
+        <section className="ag-muse-card" style={{display:widgetOn("amountGet")?undefined:"none"}}>
           <div className="ag-muse-head"><div><h2>Amount to Get</h2><p>Farmers owe you this money</p></div><span className="ag-muse-ic ag-muse-ic-green"><HandCoins size={20}/></span></div>
           <b className="ag-muse-big ag-muse-green">{money(getAmount)}</b>
           <p className="ag-muse-sub">{debtors.length} farmers · bills {money(receivable)}{cashLentDue?` + cash lent ${money(cashLentDue)}`:""} · {overdueGetCount?`${overdueGetCount} overdue`:"Nothing overdue"} · Oldest due {date(oldestGet)}</p>
@@ -418,7 +417,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <ul className="ag-muse-rows">{debtors.slice(0,3).map(c=>{const dd=debtorDueDate(text(c.name));const dleft=daysUntil(dd,viewDate);return <li key={text(c.name)}><span><b>{text(c.name)}</b><small>{text(c.village)} · {dleft<0?`${-dleft} days overdue`:`Due in ${dleft} days`}</small></span><b className="ag-muse-green">{money(invoiceDueOf(text(c.name)))}</b></li>})}</ul>
           <div className="ag-muse-foot"><button className="ag-muse-collect" onClick={()=>go("dues")}>Collect</button><button className="ag-muse-link orange" onClick={()=>go("dues")}>All Dues <ArrowRight size={15}/></button></div>
         </section>
-        <section className="ag-muse-card">
+        <section className="ag-muse-card" style={{display:widgetOn("amountPay")?undefined:"none"}}>
           <div className="ag-muse-head"><div><h2>Amount to Pay</h2><p>You owe suppliers this money</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Truck size={20}/></span></div>
           <b className="ag-muse-big ag-muse-orange">{money(payAmount)}</b>
           <p className="ag-muse-sub">{supplierRows.length} of {supplierRows.length} suppliers · {overdueBills.length?`${overdueBills.length} overdue`:"Nothing overdue"} · Oldest due {supplierRows.length?date(text(bills.filter(b=>Math.max(0,totalsOf(b).total-num(b.paid))>0).map(b=>text(b.dueDate)||text(b.date)).sort()[0]||viewDate)):date(viewDate)}</p>
@@ -450,7 +449,7 @@ export function Dashboard({ api, go }: ScreenProps) {
         </section>
       </div>
 
-      <section className="ag-muse-card ag-muse-village" style={{display:widgetOn("season")?undefined:"none"}}>
+      <section className="ag-muse-card ag-muse-village" style={{display:widgetOn("village")?undefined:"none"}}>
         <div className="ag-muse-head"><div><h2>Village Dues</h2><p>Map area: Hanamkonda, Warangal · Collections due</p></div><button className="ag-muse-link orange" onClick={()=>go("dues")}>View All <ArrowRight size={15}/></button></div>
         <div className="ag-muse-villagebody">
           <div className="ag-muse-map"><iframe title="Village dues map" src="https://www.openstreetmap.org/export/embed.html?bbox=79.35%2C17.85%2C79.75%2C18.15&layer=mapnik&marker=18.0059%2C79.5582" loading="lazy"/><span className="ag-muse-mapnote">Hanamkonda, Warangal area</span><span className="ag-muse-maplegend"><i className="d"/> Your area <i className="o"/> High Due <i className="t"/> Medium Due</span>{villages.slice(0,3).map(([v,x],i)=><span key={v} className={`ag-muse-mappin pin${i}`}><i aria-hidden="true"/><span><b>{v}</b><small>{money(x.due)} due</small></span></span>)}</div>
@@ -486,7 +485,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <ul className="ag-muse-kv"><li><span><b>Collected this month</b><small>Cash + UPI + bank receipts</small></span><b>{money(monthCollected)}</b></li><li><span><b>Sold this month</b><small>{monthInvoices.length} bills</small></span><b>{money(monthSales)}</b></li><li><span><b>Still on credit</b><small>{monthSales?Math.round(stillCredit/monthSales*100):0}% of this month sales unpaid</small></span><b className="ag-muse-orange">{money(stillCredit)}</b></li></ul>
           <button className="ag-muse-collect" onClick={()=>go("dues")}>Collect</button>
         </section>
-        <section className="ag-muse-card" style={{display:widgetOn("efficiency")?undefined:"none"}}>
+        <section className="ag-muse-card" style={{display:widgetOn("aging")?undefined:"none"}}>
           <div className="ag-muse-head"><div><h2>Credit Aging</h2><p>Unpaid bills by age — chase the oldest</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Wallet size={20}/></span></div>
           <ul className="ag-muse-aging">{aging.filter(a=>a.count>0).map(a=><li key={a.label}><div><b>{a.label}</b><small>{a.count} bills</small><b>{money(a.amt)}</b></div><div className="ag-muse-bar"><i style={{width:`${totalUnpaid?a.amt/totalUnpaid*100:0}%`,background:"var(--ag-p)"}}/></div></li>)}</ul>
           {aging.every(a=>a.count===0)&&<div className="ag-muse-note">No unpaid bills. All credit is collected.</div>}<div className="ag-muse-foot"><b>Total unpaid bills {money(totalUnpaid)}{cashLentDue?` + cash lent ${money(cashLentDue)}`:""}</b><button className="ag-muse-link orange" onClick={()=>go("dues")}>All Dues <ArrowRight size={15}/></button></div>
