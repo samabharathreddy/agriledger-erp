@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, Palette, Ban, Contrast, Table2, Wheat, CloudRain, LayoutDashboard, CheckCheck, Split, Timer, CircleX, Filter, BookOpen, CheckCircle2, Trophy, Target, Users } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, Palette, Ban, Contrast, Table2, Wheat, CloudRain, LayoutDashboard, CheckCheck, Split, Timer, CircleX, Filter, BookOpen, CheckCircle2, Trophy, Target, Users, Columns2, Rows3, History } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappBillText, whatsappLink } from "./format";
 import { NewFarmerEntry, RangeCalendar } from "./new-farmer";
@@ -46,9 +46,9 @@ const rangeOf = (period: string, today: string): [string, string] => {
 };
 
 
-type InvoiceColumn = "invoice"|"farmer"|"village"|"phone"|"date"|"payment"|"amount"|"paid"|"balance"|"status"|"saleType"|"items"|"gst"|"actions";
+type InvoiceColumn = "invoice"|"products"|"farmer"|"village"|"phone"|"date"|"payment"|"amount"|"paid"|"balance"|"status"|"saleType"|"items"|"gst"|"actions";
 const INVOICE_COLUMNS: {key:InvoiceColumn;label:string;right?:boolean}[] = [
- {key:"invoice",label:"Invoice"},{key:"farmer",label:"Farmer"},{key:"village",label:"Village"},{key:"phone",label:"Phone"},
+ {key:"invoice",label:"Invoice"},{key:"products",label:"Products"},{key:"farmer",label:"Farmer"},{key:"phone",label:"Phone"},{key:"village",label:"Village"},
  {key:"date",label:"Date"},{key:"payment",label:"Payment"},{key:"amount",label:"Amount",right:true},{key:"paid",label:"Paid",right:true},
  {key:"balance",label:"Balance",right:true},{key:"status",label:"Status"},{key:"saleType",label:"Sale type"},{key:"items",label:"Items"},
  {key:"gst",label:"GST",right:true},{key:"actions",label:"Actions"}];
@@ -57,7 +57,7 @@ const DEFAULT_INVOICE_COLUMNS: InvoiceColumn[] = ["invoice","farmer","village","
 // re-aligns existing columns — extra fields extend the table and the side
 // scrollbar moves across them.
 const INVOICE_COLUMN_WIDTHS: Record<InvoiceColumn, number> = {
-  invoice:152, farmer:140, village:105, phone:105, date:114, payment:108,
+  invoice:152, products:170, farmer:140, village:105, phone:105, date:114, payment:108,
   amount:92, paid:85, balance:98, status:118, saleType:85, items:70, gst:85, actions:168,
 };
 const INVOICE_COLUMNS_KEY = "agriledger-sales-grid-columns";
@@ -116,13 +116,15 @@ export function WhatsAppIcon({ size = 18 }: { size?: number }) {
 }
 
 type InvoiceTheme = "A" | "D" | "AD" | "B" | "C";
-const INVOICE_THEMES: { value: InvoiceTheme; name: string }[] = [
-  { value: "A", name: "Table" },
-  { value: "D", name: "Split Receipt" },
-  { value: "AD", name: "Table+Receipt" },
-  { value: "B", name: "Farmer First" },
-  { value: "C", name: "Timeline" },
+const INVOICE_THEMES: { value: InvoiceTheme; name: string; desc: string }[] = [
+  { value: "A", name: "Table", desc: "Full grid, all columns" },
+  { value: "D", name: "Split Receipt", desc: "Bill list + full receipt side" },
+  { value: "AD", name: "Table+Receipt", desc: "Table top, receipt below" },
+  { value: "B", name: "Farmer First", desc: "One card per farmer, balance first" },
+  { value: "C", name: "Timeline", desc: "Bills day by day, newest first" },
 ];
+const invoiceThemeIcon = (value: InvoiceTheme, size = 20) =>
+  value === "A" ? <Table2 size={size} /> : value === "D" ? <Columns2 size={size} /> : value === "AD" ? <ReceiptText size={size} /> : value === "B" ? <Users size={size} /> : <History size={size} />;
 const INVOICE_THEME_KEY = "agriledger-sales-invoice-theme";
 
 export function SalesInvoices(props: PageProps) {
@@ -143,6 +145,7 @@ export function SalesInvoices(props: PageProps) {
   });
   const [gridSettings, setGridSettings] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [calFlip, setCalFlip] = useState(false);
   const [printPreview, setPrintPreview] = useState(false);
   const [waFormatOpen, setWaFormatOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("wa") === "1");
   const [waFormat, setWaFormat] = useState(() => { try { const saved=localStorage.getItem("agri-wa-format")||""; return ["Photo Bill","Tax Invoice PDF","Ledger Bill","Compact Receipt","Message Only"].includes(saved)?saved:"Compact Receipt"; } catch { return "Compact Receipt"; } });
@@ -151,9 +154,10 @@ export function SalesInvoices(props: PageProps) {
   const [modesOpen, setModesOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [seasonOpen, setSeasonOpen] = useState(false);
+  const [viewOpen, setViewOpen] = useState(false);
   const [villageFilter, setVillageFilter] = useState("All");
-  const closeSalesDropdowns = (except = "") => { if(except!=="calendar")setCalendarOpen(false); if(except!=="modes")setModesOpen(false); if(except!=="filters")setFiltersOpen(false); if(except!=="settings")setGridSettings(false); if(except!=="season")setSeasonOpen(false); };
-  useEffect(()=>{ const down=(e:MouseEvent)=>{ const t=e.target as HTMLElement; if(!t.closest(".ag-small-cal-wrap,.ag-modes-wrap,.ag-filters-wrap,.ag-grid-settings-wrap,.ag-dd-menu,.ag-season-wrap")) closeSalesDropdowns(); }; document.addEventListener("mousedown",down); return ()=>document.removeEventListener("mousedown",down); },[]);
+  const closeSalesDropdowns = (except = "") => { if(except!=="calendar")setCalendarOpen(false); if(except!=="modes")setModesOpen(false); if(except!=="filters")setFiltersOpen(false); if(except!=="settings")setGridSettings(false); if(except!=="season")setSeasonOpen(false); if(except!=="view")setViewOpen(false); };
+  useEffect(()=>{ const down=(e:MouseEvent)=>{ const t=e.target as HTMLElement; if(!t.closest(".ag-small-cal-wrap,.ag-modes-wrap,.ag-filters-wrap,.ag-grid-settings-wrap,.ag-dd-menu,.ag-season-wrap,.ag-view-wrap")) closeSalesDropdowns(); }; document.addEventListener("mousedown",down); return ()=>document.removeEventListener("mousedown",down); },[]);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(t); }, []);
   useEffect(()=>{ const key=(e:KeyboardEvent)=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){ e.preventDefault(); document.getElementById("ag-sales-search")?.focus(); } }; document.addEventListener("keydown",key); return ()=>document.removeEventListener("keydown",key); },[]);
@@ -226,7 +230,7 @@ export function SalesInvoices(props: PageProps) {
   const sortValue = (row:Row,key:InvoiceColumn):string|number => {
     switch(key){ case "amount": return totalsOf(row).total; case "paid": return num(row.paid); case "balance": return dueOf(row);
       case "gst": return totalsOf(row).tax; case "farmer": return text(row.customer); case "village": return text(customerOfEarly(row)?.village);
-      case "invoice": return text(row.no); case "payment": return text(row.payMode); case "status": return text(row.status);
+      case "invoice": return text(row.no); case "products": return itemsSummary(row); case "payment": return text(row.payMode); case "status": return text(row.status);
       case "saleType": return text(row.saleType); case "items": return linesOf(row).length; default: return text(row.date); } };
   const visibleRows = [...searchedRows].sort((a,b)=>{ const x=sortValue(a,sort.key),y=sortValue(b,sort.key);
     return (typeof x==="number"&&typeof y==="number" ? x-y : String(x).localeCompare(String(y))) * sort.dir; });
@@ -238,13 +242,28 @@ export function SalesInvoices(props: PageProps) {
   const selected = visibleRows.find((r) => r.id === selectedId) ?? visibleRows[0];
   const customerOf = (row: Row) => (api.store.customers ?? []).find((c) => c.name === row.customer);
   const themeToggle = (
-    <label className="ag-theme-dropdown">
-      <Table2 size={18} />
-      <select aria-label="Sales invoice theme" value={theme} onChange={(e) => setTheme(e.target.value as InvoiceTheme)}>
-        {INVOICE_THEMES.map((t) => <option key={t.value} value={t.value}>{t.name}</option>)}
-      </select>
-      <ChevronDown size={15} />
-    </label>
+    <span className="ag-theme-dropdown ag-view-wrap">
+      <button type="button" className="ag-view-btn" aria-haspopup="listbox" aria-expanded={viewOpen} aria-label="Sales invoice theme"
+        onClick={() => { closeSalesDropdowns("view"); setViewOpen((v) => !v); }}>
+        {invoiceThemeIcon(theme, 18)}
+        <span>{INVOICE_THEMES.find((t) => t.value === theme)?.name ?? "Table"}</span>
+        <ChevronDown size={15} className={viewOpen ? "ag-rot" : ""} />
+      </button>
+      {viewOpen && (
+        <span className="ag-view-panel" role="listbox" aria-label="Sales view">
+          <span className="ag-view-head">SALES VIEW</span>
+          {INVOICE_THEMES.map((t) => (
+            <button key={t.value} type="button" role="option" aria-selected={theme === t.value}
+              className={`ag-view-opt${theme === t.value ? " ag-on" : ""}`}
+              onClick={() => { setTheme(t.value); setViewOpen(false); }}>
+              <span className="ag-view-ic">{invoiceThemeIcon(t.value, 20)}</span>
+              <span className="ag-view-text"><b>{t.name}</b><small>{t.desc}</small></span>
+              {theme === t.value && <Check size={19} className="ag-view-check" />}
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
   );
   const receipt = selected ? (() => {
     const totals = totalsOf(selected);
@@ -379,14 +398,24 @@ export function SalesInvoices(props: PageProps) {
 
   const exportCsv = () => { const csv=["Invoice,Farmer,Village,Date,Payment,Amount,Paid,Balance,Status",...visibleRows.map(r=>[r.no,r.customer,customerOf(r)?.village??"",r.date,r.payMode,totalsOf(r).total,r.paid,dueOf(r),r.status].map(v=>`"${text(v).replace(/"/g,'""')}"`).join(","))].join("\n");
     const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"})); a.download="sales-invoices.csv"; a.click(); URL.revokeObjectURL(a.href); };
-  const toggleColumn = (key:InvoiceColumn) => setColumns(prev=>prev.includes(key) ? (prev.length>1?prev.filter(c=>c!==key):prev) : INVOICE_COLUMNS.map(d=>d.key).filter(c=>prev.includes(c)||c===key));
+  const toggleColumn = (key:InvoiceColumn) => setColumns(prev=>prev.includes(key) ? (prev.length>1?prev.filter(c=>c!==key):prev) : key==="actions"?[...prev,"actions"]:[...prev.filter(c=>c!=="actions"),key,...(prev.includes("actions")?["actions" as InvoiceColumn]:[])]);
+  const moveColumn = (key: InvoiceColumn, dir: -1 | 1) => setColumns((prev) => {
+    if (key === "actions" || !prev.includes(key)) return prev;
+    const next = prev.filter((c) => c !== "actions");
+    const i = next.indexOf(key); const j = i + dir;
+    if (j < 0 || j >= next.length) return prev;
+    [next[i], next[j]] = [next[j], next[i]];
+    return prev.includes("actions") ? [...next, "actions"] : next;
+  });
   const gridSettingsPanel = gridSettings && (
     <div className="ag-grid-settings ag-columns-panel" role="dialog" aria-label="Columns">
       <header><b>Columns</b><span><button onClick={()=>setColumns(INVOICE_COLUMNS.map(c=>c.key))}>Select all</button><button onClick={()=>setColumns(DEFAULT_INVOICE_COLUMNS)}>Reset</button></span></header>
       <p>Tick fields to show — extra fields scroll sideways under the frozen Actions column, alignment never squeezes. Drag a heading to reorder, its right edge to resize. Actions stays frozen at the right. Saved automatically.</p>
       <div className="ag-grid-field-list">
         {INVOICE_COLUMNS.map(col=>(
-          <label key={col.key}><input type="checkbox" checked={columns.includes(col.key)} onChange={()=>toggleColumn(col.key)}/> <span>{col.label}</span><i>‹</i><i>›</i></label>
+          <label key={col.key}><input type="checkbox" checked={columns.includes(col.key)} onChange={()=>toggleColumn(col.key)}/> <span>{col.label}</span>
+            <button type="button" className="ag-col-move" aria-label={`Move ${col.label} left`} onClick={e=>{e.preventDefault();moveColumn(col.key,-1);}}>‹</button>
+            <button type="button" className="ag-col-move" aria-label={`Move ${col.label} right`} onClick={e=>{e.preventDefault();moveColumn(col.key,1);}}>›</button></label>
         ))}
       </div>
     </div>
@@ -409,6 +438,7 @@ export function SalesInvoices(props: PageProps) {
     const phone=text(customer?.phone).replace(/\D/g,""); const wa=phone.length===10?`91${phone}`:phone;
     switch(key){
       case "invoice": return row.status==="Cancelled" ? <span className="ag-id ag-invoice-cancelled"><s>{text(row.no)}</s><em>⦸ CANCELLED</em></span> : <span className="ag-id">{text(row.no)}</span>;
+      case "products": return <span className="ag-products-cell">{itemsSummary(row)||"—"}</span>;
       case "farmer": return <span className="ag-farmer-cell"><span className={`ag-farmer-avatar ag-av-${avatarTone(text(row.customer))}`}>{initialsOf(text(row.customer))}</span><span className="ag-two"><b>{text(row.customer)}</b><small>{maskedPhone(customer?.phone)}</small></span></span>;
       case "village": return <span className="ag-village"><span className="ag-village-pin"><MapPin size={12} fill="currentColor"/></span>{text(customer?.village)||"—"}</span>;
       case "phone": return maskedPhone(customer?.phone)||"—";
@@ -427,11 +457,11 @@ export function SalesInvoices(props: PageProps) {
   const salesGrid = () => (
     <section className="ag-sales-grid-card" aria-label="Sales invoices grid">
       <div className="ag-grid-scroll"><table className="ag-sales-grid" style={{width:34+columns.reduce((a,c)=>a+INVOICE_COLUMN_WIDTHS[c],0)}}>
-        <colgroup><col className="ag-col-check" style={{width:34}}/>{INVOICE_COLUMNS.filter(c=>columns.includes(c.key)).map(c=><col key={c.key} className={`ag-col-${c.key}`} style={{width:INVOICE_COLUMN_WIDTHS[c.key]}}/>)}</colgroup>
+        <colgroup><col className="ag-col-check" style={{width:34}}/>{columns.map(k=>INVOICE_COLUMNS.find(c=>c.key===k)!).filter(Boolean).map(c=><col key={c.key} className={`ag-col-${c.key}`} style={{width:INVOICE_COLUMN_WIDTHS[c.key]}}/>)}</colgroup>
         <thead><tr>
           <th className="ag-check-col"><input type="checkbox" aria-label="Select all on page" checked={pageRows.length>0&&pageRows.every(r=>checked.includes(r.id))}
             onChange={e=>setChecked(e.target.checked?[...new Set([...checked,...pageRows.map(r=>r.id)])]:checked.filter(id=>!pageRows.some(r=>r.id===id)))}/></th>
-          {INVOICE_COLUMNS.filter(c=>columns.includes(c.key)).map(col=>(
+          {columns.map(k=>INVOICE_COLUMNS.find(c=>c.key===k)!).filter(Boolean).map(col=>(
             <th key={col.key} className={`${col.right?"ag-r ":""}ag-th-${col.key}`}><button className="ag-sort-btn" onClick={()=>setSort(prev=>({key:col.key,dir:prev.key===col.key?(prev.dir===1?-1:1):1}))}>
               {col.label}{sort.key===col.key?(sort.dir===1?" ↑":" ↓"):""}</button></th>))}
         </tr></thead>
@@ -440,7 +470,7 @@ export function SalesInvoices(props: PageProps) {
             <tr key={row.id} className={`${selected?.id===row.id?"ag-row-on":""} ${row.status==="Cancelled"?"ag-row-cancelled":""}`} onClick={()=>setSelectedId(row.id)}>
               <td className="ag-check-col" onClick={e=>e.stopPropagation()}><input type="checkbox" aria-label={`Select ${text(row.no)}`} checked={checked.includes(row.id)}
                 onChange={e=>setChecked(e.target.checked?[...checked,row.id]:checked.filter(id=>id!==row.id))}/></td>
-              {INVOICE_COLUMNS.filter(c=>columns.includes(c.key)).map(col=>(
+              {columns.map(k=>INVOICE_COLUMNS.find(c=>c.key===k)!).filter(Boolean).map(col=>(
                 <td key={col.key} className={`ag-cell-${col.key}${col.right?" ag-r":""}`}>{cellFor(row,col.key)}</td>))}
             </tr>))}
           {pageRows.length===0 && <tr><td colSpan={columns.length+1}><Empty title="No invoices">No bills match these filters.</Empty></td></tr>}
@@ -477,11 +507,11 @@ export function SalesInvoices(props: PageProps) {
   };
   const smallCalendar = (
     <span className="ag-small-cal-wrap">
-      <button type="button" className="ag-small-cal-btn" aria-label="Choose dates" onClick={() => { closeSalesDropdowns("calendar"); setCalendarOpen((v) => !v); }}>
+      <button type="button" className="ag-small-cal-btn" aria-label="Choose dates" onClick={(e) => { closeSalesDropdowns("calendar"); setCalFlip(e.currentTarget.getBoundingClientRect().bottom + 440 > window.innerHeight); setCalendarOpen((v) => !v); }}>
         <CalendarDays size={16} /> {seasonKey && shownSeason ? shownSeason.name : `${date(from)} – ${date(to)}`} <ChevronDown size={14} />
       </button>
       {calendarOpen && (
-        <div className="ag-small-cal ag-ref-cal" role="dialog" aria-label="Choose dates">
+        <div className={`ag-small-cal ag-ref-cal${calFlip ? " ag-cal-flip" : ""}`} role="dialog" aria-label="Choose dates">
           <div className="ag-ref-cal-presets">{["Today","Yesterday","This week","This month","Last month","Last 30 days","This year","All time","Custom"].map(x=><button key={x} type="button" className={period===x&&!seasonKey?"ag-on":""} onClick={()=>{setSeasonKey(null);setPeriod(x);if(x!=="Custom")setCalendarOpen(false);}}>{x}</button>)}</div>
           <header>
             <button type="button" aria-label="Previous year" onClick={() => shiftMonth(-12)}>«</button>
