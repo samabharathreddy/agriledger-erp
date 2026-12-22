@@ -122,7 +122,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   };
   const [dashQuery,setDashQuery]=useState(""); const [searchOpen,setSearchOpen]=useState(false); const [calOpen,setCalOpen]=useState(false); const [asofCal,setAsofCal]=useState("");
   const [widgetsOpen,setWidgetsOpen]=useState(false); const [bellOpen,setBellOpen]=useState(false); const [firmOpen,setFirmOpen]=useState(false);
-  const [celebrationDismissed,setCelebrationDismissed]=useState(()=>{try{return window.localStorage.getItem("agriledger-celebration-dismissed")||""}catch{return""}});
+  const [celebrationDismissed,setCelebrationDismissed]=useState(()=>{try{return window.localStorage.getItem("agriledger-celebration-dismissed")||""}catch{return""}}); const [celebrationLater,setCelebrationLater]=useState(false);
   const [widgets,setWidgets]=useState<Record<string,boolean>>(()=>{try{return JSON.parse(window.localStorage.getItem("agriledger-dash-widgets")||"{}")}catch{return{}}});
   /* Core widgets are FIXED (always on). Remaining widgets are optional:
      they appear only when selected in Widgets (remembered choice). */
@@ -303,17 +303,22 @@ export function Dashboard({ api, go }: ScreenProps) {
   const healthy=products.length?Math.round(products.filter(p=>num(p.stock)>num(p.reorder)).length/products.length*100):0;
   const expiring30=batches.filter(b=>num(b.qty)>0&&daysUntil(b.expiryDate)>=0&&daysUntil(b.expiryDate)<=30);
   const istHour=Number(new Intl.DateTimeFormat("en-GB",{hour:"numeric",hour12:false,timeZone:"Asia/Kolkata"}).format(new Date())); const greeting=istHour<5?"Good night":istHour<12?"Good morning":istHour<17?"Good afternoon":istHour<21?"Good evening":"Good night";
-  /* Holiday/event celebration: on the event day (and its eve) the
-     dashboard opens festive — greeting + celebration strip + hero
-     accent. Dismissible for that day, remembered. ?celebrate=Name
-     previews any event (e.g. ?celebrate=Christmas). */
+  /* Celebration D+E (Bharath approved, present UI unchanged):
+     D = morning greeting card on the festival day first open
+     (Start Day dismisses, remembered that day; Remind me later
+     hides it for this session only). E = subtle garland + lights
+     fixed along the very top edge all festival day. Non-holiday:
+     nothing renders, dashboard is exactly the present UI.
+     ?celebrate=Christmas|Diwali|Sankranti previews any event. */
   const forcedCelebration=typeof window!=="undefined"?new URLSearchParams(window.location.search).get("celebrate"):"";
   const todayEvent=HOLIDAYS.find(([d])=>d===today)?.[1];
-  const eveEvent=HOLIDAYS.find(([d])=>d===addDays(today,1))?.[1];
-  const celebration=forcedCelebration?{name:forcedCelebration,when:"today" as const}:todayEvent?{name:todayEvent,when:"today" as const}:eveEvent?{name:eveEvent,when:"tomorrow" as const}:null;
-  const celebrationKey=celebration?`${today}|${celebration.name}`:"";
-  const showCelebration=!!celebration&&celebrationDismissed!==celebrationKey;
+  const celebrationName=forcedCelebration||todayEvent||"";
+  const celebrationKey=celebrationName?`${today}|${celebrationName}`:"";
+  const showGarland=!!celebrationName;
+  const showCelebrationCard=!!celebrationName&&celebrationDismissed!==celebrationKey&&!celebrationLater&&(!!forcedCelebration||istHour<12);
   const dismissCelebration=()=>{setCelebrationDismissed(celebrationKey);try{window.localStorage.setItem("agriledger-celebration-dismissed",celebrationKey)}catch{}};
+  const celebrationKind=/christmas/i.test(celebrationName)?"christmas":/sankranti|kanuma/i.test(celebrationName)?"sankranti":/new year/i.test(celebrationName)?"newyear":"diwali";
+  const celebrationWish=celebrationKind==="christmas"?"May your shop, your family and your farmers be filled with peace, health and prosperity.":celebrationKind==="sankranti"?"May the harvest bring abundance to your shop, your family and your farmers.":celebrationKind==="newyear"?"Wishing your shop, your family and your farmers a healthy and prosperous year ahead.":"May your shop, your family and your farmers shine with health, harvest and prosperity.";
   const dashTokens=dashQuery.toLowerCase().split(/\s+/).filter(Boolean);
   const dashMatch=(hay:string)=>{const h=hay.toLowerCase().replace(/\s+/g," ");const flat=h.replace(/\s/g,"");return dashTokens.every(t=>h.includes(t)||flat.includes(t))};
   const searchHits=dashTokens.length?[...customers.filter(c=>dashMatch(`${text(c.name)} ${text(c.village)} ${text(c.phone)}`)).slice(0,4).map(c=>({label:text(c.name),sub:`Farmer · ${text(c.village)}`,to:"customers"})),...invoices.filter(r=>dashMatch(`${text(r.no)} ${text(r.customer)}`)).slice(0,4).map(r=>({label:text(r.no),sub:`Bill · ${text(r.customer)} · ${money(totalsOf(r).total)}`,to:"sales-invoices"}))]:[];
@@ -385,11 +390,11 @@ export function Dashboard({ api, go }: ScreenProps) {
     );
 
   return (
-    <div className={"ag-season ag-dashd"+(showCelebration?" ag-celebrating":"")}>
+    <div className="ag-season ag-dashd">
       <header className="ag-dashd-top">
         <div className="ag-dashd-shop" style={{fontSize:(text(shop.shopName)||"Sri Venkateswara Agro").length>34?14:(text(shop.shopName)||"Sri Venkateswara Agro").length>26?16.5:20}}>
           <h1 title={text(shop.shopName) || "Sri Venkateswara Agro"}>{text(shop.shopName) || "Sri Venkateswara Agro"}</h1>
-          <p>{greeting}, {text(shop.owner) || "B. Ravinder"}{showCelebration&&celebration?.when==="today"?` · Happy ${celebration.name}`:""}</p>
+          <p>{greeting}, {text(shop.owner) || "B. Ravinder"}</p>
         </div>
         <div className="ag-dashd-search">
           <Search size={17} />
@@ -424,11 +429,26 @@ export function Dashboard({ api, go }: ScreenProps) {
         </div>
       </header>
 
-      {showCelebration&&celebration && <div className="ag-celebration" role="status">
-        <span className="ag-celebration-confetti" aria-hidden="true">{Array.from({length:14},(_,i)=><i key={i} style={{left:`${4+i*7}%`,animationDelay:`${(i%7)*0.45}s`}}/>)}</span>
-        <span className="ag-celebration-icon"><PartyPopper size={20}/></span>
-        <span className="ag-celebration-text"><b>{greeting}, {text(shop.owner) || "B. Ravinder"} — {celebration.when==="today"?`Happy ${celebration.name}!`:`${celebration.name} tomorrow!`}</b><small>{celebration.when==="today"?"Wishing you, your family and your farmers a joyful day.":"Get ready — tomorrow is a celebration day at the shop."}</small></span>
-        <button type="button" className="ag-celebration-x" aria-label="Dismiss celebration for today" title="Dismiss for today" onClick={dismissCelebration}>×</button>
+      {showGarland && <div className="ag-garland" aria-hidden="true"><svg viewBox="0 0 1200 28" preserveAspectRatio="none"><path className="ag-garland-wire" d="M0 2 Q75 26 150 2 T300 2 T450 2 T600 2 T750 2 T900 2 T1050 2 T1200 2" fill="none"/>{Array.from({length:49},(_,i)=>{const x=12+i*24.5;const y=6+Math.abs(Math.sin(i*1.7))*13;return <g key={i}><circle className={`ag-garland-flower ag-garland-f${i%4}`} cx={x} cy={y} r={i%3===0?5:4}/><circle className="ag-garland-light" cx={x+9} cy={y+5} r="2.2"/></g>})}</svg></div>}
+      {showCelebrationCard && <div className="ag-celebration-overlay" onClick={()=>setCelebrationLater(true)}>
+        <div className="ag-celebration-card" role="dialog" aria-modal="true" aria-label={`Happy ${celebrationName}`} onClick={(e)=>e.stopPropagation()} onKeyDown={(e)=>{if(e.key==="Escape")setCelebrationLater(true)}}>
+          <div className={`ag-celebration-art ag-celebration-art-${celebrationKind}`} aria-hidden="true">
+            <svg viewBox="0 0 640 240" preserveAspectRatio="xMidYMid slice">
+              {Array.from({length:34},(_,i)=><circle key={i} className="ag-celebration-star" cx={(i*83)%640} cy={(i*47)%150} r={i%4===0?2.4:1.5}/>)}
+              {celebrationKind==="christmas" ? <g><polygon className="ag-celebration-tree" points="320,28 386,150 254,150"/><polygon className="ag-celebration-tree" points="320,78 404,196 236,196"/><rect className="ag-celebration-trunk" x="306" y="196" width="28" height="30" rx="4"/>{[0,1,2,3,4,5,6,7].map(i=><circle key={i} className={`ag-garland-f${i%4}`} cx={282+(i%4)*26} cy={108+Math.floor(i/4)*52+(i%2)*14} r="7"/>) }<polygon className="ag-celebration-moon" points="320,8 326,24 343,24 329,34 334,50 320,40 306,50 311,34 297,24 314,24"/></g>
+              : celebrationKind==="sankranti" ? <g><circle className="ag-celebration-moon" cx="528" cy="62" r="34"/>{[[150,86],[320,58],[468,118]].map(([x,y],i)=><g key={i}><polygon className={`ag-celebration-kite ag-celebration-kite-${i}`} points={`${x},${y-42} ${x+34},${y} ${x},${y+48} ${x-34},${y}`}/><path className="ag-celebration-string" d={`M${x} ${y+48} Q${x-24} ${y+92} ${x+8} 238`} fill="none"/></g>)}</g>
+              : celebrationKind==="newyear" ? <g>{[[150,82],[330,58],[500,96]].map(([x,y],i)=><g key={i} className={`ag-celebration-burst ag-celebration-burst-${i}`}>{Array.from({length:12},(_,j)=>{const a=j*Math.PI/6;return <line key={j} x1={x+Math.cos(a)*14} y1={y+Math.sin(a)*14} x2={x+Math.cos(a)*52} y2={y+Math.sin(a)*52}/>})}<circle cx={x} cy={y} r="6"/></g>)}</g>
+              : <g><circle className="ag-celebration-moon" cx="528" cy="62" r="34"/>{[[150,178,1],[320,190,1.25],[490,178,1]].map(([x,y,k],i)=><g key={i}><ellipse className="ag-celebration-diya-glow" cx={x} cy={y-26*k} rx={34*k} ry={30*k}/><path className="ag-celebration-flame" d={`M${x} ${y-58*k} Q${x+13*k} ${y-30*k} ${x} ${y-14*k} Q${x-13*k} ${y-30*k} ${x} ${y-58*k}`}/><path className="ag-celebration-diya" d={`M${x-58*k} ${y-8*k} Q${x} ${y+42*k} ${x+58*k} ${y-8*k} Q${x} ${y+8*k} ${x-58*k} ${y-8*k}`}/></g>)}</g>}
+            </svg>
+          </div>
+          <div className="ag-celebration-body">
+            <small>{(text(shop.shopName)||"Sri Venkateswara Agro").toUpperCase()}</small>
+            <h2>Happy {celebrationName}!</h2>
+            <p><b>{greeting}, {text(shop.owner) || "B. Ravinder"}.</b><br/>{celebrationWish}</p>
+            <button type="button" autoFocus className="ag-celebration-start" onClick={dismissCelebration}>Start Day <ArrowRight size={17}/></button>
+            <button type="button" className="ag-celebration-later" onClick={()=>setCelebrationLater(true)}>Remind me later</button>
+          </div>
+        </div>
       </div>}
 
       <div className="ag-dashd-quick" data-widget="quick" style={{display:widgetOn("quick")?undefined:"none",order:orderOf("quick")}} >

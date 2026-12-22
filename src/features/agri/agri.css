@@ -4796,3 +4796,47 @@ html,body{overscroll-behavior:none}
 .ag-asof-cal-pop{left:auto!important;right:0!important;top:calc(100% + 8px)!important;z-index:300!important;text-align:left}
 .ag-widget-amount{overflow:visible!important}
 @media(max-width:760px){.ag-dashd-top .ag-dashd-cal-pop{left:auto!important;right:0!important}}
+
+/* Celebration D+E 2026-12-22 (Bharath approved Muse choice D+E,
+   condition: present UI won't change). D morning greeting card
+   (festival day first open only, Start Day remembered that day),
+   E garland + lights fixed on the very top edge all festival day.
+   Non-holiday: neither renders — dashboard exactly as present.
+   Garland/card are overlays: zero layout shift, bell never moves,
+   garland pointer-events none, no infinite animation (cursor-safe). */
+.ag-garland{position:fixed;top:0;left:0;right:0;height:26px;z-index:240;pointer-events:none;overflow:hidden}
+.ag-garland svg{width:100%;height:26px;display:block}
+.ag-garland-wire{stroke:#15803d;stroke-width:2}
+.ag-garland-flower{stroke:rgb(0 0 0/.14);stroke-width:.6}
+.ag-garland-f0{fill:#f59e0b}.ag-garland-f1{fill:#dc2626}.ag-garland-f2{fill:#facc15}.ag-garland-f3{fill:#ec4899}
+.ag-garland-light{fill:#fff7cc;stroke:#f59e0b;stroke-width:.7}
+.ag-celebration-overlay{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:20px;background:rgb(38 24 36/.52)}
+.ag-celebration-card{width:min(640px,94vw);max-height:92dvh;overflow:auto;border-radius:26px;background:#fff8ec;box-shadow:0 34px 90px rgb(0 0 0/.42);text-align:center;animation:ag-celebration-in .35s ease both}
+@keyframes ag-celebration-in{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+.ag-celebration-art{height:228px;overflow:hidden}
+.ag-celebration-art svg{width:100%;height:100%;display:block}
+.ag-celebration-art-diwali{background:radial-gradient(circle at 50% 88%,#f59e0b 0%,#b45309 34%,#6d28d9 72%,#3b0764 100%)}
+.ag-celebration-art-christmas{background:radial-gradient(circle at 50% 92%,#166534 0%,#14532d 42%,#7f1d1d 100%)}
+.ag-celebration-art-sankranti{background:linear-gradient(180deg,#7dd3fc 0%,#fde68a 58%,#f59e0b 100%)}
+.ag-celebration-art-newyear{background:radial-gradient(circle at 50% 100%,#312e81 0%,#111827 72%)}
+.ag-celebration-star{fill:#fff;opacity:.9}
+.ag-celebration-moon{fill:#fef3c7}
+.ag-celebration-diya{fill:#7c2d12}.ag-celebration-flame{fill:#fbbf24}.ag-celebration-diya-glow{fill:rgb(251 191 36/.35)}
+.ag-celebration-tree{fill:#15803d}.ag-celebration-trunk{fill:#7c2d12}
+.ag-celebration-kite-0{fill:#dc2626}.ag-celebration-kite-1{fill:#0b5563}.ag-celebration-kite-2{fill:#ec4899}
+.ag-celebration-string{stroke:rgb(60 40 10/.65);stroke-width:1.6}
+.ag-celebration-burst line{stroke-width:3;stroke-linecap:round}
+.ag-celebration-burst-0 line{stroke:#fbbf24}.ag-celebration-burst-0 circle{fill:#fbbf24}
+.ag-celebration-burst-1 line{stroke:#f472b6}.ag-celebration-burst-1 circle{fill:#f472b6}
+.ag-celebration-burst-2 line{stroke:#38bdf8}.ag-celebration-burst-2 circle{fill:#38bdf8}
+.ag-celebration-body{display:grid;justify-items:center;gap:10px;padding:24px 34px 28px}
+.ag-celebration-body small{letter-spacing:.22em;font-size:12px;font-weight:900;color:#b45309}
+.ag-celebration-body h2{margin:0;font-family:Georgia,serif;font-size:42px;line-height:1.1;color:#431407}
+.ag-celebration-body p{margin:0;font-size:16px;line-height:1.55;font-weight:650;color:#57462c;max-width:470px}
+.ag-celebration-start{margin-top:8px;display:inline-flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:14px 34px;font-size:16px;font-weight:900;color:#fff;background:linear-gradient(100deg,#f97316,#c2410c);box-shadow:0 12px 28px rgb(194 65 12/.38);cursor:pointer}
+.ag-celebration-start:hover{background:linear-gradient(100deg,#ea580c,#9a3412)}
+.ag-celebration-start:focus-visible,.ag-celebration-later:focus-visible{outline:3px solid #0b5563;outline-offset:3px}
+.ag-celebration-later{border:0;background:transparent;font-size:13.5px;font-weight:750;color:#8a7554;cursor:pointer;padding:4px 10px}
+.ag-celebration-later:hover{color:#57462c;text-decoration:underline}
+@media(max-width:560px){.ag-celebration-art{height:168px}.ag-celebration-body{padding:18px 20px 22px}.ag-celebration-body h2{font-size:32px}.ag-celebration-body p{font-size:14.5px}}
+@media (prefers-reduced-motion:reduce){.ag-celebration-card{animation:none}}
