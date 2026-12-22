@@ -5664,3 +5664,11 @@ tr:not(.ag-print-cancelled) .ag-print-inv{text-decoration:none!important}
  .ag-dashd-live{font-size:11.5px!important}
  .ag-dashd-refresh{padding:5px 10px!important;font-size:12px!important}
 }
+
+/* KPI split chips fit + hero place full — final 5 */
+.ag-sales-kpis-ref .ag-ref-split-cols{gap:4px!important}
+.ag-sales-kpis-ref .ag-ref-split-chip{padding:2px 4px 2px 2px!important;gap:2px!important;font-size:min(10px,.76cqw)!important;letter-spacing:-.01em!important}
+.ag-sales-kpis-ref .ag-ref-split-chip em{font-size:min(9.5px,.72cqw)!important}
+.ag-sales-kpis-ref .ag-split-ic{width:min(18px,1.4cqw)!important;height:min(18px,1.4cqw)!important;flex-basis:min(18px,1.4cqw)!important}
+.ag-sales-kpis-ref .ag-ref-split-col b{font-size:min(14px,1.08cqw)!important}
+@media(min-width:761px){.ag-dashd-place{max-width:210px!important}}

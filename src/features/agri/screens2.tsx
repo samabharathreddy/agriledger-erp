@@ -473,15 +473,16 @@ export function SalesInvoices(props: PageProps) {
     </span>
   );
   const printListPreview = printPreview && (
-    <Modal title="Print list — Sales Invoices" onClose={() => setPrintPreview(false)}
+    <Modal title="Print list — preview" onClose={() => setPrintPreview(false)}
       footer={<>
+        <button className="ag-btn ag-btn-soft" onClick={() => { const csv = ["Invoice,Date,Farmer,Payment,Amount,Paid,Balance,Status", ...visibleRows.map((r) => [text(r.no), text(r.date), text(r.customer), text(r.payMode), totalsOf(r).total, totalsOf(r).paid, totalsOf(r).due, text(r.status)].join(","))].join("\n"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "sales-invoices.csv"; a.click(); }}>Export CSV</button>
         <button className="ag-btn ag-btn-soft" onClick={() => setPrintPreview(false)}>Close</button>
         <button className="ag-btn ag-btn-primary" onClick={() => { setPrintPreview(false); ui.print({
           title: "Sales Invoices", date: label,
           meta: [["Invoices", String(visibleRows.length)], ["Received", money(received)], ["Balance", money(balance)]],
           lines: visibleRows.map((r) => ({ product: `${text(r.no)} · ${text(r.customer)} · ${text(customerOf(r)?.village)}`, qty: 1, unit: "", rate: totalsOf(r).total, gst: 0, batch: "" })),
           total, paid: received,
-        }); }}><Printer size={16} /> Print now</button>
+        }); }}><Printer size={16} /> Print {visibleRows.length} invoices</button>
       </>}>
       <div className="ag-print-preview">
         <div className="ag-print-shop"><div><b>Sri Venkateswara Agro</b><small>Sales Invoices list · {label}</small></div><span>{new Date().toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"})}</span></div>
