@@ -5819,3 +5819,15 @@ tr:not(.ag-print-cancelled) .ag-print-inv{text-decoration:none!important}
 .ag-split-ic-upi svg{width:24px!important;height:auto!important}
 .ag-split-label{flex:none!important;white-space:nowrap!important}
 .ag-ref-split-chip em{flex:none!important;white-space:nowrap!important}
+
+/* KPI exactly fe5badef dot chips no icons overlap — 2026-12-23 */
+.ag-ref-split-chip{display:inline-flex!important;align-items:center!important;gap:6px!important;padding:6px 10px!important;border-radius:10px!important;font-size:12.5px!important;font-weight:800!important;white-space:nowrap!important;overflow:visible!important}
+.ag-split-dot{flex:none!important;width:8px!important;height:8px!important;border-radius:50%!important;background:currentColor!important}
+.ag-split-green{color:#047857!important}.ag-split-violet{color:#6d28d9!important}.ag-split-blue{color:#2563eb!important}
+.ag-ref-split-chip .ag-split-label{color:#173f3a!important}
+.ag-ref-split-chip em{font-style:normal!important;color:currentColor!important}
+.ag-sales-kpis-ref .ag-ref-kpi{border-radius:18px!important;box-shadow:0 14px 30px rgb(38 64 55/.10),inset 0 1px 0 rgb(255 255 255/.85)!important}
+.ag-sales-kpis-ref .ag-ref-kpi-icon{border-radius:14px!important;box-shadow:0 10px 20px rgb(0 0 0/.18),inset 0 1px 0 rgb(255 255 255/.45)!important}
+.ag-sales-kpis-ref .ag-ref-kpi-text em{white-space:nowrap!important;font-size:min(11px,.84cqw)!important}
+.ag-ref-split-bar{height:9px!important;gap:3px!important;background:transparent!important}
+.ag-ref-split-bar i{border-radius:999px!important}

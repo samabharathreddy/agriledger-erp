@@ -335,7 +335,7 @@ export function SalesInvoices(props: PageProps) {
         <span className="ag-ref-split-cols">
           {splitParts.map(part => (
             <span key={part.label} className="ag-ref-split-col">
-              <span className={`ag-ref-split-chip ag-split-${part.tone}`}>{part.label === "Cash" ? <span className="ag-split-ic ag-split-ic-cash"><Banknote size={16} /></span> : part.label === "UPI" ? <span className="ag-split-ic ag-split-ic-upi"><UpiIcon size={17} /></span> : part.label === "Bank" ? <span className="ag-split-ic ag-split-ic-bank"><Landmark size={16} /></span> : <Wallet size={15} />} {part.label === "UPI" ? null : <span className="ag-split-label">{part.label}</span>} <em>{received ? `${(part.value / received * 100).toFixed(1)}%` : "—"}</em></span>
+              <span className={`ag-ref-split-chip ag-split-${part.tone}`}><i className="ag-split-dot" /><span className="ag-split-label">{part.label}</span> <em>{received ? `${(part.value / received * 100).toFixed(1)}%` : "—"}</em></span>
               <b>{money(part.value)}</b>
             </span>))}
         </span>
