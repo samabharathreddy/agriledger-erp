@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, Palette, Ban, Filter, BookOpen, CheckCircle2, Trophy, Target, Users } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, Palette, Ban, Contrast, Table2, Wheat, CloudRain, Filter, BookOpen, CheckCircle2, Trophy, Target, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappBillText, whatsappLink } from "./format";
 import { NewFarmerEntry, RangeCalendar } from "./new-farmer";
@@ -122,11 +122,13 @@ export function SalesInvoices(props: PageProps) {
   const [waAsk, setWaAsk] = useState(true);
   const [modesOpen, setModesOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [seasonOpen, setSeasonOpen] = useState(false);
   const [villageFilter, setVillageFilter] = useState("All");
-  const closeSalesDropdowns = (except = "") => { if(except!=="calendar")setCalendarOpen(false); if(except!=="modes")setModesOpen(false); if(except!=="filters")setFiltersOpen(false); if(except!=="settings")setGridSettings(false); };
-  useEffect(()=>{ const down=(e:MouseEvent)=>{ const t=e.target as HTMLElement; if(!t.closest(".ag-small-cal-wrap,.ag-modes-wrap,.ag-filters-wrap,.ag-grid-settings-wrap,.ag-dd-menu")) closeSalesDropdowns(); }; document.addEventListener("mousedown",down); return ()=>document.removeEventListener("mousedown",down); },[]);
+  const closeSalesDropdowns = (except = "") => { if(except!=="calendar")setCalendarOpen(false); if(except!=="modes")setModesOpen(false); if(except!=="filters")setFiltersOpen(false); if(except!=="settings")setGridSettings(false); if(except!=="season")setSeasonOpen(false); };
+  useEffect(()=>{ const down=(e:MouseEvent)=>{ const t=e.target as HTMLElement; if(!t.closest(".ag-small-cal-wrap,.ag-modes-wrap,.ag-filters-wrap,.ag-grid-settings-wrap,.ag-dd-menu,.ag-season-wrap")) closeSalesDropdowns(); }; document.addEventListener("mousedown",down); return ()=>document.removeEventListener("mousedown",down); },[]);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(t); }, []);
+  useEffect(()=>{ const key=(e:KeyboardEvent)=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){ e.preventDefault(); document.getElementById("ag-sales-search")?.focus(); } }; document.addEventListener("keydown",key); return ()=>document.removeEventListener("keydown",key); },[]);
   const [sort, setSort] = useState<{key:InvoiceColumn;dir:1|-1}>({key:"date",dir:-1});
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(8);
@@ -209,7 +211,7 @@ export function SalesInvoices(props: PageProps) {
   const customerOf = (row: Row) => (api.store.customers ?? []).find((c) => c.name === row.customer);
   const themeToggle = (
     <label className="ag-theme-dropdown">
-      <Palette size={16} />
+      <Table2 size={18} />
       <select aria-label="Sales invoice theme" value={theme} onChange={(e) => setTheme(e.target.value as InvoiceTheme)}>
         {INVOICE_THEMES.map((t) => <option key={t.value} value={t.value}>{t.name}</option>)}
       </select>
@@ -592,12 +594,30 @@ export function SalesInvoices(props: PageProps) {
           </div>
         </div>
         <div className="ag-d4-actions">
-          <label className="ag-d4-fy ag-d4-season"><Sprout size={18} />
-            <span className="ag-d4-season-main"><small>SEASON</small>
-              <select aria-label="Crop season" value={seasonKey ?? currentSeason?.key ?? ""} onChange={e=>{ const v=e.target.value; if(v==="all"){ setSeasonKey(null); setPeriod("All time"); } else setSeasonKey(v); }}>{seasonOptions.map(o=><option key={o.key} value={o.key}>{o.name}</option>)}<option value="all">All seasons</option></select>
-            </span>
-            <span className="ag-d4-season-months">{seasonMonthsShort} <ChevronDown size={15} /></span>
-          </label>
+          <span className="ag-season-wrap">
+            <button type="button" className="ag-d4-fy ag-d4-season ag-season-btn" aria-haspopup="listbox" aria-expanded={seasonOpen} aria-label="Crop season" onClick={()=>{closeSalesDropdowns("season");setSeasonOpen(v=>!v);}}>
+              <Sprout size={17} />
+              <span className="ag-d4-season-main"><small>SEASON</small><b>{seasonKey ? shownSeason?.name : "All Seasons"}</b></span>
+              <span className="ag-d4-season-months">{seasonKey ? seasonMonthsShort : "Every season"} <ChevronDown size={15} className={seasonOpen?"ag-rot":""} /></span>
+            </button>
+            {seasonOpen && <span className="ag-season-panel" role="listbox" aria-label="Season">
+              <b className="ag-season-title">Season</b>
+              <small className="ag-season-sub">Rabi Nov–Mar · Kharif Jun–Oct · invoices + KPI cards follow</small>
+              {seasonOptions.filter(o=>!o.key.startsWith("summer")).slice(0,4).map(o=>{ const list=live(all.filter(r=>text(r.date)>=o.from&&text(r.date)<=o.to)); const active=seasonKey===o.key; return (
+                <button key={o.key} type="button" role="option" aria-selected={active} className={`ag-season-opt${active?" ag-on":""}`} onClick={()=>{setSeasonKey(o.key);setSeasonOpen(false);}}>
+                  <span className={`ag-season-ic${o.key.startsWith("kharif")?" ag-season-ic-rain":""}`}>{o.key.startsWith("kharif")?<CloudRain size={19}/>:<Wheat size={19}/>}</span>
+                  <span className="ag-season-main"><b>{o.name.replace("–","-")}{o.key===currentSeason?.key && <em>CURRENT</em>}</b><small>{date(o.from)} – {date(o.to)} · {o.key.startsWith("kharif")?"Monsoon season":"Winter season"}</small></span>
+                  <span className="ag-season-amt"><b>{list.length} bills</b><small>{moneyShort(sum(list,r=>totalsOf(r).total))}</small></span>
+                  <span className="ag-season-radio">{active?<Check size={14}/>:null}</span>
+                </button>);})}
+              <button type="button" role="option" aria-selected={!seasonKey} className={`ag-season-opt${!seasonKey?" ag-on":""}`} onClick={()=>{setSeasonKey(null);setPeriod("All time");setSeasonOpen(false);}}>
+                <span className="ag-season-ic ag-season-ic-all"><LayoutGrid size={19}/></span>
+                <span className="ag-season-main"><b>All Seasons</b><small>Every season together</small></span>
+                <span className="ag-season-amt"><b>{live(all).length} bills</b><small>{moneyShort(sum(live(all),r=>totalsOf(r).total))}</small></span>
+                <span className="ag-season-radio">{!seasonKey?<Check size={14}/>:null}</span>
+              </button>
+            </span>}
+          </span>
           <button className="ag-btn ag-wa-format-btn" onClick={() => setWaFormatOpen(true)}><WhatsAppIcon size={17} /> WhatsApp format</button>
           <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={() => setPrintPreview(true)}><Printer size={17} /> Print</button>
           <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={exportCsv}><Download size={17}/> Export</button>
@@ -613,20 +633,35 @@ export function SalesInvoices(props: PageProps) {
     </header>
   );
   const toolbarExtra = (
-    <div className="ag-sales-filterbar ag-sales-filterbar-ref">
-      <div className="ag-ref-filter-row">
+    <div className="ag-sales-filterbar ag-sales-filterbar-ref ag-sales-overview">
+      <div className="ag-overview-head">
+        <div>
+          <span className="ag-overview-eyebrow">SALES</span>
+          <h2>Sales Overview</h2>
+          <p>Filter and review invoices by payment status.</p>
+        </div>
+        <div className="ag-overview-meta">
+          <span>Showing <b>{visibleRows.length} invoices</b></span>
+          <span className="ag-overview-updated"><i /> Updated just now</span>
+        </div>
+      </div>
+      <div className="ag-ref-filter-row ag-overview-status-row">
         <div className="ag-status-tabs" role="tablist" aria-label="Invoice status">
           {["All","Paid","Partial","Credit","Cancelled"].map(value=>(
             <button key={value} role="tab" aria-selected={status===value} className={`ag-tab-${value.toLowerCase()}${status===value?" ag-on":""}`} onClick={()=>setStatus(value)}>
-              {value === "Cancelled" ? <Ban size={14} /> : value !== "All" ? <i /> : null}{value} <b>{statusCount(value)}</b></button>))}
+              {value === "All" ? <LayoutGrid size={19} /> : value === "Paid" ? <CheckCircle2 size={20} /> : value === "Partial" ? <Contrast size={20} /> : value === "Credit" ? <Clock3 size={20} /> : <Ban size={20} />}{value} <b>{statusCount(value)}</b></button>))}
         </div>
         {themeToggle}
+        <span className="ag-grid-settings-wrap">
+          <button className="ag-grid-settings-btn ag-apple-settings" aria-label="Grid settings" title="Settings — add / remove fields" onClick={()=>{closeSalesDropdowns("settings");setGridSettings(v=>!v);}}><Settings size={20}/></button>
+          {gridSettingsPanel}
+        </span>
       </div>
       <div className="ag-ref-filter-row">
-        <label className="ag-grid-search"><Search size={17}/><input aria-label="Search sales invoices" placeholder="Search farmer, village or invoice no..." value={query} onChange={e=>setQuery(e.target.value)}/></label>
+        <label className="ag-grid-search"><Search size={17}/><input id="ag-sales-search" aria-label="Search sales invoices" placeholder="Search farmer, village or invoice no..." value={query} onChange={e=>setQuery(e.target.value)}/><kbd>⌘K</kbd></label>
         {smallCalendar}
         <span className="ag-filters-wrap">
-          <button type="button" className="ag-ref-filters" aria-expanded={filtersOpen} onClick={()=>{closeSalesDropdowns("filters");setFiltersOpen(v=>!v);}}><Filter size={16} /> Filters <ChevronDown size={14} /></button>
+          <button type="button" className="ag-ref-filters" aria-expanded={filtersOpen} onClick={()=>{closeSalesDropdowns("filters");setFiltersOpen(v=>!v);}}><Filter size={17} /> Filters {[saleType,villageFilter].filter(v=>v!=="All").length>0 && <b className="ag-filters-badge">{[saleType,villageFilter].filter(v=>v!=="All").length}</b>} <ChevronDown size={15} /></button>
           {filtersOpen && <span className="ag-filters-panel" role="dialog" aria-label="Filters">
             <span className="ag-filters-cols">
               <label>SALE TYPE<select aria-label="Sale type" value={saleType} onChange={e=>setSaleType(e.target.value)}><option value="All">Retail and wholesale</option><option>Retail</option><option>Wholesale</option></select></label>
@@ -651,10 +686,6 @@ export function SalesInvoices(props: PageProps) {
                 <span className="ag-mode-count"><b>{mode==="All"?rowsBase.length:rowsBase.filter(r=>mode==="Credit"?dueOf(r)>0:r.payMode===mode).length}</b><small>bills · {money(sum(rowsBase.filter(r=>mode==="All"||(mode==="Credit"?dueOf(r)>0:r.payMode===mode)),r=>totalsOf(r).total))}</small></span>{payMode===mode?" ✓":""}
               </button>))}
           </span>}
-        </span>
-        <span className="ag-grid-settings-wrap">
-          <button className="ag-grid-settings-btn ag-apple-settings" aria-label="Grid settings" title="Settings — add / remove fields" onClick={()=>{closeSalesDropdowns("settings");setGridSettings(v=>!v);}}><Settings size={20}/></button>
-          {gridSettingsPanel}
         </span>
       </div>
     </div>

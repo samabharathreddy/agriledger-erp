@@ -5734,3 +5734,80 @@ tr:not(.ag-print-cancelled) .ag-print-inv{text-decoration:none!important}
  .ag-sheet-table thead{display:table-header-group!important}
  .ag-sheet-summary,.ag-sheet-sign{break-inside:avoid!important}
 }
+
+/* Sales Overview exact af2bec08 — 2026-12-23 */
+.ag-sales-overview{background:#fff!important;border:1px solid #e3e8e2!important;border-radius:20px!important;box-shadow:0 18px 42px rgb(38 64 55/.13),0 2px 8px rgb(38 64 55/.06)!important;padding:30px 34px 26px!important;gap:0!important;margin-bottom:16px!important}
+.ag-overview-head{display:flex!important;justify-content:space-between!important;align-items:flex-end!important;gap:24px!important;margin-bottom:24px!important}
+.ag-overview-eyebrow{display:flex!important;align-items:center!important;gap:14px!important;color:#5f7a6d!important;font-size:13px!important;font-weight:800!important;letter-spacing:.22em!important}
+.ag-overview-eyebrow::after{content:""!important;width:220px!important;height:1px!important;background:linear-gradient(90deg,#d8e2da,transparent)!important}
+.ag-overview-head h2{margin:8px 0 6px!important;font-size:34px!important;line-height:1.1!important;font-weight:750!important;color:#173f3a!important;letter-spacing:-.01em!important}
+.ag-overview-head p{margin:0!important;font-size:16.5px!important;color:#5b6d68!important}
+.ag-overview-meta{display:flex!important;align-items:center!important;gap:18px!important;padding-bottom:6px!important;color:#687a74!important;font-size:15px!important;white-space:nowrap!important}
+.ag-overview-meta b{color:#173f3a!important;font-weight:850!important;margin-left:8px!important}
+.ag-overview-updated{display:inline-flex!important;align-items:center!important;gap:8px!important}
+.ag-overview-updated i{width:8px!important;height:8px!important;border-radius:50%!important;background:#34d399!important;box-shadow:0 0 0 4px #d1fae5!important}
+.ag-overview-status-row{gap:12px!important}
+.ag-sales-overview .ag-status-tabs{gap:12px!important;flex-wrap:wrap!important}
+.ag-sales-overview .ag-status-tabs button{height:54px!important;padding:0 20px!important;border-radius:14px!important;font-size:16.5px!important;font-weight:750!important;gap:10px!important;box-shadow:0 2px 7px rgb(38 64 55/.05)!important}
+.ag-sales-overview .ag-status-tabs button b{min-width:38px!important;text-align:center!important;padding:3px 9px!important;border-radius:10px!important;font-size:14.5px!important;border:1.5px solid currentColor!important;background:rgb(255 255 255/.55)!important}
+.ag-sales-overview .ag-tab-all{background:linear-gradient(145deg,#0b6b57,#064e3b)!important;color:#fff!important;border-color:#064e3b!important}
+.ag-sales-overview .ag-tab-all b{background:rgb(255 255 255/.16)!important;border-color:rgb(255 255 255/.35)!important}
+.ag-sales-overview .ag-tab-paid{background:#e9f9ef!important;border-color:#a7e8c3!important;color:#047857!important}
+.ag-sales-overview .ag-tab-partial{background:#fff6d9!important;border-color:#f2d98c!important;color:#92400e!important}
+.ag-sales-overview .ag-tab-credit{background:#ffedd5!important;border-color:#f6c48f!important;color:#9a3412!important}
+.ag-sales-overview .ag-tab-cancelled{background:#ffe4e6!important;border-color:#f3a8b5!important;color:#881337!important}
+.ag-sales-overview .ag-status-tabs button.ag-on{outline:2.5px solid currentColor!important;outline-offset:1px!important}
+.ag-sales-overview .ag-tab-all.ag-on{outline-color:#0b6b57!important}
+.ag-sales-overview .ag-theme-dropdown{margin-left:auto!important;height:54px!important;padding:0 18px!important;border-radius:14px!important;border:1.5px solid #dbe3de!important;font-size:16px!important}
+.ag-sales-overview .ag-theme-dropdown .ag-dd-btn{font-size:16px!important;font-weight:750!important}
+.ag-sales-overview .ag-apple-settings{width:54px!important;height:54px!important;border-radius:14px!important;background:#fff!important;border:1.5px solid #dbe3de!important;color:#33524b!important}
+.ag-sales-overview .ag-ref-filter-row:last-child{margin-top:22px!important;padding-top:22px!important;border-top:1px solid #edf1ec!important;gap:14px!important}
+.ag-sales-overview .ag-grid-search{height:58px!important;border:1.5px solid #dde5df!important;border-radius:14px!important;padding:0 14px 0 20px!important;box-shadow:0 3px 10px rgb(38 64 55/.05)!important}
+.ag-sales-overview .ag-grid-search input{font-size:16px!important}
+.ag-sales-overview .ag-grid-search kbd{flex:none!important;background:#f1f4f1!important;border:1px solid #e2e8e2!important;border-radius:7px!important;padding:4px 9px!important;font:600 13px inherit!important;color:#687a74!important}
+.ag-sales-overview .ag-small-cal-btn,.ag-sales-overview .ag-ref-filters,.ag-sales-overview .ag-modes-btn{height:58px!important;padding:0 20px!important;border-radius:14px!important;border:1.5px solid #dde5df!important;font-size:15.5px!important;font-weight:750!important;box-shadow:0 3px 10px rgb(38 64 55/.05)!important}
+.ag-filters-badge{display:grid!important;place-items:center!important;min-width:26px!important;height:26px!important;padding:0 6px!important;border-radius:50%!important;background:#0b6b57!important;color:#fff!important;font-size:13px!important}
+@media(max-width:1100px){.ag-overview-head{flex-direction:column!important;align-items:flex-start!important}.ag-sales-overview .ag-ref-filter-row{flex-wrap:wrap!important}.ag-sales-overview .ag-theme-dropdown{margin-left:0!important}}
+
+/* Sales Overview reduced + Season dropdown exact 3c5280e9 reduced — 2026-12-23 */
+.ag-sales-overview{padding:22px 26px 20px!important}
+.ag-overview-head{margin-bottom:18px!important}
+.ag-overview-head>div:first-child{flex:1!important;min-width:0!important}
+.ag-overview-head h2{font-size:29px!important}
+.ag-overview-head p{font-size:15px!important}
+.ag-overview-meta{font-size:14px!important}
+.ag-sales-overview .ag-status-tabs{gap:9px!important;flex-wrap:nowrap!important}
+.ag-sales-overview .ag-status-tabs button{height:46px!important;padding:0 14px!important;font-size:15px!important;gap:8px!important;border-radius:12px!important}
+.ag-sales-overview .ag-status-tabs button b{min-width:32px!important;padding:2px 7px!important;font-size:13px!important;border-radius:9px!important}
+.ag-sales-overview .ag-theme-dropdown,.ag-sales-overview .ag-apple-settings{height:46px!important}
+.ag-sales-overview .ag-apple-settings{width:46px!important}
+.ag-sales-overview .ag-ref-filter-row:last-child{margin-top:16px!important;padding-top:16px!important}
+.ag-sales-overview .ag-grid-search,.ag-sales-overview .ag-small-cal-btn,.ag-sales-overview .ag-ref-filters,.ag-sales-overview .ag-modes-btn{height:50px!important}
+.ag-season-wrap{position:relative!important;display:inline-flex!important}
+.ag-season-btn{display:inline-flex!important;align-items:center!important;gap:9px!important;min-width:300px!important;padding:7px 16px!important;background:linear-gradient(120deg,#fff7e8,#ffedd5)!important;border:1.5px solid #f0b269!important;border-radius:14px!important;color:#7c2d12!important;cursor:pointer!important;text-align:left!important}
+.ag-season-btn>svg{color:#ea580c!important;flex:none!important}
+.ag-season-btn .ag-d4-season-main{display:flex!important;flex-direction:column!important;line-height:1.15!important}
+.ag-season-btn .ag-d4-season-main small{font-size:10px!important;font-weight:850!important;letter-spacing:.14em!important;color:#9a6a3b!important}
+.ag-season-btn .ag-d4-season-main b{font-size:16.5px!important;font-weight:850!important;color:#431407!important;white-space:nowrap!important}
+.ag-season-btn .ag-d4-season-months{margin-left:auto!important;display:inline-flex!important;align-items:center!important;gap:7px!important;font-size:13.5px!important;font-weight:700!important;color:#7c4a21!important;white-space:nowrap!important}
+.ag-season-btn .ag-rot{transform:rotate(180deg)!important}
+.ag-season-panel{position:absolute!important;top:calc(100% + 8px)!important;left:0!important;z-index:80!important;width:min(392px,92vw)!important;display:flex!important;flex-direction:column!important;gap:3px!important;background:#fff!important;border:1px solid #ead9c2!important;border-radius:18px!important;box-shadow:0 22px 48px rgb(67 20 7/.20)!important;padding:15px 14px 12px!important}
+.ag-season-title{font-size:16.5px!important;font-weight:850!important;color:#173f3a!important}
+.ag-season-sub{font-size:12px!important;color:#687a74!important;margin:2px 0 9px!important}
+.ag-season-opt{display:flex!important;align-items:center!important;gap:11px!important;width:100%!important;padding:9px 11px!important;border:1.5px solid transparent!important;border-radius:14px!important;background:#fff!important;cursor:pointer!important;text-align:left!important}
+.ag-season-opt:hover{background:#fff7e8!important}
+.ag-season-opt.ag-on{background:#fff3e0!important;border-color:#f0b269!important}
+.ag-season-ic{flex:none!important;width:42px!important;height:42px!important;border-radius:12px!important;display:grid!important;place-items:center!important;background:linear-gradient(145deg,#0e9f6e,#047857)!important;color:#fff!important}
+.ag-season-ic-rain{background:#dff3ef!important;color:#0f766e!important}
+.ag-season-ic-all{background:linear-gradient(145deg,#0e7490,#155e75)!important;color:#fff!important}
+.ag-season-main{flex:1!important;min-width:0!important;display:flex!important;flex-direction:column!important;gap:2px!important}
+.ag-season-main b{font-size:15px!important;font-weight:850!important;color:#173f3a!important;display:inline-flex!important;align-items:center!important;gap:8px!important;white-space:nowrap!important}
+.ag-season-main b em{font-style:normal!important;font-size:9.5px!important;font-weight:900!important;letter-spacing:.08em!important;color:#047857!important;background:#d1fae5!important;border:1px solid #6ee7b7!important;border-radius:999px!important;padding:2px 8px!important}
+.ag-season-main small{font-size:11.5px!important;color:#687a74!important;line-height:1.35!important}
+.ag-season-amt{flex:none!important;display:flex!important;flex-direction:column!important;align-items:flex-end!important;gap:1px!important}
+.ag-season-amt b{font-size:13.5px!important;font-weight:850!important;color:#173f3a!important;white-space:nowrap!important}
+.ag-season-amt small{font-size:12.5px!important;font-weight:850!important;color:#ea580c!important;white-space:nowrap!important}
+.ag-season-radio{flex:none!important;width:25px!important;height:25px!important;border-radius:50%!important;border:1.5px solid #d8c9b8!important;display:grid!important;place-items:center!important;color:#fff!important;background:#fff!important}
+.ag-season-opt.ag-on .ag-season-radio{background:#f97316!important;border-color:#f97316!important}
+.ag-sales-head-d4{overflow:visible!important;position:relative!important;z-index:60!important}
+.ag-sales-kpis-ref{position:relative!important;z-index:1!important}
