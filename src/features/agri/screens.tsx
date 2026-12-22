@@ -80,6 +80,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   /* Escape closes every dashboard popover (Widgets, calendar, bell, firm, place). */
   useEffect(()=>{if(!widgetsOpen&&!calOpen&&!bellOpen&&!firmOpen&&!placeOpen)return;const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){setWidgetsOpen(false);setCalOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)}};document.addEventListener("keydown",key);return()=>document.removeEventListener("keydown",key)},[widgetsOpen,calOpen,bellOpen,firmOpen,placeOpen]);
   useEffect(()=>{const close=()=>{setWidgetsOpen(false);setCalOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)};window.addEventListener("ag-close-dashboard-pops",close);return()=>window.removeEventListener("ag-close-dashboard-pops",close)},[]);
+  useEffect(()=>{if(!calOpen)return;const down=(e:MouseEvent)=>{const t=e.target as HTMLElement;if(!t.closest(".ag-dashd-cal-pop")&&!t.closest(".ag-dd-menu")&&!t.closest("[data-cal-trigger]"))setCalOpen(false)};document.addEventListener("mousedown",down);return()=>document.removeEventListener("mousedown",down)},[calOpen]);
   useEffect(()=>{if(placeQuery.trim().length<3){setPlaceResults([]);return}const t=window.setTimeout(()=>{fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(placeQuery.trim())}&count=6&language=en&format=json`).then(r=>r.json()).then(j=>setPlaceResults((j.results??[]).map((x:any)=>({name:[x.name,x.admin2,x.admin1].filter(Boolean).join(", "),lat:x.latitude,lon:x.longitude})))).catch(()=>setPlaceResults([]))},350);return()=>window.clearTimeout(t)},[placeQuery]);
   const invoices = live(store["sales-invoices"] ?? []);
   const products = store.products ?? [];
@@ -133,8 +134,9 @@ export function Dashboard({ api, go }: ScreenProps) {
   const getAmount = getFilter === "All" ? receivable + cashLentDue : sum(getRows, invDueAmt);
   const payRows = bills.filter((b) => Math.max(0, totalsOf(b).total - num(b.paid)) > 0 && inDueFilter(text(b.dueDate) || text(b.date), payFilter));
   const payAmount = payFilter === "All" ? payable : sum(payRows, (b) => Math.max(0, totalsOf(b).total - num(b.paid)));
-  const HOLIDAYS = [["2026-12-25","Christmas"],["2027-01-01","New Year"],["2027-01-14","Sankranti"],["2027-01-26","Republic Day"],["2027-03-03","Holi"],["2027-03-26","Sri Rama Navami"],["2027-04-14","Ambedkar Jayanti"],["2027-08-15","Independence Day"],["2027-10-02","Gandhi Jayanti"],["2027-10-20","Dussehra"],["2027-11-08","Diwali"],["2027-12-25","Christmas"]];
+  const HOLIDAYS: [string, string][] = [["2026-12-25","Christmas"],["2027-01-01","New Year"],["2027-01-14","Sankranti"],["2027-01-26","Republic Day"],["2027-03-03","Holi"],["2027-03-26","Sri Rama Navami"],["2027-04-14","Ambedkar Jayanti"],["2027-08-15","Independence Day"],["2027-10-02","Gandhi Jayanti"],["2027-10-20","Dussehra"],["2027-11-08","Diwali"],["2027-12-25","Christmas"]];
   const nextHolidays = HOLIDAYS.filter(([d]) => d >= viewDate).slice(0, 4);
+  const calDotDates = new Set([...invoices, ...receipts].map((r) => text(r.date)).filter(Boolean));
 
   const series = Array.from({ length: span }, (_, index) => {
     const day = addDays(today, index - (span - 1));
@@ -296,10 +298,10 @@ export function Dashboard({ api, go }: ScreenProps) {
           {searchHits.length>0 && <div className="ag-dashd-pop ag-dashd-search-pop">{searchHits.map((h,i)=><button key={i} onClick={()=>go(h.to)}><b>{h.label}</b><small>{h.sub}</small></button>)}</div>}
         </div>
         <div className="ag-dashd-rel">
-          <button className="ag-dashd-pill" onClick={()=>{setCalOpen(!calOpen);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)}}>
+          <button className="ag-dashd-pill" data-cal-trigger aria-expanded={calOpen} onClick={()=>{setCalOpen(!calOpen);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)}}>
             <CalendarDays size={16} /> {weekday(viewDate)}, {Number(viewDate.slice(8))} {["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(viewDate.slice(5,7))-1]} <ChevronDown size={14} />
           </button>
-          {calOpen && <div className="ag-dashd-pop ag-dashd-cal-pop"><SmallCalendar footer="yesterday" value={viewDate} max={today} onPick={(iso)=>{if(iso)setViewDate(iso);setCalOpen(false)}} /><div className="ag-dashd-holidays"><b>Holidays &amp; festivals</b><div className="ag-dashd-holiday-rows">{nextHolidays.map(([d,n])=><span key={d}><small>{date(d)}</small><em>{n}</em></span>)}</div></div></div>}
+          {calOpen && <div className="ag-dashd-pop ag-dashd-cal-pop"><SmallCalendar footer="yesterday" value={viewDate} max={today} dots={calDotDates} holidays={HOLIDAYS} onPick={(iso)=>{if(iso)setViewDate(iso);setCalOpen(false)}} /></div>}
         </div>
         <div className="ag-dashd-rel">
           <button className="ag-dashd-pill ag-dashd-widgets-btn" onClick={()=>{setWidgetsOpen(!widgetsOpen);setCalOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)}}>
@@ -413,7 +415,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <div className="ag-muse-head"><div><h2>Amount to Get</h2><p>Farmers owe you this money</p></div><span className="ag-muse-ic ag-muse-ic-green"><HandCoins size={20}/></span></div>
           <b className="ag-muse-big ag-muse-green">{money(getAmount)}</b>
           <p className="ag-muse-sub">{debtors.length} farmers · bills {money(receivable)}{cashLentDue?` + cash lent ${money(cashLentDue)}`:""} · {overdueGetCount?`${overdueGetCount} overdue`:"Nothing overdue"} · Oldest due {date(oldestGet)}</p>
-          <div className="ag-muse-filterrow"><div className="ag-muse-seg">{["All","Today due","This week","Overdue"].map(f=><button key={f} className={getFilter===f?"ag-on":""} onClick={()=>setGetFilter(f)}>{f}</button>)}</div><span className="ag-muse-asof">As of <button onClick={()=>setCalOpen(true)}><CalendarDays size={14}/> {date(viewDate)} <ChevronDown size={13}/></button></span></div>
+          <div className="ag-muse-filterrow"><div className="ag-muse-seg">{["All","Today due","This week","Overdue"].map(f=><button key={f} className={getFilter===f?"ag-on":""} onClick={()=>setGetFilter(f)}>{f}</button>)}</div><span className="ag-muse-asof">As of <button data-cal-trigger aria-label="Choose as-of date" onClick={()=>{setCalOpen(true);window.scrollTo({top:0,behavior:"smooth"})}}><CalendarDays size={14}/> {date(viewDate)} <ChevronDown size={13}/></button></span></div>
           <ul className="ag-muse-rows">{debtors.slice(0,3).map(c=>{const dd=debtorDueDate(text(c.name));const dleft=daysUntil(dd,viewDate);return <li key={text(c.name)}><span><b>{text(c.name)}</b><small>{text(c.village)} · {dleft<0?`${-dleft} days overdue`:`Due in ${dleft} days`}</small></span><b className="ag-muse-green">{money(invoiceDueOf(text(c.name)))}</b></li>})}</ul>
           <div className="ag-muse-foot"><button className="ag-muse-collect" onClick={()=>go("dues")}>Collect</button><button className="ag-muse-link orange" onClick={()=>go("dues")}>All Dues <ArrowRight size={15}/></button></div>
         </section>
@@ -421,7 +423,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <div className="ag-muse-head"><div><h2>Amount to Pay</h2><p>You owe suppliers this money</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Truck size={20}/></span></div>
           <b className="ag-muse-big ag-muse-orange">{money(payAmount)}</b>
           <p className="ag-muse-sub">{supplierRows.length} of {supplierRows.length} suppliers · {overdueBills.length?`${overdueBills.length} overdue`:"Nothing overdue"} · Oldest due {supplierRows.length?date(text(bills.filter(b=>Math.max(0,totalsOf(b).total-num(b.paid))>0).map(b=>text(b.dueDate)||text(b.date)).sort()[0]||viewDate)):date(viewDate)}</p>
-          <div className="ag-muse-filterrow"><div className="ag-muse-seg">{["All","Today due","This week","Overdue"].map(f=><button key={f} className={payFilter===f?"ag-on":""} onClick={()=>setPayFilter(f)}>{f}</button>)}</div><span className="ag-muse-asof">As of <button onClick={()=>setCalOpen(true)}><CalendarDays size={14}/> {date(viewDate)} <ChevronDown size={13}/></button></span></div>
+          <div className="ag-muse-filterrow"><div className="ag-muse-seg">{["All","Today due","This week","Overdue"].map(f=><button key={f} className={payFilter===f?"ag-on":""} onClick={()=>setPayFilter(f)}>{f}</button>)}</div><span className="ag-muse-asof">As of <button data-cal-trigger aria-label="Choose as-of date" onClick={()=>{setCalOpen(true);window.scrollTo({top:0,behavior:"smooth"})}}><CalendarDays size={14}/> {date(viewDate)} <ChevronDown size={13}/></button></span></div>
           <ul className="ag-muse-rows">{supplierRows.slice(0,3).map(x=>{const bb=bills.filter(b=>text(b.supplier)===text(x.name)&&Math.max(0,totalsOf(b).total-num(b.paid))>0).map(b=>text(b.dueDate)||text(b.date)).sort()[0]||viewDate;const dleft=daysUntil(bb,viewDate);return <li key={text(x.name)}><span><b>{text(x.name)}</b><small>{dleft<0?`${-dleft} days overdue`:`Due in ${dleft} days`} · {fmtDay(bb)}</small></span><b className="ag-muse-orange">{money(num(x.balance))}</b></li>})}</ul>
           <div className="ag-muse-note">{supplierRows.length?`Next payment: ${money(num(supplierRows[0].balance))} to ${text(supplierRows[0].name)} — pay in due-date order to keep supply running.`:"No supplier dues. Purchases are fully paid."}</div>
           <div className="ag-muse-foot"><button className="ag-muse-pay" onClick={()=>go("purchase-bills")}>Pay</button><button className="ag-muse-link" onClick={()=>go("purchase-bills")}>All Suppliers <ArrowRight size={15}/></button></div>

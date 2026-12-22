@@ -4181,3 +4181,44 @@ html,body{overscroll-behavior:none}
 .ag-place-chips{display:flex!important;flex-wrap:wrap!important;overflow:visible!important;max-width:100%!important}
 .ag-place-chips button{flex:0 1 auto!important;max-width:100%!important;white-space:normal!important;text-align:center!important}
 @media(max-width:900px){.ag-dashd-pop.ag-dashd-widgets-pop{width:min(360px,92vw)!important}.ag-dashd-pop.ag-dashd-place-pop{width:min(420px,calc(100vw - 32px))!important}}
+
+/* Calendar exact-match 2026-12-22 (Bharath reference photo): cream panel,
+   << < Dec 2026 > >> header with inline chevrons, bill dots, holiday star,
+   holidays + note above Yesterday/Today. */
+.ag-dashd-pop.ag-dashd-cal-pop{width:min(360px,calc(100vw - 24px))!important;min-width:0!important;max-width:min(360px,calc(100vw - 24px))!important;padding:16px!important;border-radius:18px!important;background:#fffdf7!important;box-sizing:border-box}
+.ag-nf-cal{background:#fffdf7;border:1px solid #ead9bd;border-radius:18px;padding:14px;width:min(340px,92vw);box-sizing:border-box;box-shadow:0 22px 50px rgb(90 55 10/.22),0 4px 14px rgb(90 55 10/.10)}
+.ag-dashd-cal-pop .ag-nf-cal{width:100%!important;border:0!important;box-shadow:none!important;padding:0!important;background:transparent!important}
+.ag-dashd-cal-pop .ag-nf-cal header,.ag-nf-cal header{display:grid!important;grid-template-columns:34px 34px minmax(0,1fr) 86px 34px 34px!important;gap:6px!important;align-items:center!important;margin-bottom:10px!important}
+.ag-nf-cal header>button:not(.ag-dd-btn){width:34px!important;height:38px!important;flex:none;display:grid!important;place-items:center;padding:0!important;border:1px solid #e7d6b8!important;border-radius:10px!important;background:#fff!important;color:#173b36!important;cursor:pointer}
+.ag-nf-cal header>button:not(.ag-dd-btn):hover{border-color:#0b5563!important;background:#fff8ec!important}
+.ag-nf-cal header>button.ag-dd-btn{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;gap:6px!important;width:100%!important;min-width:0!important;height:38px!important;min-height:38px!important;padding:0 8px!important;overflow:hidden;box-sizing:border-box;border:1px solid #e7d6b8!important;border-radius:10px!important;background:#fff!important}
+.ag-nf-cal header>button.ag-dd-btn .ag-dd-label{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:15px!important;font-weight:850!important;color:#0b5563!important;line-height:1!important}
+.ag-nf-cal header>button.ag-dd-btn .ag-dd-chev{flex:none;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#e3f2e7;color:#0b7a55!important;font-size:11px;line-height:1!important}
+.ag-nf-cal header select{height:38px!important;border:1px solid #e7d6b8!important;border-radius:10px!important;background:#fff!important;font-size:15px!important;font-weight:850!important;color:#0b5563!important;text-align:center}
+.ag-nf-cal header>button:focus-visible,.ag-nf-cal-days button:focus-visible,.ag-nf-cal footer button:focus-visible{outline:2px solid #0b5563!important;outline-offset:2px}
+.ag-nf-cal-week,.ag-nf-cal-days{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.ag-nf-cal-week span{font-size:12px!important;font-weight:850!important;color:#173b36!important;padding:4px 0 6px!important}
+.ag-nf-cal-days button{position:relative;height:44px!important;padding:0 0 8px!important;border:0;background:transparent;border-radius:12px!important;font:inherit;font-size:15px!important;font-weight:700!important;color:#2f2618;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.ag-nf-cal-days button:hover:not(:disabled){background:#f5ead6!important}
+.ag-nf-cal-days button:disabled{color:#b3a284!important;cursor:default}
+.ag-nf-cal-num{line-height:1}
+.ag-nf-cal-num sup{font-size:9px;color:#e08a6d;margin-left:1px}
+.ag-nf-cal-dot{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);width:5px;height:5px;border-radius:50%;background:#c85a32}
+.ag-nf-cal-days .ag-nf-cal-holiday{color:#d96a5a!important}
+.ag-nf-cal-days .ag-nf-cal-on{background:linear-gradient(150deg,#e8763a,#d9531e)!important;color:#fff!important;box-shadow:0 6px 14px rgb(217 83 30/.35)}
+.ag-nf-cal-days .ag-nf-cal-on .ag-nf-cal-dot{background:#fff}
+.ag-nf-cal-days .ag-nf-cal-on sup{color:#ffd9c4}
+.ag-nf-cal-days .ag-nf-cal-today:not(.ag-nf-cal-on){box-shadow:inset 0 0 0 2px #0f766e!important}
+.ag-nf-cal-holidays{display:grid;gap:7px;margin-top:12px;padding-top:12px;border-top:1px solid #f0e2cb;text-align:left}
+.ag-nf-cal-holidays>b{font-size:14.5px;font-weight:850;color:#0b5563}
+.ag-nf-cal-holiday-row{display:flex;align-items:center;gap:10px}
+.ag-nf-cal-holiday-row small{flex:none;background:#fdeadd;color:#9a3d1c;border-radius:8px;padding:4px 10px;font-size:12.5px;font-weight:850}
+.ag-nf-cal-holiday-row em{font-style:normal;font-size:14px;font-weight:650;color:#2f2618}
+.ag-nf-cal-noholiday{font-size:13px;color:#8a7554;font-weight:650}
+.ag-nf-cal-holidays p{margin:2px 0 0;font-size:12.5px;line-height:1.5;color:#6b5a44;font-weight:600}
+.ag-nf-cal footer{display:flex;gap:10px;margin-top:14px}
+.ag-nf-cal footer button{flex:1;min-height:46px;border-radius:12px;font:inherit;font-size:15px;font-weight:800;cursor:pointer}
+.ag-nf-cal footer .ag-nf-cal-yesterday{border:1.5px solid #e7d6b8!important;background:#fff!important;color:#173b36!important}
+.ag-nf-cal footer .ag-nf-cal-yesterday:hover{border-color:#0b5563!important}
+.ag-nf-cal footer .ag-nf-cal-today-btn{border:0!important;background:linear-gradient(135deg,#e8763a,#d9531e)!important;color:#fff!important;box-shadow:0 6px 14px rgb(217 83 30/.30)}
+@media(max-width:420px){.ag-dashd-cal-pop .ag-nf-cal header,.ag-nf-cal header{grid-template-columns:30px 30px minmax(0,1fr) 76px 30px 30px!important;gap:4px!important}.ag-nf-cal header>button:not(.ag-dd-btn){width:30px!important}.ag-nf-cal-days button{height:40px!important}}

@@ -38,10 +38,10 @@ const PIN_FALLBACK: Record<string, { mandal: string; district: string; state: st
   "502319": { mandal: "Patancheru", district: "Sangareddy", state: "Telangana", places: ["Patancheru"] },
 };
 
-const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
 /** Small modern calendar popover — one clean border, month/year dropdowns. */
-export function SmallCalendar({ value, onPick, max, footer }: { value: string; onPick: (iso: string) => void; max?: string; footer?: "clear" | "yesterday" }) {
+export function SmallCalendar({ value, onPick, max, footer, dots, holidays }: { value: string; onPick: (iso: string) => void; max?: string; footer?: "clear" | "yesterday"; dots?: ReadonlySet<string>; holidays?: readonly (readonly [string, string])[] }) {
   const today = todayIso();
   const [view, setView] = useState(() => (value || today).slice(0, 7));
   const [y, m] = view.split("-").map(Number);
@@ -53,6 +53,8 @@ export function SmallCalendar({ value, onPick, max, footer }: { value: string; o
     ...Array.from({ length: daysInMonth }, (_, i) => `${y}-${String(m).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`),
   ];
   const shift = (n: number) => { const d = new Date(y, m - 1 + n, 1); setView(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`); };
+  const holidayOf = new Map((holidays ?? []).map(([d, n]) => [d, n]));
+  const monthHolidays = (holidays ?? []).filter(([d]) => d.slice(0, 7) === view);
   return (
     <div className="ag-nf-cal" role="dialog" aria-label="Calendar">
       <header>
@@ -71,10 +73,24 @@ export function SmallCalendar({ value, onPick, max, footer }: { value: string; o
       <div className="ag-nf-cal-days">
         {cells.map((iso, i) => iso ? (
           <button key={iso} type="button" disabled={Boolean(max && iso > max)}
-            className={`${iso === value ? "ag-nf-cal-on" : ""} ${iso === today ? "ag-nf-cal-today" : ""}`}
-            onClick={() => onPick(iso)}>{Number(iso.slice(8))}</button>
+            aria-label={`${Number(iso.slice(8))} ${MONTHS[m - 1]} ${y}${holidayOf.has(iso) ? `, ${holidayOf.get(iso)}` : ""}${dots?.has(iso) ? ", bills or collections" : ""}`}
+            aria-pressed={iso === value}
+            className={`${iso === value ? "ag-nf-cal-on" : ""} ${iso === today ? "ag-nf-cal-today" : ""} ${holidayOf.has(iso) ? "ag-nf-cal-holiday" : ""}`}
+            onClick={() => onPick(iso)}>
+            <span className="ag-nf-cal-num">{Number(iso.slice(8))}{holidayOf.has(iso) && <sup aria-hidden="true">★</sup>}</span>
+            {dots?.has(iso) && <span className="ag-nf-cal-dot" aria-hidden="true" />}
+          </button>
         ) : <span key={`pad-${i}`} />)}
       </div>
+      {holidays && (
+        <div className="ag-nf-cal-holidays">
+          <b>Holidays &amp; festivals — {MONTHS[m - 1]} {y}</b>
+          {monthHolidays.length ? monthHolidays.map(([d, n]) => (
+            <span key={d} className="ag-nf-cal-holiday-row"><small>{Number(d.slice(8))} {MONTHS[Number(d.slice(5, 7)) - 1]}</small><em>{n}</em></span>
+          )) : <span className="ag-nf-cal-noholiday">No holidays this month</span>}
+          <p>★ holiday/festival · dot = bills or collections. Pick a past date to see that day&rsquo;s sales.</p>
+        </div>
+      )}
       <footer>
         {footer === "yesterday"
           ? <button type="button" className="ag-nf-cal-yesterday" onClick={() => { const d = new Date(); d.setDate(d.getDate() - 1); onPick(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`); }}>Yesterday</button>
