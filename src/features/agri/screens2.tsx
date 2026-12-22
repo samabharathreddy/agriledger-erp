@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, BookOpen, CheckCircle2, Trophy, Target, Users } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, Palette, Ban, Filter, BookOpen, CheckCircle2, Trophy, Target, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappBillText, whatsappLink } from "./format";
 import { NewFarmerEntry, RangeCalendar } from "./new-farmer";
@@ -136,7 +136,7 @@ export function SalesInvoices(props: PageProps) {
   }, [editId]);
   const today = todayIso();
   const [period, setPeriod] = useState("This month");
-  const [seasonKey, setSeasonKey] = useState<string | null>(null);
+  const [seasonKey, setSeasonKey] = useState<string | null>(() => { const [yy, mm] = todayIso().split("-").map(Number); return mm >= 11 ? `rabi-${yy}` : mm >= 6 ? `kharif-${yy}` : mm >= 4 ? `summer-${yy}` : `rabi-${yy - 1}`; });
   const [custom, setCustom] = useState<[string, string]>([addDays(today, -30), today]);
   const [payMode, setPayMode] = useState("All");
   const [saleType, setSaleType] = useState("All"); const [status,setStatus]=useState("All");
@@ -156,6 +156,7 @@ export function SalesInvoices(props: PageProps) {
   })();
   const currentSeason = seasonOptions[0];
   const selectedSeason = seasonOptions.find((o) => o.key === seasonKey) ?? null;
+  const shownSeason = selectedSeason ?? currentSeason;
   const [from, to] = selectedSeason ? [selectedSeason.from, selectedSeason.to] as [string, string] : period === "Custom" ? custom : rangeOf(period, today);
   const filter = useCallback(
     (row: Row) =>
@@ -200,7 +201,7 @@ export function SalesInvoices(props: PageProps) {
   const customerOf = (row: Row) => (api.store.customers ?? []).find((c) => c.name === row.customer);
   const themeToggle = (
     <label className="ag-theme-dropdown">
-      <span>Theme</span>
+      <Palette size={16} />
       <select aria-label="Sales invoice theme" value={theme} onChange={(e) => setTheme(e.target.value as InvoiceTheme)}>
         {INVOICE_THEMES.map((t) => <option key={t.value} value={t.value}>{t.name}</option>)}
       </select>
@@ -297,27 +298,43 @@ export function SalesInvoices(props: PageProps) {
     : theme === "B" ? [allKpis[0], allKpis[2], allKpis[6], allKpis[1]]
     : theme === "D" ? [allKpis[0], allKpis[1], allKpis[2], allKpis[3]]
     : [allKpis[0], allKpis[1], allKpis[2], paymentSplit, allKpis[6]];
+  const collectedPct = total ? Math.round((received / total) * 100) : 0;
+  const overdueCount = rows.filter(r => dueOf(r) > 0 && text(r.date) < addDays(today, -30)).length;
+  const splitParts = paymentSplit.split.filter(x => x.label !== "Other" || x.value > 0);
+  const splitPcts = splitPct(paymentSplit.split, received);
   const above = (
-    <section className={`ag-sales-kpis ag-sales-kpis-${theme.toLowerCase()}`} aria-label="Sales summary">
-      {kpis.map(k=>{ const Icon=k.icon; const split=("split" in k ? k.split : null) as {label:string;value:number;tone:string}[] | null; return (
-        <article key={k.label} className={`ag-sales-kpi ag-kpi-${k.tone}`}>
-          <span className="ag-sales-kpi-icon">{Icon ? <Icon size={16}/> : <UpiIcon size={16}/>}</span>
-          {split ? (
-            <span className="ag-sales-kpi-text ag-payment-split">
-              <span>{k.label}</span>
-              <span className="ag-payment-split-rows">
-                {split.filter(s=>s.label!=="Other"||s.value>0).map(s=>(
-                  <span key={s.label} className={`ag-split-${s.tone}`}>
-                    <small>{s.label}{s.label==="UPI" ? <UpiIcon size={11}/> : null}</small>
-                    <b>{money(s.value)}</b>
-                    <em>{received ? `${splitPct(split, received)[split.indexOf(s)]}%` : "—"}</em>
-                  </span>))}
-              </span>
-            </span>
-          ) : (
-            <span className="ag-sales-kpi-text"><span>{k.label}</span><b>{money(k.value)}</b><small>{k.note}{k.sub?` · ${k.sub}`:""}</small></span>
-          )}
-        </article>);})}
+    <section className="ag-sales-kpis ag-sales-kpis-ref" aria-label="Sales summary">
+      <article className="ag-ref-kpi ag-ref-kpi-first">
+        <span className="ag-ref-kpi-icon ag-ref-icon-green"><ReceiptText size={20} /></span>
+        <span className="ag-ref-kpi-text"><small>TOTAL SALES INVOICE AMOUNT</small><b>{money(total)}</b><em>{rows.length} invoices · {shownSeason?.name ?? label}</em></span>
+        <span className="ag-ref-kpi-foot"><b>{collectedPct}% collected</b><em>cancelled excluded</em></span>
+      </article>
+      <article className="ag-ref-kpi">
+        <span className="ag-ref-kpi-icon ag-ref-icon-teal">₹</span>
+        <span className="ag-ref-kpi-text"><small>TOTAL RECEIVED</small><b>{money(received)}</b><em>{rows.length} invoices · {shownSeason?.name ?? ""}</em></span>
+        <span className="ag-ref-kpi-foot"><span className="ag-ref-pill-green">{change !== null ? `${change >= 0 ? "↗" : "↘"} ${Math.abs(change)}% vs before` : "— vs before"}</span><span className="ag-ref-dots">·······</span></span>
+      </article>
+      <article className="ag-ref-kpi">
+        <span className="ag-ref-kpi-icon ag-ref-icon-orange"><Wallet size={20} /></span>
+        <span className="ag-ref-kpi-text"><small>BALANCE DUE</small><b className="ag-ref-orange">{money(balance)}</b><em>{pendingFarmers} farmers pending</em></span>
+        <span className="ag-ref-kpi-foot"><span className="ag-ref-pill-peach">{overdueCount ? `${overdueCount} overdue` : "Nothing overdue"}</span></span>
+      </article>
+      <article className="ag-ref-kpi ag-ref-kpi-split">
+        <span className="ag-ref-split-head"><small>PAYMENT SPLIT</small><em>of received</em></span>
+        <span className="ag-ref-split-cols">
+          {splitParts.map(part => (
+            <span key={part.label} className="ag-ref-split-col">
+              <span className={`ag-ref-split-chip ag-split-${part.tone}`}>{part.label === "Cash" ? <Banknote size={13} /> : part.label === "UPI" ? <UpiIcon size={13} /> : part.label === "Bank" ? <Landmark size={13} /> : <Wallet size={13} />} {part.label} <em>{received ? `${(part.value / received * 100).toFixed(1)}%` : "—"}</em></span>
+              <b>{money(part.value)}</b>
+            </span>))}
+        </span>
+        <span className="ag-ref-split-bar">{splitParts.map(part => <i key={part.label} className={`ag-split-${part.tone}`} style={{ width: `${received ? (part.value / received) * 100 : 0}%` }} />)}</span>
+      </article>
+      <article className="ag-ref-kpi">
+        <span className="ag-ref-kpi-icon ag-ref-icon-red"><CreditCard size={20} /></span>
+        <span className="ag-ref-kpi-text"><small>CREDIT SALES</small><b>{money(sum(creditRows, r => totalsOf(r).total))}</b><em>{creditRows.length} invoices · On credit</em></span>
+        <span className="ag-ref-kpi-foot"><button type="button" className="ag-ref-viewall" onClick={() => setStatus("Credit")}>View all →</button></span>
+      </article>
     </section>
   );
 
@@ -422,7 +439,7 @@ export function SalesInvoices(props: PageProps) {
   const smallCalendar = (
     <span className="ag-small-cal-wrap">
       <button type="button" className="ag-small-cal-btn" aria-label="Choose dates" onClick={() => setCalendarOpen((v) => !v)}>
-        <CalendarDays size={15} /> {date(from)} – {date(to)}
+        <CalendarDays size={16} /> {seasonKey && shownSeason ? shownSeason.name : `${date(from)} – ${date(to)}`} <ChevronDown size={14} />
       </button>
       {calendarOpen && (
         <div className="ag-small-cal" role="dialog" aria-label="Small calendar">
@@ -486,64 +503,73 @@ export function SalesInvoices(props: PageProps) {
       </div>
     </Modal>
   );
+  const seasonMonthsShort = shownSeason ? shownSeason.months.replace(/\s*\d{4}/g, "") : "";
   const pageHead = (
     <header className="ag-page-head ag-sales-head ag-sales-head-d4">
       <div className="ag-d4-left">
         <div className="ag-d4-title-row">
-          <span className="ag-d4-icon" aria-hidden="true"><ReceiptText size={22} /></span>
+          <span className="ag-d4-icon" aria-hidden="true"><ReceiptText size={24} /></span>
           <div className="ag-sales-head-main">
             <h1>Sales <span>Invoices</span></h1>
-            <p>Home <i /> Sales <i /> Invoices <span className="ag-d4-label">· {label}</span></p>
+            <p>Home <i /> Sales <i /> Invoices</p>
           </div>
         </div>
         <div className="ag-d4-actions">
-          <label className="ag-season-clean"><Sprout size={15} />
-            <select aria-label="Crop season" value={seasonKey ?? ""} onChange={e=>{ const v=e.target.value; if(v==="all"){ setSeasonKey(null); setPeriod("All time"); } else if(v===""){ setSeasonKey(null); } else setSeasonKey(v); }}><option value="">{currentSeason ? `${currentSeason.name}` : "Select season"}</option>{seasonOptions.map(o=><option key={o.key} value={o.key}>{o.name}{o.key===currentSeason?.key?" (current)":""}</option>)}<option value="all">All seasons</option></select>
-            <ChevronDown size={14} />
+          <label className="ag-d4-fy ag-d4-season"><Sprout size={18} />
+            <span className="ag-d4-season-main"><small>SEASON</small>
+              <select aria-label="Crop season" value={seasonKey ?? ""} onChange={e=>{ const v=e.target.value; if(v==="all"){ setSeasonKey(null); setPeriod("All time"); } else if(v===""){ setSeasonKey(null); } else setSeasonKey(v); }}><option value="">{currentSeason ? currentSeason.name : "Select season"}</option>{seasonOptions.map(o=><option key={o.key} value={o.key}>{o.name}</option>)}<option value="all">All seasons</option></select>
+            </span>
+            <span className="ag-d4-season-months">{seasonMonthsShort} <ChevronDown size={15} /></span>
           </label>
-          <button className="ag-btn ag-wa-format-btn" onClick={() => setWaFormatOpen(true)}><WhatsAppIcon size={16} /> WhatsApp format</button>
-          <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={() => setPrintPreview(true)}><Printer size={16} /> Print</button>
-          <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={exportCsv}><Download size={16}/> Export</button>
-          <button className="ag-btn ag-btn-primary ag-new-sale-top ag-d4-btn" onClick={() => go("new-sale")}>+ New Sale</button>
-          <span className="ag-date-live-pill" aria-label="Today date and live time">
-            <Clock3 size={14} />
-            <b>{now.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata",weekday:"short",day:"numeric",month:"short",year:"numeric"})}</b>
-            <span>{now.toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"numeric",minute:"2-digit",second:"2-digit"})} IST</span>
-            <span className="ag-d4-live"><i /> Live</span>
-          </span>
+          <button className="ag-btn ag-wa-format-btn" onClick={() => setWaFormatOpen(true)}><WhatsAppIcon size={17} /> WhatsApp format</button>
+          <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={() => setPrintPreview(true)}><Printer size={17} /> Print</button>
+          <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={exportCsv}><Download size={17}/> Export</button>
+          <button className="ag-btn ag-btn-primary ag-new-sale-top ag-d4-btn" onClick={() => go("new-sale")}><span className="ag-d4-plus"><Plus size={15} /></span> New Sale</button>
         </div>
+      </div>
+      <div className="ag-d4-datetime" aria-label="Today date and live time">
+        <span className="ag-d4-clock"><Clock3 size={20} /></span>
+        <b>{now.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata",weekday:"short",day:"numeric",month:"short",year:"numeric"})}</b>
+        <span>{now.toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"numeric",minute:"2-digit",second:"2-digit"})} · IST</span>
+        <span className="ag-d4-live"><i /> Live</span>
       </div>
     </header>
   );
   const toolbarExtra = (
-    <div className="ag-sales-filterbar">
-      <div className="ag-status-tabs" role="tablist" aria-label="Invoice status">
-        {["All","Paid","Partial","Credit","Cancelled"].map(value=>(
-          <button key={value} role="tab" aria-selected={status===value} className={`ag-tab-${value.toLowerCase()}${status===value?" ag-on":""}`} onClick={()=>setStatus(value)}>
-            {value} <b>{statusCount(value)}</b></button>))}
+    <div className="ag-sales-filterbar ag-sales-filterbar-ref">
+      <div className="ag-ref-filter-row">
+        <div className="ag-status-tabs" role="tablist" aria-label="Invoice status">
+          {["All","Paid","Partial","Credit","Cancelled"].map(value=>(
+            <button key={value} role="tab" aria-selected={status===value} className={`ag-tab-${value.toLowerCase()}${status===value?" ag-on":""}`} onClick={()=>setStatus(value)}>
+              {value === "Cancelled" ? <Ban size={14} /> : value !== "All" ? <i /> : null}{value} <b>{statusCount(value)}</b></button>))}
+        </div>
+        {themeToggle}
       </div>
-      <label className="ag-grid-search"><Search size={16}/><input aria-label="Search sales invoices" placeholder="Search invoice, farmer, village..." value={query} onChange={e=>setQuery(e.target.value)}/></label>
-      <select aria-label="Period" className="ag-filter" value={period} onChange={e=>{setSeasonKey(null);setPeriod(e.target.value);}}>{PERIODS.map(o=><option key={o}>{o}</option>)}</select>
-      {smallCalendar}
-      <select aria-label="Sale type" className="ag-filter" value={saleType} onChange={e=>setSaleType(e.target.value)}>
-        <option value="All">Filters</option><option>Retail</option><option>Wholesale</option></select>
-      <span className="ag-modes-wrap">
-        <button type="button" className="ag-filter ag-modes-btn" aria-haspopup="listbox" aria-expanded={modesOpen} onClick={()=>setModesOpen(v=>!v)}>
-          {payMode==="All" ? "All Modes" : payMode} <span aria-hidden="true">▾</span></button>
-        {modesOpen && <span className="ag-modes-menu" role="listbox" aria-label="Payment mode">
-          {["All",...PAY_MODES,"Credit"].map(mode=>(
-            <button key={mode} type="button" role="option" aria-selected={payMode===mode} className={payMode===mode?"ag-on":""}
-              onClick={()=>{setPayMode(mode);setModesOpen(false);}}>
-              <span className="ag-mode-icon">{mode==="UPI"?<UpiIcon size={13}/>:mode==="Cash"?<Banknote size={16}/>:mode==="Card"?<CreditCard size={16}/>:mode==="Bank transfer"?<Landmark size={16}/>:mode==="Cheque"?<ReceiptText size={16}/>:mode==="Credit"?<HandCoins size={16}/>:<Wallet size={16}/>}</span>
-              {mode==="All"?"All Modes":mode}{payMode===mode?" ✓":""}
-            </button>))}
-        </span>}
-      </span>
-      {themeToggle}
-      <span className="ag-grid-settings-wrap">
-        <button className="ag-grid-settings-btn ag-apple-settings" aria-label="Grid settings" title="Settings — add / remove fields" onClick={()=>setGridSettings(v=>!v)}><Settings size={20}/></button>
-        {gridSettingsPanel}
-      </span>
+      <div className="ag-ref-filter-row">
+        <label className="ag-grid-search"><Search size={17}/><input aria-label="Search sales invoices" placeholder="Search farmer, village or invoice no..." value={query} onChange={e=>setQuery(e.target.value)}/></label>
+        {smallCalendar}
+        <label className="ag-ref-filters"><Filter size={16} />
+          <select aria-label="Sale type" value={saleType} onChange={e=>setSaleType(e.target.value)}>
+            <option value="All">Filters</option><option>Retail</option><option>Wholesale</option></select>
+          <ChevronDown size={14} />
+        </label>
+        <span className="ag-modes-wrap">
+          <button type="button" className="ag-filter ag-modes-btn" aria-haspopup="listbox" aria-expanded={modesOpen} onClick={()=>setModesOpen(v=>!v)}>
+            <LayoutGrid size={16} /> {payMode==="All" ? "All Modes" : payMode} <ChevronDown size={14} /></button>
+          {modesOpen && <span className="ag-modes-menu" role="listbox" aria-label="Payment mode">
+            {["All",...PAY_MODES,"Credit"].map(mode=>(
+              <button key={mode} type="button" role="option" aria-selected={payMode===mode} className={payMode===mode?"ag-on":""}
+                onClick={()=>{setPayMode(mode);setModesOpen(false);}}>
+                <span className="ag-mode-icon">{mode==="UPI"?<UpiIcon size={13}/>:mode==="Cash"?<Banknote size={16}/>:mode==="Card"?<CreditCard size={16}/>:mode==="Bank transfer"?<Landmark size={16}/>:mode==="Cheque"?<ReceiptText size={16}/>:mode==="Credit"?<HandCoins size={16}/>:<Wallet size={16}/>}</span>
+                {mode==="All"?"All Modes":mode}{payMode===mode?" ✓":""}
+              </button>))}
+          </span>}
+        </span>
+        <span className="ag-grid-settings-wrap">
+          <button className="ag-grid-settings-btn ag-apple-settings" aria-label="Grid settings" title="Settings — add / remove fields" onClick={()=>setGridSettings(v=>!v)}><Settings size={20}/></button>
+          {gridSettingsPanel}
+        </span>
+      </div>
     </div>
   );
 
