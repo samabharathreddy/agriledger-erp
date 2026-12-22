@@ -3799,3 +3799,28 @@ html,body{overscroll-behavior:none}
  .ag-dashd-shop h1{font-size:20px!important}
  .ag-dashd-search{flex:1 1 220px!important;min-width:210px!important;max-width:340px!important}
 }
+
+/* Full audit fixes 2026-12-22 */
+.ag-dashd-hero h2{white-space:normal!important}
+.ag-dashd-hero-sub{white-space:normal!important}
+.ag-dashd-hero-meta{flex-wrap:wrap!important}
+.ag-muse-two,.ag-muse-three{align-items:stretch!important}
+.ag-muse-two>*,.ag-muse-three>*{height:auto!important;min-height:100%}
+.ag-muse-card{display:flex!important;flex-direction:column!important}
+.ag-muse-foot,.ag-muse-note,.ag-muse-gstbtn{margin-top:auto}
+.ag-muse-rows{flex:1}
+.ag-muse-maplegend{left:12px!important;bottom:28px!important;max-width:calc(100% - 24px);white-space:normal!important;line-height:1.5}
+.ag-muse-mappin{max-width:150px}
+.ag-muse-mappin.pin0{right:12px!important;top:38%!important}
+.ag-muse-mappin.pin1{left:38%!important;top:30%!important}
+.ag-muse-mappin.pin2{left:12px!important;top:52%!important}
+.ag-muse-table td:nth-child(3){display:table-cell!important;-webkit-line-clamp:unset!important;overflow:visible!important;overflow-wrap:anywhere}
+.ag-muse-attgrid{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))!important}
+.ag-muse-attgrid button{align-items:start!important;min-height:92px}
+.ag-muse-attgrid b,.ag-muse-attgrid small{overflow-wrap:normal!important;word-break:normal!important;line-height:1.35}
+.ag-dashd .ag-muse-head p,.ag-dashd .ag-muse-sub,.ag-dashd .ag-muse-rows small,.ag-dashd .ag-muse-kv small,.ag-dashd .ag-muse-vrow small,.ag-dashd .ag-muse-attgrid small{color:#3f362a!important}
+.ag-dashd .ag-muse-seg button{color:#4c3f2c}
+.ag-dashd .ag-muse-table th{color:#4c3f2c}
+.ag-dashd .ag-muse-expirycard p{color:#3f362a}
+.ag-dashd-holiday-card h2{display:flex;align-items:center;gap:8px}
+@media(max-width:1400px){.ag-dashd-hero h2{font-size:34px!important}}
