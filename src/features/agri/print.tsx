@@ -31,6 +31,8 @@ export interface PrintDoc {
   /** For statements and lists: a ready-made table. `right` lists right-aligned column numbers. */
   table?: { head: string[]; rows: string[][]; right: number[]; foot?: string[] };
   note?: string;
+  /** Summary box under a list table: label/value rows. */
+  summary?: [string, string][];
   /** Who signs at the bottom left. Left out for plain lists. */
   receiver?: string;
   /** "Original", "Duplicate" or "Triplicate", printed under the title. */
@@ -340,7 +342,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
       {/cancelled/i.test(doc.title) && <div className="ag-sheet-cancelled-stamp" aria-hidden="true">CANCELLED</div>}
       <header className="ag-sheet-head">
         <div className="ag-sheet-shop">
-          {shop?.logo && show("printShowLogo", options?.showLogo) ? <img className="ag-sheet-logo" style={options?.logoSize ? { width: `${options.logoSize}px`, height: `${options.logoSize}px` } : undefined} src={text(shop.logo)} alt="Shop logo" /> : null}
+          {shop?.logo && show("printShowLogo", options?.showLogo) ? <img className="ag-sheet-logo" style={options?.logoSize ? { width: `${options.logoSize}px`, height: `${options.logoSize}px` } : undefined} src={text(shop.logo)} alt="Shop logo" /> : show("printShowLogo", options?.showLogo) ? <span className="ag-sheet-logo-tile" aria-hidden="true">{(text(shop?.shopName)||"Shop").split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase()}</span> : null}
           <div>
           <h1>{text(shop?.shopName) || "Your shop"}</h1>
           {show("printShowAddress") && <p>{[shop?.address, shop?.town, shop?.district, shop?.state, shop?.pin].map(text).filter(Boolean).join(", ")}</p>}
@@ -546,7 +548,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
           </thead>
           <tbody>
             {doc.table.rows.map((cells, rowIndex) => (
-              <tr key={rowIndex}>
+              <tr key={rowIndex} className={cells.some(c=>/^cancelled$/i.test(c)) ? "ag-sheet-row-cancelled" : ""}>
                 {cells.map((cell, index) => (
                   <td key={index} className={doc.table!.right.includes(index) ? "ag-r" : ""}>
                     {cell}
@@ -574,6 +576,12 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
         </p>
       )}
 
+      {doc.summary && doc.summary.length>0 && (
+        <section className="ag-sheet-summary" aria-label="Summary">
+          <h3>Summary</h3>
+          <dl>{doc.summary.map(([label,value])=>(<div key={label}><dt>{label}</dt><dd>{value}</dd></div>))}</dl>
+        </section>
+      )}
       {doc.note && <p className="ag-sheet-note">{doc.note}</p>}
       {isBill && show("printShowTerms", options?.showTerms) && (options?.terms || shop?.terms) ? <p className="ag-sheet-note">{options?.terms || text(shop?.terms)}</p> : null}
 
@@ -596,6 +604,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
           </span>
         </footer>
       )}
+      <footer className="ag-sheet-pagefoot"><span>{text(shop?.shopName) || "Shop"} · {doc.title}</span><span className="ag-sheet-pageno">Page 1</span></footer>
     </article>
   );
 }
@@ -606,7 +615,7 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
   const [size, setSize] = useState(text(cfg.printPaperSize) || text(shop?.invoiceSize) || "A5");
   const [design, setDesign] = useState(text(shop?.printDesign) || "Design 1 - Classic");
   const [showAll, setShowAll] = useState(false);
-  const [editOpen, setEditOpen] = useState(true);
+  const [editOpen, setEditOpen] = useState(false);
   const [options, setOptions] = useState<PrintOptions>({ showLogo: true, showBankQr: true, showTerms: true, showLedger: true, logoSize: "72", terms: text(shop?.terms) });
   const setOpt = (patch: Partial<PrintOptions>) => setOptions((o) => ({ ...o, ...patch }));
   const doc = docs[0];
@@ -629,6 +638,7 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
     <div className="ag-sheet-layer">
       <div className="ag-sheet-bar">
         <b>{docs.length > 1 ? `${docs.length} documents: ${docs.map((entry) => entry.number).filter(Boolean).join(", ")}` : `${doc.title}${doc.number ? ` ${doc.number}` : ""}`}</b>
+        <button className="ag-btn ag-btn-primary ag-sheet-edit-btn" onClick={() => setEditOpen((v) => !v)}>✎ Edit Print <small>Logo · QR · Bank · Phone</small></button>
         <div className="ag-segment" role="group" aria-label="Paper size">
           {SIZES.map((option) => (
             <label key={option} className={size === option ? "ag-on" : ""}>
@@ -637,16 +647,11 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
             </label>
           ))}
         </div>
-        <div className="ag-segment" role="group" aria-label="Print design">
-          {PRINT_DESIGNS.map((option) => (
-            <label key={option} className={design === option ? "ag-on" : ""}>
-              <input type="radio" name="ag-sheet-design" checked={design === option} onChange={() => setDesign(option)} />
-              {option.replace(" - ", " · ")}
-            </label>
-          ))}
-        </div>
-        <button className="ag-btn" onClick={() => setShowAll((v) => !v)}>{showAll ? "Single design" : "See all 4 designs"}</button>
-        <button className="ag-btn ag-btn-primary ag-sheet-edit-btn" onClick={() => setEditOpen((v) => !v)}>✎ Edit Print</button>
+        <label className="ag-print-design-field"><span>Print design</span>
+          <select aria-label="Print design" className="ag-print-design-select" value={design} onChange={(e) => setDesign(e.target.value)}>
+            {PRINT_DESIGNS.map((option, i) => <option key={option} value={option}>{["Classic Bordered","Clean Minimal","Professional Grey","Compact Counter"][i]}</option>)}
+          </select>
+        </label>
         {editOpen && <div className="ag-sheet-edit" aria-label="Print edit options">
           <b>Edit print — add / change here, or in Settings → Print:</b>
           {([["showLogo", "Logo"], ["showBankQr", "Bank QR"], ["showTerms", "Terms"], ["showLedger", "Previous / Current / Total"]] as const).map(([key, label]) => (

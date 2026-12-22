@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowDownRight, ChartColumn, ChartPie, Check, List, LocateFixed, Sunset, TriangleAlert, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, GripVertical, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, PartyPopper, Plus, Printer, RefreshCw, Search, ShoppingBag, Sprout, Store, ArrowUp, Sun, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
+import { ArrowDown, ArrowDownRight, ChartColumn, ChartPie, Check, List, LocateFixed, Sunset, TriangleAlert, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, GripVertical, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, PartyPopper, Plus, Printer, Search, ShoppingBag, Sprout, Store, ArrowUp, Sun, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
 import { SmallCalendar } from "./new-farmer";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, date, daysUntil, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, sum, text, todayIso, totalsOf, uid } from "./format";
@@ -169,7 +169,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const dropWidget=(target:string)=>{if(!dragWidget||dragWidget===target)return;const next=widgetOrder.filter(k=>k!==dragWidget);next.splice(next.indexOf(target),0,dragWidget);saveWidgetOrder(next);setDragWidget("")};
   const orderOf=(k:string)=>widgetOrder.indexOf(k)+1;
   const loadWeather=useCallbackPlace(place,setWeather,setWeatherStatus);
-  useEffect(()=>{loadWeather();const id=setInterval(()=>{if(!document.hidden)loadWeather(true)},60000);const onFocus=()=>loadWeather(true);const onVis=()=>{if(!document.hidden)loadWeather(true)};window.addEventListener("focus",onFocus);document.addEventListener("visibilitychange",onVis);return()=>{clearInterval(id);window.removeEventListener("focus",onFocus);document.removeEventListener("visibilitychange",onVis)}},[loadWeather]);
+  useEffect(()=>{loadWeather();const id=setInterval(()=>{if(!document.hidden)loadWeather(true)},300000);const onFocus=()=>loadWeather(true);const onVis=()=>{if(!document.hidden)loadWeather(true)};window.addEventListener("focus",onFocus);document.addEventListener("visibilitychange",onVis);return()=>{clearInterval(id);window.removeEventListener("focus",onFocus);document.removeEventListener("visibilitychange",onVis)}},[loadWeather]);
   /* Load weather from the current location: first visit (nothing saved)
      or a saved GPS choice refreshes coordinates; a manual town is kept. */
   useEffect(()=>{if(placeAutoTried.current)return;placeAutoTried.current=true;if(!initialPlace.saved||initialPlace.place.source==="gps")useMyLocation(true)},[]);
@@ -512,7 +512,6 @@ export function Dashboard({ api, go }: ScreenProps) {
               </span>}
             </span>
             <span className="ag-dashd-updated" role="timer" aria-label={`Live time ${nowIst} IST`} title={weather.updated?`Weather last refreshed ${weather.updated} IST`:"Weather loading"}><span className="ag-dashd-live-line"><i aria-hidden="true" /><b>Live</b><time>{nowIst} IST</time></span><small>{weatherStatus.kind==="loading"?"Refreshing weather…":weatherStatus.kind==="error"?"· Weather retry":`· Weather ${weather.updated || "…"}`}</small></span>
-            <button type="button" className="ag-dashd-refresh" disabled={weatherStatus.kind==="loading"} aria-busy={weatherStatus.kind==="loading"} onClick={()=>loadWeather()}><RefreshCw size={13} className={weatherStatus.kind==="loading"?"ag-spin":""} /> {weatherStatus.kind==="loading"?"Refreshing…":"Refresh"}</button>
           </div>
           <h2>{season.name.split(" ")[0]} Season in <em>Full Swing</em></h2>
           <p className="ag-dashd-hero-sub">Wheat • Gram • Mustard • Vegetables thriving — irrigation on track.</p>
