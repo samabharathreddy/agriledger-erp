@@ -5584,3 +5584,17 @@ html,body{overscroll-behavior:none}
 .ag-sales-kpis-ref .ag-split-ic-upi svg{width:18px!important;height:auto!important}
 .ag-sales-kpis-ref .ag-ref-split-chip .ag-split-ic svg{display:block!important}
 .ag-sales-kpis-ref .ag-ref-split-chip::before{display:none!important}
+
+/* Dashboard hero meta: Refresh/forecast/location no overlap — 242d9a11 */
+.ag-dashd-hero{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:16px!important;overflow:hidden!important}
+.ag-dashd-hero-main{min-width:0!important}
+.ag-dashd-hero-meta{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:8px!important;max-width:100%!important}
+.ag-dashd-live{flex:none!important;white-space:nowrap!important}
+.ag-place-wrap{flex:0 1 auto!important;min-width:0!important}
+.ag-dashd-place{max-width:270px!important;min-width:0!important}
+.ag-dashd-place-name{overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
+.ag-dashd-updated{flex:none!important;white-space:nowrap!important;font-size:12.5px!important}
+.ag-dashd-refresh{flex:none!important;white-space:nowrap!important;position:relative!important;z-index:3!important}
+.ag-dashd-hero-side{min-width:0!important;position:relative!important;z-index:1!important}
+@media(max-width:1500px){.ag-dashd-forecast{width:330px!important}.ag-dashd-place{max-width:230px!important}}
+@media(max-width:1280px){.ag-dashd-forecast{width:300px!important}.ag-dashd-updated small{display:none!important}}
