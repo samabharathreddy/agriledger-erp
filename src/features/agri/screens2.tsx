@@ -484,16 +484,22 @@ export function SalesInvoices(props: PageProps) {
         }); }}><Printer size={16} /> Print now</button>
       </>}>
       <div className="ag-print-preview">
-        <header><div><b>Sales Invoices</b><small>{label} · {visibleRows.length} invoices</small></div>
-          <div className="ag-print-totals"><span>Received <b>{money(received)}</b></span><span>Balance <b className="ag-tone-bad">{money(balance)}</b></span></div></header>
-        <table className="ag-table"><thead><tr><th>Invoice</th><th>Farmer</th><th>Village</th><th>Date</th><th>Payment</th><th className="ag-r">Amount</th><th className="ag-r">Paid</th><th className="ag-r">Balance</th><th>Status</th></tr></thead>
+        <div className="ag-print-shop"><div><b>Sri Venkateswara Agro</b><small>Sales Invoices list · {label}</small></div><span>{new Date().toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"})}</span></div>
+        <div className="ag-print-cards">
+          <span><small>INVOICES</small><b>{visibleRows.length}</b></span>
+          <span><small>TOTAL</small><b>{money(total)}</b></span>
+          <span><small>RECEIVED</small><b className="ag-tone-good">{money(received)}</b></span>
+          <span><small>BALANCE</small><b className="ag-tone-bad">{money(balance)}</b></span>
+        </div>
+        <table className="ag-table"><thead><tr><th>INVOICE</th><th>DATE</th><th>FARMER</th><th>PAYMENT</th><th className="ag-r">AMOUNT</th><th className="ag-r">PAID</th><th className="ag-r">BALANCE</th><th>STATUS</th></tr></thead>
           <tbody>{visibleRows.map((r) => (
-            <tr key={r.id} className={r.status === "Cancelled" ? "ag-print-cancelled" : ""}><td className="ag-id ag-print-inv">{text(r.no)}{r.status === "Cancelled" ? <span className="ag-print-cancelled-tag">⦸ CANCELLED</span> : null}</td><td>{text(r.customer)}</td>
-              <td><span className="ag-village"><span className="ag-village-pin"><MapPin size={11} fill="currentColor" /></span>{text(customerOf(r)?.village) || "—"}</span></td>
-              <td>{date(r.date)}</td><td>{text(r.payMode) === "UPI" ? <UpiIcon size={14} /> : text(r.payMode)}</td>
-              <td className="ag-r ag-num">{money(totalsOf(r).total)}</td><td className="ag-r ag-num">{r.status === "Cancelled" ? "—" : money(num(r.paid))}</td><td className="ag-r ag-num">{r.status === "Cancelled" ? "not due" : dueOf(r) > 0 ? money(dueOf(r)) : "₹0"}</td>
-              <td><span className={`ag-print-status ag-print-status-${text(r.status).toLowerCase()}`}>{text(r.status)}</span></td></tr>))}
-            {visibleRows.length === 0 && <tr><td colSpan={9}>No invoices in this list.</td></tr>}
+            <tr key={r.id} className={r.status === "Cancelled" ? "ag-print-cancelled" : ""}><td className="ag-id ag-print-inv">{text(r.no)}{r.status === "Cancelled" ? <span className="ag-print-cancelled-tag">⦸ CANCELLED</span> : null}</td>
+              <td className="ag-print-date">{date(r.date)}</td>
+              <td><b>{text(r.customer)}</b><span className="ag-village"><span className="ag-village-pin"><MapPin size={11} fill="currentColor" /></span>{text(customerOf(r)?.village) || "—"}</span></td>
+              <td><span className={`ag-print-pay ag-print-pay-${text(r.payMode).toLowerCase().replace(/[^a-z]/g,"")}`}>{text(r.payMode) === "UPI" ? <UpiIcon size={14} /> : text(r.payMode) || "—"}</span></td>
+              <td className="ag-r ag-num">{money(totalsOf(r).total)}</td><td className="ag-r ag-num ag-tone-good">{r.status === "Cancelled" ? "—" : money(num(r.paid))}</td><td className="ag-r ag-num">{r.status === "Cancelled" ? "not due" : dueOf(r) > 0 ? money(dueOf(r)) : "₹0"}</td>
+              <td><span className={`ag-print-status ag-print-status-${text(r.status).toLowerCase()}`}>● {text(r.status)}</span></td></tr>))}
+            {visibleRows.length === 0 && <tr><td colSpan={8}>No invoices in this list.</td></tr>}
           </tbody></table>
       </div>
     </Modal>
