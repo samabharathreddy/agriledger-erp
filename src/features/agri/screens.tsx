@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, PartyPopper, Plus, Printer, RefreshCw, Search, ShoppingBag, Sprout, Store, ArrowUp, Sun, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
+import { ArrowDownRight, Check, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, PartyPopper, Plus, Printer, RefreshCw, Search, ShoppingBag, Sprout, Store, ArrowUp, Sun, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
 import { SmallCalendar } from "./new-farmer";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, sum, text, todayIso, totalsOf, uid } from "./format";
@@ -340,8 +340,11 @@ export function Dashboard({ api, go }: ScreenProps) {
             <span className="ag-dashd-rel">
               <button className="ag-dashd-place" onClick={()=>{setPlaceOpen(!placeOpen);setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false)}}><MapPin size={14} /> {place.name} <ChevronDown size={13} /></button>
               {placeOpen && <span className="ag-dashd-pop ag-dashd-place-pop">
-                <input value={placeQuery} onChange={(e)=>setPlaceQuery(e.target.value)} placeholder="Search town / village" aria-label="Search weather place" />
-                {[{name:"Hanamkonda, Warangal",lat:18.0059,lon:79.5582},{name:"Narsampet, Warangal",lat:17.931,lon:79.894},{name:"Dharmasagar, Hanamkonda",lat:17.986,lon:79.448},{name:"Patancheru, Sangareddy",lat:17.53,lon:78.265},{name:"Mulugu, Telangana",lat:18.19,lon:79.94},...placeResults].map((p,i)=><button key={`${p.name}-${i}`} onClick={()=>{setPlace(p);setPlaceOpen(false);setPlaceQuery("")}}><b>{p.name}</b></button>)}
+                <span className="ag-place-head"><MapPin size={15}/><b>Weather location</b><small>Search any town</small></span>
+                <span className="ag-place-search"><Search size={15}/><input autoFocus value={placeQuery} onChange={(e)=>setPlaceQuery(e.target.value)} placeholder="Search town / village" aria-label="Search weather place" /></span>
+                <span className="ag-place-list">
+                {[...new Map([{name:"Hanamkonda, Warangal",lat:18.0059,lon:79.5582},{name:"Narsampet, Warangal",lat:17.931,lon:79.894},{name:"Dharmasagar, Hanamkonda",lat:17.986,lon:79.448},{name:"Patancheru, Sangareddy",lat:17.53,lon:78.265},{name:"Mulugu, Telangana",lat:18.19,lon:79.94},...placeResults].map(p=>[p.name,p])).values()].map((p)=><button key={p.name} className={p.name===place.name?"ag-place-on":""} onClick={()=>{setPlace(p);setPlaceOpen(false);setPlaceQuery("")}}><MapPin size={14}/><b>{p.name}</b>{p.name===place.name&&<Check size={15}/>}</button>)}
+                </span>
               </span>}
             </span>
             <span className="ag-dashd-updated">Live · Updated {weather.updated || "…" } IST</span>
@@ -350,9 +353,9 @@ export function Dashboard({ api, go }: ScreenProps) {
           <h2>{season.name.split(" ")[0]} Season in <em>Full Swing</em></h2>
           <p className="ag-dashd-hero-sub">Wheat • Gram • Mustard • Vegetables — check soil moisture before irrigating.</p>
           <div className="ag-dashd-weather-row">
-            <span><WxIcon code={weather.code} size={22} /><span><b>{weather.temp!==undefined?`${weather.temp.toFixed(1)}°C`:"—"}</b><small>{wxCondition(weather.code)} · Feels {weather.feels!==undefined?`${weather.feels.toFixed(1)}°C`:"—"}<br />Rain {weather.rainChance??0}% today · {(weather.rain??0).toFixed(1)} mm now</small></span></span>
-            <span><Droplets size={22} /><span><b>{weather.humidity??"—"}%</b><small>Humidity · Dew {weather.dew!==undefined?`${weather.dew.toFixed(1)}°C`:"—"}<br />Wind {wxCompass(weather.windDir)} {weather.wind?.toFixed(1)??"—"} km/h · Gusts {weather.gust?Math.round(weather.gust):"—"}</small></span></span>
-            <span><Sprout size={22} /><span><b>{weather.soil!==undefined?`${weather.soil}%`:"—"}</b><small>Soil Moisture<br />{weather.soil===undefined?"Loading":weather.soil<15?"Dry · Irrigate first":weather.soil<25?"Medium":"Good"}</small></span></span>
+            <span><WxIcon code={weather.code} size={18} /><span><b>{weather.temp!==undefined?`${weather.temp.toFixed(1)}°C`:"—"}</b><small>{wxCondition(weather.code)} · Feels {weather.feels!==undefined?`${weather.feels.toFixed(1)}°C`:"—"}<br />Rain {weather.rainChance??0}% today · {(weather.rain??0).toFixed(1)} mm now</small></span></span>
+            <span><Droplets size={18} /><span><b>{weather.humidity??"—"}%</b><small>Humidity · Dew {weather.dew!==undefined?`${weather.dew.toFixed(1)}°C`:"—"}<br />Wind {wxCompass(weather.windDir)} {weather.wind?.toFixed(1)??"—"} km/h · Gusts {weather.gust?Math.round(weather.gust):"—"}</small></span></span>
+            <span><Sprout size={18} /><span><b>{weather.soil!==undefined?`${weather.soil}%`:"—"}</b><small>Soil Moisture<br />{weather.soil===undefined?"Loading":weather.soil<15?"Dry · Irrigate first":weather.soil<25?"Medium":"Good"}</small></span></span>
           </div>
           <p className="ag-dashd-sun"><Sunrise size={15} /> Sunrise {weather.sunrise||"—"} · Sunset {weather.sunset||"—"}</p>
         </div>
@@ -362,7 +365,7 @@ export function Dashboard({ api, go }: ScreenProps) {
               <span key={f.day} className={i===0?"ag-dashd-fc-on":""}>
                 <small>{i===0?"TODAY":weekday(f.day)}</small>
                 <small>{Number(f.day.slice(8))} {["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(f.day.slice(5,7))-1]}</small>
-                <CloudSun size={19} />
+                <CloudSun size={16} />
                 <b>{weather.forecast.length?`${f.max}°/${f.min}°`:"—°"}</b>
                 <small><Umbrella size={11} /> {f.rain}%</small>
               </span>
