@@ -73,8 +73,11 @@ export function Dashboard({ api, go }: ScreenProps) {
   const [dashQuery,setDashQuery]=useState(""); const [searchOpen,setSearchOpen]=useState(false); const [calOpen,setCalOpen]=useState(false);
   const [widgetsOpen,setWidgetsOpen]=useState(false); const [bellOpen,setBellOpen]=useState(false); const [firmOpen,setFirmOpen]=useState(false);
   const [widgets,setWidgets]=useState<Record<string,boolean>>(()=>{try{return JSON.parse(window.localStorage.getItem("agriledger-dash-widgets")||"{}")}catch{return{}}});
-  const widgetOn=(k:string)=>widgets[k]!==false;
-  const toggleWidget=(k:string)=>setWidgets(w=>{const next={...w,[k]:w[k]===false};try{window.localStorage.setItem("agriledger-dash-widgets",JSON.stringify(next))}catch{}return next});
+  /* Core widgets are FIXED (always on). Remaining widgets are optional:
+     they appear only when selected in Widgets (remembered choice). */
+  const FIXED_WIDGETS=new Set(["quick","hero","kpi"]);
+  const widgetOn=(k:string)=>FIXED_WIDGETS.has(k)||widgets[k]===true;
+  const toggleWidget=(k:string)=>{if(FIXED_WIDGETS.has(k))return;setWidgets(w=>{const next={...w,[k]:w[k]!==true};try{window.localStorage.setItem("agriledger-dash-widgets",JSON.stringify(next))}catch{}return next})};
   const loadWeather=useCallbackPlace(place,setWeather);
   useEffect(()=>{loadWeather()},[loadWeather]);
   /* Escape closes every dashboard popover (Widgets, calendar, bell, firm, place). */
@@ -225,9 +228,10 @@ export function Dashboard({ api, go }: ScreenProps) {
   const dashTokens=dashQuery.toLowerCase().split(/\s+/).filter(Boolean);
   const dashMatch=(hay:string)=>{const h=hay.toLowerCase().replace(/\s+/g," ");const flat=h.replace(/\s/g,"");return dashTokens.every(t=>h.includes(t)||flat.includes(t))};
   const searchHits=dashTokens.length?[...customers.filter(c=>dashMatch(`${text(c.name)} ${text(c.village)} ${text(c.phone)}`)).slice(0,4).map(c=>({label:text(c.name),sub:`Farmer · ${text(c.village)}`,to:"customers"})),...invoices.filter(r=>dashMatch(`${text(r.no)} ${text(r.customer)}`)).slice(0,4).map(r=>({label:text(r.no),sub:`Bill · ${text(r.customer)} · ${money(totalsOf(r).total)}`,to:"sales-invoices"}))]:[];
-  const spark=(values:number[])=>{const max=Math.max(1,...values);return values.map((v,i)=>`${i*(72/Math.max(1,values.length-1))},${26-(v/max)*22}`).join(" ")};
+  const spark=(values:number[])=>{const max=Math.max(1,...values);return values.map((v,i)=>`${(3+i*(66/Math.max(1,values.length-1))).toFixed(1)},${(24-(v/max)*19).toFixed(1)}`).join(" ")};
   const last7Sales=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return sum(invoices.filter(r=>r.date===day),r=>totalsOf(r).total)});
   const last7Coll=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return sum(receipts.filter(r=>r.date===day),r=>num(r.amount))});
+  const last7Farmers=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return new Set(invoices.filter(r=>r.date===day).map(r=>text(r.customer))).size});
 
 
   const monthStart = viewDate.slice(0,8)+"01";
@@ -311,7 +315,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <button className="ag-dashd-pill ag-dashd-widgets-btn" onClick={()=>{setWidgetsOpen(!widgetsOpen);setCalOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)}}>
             <LayoutGrid size={16} /> Widgets <ChevronDown size={14} />
           </button>
-          {widgetsOpen && <div className="ag-dashd-pop ag-dashd-widgets-pop"><div className="ag-widgets-head"><b>Add Widgets</b><small>Tick a widget to show it on this dashboard. Your choice is saved.</small></div><div className="ag-widgets-list">{[["quick","Quick Actions","Collect, add farmer/product, day report"],["hero","Live Season + Weather","Season hero, forecast and advisory"],["kpi","KPI Cards (by date)","Sales, collections, farmers for the calendar date"],["amountGet","Amount to Get","Money farmers owe you — collect first"],["amountPay","Amount to Pay","Money you owe suppliers — due dates"],["season","Season Progress","Kharif vs Rabi sales and target"],["category","Category-wise Sales","Fertilizer, pesticide, seed share"],["village","Village Dues","Village-wise outstanding and map"],["expiry","Stock Expiry Timeline","Batches expiring soon"],["counter","Today's Counter Sales","Today at the counter"],["profit","Profit This Month","Sales minus purchase cost"],["efficiency","Collection Efficiency","Collected vs billed"],["aging","Credit Aging","Due age buckets"],["cashflow","Cash Flow","Next 7 days"],["balances","Cash / Bank / UPI Balance","Balances"],["gst","GST to Pay","GST collected minus paid"],["attention","Needs Attention","Alerts and actions"],["holidays","Holiday Calendar","Upcoming holidays"]].map(([k,label,hint])=><label key={k} className={widgetOn(k)?"ag-widget-on":""}><input type="checkbox" checked={widgetOn(k)} onChange={()=>toggleWidget(k)} /><span className="ag-widget-check" aria-hidden="true">{widgetOn(k)&&<Check size={17} strokeWidth={3.2}/>}</span><span><b>{label}</b><small>{hint}</small></span><em>{widgetOn(k)?"On":"Add"}</em></label>)}</div><button type="button" className="ag-widgets-done" onClick={()=>setWidgetsOpen(false)}>Done</button></div>}
+          {widgetsOpen && <div className="ag-dashd-pop ag-dashd-widgets-pop"><div className="ag-widgets-head"><b>Add Widgets</b><small>Fixed widgets always show. Tick optional widgets to add them — your choice is saved.</small></div><div className="ag-widgets-list">{[["quick","Quick Actions","Collect, add farmer/product, day report"],["hero","Live Season + Weather","Season hero, forecast and advisory"],["kpi","KPI Cards (by date)","Sales, collections, farmers for the calendar date"],["amountGet","Amount to Get","Money farmers owe you — collect first"],["amountPay","Amount to Pay","Money you owe suppliers — due dates"],["season","Season Progress","Kharif vs Rabi sales and target"],["category","Category-wise Sales","Fertilizer, pesticide, seed share"],["village","Village Dues","Village-wise outstanding and map"],["expiry","Stock Expiry Timeline","Batches expiring soon"],["counter","Today's Counter Sales","Today at the counter"],["profit","Profit This Month","Sales minus purchase cost"],["efficiency","Collection Efficiency","Collected vs billed"],["aging","Credit Aging","Due age buckets"],["cashflow","Cash Flow","Next 7 days"],["balances","Cash / Bank / UPI Balance","Balances"],["gst","GST to Pay","GST collected minus paid"],["attention","Needs Attention","Alerts and actions"],["holidays","Holiday Calendar","Upcoming holidays"]].map(([k,label,hint])=>{const fixed=FIXED_WIDGETS.has(k);return <label key={k} className={(widgetOn(k)?"ag-widget-on":"")+(fixed?" ag-widget-fixed":"")}><input type="checkbox" checked={widgetOn(k)} disabled={fixed} onChange={()=>toggleWidget(k)} /><span className="ag-widget-check" aria-hidden="true">{widgetOn(k)&&<Check size={17} strokeWidth={3.2}/>}</span><span><b>{label}</b><small>{hint}</small></span><em>{fixed?"Fixed":widgetOn(k)?"On":"Add"}</em></label>})}</div><button type="button" className="ag-widgets-done" onClick={()=>setWidgetsOpen(false)}>Done</button></div>}
         </div>
         <button className="ag-dashd-counter" onClick={()=>go("new-sale")}><Plus size={17} /> Counter Bill</button>
         <button className="ag-dashd-purchase" onClick={()=>go("purchase-bills",true)}><Truck size={17} /> Purchase Bill</button>
@@ -388,28 +392,24 @@ export function Dashboard({ api, go }: ScreenProps) {
 
       <div className="ag-dashd-kpis" style={{display:widgetOn("kpi")?undefined:"none"}}>
         <button onClick={()=>go("sales-invoices")}>
-          <span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><ShoppingBag size={19} /></span>
-          <small>TODAY COUNTER SALES</small><b>{money(daySales)}</b>
+          <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><ShoppingBag size={18} /></span><small>TODAY COUNTER SALES</small></span><b>{money(daySales)}</b>
           <span className="ag-dashd-kpi-foot"><span>{dayInvoices.length} bills · avg {money(dayInvoices.length?daySales/dayInvoices.length:0)} / bill · {dayQty} qty</span><svg viewBox="0 0 72 28" aria-hidden="true"><polyline points={spark(last7Sales)} /></svg></span>
           <em>{daySales?"Counter active today":"No sales yet today"}</em>
         </button>
         <button onClick={()=>go("receipts")}>
-          <span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Wallet size={19} /></span>
-          <small>TODAY COLLECTIONS</small><b>{money(dayCollected)}</b>
+          <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Wallet size={18} /></span><small>TODAY COLLECTIONS</small></span><b>{money(dayCollected)}</b>
           <span className="ag-dashd-kpi-foot"><span>Cash {money(dayCash)} · UPI {money(dayUpi)} · Bank {money(dayBank)}</span><svg viewBox="0 0 72 28" aria-hidden="true"><polyline points={spark(last7Coll)} /></svg></span>
           <em>{dayCollected?"Collections received":"No collections yet"}</em>
         </button>
         <button onClick={()=>go("customers")}>
-          <span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Users size={19} /></span>
-          <small>FARMERS SERVED TODAY</small><b>{dayFarmers}</b>
-          <span className="ag-dashd-kpi-foot"><span>{dayNewFarmers} new · {Math.max(0,dayFarmers-dayNewFarmers)} repeat</span></span>
+          <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Users size={18} /></span><small>FARMERS SERVED TODAY</small></span><b>{dayFarmers}</b>
+          <span className="ag-dashd-kpi-foot"><span>{dayNewFarmers} new · {Math.max(0,dayFarmers-dayNewFarmers)} repeat</span><svg viewBox="0 0 72 28" aria-hidden="true"><polyline points={spark(last7Farmers)} /></svg></span>
           <em>at the counter today</em>
         </button>
         <button onClick={()=>go("stock")}>
-          <span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Layers size={19} /></span>
-          <small>STOCK VALUE (READY)</small><b>{moneyShort(stockValue)}</b>
+          <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Layers size={18} /></span><small>STOCK VALUE (READY)</small></span><b>{moneyShort(stockValue)}</b>
           <span className="ag-dashd-kpi-foot"><span>{stockUnits} units · {products.length} products{expired.length?` · ${expired.length} expired batch${expired.length===1?"":"es"}`:""}</span></span>
-          <span className="ag-dashd-health"><i style={{width:`${healthy}%`}} /><small>{healthy}% healthy stock</small></span>
+          <span className="ag-dashd-health"><span className="ag-dashd-health-track"><i style={{width:`${healthy}%`}} /></span><small>{healthy}% healthy stock</small></span>
         </button>
       </div>
 

@@ -4391,3 +4391,35 @@ html,body{overscroll-behavior:none}
 .ag-dashd-bell em{background:#dc2626!important;color:#fff!important}
 .ag-dashd-hero{height:auto!important}
 @media(max-width:1500px){.ag-dashd-shop{flex-basis:196px!important;width:196px}.ag-dashd-shop h1{font-size:16.5px!important}}
+
+/* KPI alignment + Muse text format 2026-12-22 (Bharath).
+   Colours/format from Muse Space dashboard: headings #073b45 850,
+   body #173b36, labels #6b5d49 uppercase, subtext #5a4f3f, cream cards. */
+.ag-dashd{font-family:var(--ag-font);color:#173b36}
+.ag-dashd h1,.ag-dashd h2,.ag-dashd h3{color:#073b45;font-weight:850;letter-spacing:-.01em}
+.ag-dashd-kpis{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:12px!important;align-items:stretch!important}
+.ag-dashd-kpis>button{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:5px!important;height:100%;min-height:126px!important;padding:13px 15px 12px!important;text-align:left!important;box-sizing:border-box}
+.ag-dashd-kpi-head{display:flex;align-items:center;gap:9px;min-height:34px}
+.ag-dashd-kpi-icon{width:34px!important;height:34px!important;flex:none;display:grid;place-items:center;border-radius:50%}
+.ag-dashd-kpis>button>small,.ag-dashd-kpi-head small{margin:0!important;padding:0!important;font-size:10.5px!important;font-weight:850!important;letter-spacing:.06em!important;color:#6b5d49!important;line-height:1.3;text-transform:uppercase}
+.ag-dashd-kpis b{font-size:25px!important;line-height:1.12!important;font-weight:850!important;color:#073b45!important;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-dashd-kpi-foot{display:grid!important;grid-template-columns:minmax(0,1fr) 72px;gap:8px;align-items:center;min-height:30px;font-size:11.5px!important;line-height:1.35!important;color:#5a4f3f!important;font-weight:650}
+.ag-dashd-kpi-foot>span{min-width:0}
+.ag-dashd-kpi-foot svg{width:72px;height:28px;flex:none;overflow:visible}
+.ag-dashd-kpi-foot polyline{fill:none;stroke:#c85a32;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.ag-dashd-kpis em{align-self:flex-start;margin-top:auto;font-style:normal;background:#f5ead6;color:#6b5d49;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:800;line-height:1.35}
+.ag-dashd-health{display:flex;align-items:center;gap:8px;margin-top:auto;min-height:22px}
+.ag-dashd-health:before{display:none!important}
+.ag-dashd-health-track{flex:0 0 104px;height:8px;border-radius:999px;background:#ead9c2;overflow:hidden;display:block}
+.ag-dashd-health-track i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#e8a04c,#c85a32)}
+.ag-dashd-health small{font-size:11px!important;letter-spacing:0!important;text-transform:none!important;color:#5a4f3f!important;font-weight:750!important;white-space:nowrap}
+@media(max-width:1250px){.ag-dashd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:640px){.ag-dashd-kpis{grid-template-columns:1fr!important}}
+/* Widgets Fixed rows */
+.ag-widget-fixed{cursor:default!important}
+.ag-widget-fixed em{background:#e3f2e7!important;color:#0b7a55!important}
+.ag-widget-fixed input{cursor:default}
+.ag-dashd-kpi-head .ag-dashd-kpi-icon{position:static!important;margin:0!important}
+.ag-dashd-kpi-head small{position:static!important}
+.ag-dashd-health-track i{position:static!important;width:auto}
+.ag-dashd-kpis>button{min-height:132px!important}
