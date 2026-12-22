@@ -4963,3 +4963,58 @@ html,body{overscroll-behavior:none}
 .ag-side-foot .ag-owner-row{display:flex!important;align-items:center!important;gap:9px!important;min-height:40px!important;width:100%!important;box-sizing:border-box!important}
 .ag-side-foot .ag-theme{position:relative!important;width:100%!important}
 .ag-side-foot .ag-theme-card{width:100%!important;min-height:38px!important;box-sizing:border-box!important}
+
+/* Sales Invoices compact perfect 2026-12-22 (Bharath screenshots) */
+.ag-sales-head-d4{margin-bottom:8px!important}
+.ag-d4-left{padding:10px 14px!important;gap:8px!important}
+.ag-sales-head-d4 h1{font-size:23px!important}
+.ag-d4-icon{width:38px!important;height:38px!important}
+.ag-d4-btn{min-height:36px!important;padding:0 13px!important;font-size:13px!important}
+.ag-d4-datetime{width:168px!important;padding:9px 12px!important;gap:2px!important}
+.ag-d4-clock{width:30px!important;height:30px!important}
+.ag-d4-datetime b{font-size:14px!important;white-space:nowrap!important}
+.ag-d4-datetime>span{font-size:12px!important;white-space:nowrap!important}
+.ag-d4-live{padding:1px 9px!important;font-size:11px!important}
+.ag-sales-kpis-a,.ag-sales-kpis-ad{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+.ag-sales-kpis{gap:8px!important;margin-bottom:8px!important}
+.ag-sales-kpi{display:flex!important;gap:9px!important;align-items:flex-start!important;padding:10px 11px!important;min-height:84px!important;min-width:0!important}
+.ag-sales-kpi-icon{flex:none!important;width:34px!important;height:34px!important}
+.ag-sales-kpi-text{min-width:0!important;display:flex!important;flex-direction:column!important;gap:1px!important}
+.ag-sales-kpi-text>span{font-size:9.5px!important;line-height:1.25!important}
+.ag-sales-kpi b{font-size:19px!important;white-space:nowrap!important}
+.ag-sales-kpi small{font-size:11px!important;line-height:1.3!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+.ag-payment-split-rows{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px!important}
+.ag-payment-split-rows>span{padding:4px 6px!important;min-width:0!important}
+.ag-payment-split-rows b{font-size:12px!important;white-space:nowrap!important}
+.ag-payment-split-rows small{font-size:10px!important;display:flex!important;align-items:center!important;gap:3px!important;white-space:nowrap!important}
+.ag-sales-filterbar{display:flex!important;flex-wrap:wrap!important;gap:7px!important;align-items:center!important;padding:9px 11px!important}
+.ag-sales-filterbar .ag-grid-search{flex:1 1 220px!important;min-width:180px!important}
+.ag-sales-filterbar .ag-filter,.ag-small-cal-btn{min-height:36px!important;font-size:12.5px!important;white-space:nowrap!important}
+.ag-modes-wrap,.ag-grid-settings-wrap,.ag-small-cal-wrap{position:relative!important}
+.ag-modes-menu,.ag-grid-settings,.ag-small-cal{position:absolute!important;right:0!important;left:auto!important;top:calc(100% + 6px)!important;z-index:340!important;max-width:min(320px,calc(100vw - 24px))!important;max-height:min(420px,calc(100dvh - 120px))!important;overflow-y:auto!important;scrollbar-width:thin!important;box-sizing:border-box!important}
+.ag-modes-menu{width:260px!important;padding:6px!important}
+.ag-modes-menu button{display:flex!important;align-items:center!important;gap:9px!important;width:100%!important;min-height:38px!important;padding:6px 9px!important;font-size:13px!important;text-align:left!important}
+.ag-grid-settings{width:300px!important;padding:11px!important}
+.ag-grid-field-list{max-height:280px!important;overflow-y:auto!important;scrollbar-width:thin!important}
+.ag-grid-field-list label{display:flex!important;align-items:center!important;gap:8px!important;min-height:34px!important;font-size:13px!important}
+.ag-small-cal{width:288px!important;padding:10px!important}
+.ag-small-cal header{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:6px!important}
+.ag-small-cal header b{font-size:13.5px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+.ag-small-cal-days{display:grid!important;grid-template-columns:repeat(7,1fr)!important;gap:3px!important}
+.ag-small-cal-days button{height:32px!important;padding:0!important;font-size:12.5px!important}
+.ag-grid-scroll{overflow-x:auto!important;scrollbar-width:thin!important}
+.ag-grid-scroll::-webkit-scrollbar{height:6px!important;width:6px!important}
+.ag-grid-scroll::-webkit-scrollbar-thumb{border:0!important}
+.ag-sales-grid th,.ag-sales-grid td{padding:8px 6px!important}
+.ag-status-pill,.ag-pay-pill{white-space:nowrap!important;display:inline-flex!important;align-items:center!important;gap:4px!important}
+.ag-cell-actions,.ag-th-actions{position:sticky!important;right:0!important;background:#fff!important;z-index:2!important;box-shadow:-6px 0 10px rgb(15 23 42/.06)!important}
+.ag-th-actions{background:#eef6f2!important}
+.ag-row-actions{flex-wrap:nowrap!important}
+@media(max-width:1250px){.ag-sales-kpis-a,.ag-sales-kpis-ad{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(max-width:900px){.ag-d4-datetime{width:100%!important}}
+.ag-sales-kpis-a,.ag-sales-kpis-ad{grid-template-columns:1fr 1fr .92fr 1.38fr 1fr!important}
+.ag-payment-split-rows b{font-size:11.5px!important}
+.ag-col-invoice{width:15%!important}.ag-col-farmer{width:14%!important}.ag-col-actions{width:15%!important}
+@media(max-width:1250px){.ag-sales-kpis-a,.ag-sales-kpis-ad{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+.ag-col-farmer{width:13%!important}.ag-col-village{width:12%!important}.ag-col-payment{width:11%!important}.ag-col-date{width:9%!important}
+.ag-pay-pill{font-size:11.5px!important;padding:4px 7px!important}

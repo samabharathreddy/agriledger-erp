@@ -304,7 +304,7 @@ export function SalesInvoices(props: PageProps) {
             <span className="ag-sales-kpi-text ag-payment-split">
               <span>{k.label}</span>
               <span className="ag-payment-split-rows">
-                {split.map(s=>(
+                {split.filter(s=>s.label!=="Other"||s.value>0).map(s=>(
                   <span key={s.label} className={`ag-split-${s.tone}`}>
                     <small>{s.label}{s.label==="UPI" ? <UpiIcon size={11}/> : null}</small>
                     <b>{money(s.value)}</b>
@@ -355,7 +355,7 @@ export function SalesInvoices(props: PageProps) {
       case "village": return <span className="ag-village"><span className="ag-village-pin"><MapPin size={12} fill="currentColor"/></span>{text(customer?.village)||"—"}</span>;
       case "phone": return maskedPhone(customer?.phone)||"—";
       case "date": return <span>{date(row.date)}</span>;
-      case "payment": return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><UpiIcon size={15}/></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)||"—"}</span>;
+      case "payment": return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><UpiIcon size={15}/></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)==="Cash"?<Banknote size={13}/>:text(row.payMode)==="Card"?<CreditCard size={13}/>:text(row.payMode)==="Bank transfer"?<Landmark size={13}/>:text(row.payMode)==="Credit"?<HandCoins size={13}/>:null}{text(row.payMode)||"—"}</span>;
       case "amount": return row.status==="Cancelled" ? <s className="ag-num ag-amount-cancelled">{money(totals.total)}</s> : <b className="ag-num">{money(totals.total)}</b>;
       case "paid": return <span className="ag-num">{money(row.paid)}</span>;
       case "balance": return row.status==="Cancelled" ? <span className="ag-two ag-cancelled-balance"><s>{money(totals.total - num(row.paid))}</s><small>not due</small></span> : <span className={`ag-num ${due>0?"ag-tone-bad":""}`}>{due>0?money(due):"₹0"}</span>;
