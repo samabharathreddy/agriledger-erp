@@ -1,4 +1,4 @@
-/* AgriLedger ERP service worker v4 — kill switch.
+/* AgriLedger ERP service worker v5 — kill switch.
  * The offline-shell SW kept serving stale HTML that pointed at deleted
  * hashed CSS/JS after deploys (plain URL unstyled, cache-busted URL fine).
  * For now: no service worker at all. This version deletes every cache,
@@ -7,7 +7,7 @@
  * service worker (see src/lib/pwa.ts); reintroduce one only with
  * network-first no-store HTML/CSS/JS and a versioned cache.
  */
-const CACHE = "agriledger-shell-v4";
+const CACHE = "agriledger-shell-v5";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());

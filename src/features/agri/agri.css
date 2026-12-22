@@ -5026,3 +5026,45 @@ html,body{overscroll-behavior:none}
 .ag-sales-grid td{overflow:hidden}
 .ag-row-actions{justify-content:flex-end!important;gap:5px!important}
 .ag-row-actions button{flex:none!important}
+
+/* === Visible change 22 Dec night: Sales header clean + build stamp === */
+.ag-build-stamp{margin:6px 2px 0;padding:5px 10px;border-radius:999px;background:rgb(255 255 255/.14);color:#d9f99d;font-size:11px;font-weight:800;letter-spacing:.02em;text-align:center;border:1px solid rgb(255 255 255/.22)}
+.ag-sales-head-d4{display:block!important;background:#fffdf8!important;border:1px solid #ead9c2!important;border-radius:16px!important;overflow:visible!important}
+.ag-d4-left{padding:12px 16px!important;gap:10px!important}
+.ag-d4-actions{display:flex!important;align-items:center!important;gap:8px!important;flex-wrap:wrap!important}
+.ag-season-clean{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 10px 0 12px;background:#fff;border:1.5px solid #f0b27a;border-radius:11px;color:#ea580c;font-weight:800}
+.ag-season-clean select{appearance:none;border:0;background:transparent;font:inherit;font-size:13.5px;font-weight:800;color:#102a2e;outline:none;cursor:pointer;max-width:170px}
+.ag-wa-format-btn{height:38px;padding:0 14px;border-radius:11px;background:#e9fbe9;border:1.5px solid #86d98a;color:#067647;font-weight:800;display:inline-flex;align-items:center;gap:7px;cursor:pointer}
+.ag-d4-btn{min-height:38px!important;height:38px;padding:0 15px!important;border-radius:11px!important;font-size:13.5px!important}
+.ag-date-live-pill{margin-left:auto;display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:999px;background:#073b45;color:#fff;font-size:12.5px;white-space:nowrap}
+.ag-date-live-pill b{font-size:12.5px}
+.ag-date-live-pill .ag-d4-live{margin:0;padding:2px 9px}
+.ag-wa-format-list{display:flex;flex-direction:column;gap:8px}
+.ag-wa-format-list button{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1.5px solid #dbe7e1;border-radius:12px;background:#fff;font-weight:800;color:#102a2e;cursor:pointer;text-align:left}
+.ag-wa-format-list button.ag-on{border-color:#22c55e;background:#ecfdf3}
+.ag-wa-format-list button b{margin-left:auto;color:#067647;font-size:12px}
+.ag-wa-format-list p{color:#5a4f3f;font-size:13px;margin:4px 2px 0}
+@media(max-width:1100px){.ag-date-live-pill{margin-left:0}}
+
+/* Audit fixes: hero overlap, sales KPI/filter/name */
+.ag-dashd-meta{gap:8px!important;flex-wrap:nowrap!important}
+.ag-dashd-place{max-width:190px!important}
+.ag-dashd-live-line{max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ag-sales-filterbar{flex-wrap:wrap!important;gap:7px!important}
+.ag-grid-search{flex:1 1 220px!important;min-width:200px!important}
+.ag-farmer-cell b{white-space:normal!important}
+@media(max-width:1500px){.ag-dashd-forecast{width:360px!important}}
+
+.ag-dashd-hero-meta{max-width:100%!important;overflow:visible!important}
+.ag-dashd-refresh{flex:none!important;position:relative;z-index:2}
+.ag-dashd-hero-side{position:relative;z-index:1}
+
+/* Farmers ledger header fix */
+.ag-fl-head{display:flex!important;align-items:center!important;gap:10px!important;flex-wrap:wrap!important}
+.ag-fl-firm{min-width:210px!important;flex:none!important}
+.ag-fl-firm b,.ag-fl-shopname{white-space:normal!important;word-break:normal!important;line-height:1.15!important}
+.ag-fl-nav{display:flex!important;flex-wrap:nowrap!important;border-radius:999px!important;padding:4px!important}
+.ag-fl-nav button{white-space:nowrap!important;padding:7px 12px!important}
+.ag-fl-firmwrap{flex:none!important;width:235px!important}
+.ag-fl-firm{width:100%!important}
+.ag-fl-firmname b{overflow-wrap:normal!important;word-break:normal!important}

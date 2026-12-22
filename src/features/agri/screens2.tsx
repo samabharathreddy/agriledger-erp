@@ -116,6 +116,8 @@ export function SalesInvoices(props: PageProps) {
   const [gridSettings, setGridSettings] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [printPreview, setPrintPreview] = useState(false);
+  const [waFormatOpen, setWaFormatOpen] = useState(false);
+  const [waFormat, setWaFormat] = useState(() => { try { return localStorage.getItem("agri-wa-format") || "Photo Bill"; } catch { return "Photo Bill"; } });
   const [modesOpen, setModesOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(t); }, []);
@@ -472,6 +474,18 @@ export function SalesInvoices(props: PageProps) {
       </div>
     </Modal>
   );
+  const waFormatModal = waFormatOpen && (
+    <Modal title="WhatsApp format" onClose={() => setWaFormatOpen(false)}
+      footer={<button className="ag-btn ag-btn-primary" onClick={() => setWaFormatOpen(false)}>Done</button>}>
+      <div className="ag-wa-format-list">
+        {["Photo Bill","Text Bill","Short Summary","Due Reminder","Payment Receipt"].map(f => (
+          <button key={f} type="button" className={waFormat===f?"ag-on":""} onClick={() => { setWaFormat(f); try{localStorage.setItem("agri-wa-format",f);}catch{} }}>
+            <WhatsAppIcon size={17}/> <span>{f}</span> {waFormat===f && <b>Selected</b>}
+          </button>))}
+        <p>Selected format is used when you tap WhatsApp on a bill.</p>
+      </div>
+    </Modal>
+  );
   const pageHead = (
     <header className="ag-page-head ag-sales-head ag-sales-head-d4">
       <div className="ag-d4-left">
@@ -483,19 +497,21 @@ export function SalesInvoices(props: PageProps) {
           </div>
         </div>
         <div className="ag-d4-actions">
-          <label className="ag-d4-fy ag-d4-season"><Sprout size={17} /><span><small>Season · Rabi / Kharif</small>
-            <select aria-label="Crop season" value={seasonKey ?? ""} onChange={e=>{ const v=e.target.value; if(v==="all"){ setSeasonKey(null); setPeriod("All time"); } else if(v===""){ setSeasonKey(null); } else setSeasonKey(v); }}><option value="">{currentSeason ? `${currentSeason.name} · ${currentSeason.months}` : "Select season"} ▾</option>{seasonOptions.map(o=><option key={o.key} value={o.key}>{o.name} · {o.months}{o.key===currentSeason?.key?" (current)":""}</option>)}<option value="all">All seasons</option></select>
-          </span></label>
-          <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={() => setPrintPreview(true)}><Printer size={17} /> Print</button>
-          <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={exportCsv}><Download size={17}/> Export</button>
+          <label className="ag-season-clean"><Sprout size={15} />
+            <select aria-label="Crop season" value={seasonKey ?? ""} onChange={e=>{ const v=e.target.value; if(v==="all"){ setSeasonKey(null); setPeriod("All time"); } else if(v===""){ setSeasonKey(null); } else setSeasonKey(v); }}><option value="">{currentSeason ? `${currentSeason.name}` : "Select season"}</option>{seasonOptions.map(o=><option key={o.key} value={o.key}>{o.name}{o.key===currentSeason?.key?" (current)":""}</option>)}<option value="all">All seasons</option></select>
+            <ChevronDown size={14} />
+          </label>
+          <button className="ag-btn ag-wa-format-btn" onClick={() => setWaFormatOpen(true)}><WhatsAppIcon size={16} /> WhatsApp format</button>
+          <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={() => setPrintPreview(true)}><Printer size={16} /> Print</button>
+          <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={exportCsv}><Download size={16}/> Export</button>
           <button className="ag-btn ag-btn-primary ag-new-sale-top ag-d4-btn" onClick={() => go("new-sale")}>+ New Sale</button>
+          <span className="ag-date-live-pill" aria-label="Today date and live time">
+            <Clock3 size={14} />
+            <b>{now.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata",weekday:"short",day:"numeric",month:"short",year:"numeric"})}</b>
+            <span>{now.toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"numeric",minute:"2-digit",second:"2-digit"})} IST</span>
+            <span className="ag-d4-live"><i /> Live</span>
+          </span>
         </div>
-      </div>
-      <div className="ag-d4-datetime" aria-label="Today date and live time">
-        <span className="ag-d4-clock"><Clock3 size={18} /></span>
-        <b>{now.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata",weekday:"short",day:"numeric",month:"short",year:"numeric"})}</b>
-        <span>{now.toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"numeric",minute:"2-digit",second:"2-digit"})} · IST</span>
-        <span className="ag-d4-live"><i /> Live</span>
       </div>
     </header>
   );
@@ -554,7 +570,7 @@ export function SalesInvoices(props: PageProps) {
       );
     };
     return (<>
-      {pageHead}{above}{toolbarExtra}
+      {pageHead}{waFormatModal}{above}{toolbarExtra}
       {theme === "A" && salesGrid()}
       {theme === "B" && <section className="ag-bill-cards" aria-label="Farmer balance first">
         {balanceFirst.length === 0 ? <Empty title="No invoices">No bills match these filters.</Empty> : balanceFirst.map(billCard)}
@@ -604,7 +620,7 @@ export function SalesInvoices(props: PageProps) {
   // D lists bills as cards, A+D keeps the A table beside the D receipt.
   return (
     <>
-      {pageHead}
+      {pageHead}{waFormatModal}
       {above}
       {toolbarExtra}
       <div className={theme === "D" ? "ag-invoice-split" : "ag-invoice-combo"}>
