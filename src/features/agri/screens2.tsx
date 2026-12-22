@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, Palette, Ban, Contrast, Table2, Wheat, CloudRain, Filter, BookOpen, CheckCircle2, Trophy, Target, Users } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, Palette, Ban, Contrast, Table2, Wheat, CloudRain, LayoutDashboard, CheckCheck, Split, Timer, CircleX, Filter, BookOpen, CheckCircle2, Trophy, Target, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappBillText, whatsappLink } from "./format";
 import { NewFarmerEntry, RangeCalendar } from "./new-farmer";
@@ -57,8 +57,8 @@ const DEFAULT_INVOICE_COLUMNS: InvoiceColumn[] = ["invoice","farmer","village","
 // re-aligns existing columns — extra fields extend the table and the side
 // scrollbar moves across them.
 const INVOICE_COLUMN_WIDTHS: Record<InvoiceColumn, number> = {
-  invoice:112, farmer:155, village:115, phone:105, date:95, payment:108,
-  amount:92, paid:85, balance:98, status:122, saleType:85, items:70, gst:85, actions:175,
+  invoice:152, farmer:140, village:105, phone:105, date:114, payment:108,
+  amount:92, paid:85, balance:98, status:118, saleType:85, items:70, gst:85, actions:168,
 };
 const INVOICE_COLUMNS_KEY = "agriledger-sales-grid-columns";
 const initialsOf = (name:string) => name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase() || "?";
@@ -634,22 +634,11 @@ export function SalesInvoices(props: PageProps) {
   );
   const toolbarExtra = (
     <div className="ag-sales-filterbar ag-sales-filterbar-ref ag-sales-overview">
-      <div className="ag-overview-head">
-        <div>
-          <span className="ag-overview-eyebrow">SALES</span>
-          <h2>Sales Overview</h2>
-          <p>Filter and review invoices by payment status.</p>
-        </div>
-        <div className="ag-overview-meta">
-          <span>Showing <b>{visibleRows.length} invoices</b></span>
-          <span className="ag-overview-updated"><i /> Updated just now</span>
-        </div>
-      </div>
       <div className="ag-ref-filter-row ag-overview-status-row">
         <div className="ag-status-tabs" role="tablist" aria-label="Invoice status">
           {["All","Paid","Partial","Credit","Cancelled"].map(value=>(
             <button key={value} role="tab" aria-selected={status===value} className={`ag-tab-${value.toLowerCase()}${status===value?" ag-on":""}`} onClick={()=>setStatus(value)}>
-              {value === "All" ? <LayoutGrid size={19} /> : value === "Paid" ? <CheckCircle2 size={20} /> : value === "Partial" ? <Contrast size={20} /> : value === "Credit" ? <Clock3 size={20} /> : <Ban size={20} />}{value} <b>{statusCount(value)}</b></button>))}
+              {value === "All" ? <LayoutDashboard size={19} /> : value === "Paid" ? <CheckCheck size={20} /> : value === "Partial" ? <Split size={19} /> : value === "Credit" ? <Timer size={19} /> : <CircleX size={20} />}{value} <b>{statusCount(value)}</b></button>))}
         </div>
         {themeToggle}
         <span className="ag-grid-settings-wrap">
