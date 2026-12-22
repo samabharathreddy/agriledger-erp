@@ -4764,3 +4764,35 @@ html,body{overscroll-behavior:none}
 .ag-muse-cattop li>span>span{display:grid;min-width:0}
 .ag-muse-cattop b{color:#173b36;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ag-muse-cattop small{color:#57462c;font-weight:650;font-size:11.5px}
+
+/* Cursor freeze + bell fixed last 2026-12-22 (Bharath: still cursor
+   is not working, bell icon moved). Root causes fixed in app.tsx
+   (whole-body MutationObserver + 700ms polling removed); here:
+   confetti runs once instead of repainting forever, sticky header
+   shadow repaint removed, hero/cards paint-contained, below-fold
+   widgets skip rendering until near viewport, and the bell is
+   pinned last with margin-left:auto — celebration/long shop/long
+   location can no longer push or wrap it. */
+.ag-dashd-top{flex-wrap:nowrap!important;box-shadow:none!important;border-bottom:1px solid #ead9bd}
+.ag-dashd-shop,.ag-celebrating .ag-dashd-shop{flex:0 1 214px!important;width:214px!important;min-width:0}
+.ag-dashd-shop h1,.ag-dashd-shop p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.ag-dashd-search{flex:1 1 140px!important;min-width:0!important}
+.ag-dashd-top>.ag-dashd-rel,.ag-dashd-top>button{flex:none}
+.ag-dashd-bell-wrap{margin-left:auto!important;order:99!important;flex:none!important}
+.ag-dashd-bell{width:40px!important;height:40px!important;color:#dc2626!important}
+.ag-dashd-bell em{top:-6px!important;right:-6px!important;background:#dc2626!important}
+@media(max-width:1250px){.ag-dashd-top{flex-wrap:wrap!important}.ag-dashd-bell-wrap{margin-left:auto!important}}
+.ag-celebration-confetti i{animation-iteration-count:1!important;animation-fill-mode:forwards!important}
+.ag-dashd-hero{contain:layout paint;isolation:isolate}
+.ag-dashd-quick,.ag-dashd-kpis{contain:layout paint}
+.ag-dashd button{transition:none!important}
+.ag-dashd-quick button:hover,.ag-dashd-kpis>button:hover{transform:none!important;box-shadow:0 2px 6px rgb(120 72 20/.08)!important}
+
+/* Calendar perfect place 2026-12-22: top calendar opens directly
+   below the date pill, left edges aligned; Amount As-of calendar
+   anchored to its own field (no scroll-to-top, no random place). */
+.ag-dashd-top .ag-dashd-cal-pop{left:0!important;right:auto!important;top:calc(100% + 8px)!important;z-index:300!important}
+.ag-muse-asof.ag-dashd-rel{position:relative;display:inline-flex;align-items:center;gap:6px}
+.ag-asof-cal-pop{left:auto!important;right:0!important;top:calc(100% + 8px)!important;z-index:300!important;text-align:left}
+.ag-widget-amount{overflow:visible!important}
+@media(max-width:760px){.ag-dashd-top .ag-dashd-cal-pop{left:auto!important;right:0!important}}

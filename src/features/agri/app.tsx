@@ -242,15 +242,35 @@ export function AgriApp() {
       root.querySelectorAll<HTMLSelectElement>("select[data-dd-id]").forEach(sync);
     };
     enhance(document.body);
-    const observer = new MutationObserver(() => enhance(document.body));
+    /* Cursor-freeze fix 2026-12-22: the old observer rescanned the
+       whole body on every DOM mutation and a 700ms timer re-synced
+       every select forever — constant main-thread work while moving
+       the cursor/hovering. Now: only newly added nodes are scanned,
+       batched per animation frame, and there is no polling timer. */
+    let queued: ParentNode[] = [];
+    let raf = 0;
+    const flush = () => {
+      raf = 0;
+      const roots = queued; queued = [];
+      observer.disconnect();
+      roots.forEach((root) => enhance(root));
+      observer.observe(document.body, { childList: true, subtree: true });
+    };
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        record.addedNodes.forEach((node) => {
+          if (node instanceof HTMLElement && !node.classList.contains("ag-dd-btn") && !node.classList.contains("ag-dd-menu")) queued.push(node);
+        });
+      }
+      if (queued.length && !raf) raf = window.requestAnimationFrame(flush);
+    });
     observer.observe(document.body, { childList: true, subtree: true });
-    const timer = window.setInterval(() => document.querySelectorAll<HTMLSelectElement>("select[data-dd-id]").forEach(sync), 700);
     const onDoc = (e: MouseEvent) => { if (menu && !menu.contains(e.target as Node)) closeMenu(); };
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeMenu(); };
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
     window.addEventListener("resize", closeMenu);
-    return () => { observer.disconnect(); window.clearInterval(timer); document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); window.removeEventListener("resize", closeMenu); closeMenu(); };
+    return () => { observer.disconnect(); if (raf) window.cancelAnimationFrame(raf); document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); window.removeEventListener("resize", closeMenu); closeMenu(); };
   }, []);
 
   useEffect(()=>{if(!themeOpen)return;const down=(e:MouseEvent)=>{if(!(e.target as HTMLElement).closest(".ag-theme"))setThemeOpen(false)};const key=(e:KeyboardEvent)=>{if(e.key==="Escape")setThemeOpen(false)};document.addEventListener("mousedown",down);document.addEventListener("keydown",key);return()=>{document.removeEventListener("mousedown",down);document.removeEventListener("keydown",key)}},[themeOpen]);
