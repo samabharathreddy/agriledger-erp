@@ -316,8 +316,8 @@ export function SalesInvoices(props: PageProps) {
         <span className="ag-ref-kpi-text"><small>TOTAL SALES INVOICE AMOUNT</small><b>{money(total)}</b><em>{rows.length} invoice{rows.length===1?"":"s"} · {shownSeason?.name ?? label}</em></span>
         <span className="ag-ref-kpi-foot"><b>{collectedPct}% collected</b><em>cancelled excluded</em></span>
       </article>
-      <article className="ag-ref-kpi">
-        <span className="ag-ref-kpi-icon ag-ref-icon-teal">₹</span>
+      <article className="ag-ref-kpi ag-ref-kpi-received">
+        <span className="ag-ref-kpi-icon ag-ref-icon-blue">₹</span>
         <span className="ag-ref-kpi-text"><small>TOTAL RECEIVED</small><b>{money(received)}</b><em>{rows.length} invoice{rows.length===1?"":"s"} · {shownSeason?.name ?? ""}</em></span>
         <span className="ag-ref-kpi-foot"><span className="ag-ref-pill-green">{change !== null ? `${change >= 0 ? "↗" : "↘"} ${Math.abs(change)}% vs before` : "— vs before"}</span><span className="ag-ref-dots">·······</span></span>
       </article>
@@ -331,7 +331,7 @@ export function SalesInvoices(props: PageProps) {
         <span className="ag-ref-split-cols">
           {splitParts.map(part => (
             <span key={part.label} className="ag-ref-split-col">
-              <span className={`ag-ref-split-chip ag-split-${part.tone}`}>{part.label === "Cash" ? <Banknote size={13} /> : part.label === "UPI" ? <UpiIcon size={13} /> : part.label === "Bank" ? <Landmark size={13} /> : <Wallet size={13} />} {part.label} <em>{received ? `${(part.value / received * 100).toFixed(1)}%` : "—"}</em></span>
+              <span className={`ag-ref-split-chip ag-split-${part.tone}`}>{part.label === "Cash" ? <span className="ag-split-ic ag-split-ic-cash"><Banknote size={16} /></span> : part.label === "UPI" ? <span className="ag-split-ic ag-split-ic-upi"><UpiIcon size={17} /></span> : part.label === "Bank" ? <span className="ag-split-ic ag-split-ic-bank"><Landmark size={16} /></span> : <Wallet size={15} />} {part.label} <em>{received ? `${(part.value / received * 100).toFixed(1)}%` : "—"}</em></span>
               <b>{money(part.value)}</b>
             </span>))}
         </span>
@@ -486,14 +486,14 @@ export function SalesInvoices(props: PageProps) {
       <div className="ag-print-preview">
         <header><div><b>Sales Invoices</b><small>{label} · {visibleRows.length} invoices</small></div>
           <div className="ag-print-totals"><span>Received <b>{money(received)}</b></span><span>Balance <b className="ag-tone-bad">{money(balance)}</b></span></div></header>
-        <table className="ag-table"><thead><tr><th>Invoice</th><th>Farmer</th><th>Village</th><th>Date</th><th>Payment</th><th className="ag-r">Amount</th><th className="ag-r">Balance</th><th>Status</th></tr></thead>
+        <table className="ag-table"><thead><tr><th>Invoice</th><th>Farmer</th><th>Village</th><th>Date</th><th>Payment</th><th className="ag-r">Amount</th><th className="ag-r">Paid</th><th className="ag-r">Balance</th><th>Status</th></tr></thead>
           <tbody>{visibleRows.map((r) => (
-            <tr key={r.id}><td className="ag-id">{text(r.no)}</td><td>{text(r.customer)}</td>
+            <tr key={r.id} className={r.status === "Cancelled" ? "ag-print-cancelled" : ""}><td className="ag-id ag-print-inv">{text(r.no)}{r.status === "Cancelled" ? <span className="ag-print-cancelled-tag">⦸ CANCELLED</span> : null}</td><td>{text(r.customer)}</td>
               <td><span className="ag-village"><span className="ag-village-pin"><MapPin size={11} fill="currentColor" /></span>{text(customerOf(r)?.village) || "—"}</span></td>
               <td>{date(r.date)}</td><td>{text(r.payMode) === "UPI" ? <UpiIcon size={14} /> : text(r.payMode)}</td>
-              <td className="ag-r ag-num">{money(totalsOf(r).total)}</td><td className="ag-r ag-num">{dueOf(r) > 0 ? money(dueOf(r)) : "₹0"}</td>
-              <td>{text(r.status)}</td></tr>))}
-            {visibleRows.length === 0 && <tr><td colSpan={8}>No invoices in this list.</td></tr>}
+              <td className="ag-r ag-num">{money(totalsOf(r).total)}</td><td className="ag-r ag-num">{r.status === "Cancelled" ? "—" : money(num(r.paid))}</td><td className="ag-r ag-num">{r.status === "Cancelled" ? "not due" : dueOf(r) > 0 ? money(dueOf(r)) : "₹0"}</td>
+              <td><span className={`ag-print-status ag-print-status-${text(r.status).toLowerCase()}`}>{text(r.status)}</span></td></tr>))}
+            {visibleRows.length === 0 && <tr><td colSpan={9}>No invoices in this list.</td></tr>}
           </tbody></table>
       </div>
     </Modal>
