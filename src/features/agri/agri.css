@@ -4060,3 +4060,49 @@ html,body{overscroll-behavior:none}
 .ag-nf-cal header>button.ag-dd-btn .ag-dd-chev{flex:none;line-height:1}
 .ag-nf-cal header>button.ag-nf-cal-month{font-size:12.5px!important}
 .ag-nf-cal header>button.ag-nf-cal-year{flex:none!important;width:68px!important;min-width:68px!important;font-size:12.5px!important}
+
+/* Professional dropdowns = Muse inside design 2026-12-22.
+   One system for every panel: cream surface, warm border, 14px radius,
+   layered soft shadow, 13.5/11.5 typography, 10px row radius. */
+.ag-dd-menu,.ag-dashd-pop,.ag-menu,.ag-bl-farmer-menu,.ag-bl-plusmenu,.ag-bl-sharemenu,.ag-fl-firmmenu,.ag-il-colsmenu,.ag-il-rowmenu,.ag-modes-menu,.ag-nf-village-menu{
+ background:#fffdf8!important;border:1px solid #ead9bd!important;border-radius:14px!important;
+ box-shadow:0 22px 50px rgb(90 55 10/.22),0 4px 14px rgb(90 55 10/.10),inset 0 1px 0 #fff!important;
+ padding:8px!important;color:#173b36!important;box-sizing:border-box;
+ font-family:inherit;letter-spacing:.01em}
+.ag-dd-menu{width:min(340px,92vw)}
+.ag-dd-search,.ag-place-search{border:1.5px solid #0b5563!important;border-radius:10px!important;background:#fff!important;height:36px!important;box-sizing:border-box}
+.ag-dd-search{padding:0 11px!important;font-size:13px!important;font-weight:650;color:#173b36;outline:none!important}
+.ag-dd-search:focus{box-shadow:0 0 0 3px rgb(11 85 99/.16)!important}
+.ag-dd-search::placeholder,.ag-place-search input::placeholder{color:#a08b68;font-weight:600}
+.ag-dd-list,.ag-place-list,.ag-dashd-holiday-rows{scrollbar-width:thin;scrollbar-color:#d8c49a transparent}
+.ag-dd-list::-webkit-scrollbar,.ag-place-list::-webkit-scrollbar{width:7px}
+.ag-dd-list::-webkit-scrollbar-thumb,.ag-place-list::-webkit-scrollbar-thumb{background:#d8c49a;border-radius:99px}
+.ag-dd-option,.ag-dashd-pop>button,.ag-menu button,.ag-il-rowmenu button,.ag-modes-menu button{
+ display:flex!important;align-items:center;gap:9px;width:100%;min-height:40px!important;
+ padding:8px 10px!important;border:0!important;border-radius:10px!important;background:transparent!important;
+ font:inherit;font-size:13.5px!important;font-weight:700!important;line-height:1.3;color:#23403a!important;
+ text-align:left!important;cursor:pointer;box-sizing:border-box;transition:background .12s ease,color .12s ease}
+.ag-dd-option:hover,.ag-dashd-pop>button:hover,.ag-menu button:hover,.ag-il-rowmenu button:hover,.ag-modes-menu button:hover{background:#f5ead6!important;color:#0b5563!important}
+.ag-dd-option:focus-visible,.ag-dashd-pop>button:focus-visible{outline:2px solid #0b5563!important;outline-offset:-2px}
+.ag-dd-option.ag-dd-on{background:#dff2e4!important;color:#0b5563!important;font-weight:850!important}
+.ag-dd-option span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ag-dd-option small{display:block;font-size:11.5px;font-weight:650;color:#8a7554;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ag-dd-option b{flex:none;color:#12805c;font-size:13px}
+.ag-dashd-pop>button b{font-size:13.5px!important;line-height:1.3;color:#173b36}
+.ag-dashd-pop>button small{font-size:11.5px!important;line-height:1.3;color:#8a7554!important;font-weight:650}
+.ag-dashd-pop>b,.ag-widgets-head b{font-size:15px!important;font-weight:850;letter-spacing:-.01em;color:#173b36}
+.ag-widgets-head small{font-size:11.5px;color:#8a7554;font-weight:650}
+.ag-dashd-widgets-pop{padding:14px!important}
+.ag-dashd-cal-pop{padding:12px!important}
+.ag-dashd-place-pop{padding:8px!important;border-radius:12px!important;box-shadow:0 16px 36px rgb(90 55 10/.24),0 3px 10px rgb(90 55 10/.10)!important}
+.ag-place-list button{border-radius:9px!important;transition:background .12s ease}
+.ag-place-list button:hover{background:#f5ead6!important}
+.ag-place-list button.ag-place-on{background:#dff2e4!important}
+.ag-dd-btn{border:1px solid #e3d0ae!important;background:#fffaf0!important;border-radius:11px!important;
+ box-shadow:0 1px 2px rgb(120 72 20/.07),inset 0 1px 0 #fff!important;font-size:13px!important;font-weight:750!important;color:#173b36!important;
+ transition:border-color .12s ease,box-shadow .12s ease}
+.ag-dd-btn:hover{border-color:#0b5563!important}
+.ag-dd-btn:focus-visible{outline:2px solid #0b5563!important;outline-offset:2px}
+.ag-dd-chev{color:#c0562f!important;font-size:13px}
+.ag-menu-danger{color:#b42318!important}
+.ag-menu-divider{height:1px;background:#f0e2cb;margin:5px 4px;border:0}
