@@ -77,6 +77,34 @@ export function UpiIcon({ size = 22 }: { size?: number }) {
   );
 }
 
+/** Original cash mark: green rupee banknote. */
+export function CashIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size * 0.72} viewBox="0 0 40 29" role="img" aria-label="Cash" className="ag-cash-icon">
+      <rect x="1.5" y="2.5" width="37" height="24" rx="4" fill="#16a34a" />
+      <rect x="5" y="6" width="30" height="17" rx="2.5" fill="none" stroke="#bbf7d0" strokeWidth="1.6" />
+      <circle cx="20" cy="14.5" r="6.2" fill="#dcfce7" />
+      <text x="20" y="19" textAnchor="middle" fontFamily="Arial, Helvetica, sans-serif" fontSize="11" fontWeight="900" fill="#15803d">₹</text>
+      <circle cx="8.5" cy="9.5" r="1.4" fill="#bbf7d0" /><circle cx="31.5" cy="19.5" r="1.4" fill="#bbf7d0" />
+    </svg>
+  );
+}
+
+/** Original bank mark: blue bank building with columns. */
+export function BankIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 36 36" role="img" aria-label="Bank" className="ag-bank-icon">
+      <path d="M18 3 33 12H3Z" fill="#2563eb" />
+      <circle cx="18" cy="9" r="2" fill="#dbeafe" />
+      <rect x="5" y="14" width="4" height="12" rx="1" fill="#3b82f6" />
+      <rect x="12" y="14" width="4" height="12" rx="1" fill="#3b82f6" />
+      <rect x="20" y="14" width="4" height="12" rx="1" fill="#3b82f6" />
+      <rect x="27" y="14" width="4" height="12" rx="1" fill="#3b82f6" />
+      <rect x="3" y="28" width="30" height="3.5" rx="1.5" fill="#1d4ed8" />
+    </svg>
+  );
+}
+
 /** Original WhatsApp mark: green speech bubble with white handset. */
 export function WhatsAppIcon({ size = 18 }: { size?: number }) {
   return (
@@ -335,7 +363,7 @@ export function SalesInvoices(props: PageProps) {
         <span className="ag-ref-split-cols">
           {splitParts.map(part => (
             <span key={part.label} className="ag-ref-split-col">
-              <span className={`ag-ref-split-chip ag-split-${part.tone}`}><i className="ag-split-dot" /><span className="ag-split-label">{part.label}</span> <em>{received ? `${(part.value / received * 100).toFixed(1)}%` : "—"}</em></span>
+              <span className={`ag-ref-split-chip ag-split-${part.tone}`}><span className="ag-split-ic">{part.label === "Cash" ? <CashIcon size={20} /> : part.label === "UPI" ? <UpiIcon size={13} /> : part.label === "Bank" ? <BankIcon size={17} /> : null}</span>{part.label !== "UPI" ? <span className="ag-split-label">{part.label}</span> : null}<em>{received ? `${(part.value / received * 100).toFixed(1)}%` : "—"}</em></span>
               <b>{money(part.value)}</b>
             </span>))}
         </span>

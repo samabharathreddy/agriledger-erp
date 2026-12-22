@@ -5870,3 +5870,21 @@ tr:not(.ag-print-cancelled) .ag-print-inv{text-decoration:none!important}
 .ag-sales-kpis-ref .ag-ref-kpi-text{margin-left:min(54px,4.2cqw)!important}
 @media(max-width:1450px){.ag-sales-kpis-ref .ag-ref-kpi-text{margin-left:46px!important}.ag-sales-kpis-ref .ag-ref-kpi-foot,.ag-sales-kpis-ref .ag-ref-kpi-foot *{font-size:9px!important}}
 .ag-sales-grid-card{margin-top:-20px!important}
+
+/* Payment Split original Cash/UPI/Bank icons, no overlap — 2026-12-23 */
+.ag-sales-kpis-ref .ag-ref-split-cols{grid-template-columns:1.08fr .92fr 1fr!important;gap:7px!important}
+.ag-sales-kpis-ref .ag-ref-split-col{min-width:0!important;overflow:visible!important}
+.ag-sales-kpis-ref .ag-ref-split-chip{display:inline-flex!important;align-items:center!important;gap:4px!important;width:max-content!important;max-width:100%!important;padding:4px 7px!important;border-radius:9px!important;font-size:11.5px!important;font-weight:800!important;line-height:1!important;white-space:nowrap!important;overflow:visible!important}
+.ag-sales-kpis-ref .ag-ref-split-chip::before{display:none!important}
+.ag-sales-kpis-ref .ag-split-ic{flex:none!important;width:auto!important;min-width:0!important;height:16px!important;padding:0!important;border-radius:0!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;overflow:visible!important;background:transparent!important}
+.ag-sales-kpis-ref .ag-split-ic svg{display:block!important;flex:none!important;max-width:none!important}
+.ag-sales-kpis-ref .ag-split-label{flex:none!important;white-space:nowrap!important;color:#173f3a!important}
+.ag-sales-kpis-ref .ag-ref-split-chip em{flex:none!important;white-space:nowrap!important;font-size:11px!important;font-weight:800!important}
+.ag-sales-kpis-ref .ag-ref-split-chip.ag-split-green{background:#ecfdf5!important;border:1px solid #a7f3d0!important}
+.ag-sales-kpis-ref .ag-ref-split-chip.ag-split-violet{background:#f5f3ff!important;border:1px solid #ddd6fe!important}
+.ag-sales-kpis-ref .ag-ref-split-chip.ag-split-blue{background:#eff6ff!important;border:1px solid #bfdbfe!important}
+@media(max-width:1450px){
+ .ag-sales-kpis-ref .ag-ref-split-chip{gap:2px!important;padding:3px 4px!important;font-size:10px!important}
+ .ag-sales-kpis-ref .ag-ref-split-chip em{font-size:10px!important}
+ .ag-sales-kpis-ref .ag-split-ic{transform:scale(.88)!important;transform-origin:left center!important;margin-right:-3px!important}
+}
