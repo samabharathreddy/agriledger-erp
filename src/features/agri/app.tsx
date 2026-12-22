@@ -269,7 +269,7 @@ export function AgriApp() {
     const products = api.store.products ?? [];
     const licences = api.store.licences ?? [];
     return {
-      batches: batches.filter((b) => num(b.qty) > 0 && daysUntil(b.expiryDate) <= 60).length,
+      batches: batches.filter((b) => num(b.qty) > 0 && daysUntil(b.expiryDate) <= 30).length,
       stock: products.filter((p) => num(p.stock) <= num(p.reorder)).length,
       licences: licences.filter((l) => l.expiryDate && daysUntil(l.expiryDate) <= 60).length,
       estimates: (api.store.estimates ?? []).filter((e) => e.status === "Open").length, dues:(api.store.customers??[]).filter(c=>num(c.balance)>0).length, batches2:0,
@@ -311,7 +311,7 @@ export function AgriApp() {
               {group.modules.filter(can).map((id) => { const module=moduleById(id); const Icon=NAV_ICONS[id]||module.icon; return (
                   <button key={id} data-id={id} title={module.title} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                     <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                    <span>{SIDE_LABELS[id] || module.title}</span>{badges[id]>0&&<em style={{background:NAV_COLORS[id]||"red"}}>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
+                    <span>{SIDE_LABELS[id] || module.title}</span>{badges[id]>0&&<em style={{background:NAV_COLORS[id]||"red"}}>{badges[id]}</em>}
                   </button>);})}
             </div>))}
           <button className="ag-all-modules" aria-expanded={allOpen} onClick={()=>setAllOpen(!allOpen)}>
@@ -324,7 +324,7 @@ export function AgriApp() {
               {group.modules.filter(can).map((id)=>{const module=moduleById(id);const Icon=NAV_ICONS[id]||module.icon;return(
                 <button key={id} title={module.title} className={activeId===id?"ag-on":""} onClick={()=>go(id)}>
                   <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                  <span>{SIDE_LABELS[id]||module.title}</span>{badges[id]>0&&<em style={{background:NAV_COLORS[id]||"red"}}>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
+                  <span>{SIDE_LABELS[id]||module.title}</span>{badges[id]>0&&<em style={{background:NAV_COLORS[id]||"red"}}>{badges[id]}</em>}
                 </button>);})}
             </div>))}
         </nav>
@@ -341,7 +341,7 @@ export function AgriApp() {
             <button className="ag-icon-btn" title="Restore the sample data" aria-label="Restore the sample data" onClick={() => setConfirm({ title: "Restore the sample data?", body: "Everything you have entered in this browser is replaced by the sample shop.", action: "Restore", danger: true, onConfirm: () => { api.resetToSample(); notify("Sample data restored"); } })}><RefreshCw size={15} /></button>
           </div>
           <div className="ag-theme">
-            <button className="ag-theme-card" aria-label="Change side theme" title="Side theme" aria-expanded={themeOpen} onClick={() => setThemeOpen((open) => !open)}>
+            <button className="ag-theme-card" aria-label="Change side theme" title="Side theme" aria-expanded={themeOpen} onClick={() => { setAllOpen(false); window.dispatchEvent(new Event("ag-close-dashboard-pops")); setThemeOpen((open) => !open); }}>
               <span className="ag-theme-palette"><Palette size={14} /></span>
               <span className="ag-grow ag-theme-pill-label">Theme · {THEMES.find(t=>t.id===theme)?.label}</span>
               <span className="ag-theme-dots">{THEMES.find(t=>t.id===theme)?.dots.map(d=><i key={d} style={{background:d}}/>)}</span>

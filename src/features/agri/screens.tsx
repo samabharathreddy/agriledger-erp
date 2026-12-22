@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, CloudSun, Droplets, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, Plus, Printer, RefreshCw, Search, ShoppingBag, Sprout, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, Plus, Printer, RefreshCw, Search, ShoppingBag, Sprout, Sun, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
 import { SmallCalendar } from "./new-farmer";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, sum, text, todayIso, totalsOf, uid } from "./format";
@@ -56,6 +56,7 @@ function useCallbackPlace(place:{lat:number;lon:number},setWeather:(w:any)=>void
 }
 
 const wxCondition=(c?:number)=>c===undefined?"—":c===0?"Clear Sky":c<=2?"Partly Cloudy":c===3?"Overcast":c===45||c===48?"Fog":c>=51&&c<=57?"Drizzle":c>=61&&c<=67?"Rain":c>=80&&c<=82?"Rain Showers":c>=95?"Thunderstorm":"Cloudy";
+const WxIcon=({code,size=22}:{code?:number;size?:number})=>code===0?<Sun size={size}/>:code!==undefined&&code<=2?<CloudSun size={size}/>:code===45||code===48?<CloudFog size={size}/>:code!==undefined&&code>=95?<CloudLightning size={size}/>:code!==undefined&&code>=51?<CloudRain size={size}/>:<Cloud size={size}/>;
 const wxCompass=(d?:number)=>d===undefined?"":["N","NE","E","SE","S","SW","W","NW"][Math.round(d/45)%8];
 
 export function Dashboard({ api, go }: ScreenProps) {
@@ -78,6 +79,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   useEffect(()=>{loadWeather()},[loadWeather]);
   /* Escape closes every dashboard popover (Widgets, calendar, bell, firm, place). */
   useEffect(()=>{if(!widgetsOpen&&!calOpen&&!bellOpen&&!firmOpen&&!placeOpen)return;const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){setWidgetsOpen(false);setCalOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)}};document.addEventListener("keydown",key);return()=>document.removeEventListener("keydown",key)},[widgetsOpen,calOpen,bellOpen,firmOpen,placeOpen]);
+  useEffect(()=>{const close=()=>{setWidgetsOpen(false);setCalOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)};window.addEventListener("ag-close-dashboard-pops",close);return()=>window.removeEventListener("ag-close-dashboard-pops",close)},[]);
   useEffect(()=>{if(placeQuery.trim().length<3){setPlaceResults([]);return}const t=window.setTimeout(()=>{fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(placeQuery.trim())}&count=6&language=en&format=json`).then(r=>r.json()).then(j=>setPlaceResults((j.results??[]).map((x:any)=>({name:[x.name,x.admin2,x.admin1].filter(Boolean).join(", "),lat:x.latitude,lon:x.longitude})))).catch(()=>setPlaceResults([]))},350);return()=>window.clearTimeout(t)},[placeQuery]);
   const invoices = live(store["sales-invoices"] ?? []);
   const products = store.products ?? [];
@@ -192,7 +194,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const villagePeak = Math.max(1, ...villages.map(([, v]) => v.due));
 
   const alerts: { tone: "bad" | "warn"; label: string; to: string }[] = [];
-  licenceIssues.forEach((l) => alerts.push({ tone: daysUntil(l.expiryDate) < 0 ? "bad" : "warn", label: daysUntil(l.expiryDate) < 0 ? `${text(l.name)} expired on ${date(l.expiryDate)}` : `${text(l.name)} expires in ${daysUntil(l.expiryDate)} days`, to: "licences" }));
+  if (licenceIssues.length) alerts.push({ tone: licenceIssues.some((l) => daysUntil(l.expiryDate) < 0) ? "bad" : "warn", label: `${licenceIssues.length} licence${licenceIssues.length === 1 ? "" : "s"} due — ${text(licenceIssues[0].name)}${daysUntil(licenceIssues[0].expiryDate) < 0 ? ` expired on ${date(licenceIssues[0].expiryDate)}` : ` expires in ${daysUntil(licenceIssues[0].expiryDate)} days`}`, to: "licences" });
   if (expired.length) alerts.push({ tone: "bad", label: `${expired.length} expired ${expired.length === 1 ? "batch is" : "batches are"} still in stock`, to: "batches" });
   if (overdueBills.length) alerts.push({ tone: "bad", label: `${overdueBills.length} supplier ${overdueBills.length === 1 ? "bill is" : "bills are"} past the pay-by date`, to: "purchase-bills" });
   if (low.length) alerts.push({ tone: "warn", label: `${low.length} products at or below reorder level`, to: "products" });
@@ -288,17 +290,17 @@ export function Dashboard({ api, go }: ScreenProps) {
         </div>
         <div className="ag-dashd-search">
           <Search size={17} />
-          <input value={dashQuery} onChange={(e)=>setDashQuery(e.target.value)} onKeyDown={(e)=>{if(e.key==="Escape")setDashQuery("")}} placeholder="Search farmer, bill..." aria-label="Search farmer or bill" />
+          <input value={dashQuery} onChange={(e)=>setDashQuery(e.target.value)} onKeyDown={(e)=>{if(e.key==="Escape")setDashQuery("")}} placeholder="Search farmer / bill" aria-label="Search farmer or bill" />
           {searchHits.length>0 && <div className="ag-dashd-pop ag-dashd-search-pop">{searchHits.map((h,i)=><button key={i} onClick={()=>go(h.to)}><b>{h.label}</b><small>{h.sub}</small></button>)}</div>}
         </div>
         <div className="ag-dashd-rel">
-          <button className="ag-dashd-pill" onClick={()=>{setCalOpen(!calOpen);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false)}}>
+          <button className="ag-dashd-pill" onClick={()=>{setCalOpen(!calOpen);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)}}>
             <CalendarDays size={16} /> {weekday(viewDate)}, {Number(viewDate.slice(8))} {["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(viewDate.slice(5,7))-1]} <ChevronDown size={14} />
           </button>
           {calOpen && <div className="ag-dashd-pop ag-dashd-cal-pop"><SmallCalendar value={viewDate} max={today} onPick={(iso)=>{if(iso)setViewDate(iso);setCalOpen(false)}} /><div className="ag-dashd-holidays"><b>Upcoming holidays</b>{nextHolidays.map(([d,n])=><span key={d}><small>{date(d)}</small>{n}</span>)}</div></div>}
         </div>
         <div className="ag-dashd-rel">
-          <button className="ag-dashd-pill ag-dashd-widgets-btn" onClick={()=>{setWidgetsOpen(!widgetsOpen);setCalOpen(false);setBellOpen(false);setFirmOpen(false)}}>
+          <button className="ag-dashd-pill ag-dashd-widgets-btn" onClick={()=>{setWidgetsOpen(!widgetsOpen);setCalOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)}}>
             <LayoutGrid size={16} /> Widgets <ChevronDown size={14} />
           </button>
           {widgetsOpen && <div className="ag-dashd-pop ag-dashd-widgets-pop"><b>Add Widgets</b>{[["amount","Amount to Get / Pay"],["season","Season Progress / Crop / Village Dues"],["expiry","Expiry Watch"],["counter","Counter Sales"],["profit","Profit"],["efficiency","Collection Efficiency / Credit Aging"],["cashflow","Cash Flow"],["balances","Cash / Bank / UPI"],["gst","GST"],["holidays","Holiday Calendar"],["attention","Needs Attention"]].map(([k,label])=><label key={k}><input type="checkbox" checked={widgetOn(k)} onChange={()=>toggleWidget(k)} /> {label}</label>)}</div>}
@@ -306,13 +308,13 @@ export function Dashboard({ api, go }: ScreenProps) {
         <button className="ag-dashd-counter" onClick={()=>go("new-sale")}><Plus size={17} /> Counter Bill</button>
         <button className="ag-dashd-purchase" onClick={()=>go("purchase-bills",true)}><Truck size={17} /> Purchase Bill</button>
         <div className="ag-dashd-rel">
-          <button className="ag-dashd-pill" onClick={()=>{setFirmOpen(!firmOpen);setCalOpen(false);setWidgetsOpen(false);setBellOpen(false)}}>
+          <button className="ag-dashd-pill" onClick={()=>{setFirmOpen(!firmOpen);setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setPlaceOpen(false)}}>
             <span className="ag-dashd-firm-icon">⑂</span> Main Shop <ChevronDown size={14} />
           </button>
           {firmOpen && <div className="ag-dashd-pop"><button onClick={()=>setFirmOpen(false)}><b>Main Shop</b><small>{text(shop.shopName) || "Sri Venkateswara Agro"} ✓</small></button><button onClick={()=>go("shop")}><b>Shop Profile</b><small>Firms, logo and shop details</small></button></div>}
         </div>
         <div className="ag-dashd-rel">
-          <button className="ag-dashd-bell" aria-label="Notifications" onClick={()=>{setBellOpen(!bellOpen);setCalOpen(false);setWidgetsOpen(false);setFirmOpen(false)}}>
+          <button className="ag-dashd-bell" aria-label="Notifications" onClick={()=>{setBellOpen(!bellOpen);setCalOpen(false);setWidgetsOpen(false);setFirmOpen(false);setPlaceOpen(false)}}>
             <Bell size={19} />{alerts.length>0 && <em>{alerts.length}</em>}
           </button>
           {bellOpen && <div className="ag-dashd-pop ag-dashd-bell-pop"><b>Notifications</b>{alerts.length===0?<small>All clear</small>:alerts.slice(0,6).map(a=><button key={a.label} onClick={()=>go(a.to)}><span>{a.label}</span><small>Open</small></button>)}</div>}
@@ -327,7 +329,6 @@ export function Dashboard({ api, go }: ScreenProps) {
         <button onClick={()=>go("products",true)}>Add Product</button>
         <button onClick={()=>go("expenses",true)}>Add Expense</button>
         <button onClick={()=>go("reports")}>Day Report</button>
-        <span className="ag-dashd-quick-dot" aria-hidden="true" />
       </div>
 
       <section className="ag-dashd-hero">
@@ -335,7 +336,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <div className="ag-dashd-hero-meta">
             <span className="ag-dashd-live"><i /> LIVE SEASON <b>{season.name.split(" ")[0].toUpperCase()}</b></span>
             <span className="ag-dashd-rel">
-              <button className="ag-dashd-place" onClick={()=>setPlaceOpen(!placeOpen)}><MapPin size={14} /> {place.name} <ChevronDown size={13} /></button>
+              <button className="ag-dashd-place" onClick={()=>{setPlaceOpen(!placeOpen);setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false)}}><MapPin size={14} /> {place.name} <ChevronDown size={13} /></button>
               {placeOpen && <span className="ag-dashd-pop ag-dashd-place-pop">
                 <input value={placeQuery} onChange={(e)=>setPlaceQuery(e.target.value)} placeholder="Search town / village" aria-label="Search weather place" />
                 {[{name:"Hanamkonda, Warangal",lat:18.0059,lon:79.5582},{name:"Narsampet, Warangal",lat:17.931,lon:79.894},{name:"Dharmasagar, Hanamkonda",lat:17.986,lon:79.448},{name:"Patancheru, Sangareddy",lat:17.53,lon:78.265},{name:"Mulugu, Telangana",lat:18.19,lon:79.94},...placeResults].map((p,i)=><button key={`${p.name}-${i}`} onClick={()=>{setPlace(p);setPlaceOpen(false);setPlaceQuery("")}}><b>{p.name}</b></button>)}
@@ -347,7 +348,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <h2>{season.name.split(" ")[0]} Season in <em>Full Swing</em></h2>
           <p className="ag-dashd-hero-sub">Wheat • Gram • Mustard • Vegetables — check soil moisture before irrigating.</p>
           <div className="ag-dashd-weather-row">
-            <span><CloudSun size={22} /><span><b>{weather.temp!==undefined?`${weather.temp.toFixed(1)}°C`:"—"}</b><small>{wxCondition(weather.code)} · Feels {weather.feels!==undefined?`${weather.feels.toFixed(1)}°C`:"—"}<br />Rain {weather.rainChance??0}% today · {(weather.rain??0).toFixed(1)} mm now</small></span></span>
+            <span><WxIcon code={weather.code} size={22} /><span><b>{weather.temp!==undefined?`${weather.temp.toFixed(1)}°C`:"—"}</b><small>{wxCondition(weather.code)} · Feels {weather.feels!==undefined?`${weather.feels.toFixed(1)}°C`:"—"}<br />Rain {weather.rainChance??0}% today · {(weather.rain??0).toFixed(1)} mm now</small></span></span>
             <span><Droplets size={22} /><span><b>{weather.humidity??"—"}%</b><small>Humidity · Dew {weather.dew!==undefined?`${weather.dew.toFixed(1)}°C`:"—"}<br />Wind {wxCompass(weather.windDir)} {weather.wind?.toFixed(1)??"—"} km/h · Gusts {weather.gust?Math.round(weather.gust):"—"}</small></span></span>
             <span><Sprout size={22} /><span><b>{weather.soil!==undefined?`${weather.soil}%`:"—"}</b><small>Soil Moisture<br />{weather.soil===undefined?"Loading":weather.soil<15?"Dry · Irrigate first":weather.soil<25?"Medium":"Good"}</small></span></span>
           </div>
