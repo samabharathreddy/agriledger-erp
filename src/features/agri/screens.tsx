@@ -1,4 +1,4 @@
-import { ArrowDownRight, Check, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, PartyPopper, Plus, Printer, RefreshCw, Search, ShoppingBag, Sprout, Store, ArrowUp, Sun, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
+import { ArrowDownRight, ChartColumn, ChartPie, Check, List, LocateFixed, Sunset, TriangleAlert, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, PartyPopper, Plus, Printer, RefreshCw, Search, ShoppingBag, Sprout, Store, ArrowUp, Sun, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
 import { SmallCalendar } from "./new-farmer";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, sum, text, todayIso, totalsOf, uid } from "./format";
@@ -313,7 +313,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <button className="ag-dashd-pill" onClick={()=>{setFirmOpen(!firmOpen);setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setPlaceOpen(false)}}>
             <Store size={16} /> Main Shop <ChevronDown size={14} />
           </button>
-          {firmOpen && <div className="ag-dashd-pop"><button onClick={()=>setFirmOpen(false)}><b>Main Shop</b><small>{text(shop.shopName) || "Sri Venkateswara Agro"} ✓</small></button><button onClick={()=>go("shop")}><b>Shop Profile</b><small>Firms, logo and shop details</small></button></div>}
+          {firmOpen && <div className="ag-dashd-pop"><button onClick={()=>setFirmOpen(false)}><b>Main Shop</b><small>{text(shop.shopName) || "Sri Venkateswara Agro"} <Check size={14} strokeWidth={3} /></small></button><button onClick={()=>go("shop")}><b>Shop Profile</b><small>Firms, logo and shop details</small></button></div>}
         </div>
         <div className="ag-dashd-rel">
           <button className="ag-dashd-bell" aria-label="Notifications" onClick={()=>{setBellOpen(!bellOpen);setCalOpen(false);setWidgetsOpen(false);setFirmOpen(false);setPlaceOpen(false)}}>
@@ -340,7 +340,7 @@ export function Dashboard({ api, go }: ScreenProps) {
             <span className="ag-dashd-rel">
               <button className="ag-dashd-place" onClick={()=>{setPlaceOpen(!placeOpen);setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false)}}><MapPin size={14} /> {place.name} <ChevronDown size={13} /></button>
               {placeOpen && <span className="ag-dashd-pop ag-dashd-place-pop">
-                <button type="button" className="ag-place-gps" onClick={()=>{navigator.geolocation?.getCurrentPosition((pos)=>{setPlace({name:"My location",lat:pos.coords.latitude,lon:pos.coords.longitude});setPlaceOpen(false);setPlaceQuery("")},()=>{})}}><span className="ag-place-target" aria-hidden="true">◎</span> Use my location</button>
+                <button type="button" className="ag-place-gps" onClick={()=>{navigator.geolocation?.getCurrentPosition((pos)=>{setPlace({name:"My location",lat:pos.coords.latitude,lon:pos.coords.longitude});setPlaceOpen(false);setPlaceQuery("")},()=>{})}}><LocateFixed size={20} strokeWidth={2.2} aria-hidden="true" /> Use my location</button>
                 <span className="ag-place-search"><Search size={15}/><input autoFocus value={placeQuery} onChange={(e)=>setPlaceQuery(e.target.value)} placeholder="Search town / village..." aria-label="Search weather place" /></span>
                 {placeQuery.trim().length>=2 && <span className="ag-place-list">
                 {[...new Map([{name:"Hanamkonda, Warangal",lat:18.0059,lon:79.5582},{name:"Narsampet, Warangal",lat:17.931,lon:79.894},{name:"Dharmasagar, Hanamkonda",lat:17.986,lon:79.448},{name:"Patancheru, Sangareddy",lat:17.53,lon:78.265},{name:"Mulugu, Telangana",lat:18.19,lon:79.94},...placeResults].map(p=>[p.name,p])).values()].map((p)=><button key={p.name} className={p.name===place.name?"ag-place-on":""} onClick={()=>{setPlace(p);setPlaceOpen(false);setPlaceQuery("")}}><MapPin size={14}/><span className="ag-place-rowtext"><b>{p.name.split(",")[0]}</b><small>{p.name.split(",").slice(1).join(",").trim()||"Telangana"}</small></span>{p.name===place.name&&<Check size={15}/>}</button>)}
@@ -358,7 +358,7 @@ export function Dashboard({ api, go }: ScreenProps) {
             <span><Droplets size={18} /><span><b>{weather.humidity??"—"}%</b><small>Humidity · Dew {weather.dew!==undefined?`${weather.dew.toFixed(1)}°C`:"—"}<br />Wind {wxCompass(weather.windDir)} {weather.wind?.toFixed(1)??"—"} km/h · Gusts {weather.gust?Math.round(weather.gust):"—"}</small></span></span>
             <span><Sprout size={18} /><span><b>{weather.soil!==undefined?`${weather.soil}%`:"—"}</b><small>Soil Moisture<br />{weather.soil===undefined?"Loading":weather.soil<15?"Dry · Irrigate first":weather.soil<25?"Medium":"Good"}</small></span></span>
           </div>
-          <p className="ag-dashd-sun"><Sunrise size={15} /> Sunrise {weather.sunrise||"—"} · Sunset {weather.sunset||"—"}</p>
+          <p className="ag-dashd-sun"><Sunrise size={15} /> Sunrise {weather.sunrise||"—"} · <Sunset size={15} /> Sunset {weather.sunset||"—"}</p>
         </div>
         <div className="ag-dashd-hero-side">
           <div className="ag-dashd-forecast">
@@ -436,11 +436,11 @@ export function Dashboard({ api, go }: ScreenProps) {
             <div><small className="ag-muse-label">SALES</small><b className="ag-muse-mid">{moneyShort(seasonSales)}</b><p>of {moneyShort(seasonTarget)} target</p><small className="ag-muse-label">COLLECTED</small><b className="ag-muse-mid ag-muse-green">{moneyShort(seasonCollected)}</b><p>{seasonSales?Math.round(seasonCollected/seasonSales*100):0}% of sales · {money(seasonDue)} season bills due{cashLentDue?` + ${money(cashLentDue)} cash lent = ${money(seasonDue+cashLentDue)} total`:""}</p>
             <div className="ag-muse-pills"><span className="ag-muse-pill-red" title={`Season is ${seasonDone}% over but sales are ${seasonPct}% of target`}>▼ {Math.max(0,seasonDone-seasonPct)}% behind pace · need {money(Math.round(daysLeft?Math.max(0,(seasonTarget-seasonSales)/daysLeft):0))}/day</span><span className="ag-muse-pill-green">{daysLeft} days left</span></div></div>
           </div>
-          <ol className="ag-muse-stages">{[["Sowing","Nov"],["Vegetative","Dec-Jan · Now"],["Flowering","Feb"],["Harvest","Mar"]].map(([st,when],i)=><li key={st} className={i===1?"ag-now":i===0?"ag-done":""}><span>{i===0?"✓":i+1}</span><b>{st}</b><small>{when}</small></li>)}</ol>
+          <ol className="ag-muse-stages">{[["Sowing","Nov"],["Vegetative","Dec-Jan · Now"],["Flowering","Feb"],["Harvest","Mar"]].map(([st,when],i)=><li key={st} className={i===1?"ag-now":i===0?"ag-done":""}><span>{i===0?<Check size={13} strokeWidth={3.2}/>:i+1}</span><b>{st}</b><small>{when}</small></li>)}</ol>
           <div className="ag-muse-next"><div><small>NEXT ACTION</small><p>Vegetative stage — push Urea top-dress and collect {money(seasonDue+cashLentDue)} total due.</p></div><button className="ag-muse-outline" onClick={()=>go("dues")}>Collect Dues <ArrowRight size={14}/></button></div>
         </section>
         <section className="ag-muse-card">
-          <div className="ag-muse-head"><div><h2>Category-wise Sales</h2><p>This season (Rabi) · {moneyShort(seasonSales)}</p></div><div className="ag-muse-seg ag-muse-iconseg">{(["donut","bars","trend","top"] as const).map((v,i)=><button key={v} className={cropView===v?"ag-on":""} onClick={()=>setCropView(v)} aria-label={v}>{["◔","▥","↗","☰"][i]}</button>)}</div></div>
+          <div className="ag-muse-head"><div><h2>Category-wise Sales</h2><p>This season (Rabi) · {moneyShort(seasonSales)}</p></div><div className="ag-muse-seg ag-muse-iconseg">{(["donut","bars","trend","top"] as const).map((v,i)=><button key={v} className={cropView===v?"ag-on":""} onClick={()=>setCropView(v)} aria-label={v}>{[<ChartPie key="d" size={15}/>,<ChartColumn key="b" size={15}/>,<TrendingUp key="t" size={15}/>,<List key="l" size={15}/>][i]}</button>)}</div></div>
           <div className="ag-muse-cropbody">
             <div className="ag-muse-donut" style={{background:`conic-gradient(${donut})`}}><span><b>{moneyShort(catSum)}</b><small>Total Sales</small></span></div>
             <ul className="ag-muse-croplist">{catRows.map((r,i)=><li key={r.cat}><span><i style={{background:catVars[i%4]}}/><b>{r.cat}</b></span><span><b>{catSum?Math.round(r.value/catSum*100):0}%</b> {moneyShort(r.value)}</span></li>)}</ul>
@@ -516,7 +516,7 @@ export function Dashboard({ api, go }: ScreenProps) {
 
       <section className="ag-muse-card ag-muse-attention" style={{display:widgetOn("attention")?undefined:"none"}}>
         <div className="ag-muse-head"><div><h2>Needs Attention</h2><p>Low stock, expiry, licences and dues — tap any item to act</p></div><span className="ag-muse-count">{attentionItems.length}</span></div>
-        <div className="ag-muse-attgrid">{attentionItems.map(a=><button key={a.label} onClick={()=>go(a.to)}><span className="ag-muse-warn">⚠</span><span><b>{a.label}</b><small>{a.sub}</small></span><ArrowRight size={16}/></button>)}</div>
+        <div className="ag-muse-attgrid">{attentionItems.map(a=><button key={a.label} onClick={()=>go(a.to)}><span className="ag-muse-warn"><TriangleAlert size={17}/></span><span><b>{a.label}</b><small>{a.sub}</small></span><ArrowRight size={16}/></button>)}</div>
       </section>
       <section className="ag-card ag-dashd-holiday-card" style={{display:widgetOn("holidays")?undefined:"none"}}>
         <header className="ag-card-head"><h2><PartyPopper size={17} /> Holiday Calendar</h2><span className="ag-count">{nextHolidays.length}</span></header>

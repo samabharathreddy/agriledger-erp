@@ -1,4 +1,4 @@
-import { Ban, ChartColumn, Check, ChevronDown, Clock, Home, Info, Lock, MapPin, Menu, Package, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, ShoppingCart, Sprout, Trash2, TriangleAlert, Truck, Users, X } from "lucide-react";
+import { Ban, ChartColumn, Check, ChevronDown, Clock, Home, Info, Lock, MapPin, Menu, Package, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, Settings as SettingsIcon, ShoppingCart, Sprout, Store, Trash2, TriangleAlert, Truck, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { daysUntil, num, stampText, text } from "./format";
 import { moduleById } from "./modules";
@@ -65,7 +65,7 @@ const ALL_MODULE_GROUPS=[
 const SIDE_LABELS:Record<string,string>={dashboard:"Dashboard","sales-invoices":"Counter Sales",customers:"Farmers Ledger",dues:"Village Dues",stock:"Inventory / Stock","purchase-bills":"Purchase & Suppliers",batches:"Expiry Watch",reports:"Reports",shop:"Shop Profile",settings:"Settings","new-sale":"Sale Bill","e-invoices":"G-Invoice","whatsapp-queue":"WhatsApp","customers2":""};
 const NAV_COLORS:Record<string,string>={dashboard:"teal","sales-invoices":"teal",customers:"teal",dues:"teal",stock:"darkorange","purchase-bills":"darkorange",batches:"darkorange",reports:"purple",shop:"purple",settings:"slategray"};
 /* Sidebar icons exactly as the Muse photo, whatever the module icon is. */
-const NAV_ICONS:Record<string,typeof Home>={dashboard:Home,"sales-invoices":ShoppingCart,customers:Users,dues:MapPin,stock:Package,"purchase-bills":Truck,batches:Clock,reports:ChartColumn};
+const NAV_ICONS:Record<string,typeof Home>={dashboard:Home,"sales-invoices":ShoppingCart,customers:Users,dues:MapPin,stock:Package,"purchase-bills":Truck,batches:Clock,reports:ChartColumn,shop:Store,settings:SettingsIcon};
 
 interface Confirm {
   title: string;

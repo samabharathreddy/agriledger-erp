@@ -4153,3 +4153,11 @@ html,body{overscroll-behavior:none}
 .ag-dashd-pop.ag-dashd-widgets-pop label em{flex:0 0 auto!important}
 .ag-dashd-pop.ag-dashd-widgets-pop .ag-widgets-done{position:sticky!important;bottom:0!important;z-index:2!important;width:100%!important;min-height:44px!important;margin:10px 0 0!important;border-radius:10px 10px 0 0!important;background:linear-gradient(135deg,#f97316,#ea580c)!important;color:#fff!important;font-weight:850!important;box-shadow:0 -8px 18px rgb(255 253 247/.9)!important}
 @media(max-width:900px){.ag-dashd-pop.ag-dashd-widgets-pop{width:min(430px,92vw)!important;min-width:0!important}}
+
+/* Icons match Muse 2026-12-22: LocateFixed target, Lucide everywhere */
+.ag-place-gps svg{flex:none!important;color:#fff!important}
+.ag-muse-iconseg button{display:grid!important;place-items:center!important}
+.ag-muse-warn{display:grid!important;place-items:center!important}
+.ag-dashd-pop small svg{vertical-align:-2px}
+.ag-muse-stages li>span{display:grid;place-items:center}
+.ag-dashd-sun svg{vertical-align:-3px}
