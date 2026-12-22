@@ -4300,3 +4300,8 @@ html,body{overscroll-behavior:none}
  .ag-dashd-sun{font-size:16px!important}
  .ag-dashd-forecast b{font-size:14.5px!important}
 }
+
+/* Widgets fix 2026-12-22: toggled-off widgets must actually hide.
+   Component rules use display:grid!important, which overrode the inline
+   display:none from the widget toggle, so rows stored but never hid. */
+.ag-dashd [style*="display: none"]{display:none!important}

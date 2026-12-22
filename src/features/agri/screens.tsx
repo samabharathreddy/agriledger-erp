@@ -80,7 +80,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   /* Escape closes every dashboard popover (Widgets, calendar, bell, firm, place). */
   useEffect(()=>{if(!widgetsOpen&&!calOpen&&!bellOpen&&!firmOpen&&!placeOpen)return;const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){setWidgetsOpen(false);setCalOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)}};document.addEventListener("keydown",key);return()=>document.removeEventListener("keydown",key)},[widgetsOpen,calOpen,bellOpen,firmOpen,placeOpen]);
   useEffect(()=>{const close=()=>{setWidgetsOpen(false);setCalOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)};window.addEventListener("ag-close-dashboard-pops",close);return()=>window.removeEventListener("ag-close-dashboard-pops",close)},[]);
-  useEffect(()=>{if(!calOpen)return;const down=(e:MouseEvent)=>{const t=e.target as HTMLElement;if(!t.closest(".ag-dashd-cal-pop")&&!t.closest(".ag-dd-menu")&&!t.closest("[data-cal-trigger]"))setCalOpen(false)};document.addEventListener("mousedown",down);return()=>document.removeEventListener("mousedown",down)},[calOpen]);
+  useEffect(()=>{if(!calOpen&&!widgetsOpen)return;const down=(e:MouseEvent)=>{const t=e.target as HTMLElement;if(calOpen&&!t.closest(".ag-dashd-cal-pop")&&!t.closest(".ag-dd-menu")&&!t.closest("[data-cal-trigger]"))setCalOpen(false);if(widgetsOpen&&!t.closest(".ag-dashd-widgets-pop")&&!t.closest(".ag-dashd-widgets-btn"))setWidgetsOpen(false)};document.addEventListener("mousedown",down);return()=>document.removeEventListener("mousedown",down)},[calOpen,widgetsOpen]);
   useEffect(()=>{if(placeQuery.trim().length<3){setPlaceResults([]);return}const t=window.setTimeout(()=>{fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(placeQuery.trim())}&count=6&language=en&format=json`).then(r=>r.json()).then(j=>setPlaceResults((j.results??[]).map((x:any)=>({name:[x.name,x.admin2,x.admin1].filter(Boolean).join(", "),lat:x.latitude,lon:x.longitude})))).catch(()=>setPlaceResults([]))},350);return()=>window.clearTimeout(t)},[placeQuery]);
   const invoices = live(store["sales-invoices"] ?? []);
   const products = store.products ?? [];
@@ -430,8 +430,8 @@ export function Dashboard({ api, go }: ScreenProps) {
         </section>
       </div>
 
-      <div className="ag-muse-two" style={{display:widgetOn("season")?undefined:"none"}}>
-        <section className="ag-muse-card">
+      <div className="ag-muse-two" style={{display:(widgetOn("season")||widgetOn("category"))?undefined:"none"}}>
+        <section className="ag-muse-card" style={{display:widgetOn("season")?undefined:"none"}}>
           <div className="ag-muse-head"><div><h2>Season Progress</h2><p>{season.name.replace("–","-")} · 1 Nov – 31 Mar</p></div><div className="ag-muse-seg ag-muse-seasonseg"><button>Kharif 2026</button><button className="ag-on">{season.name.replace("–","-")}</button></div></div>
           <div className="ag-muse-seasonbody">
             <div className="ag-muse-ring" style={{background:`conic-gradient(var(--ag-season-teal) ${seasonPct}%,var(--ag-line) 0)`}}><span><b>{seasonPct}%</b><small>of target</small></span></div>
@@ -441,7 +441,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <ol className="ag-muse-stages">{[["Sowing","Nov"],["Vegetative","Dec-Jan · Now"],["Flowering","Feb"],["Harvest","Mar"]].map(([st,when],i)=><li key={st} className={i===1?"ag-now":i===0?"ag-done":""}><span>{i===0?<Check size={13} strokeWidth={3.2}/>:i+1}</span><b>{st}</b><small>{when}</small></li>)}</ol>
           <div className="ag-muse-next"><div><small>NEXT ACTION</small><p>Vegetative stage — push Urea top-dress and collect {money(seasonDue+cashLentDue)} total due.</p></div><button className="ag-muse-outline" onClick={()=>go("dues")}>Collect Dues <ArrowRight size={14}/></button></div>
         </section>
-        <section className="ag-muse-card">
+        <section className="ag-muse-card" style={{display:widgetOn("category")?undefined:"none"}}>
           <div className="ag-muse-head"><div><h2>Category-wise Sales</h2><p>This season (Rabi) · {moneyShort(seasonSales)}</p></div><div className="ag-muse-seg ag-muse-iconseg">{(["donut","bars","trend","top"] as const).map((v,i)=><button key={v} className={cropView===v?"ag-on":""} onClick={()=>setCropView(v)} aria-label={v}>{[<ChartPie key="d" size={15}/>,<ChartColumn key="b" size={15}/>,<TrendingUp key="t" size={15}/>,<List key="l" size={15}/>][i]}</button>)}</div></div>
           <div className="ag-muse-cropbody">
             <div className="ag-muse-donut" style={{background:`conic-gradient(${donut})`}}><span><b>{moneyShort(catSum)}</b><small>Total Sales</small></span></div>
