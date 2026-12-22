@@ -1,4 +1,4 @@
-import { Ban, ChartColumn, Check, ChevronDown, Clock, Home, Info, Lock, MapPin, Menu, Package, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, Settings as SettingsIcon, ShoppingCart, Sprout, Store, Trash2, TriangleAlert, Truck, Users, X } from "lucide-react";
+import { ArrowLeftRight, BadgeCheck, Banknote, BookOpenText, Building2, Calculator, ClipboardList, FileCheck, FileSpreadsheet, HandCoins, MessageCircle, PackageCheck, PackageMinus, PackagePlus, Percent, ReceiptIndianRupee, ReceiptText, SlidersHorizontal, Tags, Undo2, UserCog, Wallet, Ban, ChartColumn, Check, ChevronDown, Clock, Home, Info, Lock, MapPin, Menu, Package, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, Settings as SettingsIcon, ShoppingCart, Sprout, Store, Trash2, TriangleAlert, Truck, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { daysUntil, num, stampText, text } from "./format";
 import { moduleById } from "./modules";
@@ -63,9 +63,9 @@ const ALL_MODULE_GROUPS=[
  {label:"MORE SETUP",modules:["users","brands","tax-rates","tax-settings"]},
 ];
 const SIDE_LABELS:Record<string,string>={dashboard:"Dashboard","sales-invoices":"Counter Sales",customers:"Farmers Ledger",dues:"Village Dues",stock:"Inventory / Stock","purchase-bills":"Purchase & Suppliers",batches:"Expiry Watch",reports:"Reports",shop:"Shop Profile",settings:"Settings","new-sale":"Sale Bill","e-invoices":"G-Invoice","whatsapp-queue":"WhatsApp","customers2":""};
-const NAV_COLORS:Record<string,string>={dashboard:"darkcyan","sales-invoices":"orangered",customers:"mediumseagreen",dues:"crimson",stock:"royalblue","purchase-bills":"blueviolet",batches:"darkorange",reports:"blueviolet",shop:"mediumseagreen",settings:"slategray"};
+const NAV_COLORS:Record<string,string>={dashboard:"darkcyan","sales-invoices":"orangered",customers:"mediumseagreen",dues:"crimson",stock:"royalblue","purchase-bills":"blueviolet",batches:"darkorange",reports:"blueviolet",shop:"mediumseagreen",settings:"blueviolet","new-sale":"darkorange",estimates:"steelblue","sales-returns":"indianred",receipts:"seagreen",products:"royalblue","purchase-orders":"mediumpurple","goods-receipts":"teal","purchase-returns":"sienna",suppliers:"slateblue","stock-adjustments":"darkgoldenrod","cash-advances":"forestgreen",season:"limegreen","supplier-payments":"mediumvioletred",expenses:"tomato",cashbook:"darkcyan","whatsapp-queue":"limegreen","e-invoices":"dodgerblue",licences:"darkgoldenrod",gst:"crimson",users:"mediumslateblue",brands:"darkmagenta","tax-rates":"chocolate","tax-settings":"darkcyan"};
 /* Sidebar icons exactly as the Muse photo, whatever the module icon is. */
-const NAV_ICONS:Record<string,typeof Home>={dashboard:Home,"sales-invoices":ShoppingCart,customers:Users,dues:MapPin,stock:Package,"purchase-bills":Truck,batches:Clock,reports:ChartColumn,shop:Store,settings:SettingsIcon};
+const NAV_ICONS:Record<string,typeof Home>={dashboard:Home,"sales-invoices":ShoppingCart,customers:Users,dues:MapPin,stock:Package,"purchase-bills":Truck,batches:Clock,reports:ChartColumn,shop:Store,settings:SettingsIcon,"new-sale":ReceiptText,estimates:FileSpreadsheet,"sales-returns":Undo2,receipts:HandCoins,products:PackagePlus,"purchase-orders":ClipboardList,"goods-receipts":PackageCheck,"purchase-returns":PackageMinus,suppliers:Building2,"stock-adjustments":ArrowLeftRight,"cash-advances":Banknote,season:Sprout,"supplier-payments":Wallet,expenses:ReceiptIndianRupee,cashbook:BookOpenText,"whatsapp-queue":MessageCircle,"e-invoices":FileCheck,licences:BadgeCheck,gst:Percent,users:UserCog,brands:Tags,"tax-rates":Calculator,"tax-settings":SlidersHorizontal};
 
 interface Confirm {
   title: string;
@@ -370,7 +370,7 @@ export function AgriApp() {
             <Lock size={15} className="ag-owner-icon" />
             <button className="ag-icon-btn" title="Restore the sample data" aria-label="Restore the sample data" onClick={() => setConfirm({ title: "Restore the sample data?", body: "Everything you have entered in this browser is replaced by the sample shop.", action: "Restore", danger: true, onConfirm: () => { api.resetToSample(); notify("Sample data restored"); } })}><RefreshCw size={15} /></button>
           </div>
-          <div className="ag-build-stamp" title="App version">Build 23 Dec · 1:36 AM IST</div>
+          <div className="ag-build-stamp" title="App version">Build 23 Dec · 1:42 AM IST</div>
           <div className="ag-theme">
             <button className="ag-theme-card" aria-label="Change side theme" title="Side theme" aria-expanded={themeOpen} onClick={() => { setAllOpen(false); window.dispatchEvent(new Event("ag-close-dashboard-pops")); setThemeOpen((open) => !open); }}>
               <span className="ag-theme-palette"><Palette size={14} /></span>

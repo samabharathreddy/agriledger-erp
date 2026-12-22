@@ -145,7 +145,6 @@ export function SalesInvoices(props: PageProps) {
   });
   const [gridSettings, setGridSettings] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const [calFlip, setCalFlip] = useState(false);
   const [printPreview, setPrintPreview] = useState(false);
   const [waFormatOpen, setWaFormatOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("wa") === "1");
   const [waFormat, setWaFormat] = useState(() => { try { const saved=localStorage.getItem("agri-wa-format")||""; return ["Photo Bill","Tax Invoice PDF","Ledger Bill","Compact Receipt","Message Only"].includes(saved)?saved:"Compact Receipt"; } catch { return "Compact Receipt"; } });
@@ -507,11 +506,11 @@ export function SalesInvoices(props: PageProps) {
   };
   const smallCalendar = (
     <span className="ag-small-cal-wrap">
-      <button type="button" className="ag-small-cal-btn" aria-label="Choose dates" onClick={(e) => { closeSalesDropdowns("calendar"); setCalFlip(e.currentTarget.getBoundingClientRect().bottom + 440 > window.innerHeight); setCalendarOpen((v) => !v); }}>
+      <button type="button" className="ag-small-cal-btn" aria-label="Choose dates" onClick={(e) => { closeSalesDropdowns("calendar"); setCalendarOpen((v) => !v); }}>
         <CalendarDays size={16} /> {seasonKey && shownSeason ? shownSeason.name : `${date(from)} – ${date(to)}`} <ChevronDown size={14} />
       </button>
       {calendarOpen && (
-        <div className={`ag-small-cal ag-ref-cal${calFlip ? " ag-cal-flip" : ""}`} role="dialog" aria-label="Choose dates">
+        <div className="ag-small-cal ag-ref-cal" role="dialog" aria-label="Choose dates">
           <div className="ag-ref-cal-presets">{["Today","Yesterday","This week","This month","Last month","Last 30 days","This year","All time","Custom"].map(x=><button key={x} type="button" className={period===x&&!seasonKey?"ag-on":""} onClick={()=>{setSeasonKey(null);setPeriod(x);if(x!=="Custom")setCalendarOpen(false);}}>{x}</button>)}</div>
           <header>
             <button type="button" aria-label="Previous year" onClick={() => shiftMonth(-12)}>«</button>

@@ -5951,3 +5951,13 @@ tr:not(.ag-print-cancelled) .ag-print-inv{text-decoration:none!important}
 .ag-dd-option.ag-dd-on{background:#e6f6ec!important;border-color:#a7e8c3!important;color:#173f3a!important}
 .ag-dd-option b{flex:none!important;width:26px!important;height:26px!important;display:grid!important;place-items:center!important;border-radius:50%!important;background:#059669!important;color:#fff!important;font-size:14px!important}
 .ag-dd-foot{margin-top:8px!important;padding:10px 6px 4px!important;border-top:1px solid #f1e7d7!important;text-align:center!important;font-size:12.5px!important;font-weight:650!important;color:#8a7554!important}
+
+/* Filters size enough 5a1f2f0f + calendar anchored below button — 2026-12-23 */
+.ag-filters-panel{width:min(620px,92vw)!important;max-width:min(620px,92vw)!important;max-height:calc(100dvh - 140px)!important;overflow-y:auto!important}
+.ag-small-cal-wrap{position:relative!important}
+.ag-small-cal.ag-ref-cal{position:absolute!important;left:0!important;right:auto!important;top:calc(100% + 8px)!important;bottom:auto!important;z-index:120!important}
+
+/* All dropdown placement nicely anchored — 2026-12-23 */
+.ag-modes-menu,.ag-grid-settings,.ag-filters-panel,.ag-view-panel,.ag-season-panel,.ag-small-cal.ag-ref-cal{top:calc(100% + 8px)!important}
+.ag-modes-menu,.ag-grid-settings,.ag-filters-panel,.ag-view-panel{right:0!important;left:auto!important}
+.ag-season-panel,.ag-small-cal.ag-ref-cal{left:0!important;right:auto!important}
