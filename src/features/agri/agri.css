@@ -4139,3 +4139,17 @@ html,body{overscroll-behavior:none}
 .ag-place-chips button.ag-place-chip-on{background:#c85a32!important;border-color:#c85a32!important;color:#fff!important}
 .ag-place-list{margin-top:10px!important;max-height:220px!important}
 @media(max-width:900px){.ag-dashd-widgets-pop{width:min(430px,92vw)!important;min-width:0!important}.ag-dashd-place-pop{width:min(460px,calc(100vw - 32px))!important;min-width:0!important}}
+
+/* Widgets regression fix 2026-12-22: photo-exact, small checkbox (not green bar), no truncation.
+   Root cause: earlier `.ag-dashd-widgets-pop label>span{flex:1}` outranked `.ag-widget-check{flex:none}`,
+   stretching the green check span across the row. These selectors outrank it. */
+.ag-dashd-pop.ag-dashd-widgets-pop{width:430px!important;min-width:430px!important;max-width:min(430px,92vw)!important;box-sizing:border-box!important;overflow-y:auto!important;overflow-x:hidden!important;padding:18px 14px 0 20px!important}
+.ag-dashd-pop.ag-dashd-widgets-pop .ag-widgets-head small{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.35!important}
+.ag-dashd-pop.ag-dashd-widgets-pop label{position:relative!important;display:flex!important;align-items:center!important;gap:14px!important;min-height:66px!important;box-sizing:border-box!important}
+.ag-dashd-pop.ag-dashd-widgets-pop label>span.ag-widget-check{flex:0 0 28px!important;width:28px!important;min-width:28px!important;max-width:28px!important;height:28px!important;min-height:28px!important;max-height:28px!important;padding:0!important;border-radius:7px!important;box-sizing:border-box!important;display:grid!important;place-items:center!important}
+.ag-dashd-pop.ag-dashd-widgets-pop label>span.ag-widget-check svg{width:17px!important;height:17px!important;flex:none!important}
+.ag-dashd-pop.ag-dashd-widgets-pop label>span:not(.ag-widget-check){flex:1 1 auto!important;min-width:0!important;display:grid!important;gap:2px!important;text-align:left!important}
+.ag-dashd-pop.ag-dashd-widgets-pop label b,.ag-dashd-pop.ag-dashd-widgets-pop label small{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:break-word!important}
+.ag-dashd-pop.ag-dashd-widgets-pop label em{flex:0 0 auto!important}
+.ag-dashd-pop.ag-dashd-widgets-pop .ag-widgets-done{position:sticky!important;bottom:0!important;z-index:2!important;width:100%!important;min-height:44px!important;margin:10px 0 0!important;border-radius:10px 10px 0 0!important;background:linear-gradient(135deg,#f97316,#ea580c)!important;color:#fff!important;font-weight:850!important;box-shadow:0 -8px 18px rgb(255 253 247/.9)!important}
+@media(max-width:900px){.ag-dashd-pop.ag-dashd-widgets-pop{width:min(430px,92vw)!important;min-width:0!important}}
