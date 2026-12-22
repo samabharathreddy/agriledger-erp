@@ -4861,3 +4861,25 @@ html,body{overscroll-behavior:none}
 .ag-dashd-bell-pop>button span{font-size:13px;font-weight:700;color:#2f2618;line-height:1.35}
 .ag-dashd-bell-pop>button small{flex:none;font-size:11px;font-weight:900;color:#dc2626!important}
 .ag-dashd-bell-pop>small{display:block;padding:4px 10px 10px;color:#6b5a44;font-weight:650}
+
+/* Bell inside + cursor/scroll dead-end fix 2026-12-22 (Bharath:
+   bell UI outside little bit, cursor went dead end going smooth
+   and comes up not functioning). Causes: inner widget scrollers
+   used overscroll-behavior:contain so the wheel got trapped at
+   their end and the page stopped moving; content-visibility
+   widgets changed height while scrolling up (jump/dead feel);
+   paint containment clipped/repainted hero cards; bell badge
+   sat outside the button. Fixes: wheel chains to page at inner
+   ends, widgets always rendered at real height, no containment,
+   bell + badge + panel fully inside with right-edge margin. */
+.ag-dashd .ag-widget{content-visibility:visible!important;contain-intrinsic-size:none!important}
+.ag-dashd-hero,.ag-dashd-quick,.ag-dashd-kpis{contain:none!important}
+.ag-content{scroll-behavior:auto!important;overscroll-behavior:auto!important;-webkit-overflow-scrolling:touch}
+.ag-dashd .ag-muse-rows,.ag-dashd .ag-muse-villagerows,.ag-dashd .ag-muse-expirygrid,.ag-dashd .ag-muse-tablewrap,.ag-dashd .ag-muse-attgrid,.ag-dashd .ag-dashd-holiday-list,.ag-dashd .ag-dd-list,.ag-dashd .ag-place-list{overscroll-behavior:auto!important}
+.ag-side nav{overscroll-behavior:auto!important;scroll-behavior:auto!important}
+.ag-dashd-top{padding-right:6px!important;transform:translateZ(0)}
+.ag-dashd-bell-wrap{margin-right:2px!important}
+.ag-dashd-bell{position:relative!important;overflow:visible!important}
+.ag-dashd-bell em{top:-3px!important;right:-3px!important}
+.ag-dashd-bell-pop{right:0!important;max-width:min(320px,calc(100vw - 36px))!important;max-height:min(70dvh,480px);overflow-y:auto;overscroll-behavior:auto}
+.ag-dashd-top button,.ag-dashd-quick button,.ag-dashd-kpis>button{cursor:pointer}
