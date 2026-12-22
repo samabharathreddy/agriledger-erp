@@ -4725,3 +4725,42 @@ html,body{overscroll-behavior:none}
 .ag-dashd-pop small{color:#57462c!important;font-weight:650}
 .ag-widget-toggle small{color:#57462c!important;font-weight:650}
 .ag-dashd-end{color:#4d3f2a!important;font-weight:650}
+
+/* Shop name stylish + simple 2026-12-22 (Bharath): premium display
+   type, teal-to-green gradient in the same palette, thin gold accent
+   line, greeting neat below. Fixed block + length-based size in JSX
+   keep long names from disturbing the top row. */
+.ag-dashd-shop h1{
+  font-family:var(--ag-display)!important;
+  font-size:1em!important;
+  font-weight:800!important;
+  letter-spacing:-.015em!important;
+  line-height:1.12!important;
+  background:linear-gradient(92deg,#06333d 0%,#0b5563 55%,#15803d 100%);
+  -webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent;color:transparent!important;
+  padding-bottom:3px;
+  border-bottom:2px solid #e8b04b;
+  width:fit-content;max-width:100%;
+}
+.ag-dashd-shop p{margin-top:3px!important;font-size:12px!important;letter-spacing:.01em}
+@media(max-width:1500px){.ag-dashd-shop h1{font-size:.92em!important}}
+@media(max-width:1500px){.ag-dashd-shop{flex-basis:214px!important;width:214px}.ag-dashd-shop h1{font-size:.84em!important}.ag-celebrating .ag-dashd-shop{flex-basis:268px!important;width:268px}}
+
+/* Category-wise views 2026-12-22: bars / month trend / top products */
+.ag-muse-catbars{display:grid;gap:12px;margin:14px 0 4px;padding:0;list-style:none}
+.ag-muse-catbars li{display:grid;gap:5px}
+.ag-muse-catbars li>span{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.ag-muse-catbars b{color:#173b36;font-size:13.5px}
+.ag-muse-catbars small{color:#57462c;font-weight:700;font-size:12px}
+.ag-muse-cattrend{display:flex;align-items:flex-end;gap:10px;height:168px;margin:14px 0 4px;padding:0 4px}
+.ag-muse-cattrend>span{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px}
+.ag-muse-cattrend i{display:block;width:min(34px,80%);min-height:4px;border-radius:7px 7px 3px 3px;background:linear-gradient(180deg,#0b8a5f,#0b5563)}
+.ag-muse-cattrend small{color:#57462c;font-weight:750;font-size:11px;white-space:nowrap}
+.ag-muse-cattop{display:grid;gap:9px;margin:14px 0 4px;padding:0;list-style:none}
+.ag-muse-cattop li{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.ag-muse-cattop li>span{display:flex;align-items:center;gap:10px;min-width:0}
+.ag-muse-cattop em{flex:none;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;background:#fff1dc;color:#a83e12;font-style:normal;font-weight:900;font-size:12px}
+.ag-muse-cattop li>span>span{display:grid;min-width:0}
+.ag-muse-cattop b{color:#173b36;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-muse-cattop small{color:#57462c;font-weight:650;font-size:11.5px}

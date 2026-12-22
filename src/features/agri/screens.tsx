@@ -92,6 +92,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const [span, setSpan] = useState(7);
   const [viewDate,setViewDate]=useState(todayIso());
   const [cropView,setCropView]=useState<"donut"|"bars"|"trend"|"top">("donut");
+  const [seasonView,setSeasonView]=useState<"current"|"prev">("current");
   const [getFilter,setGetFilter]=useState("All"); const [payFilter,setPayFilter]=useState("All");
   const [weather,setWeather]=useState<{temp?:number;feels?:number;humidity?:number;dew?:number;wind?:number;gust?:number;rain?:number;rainChance?:number;windDir?:number;code?:number;soil?:number;sunrise?:string;sunset?:string;updated?:string;forecast:{day:string;max:number;min:number;rain:number}[]}>({forecast:[]});
   const [initialPlace]=useState(loadSavedPlace);
@@ -174,11 +175,19 @@ export function Dashboard({ api, go }: ScreenProps) {
         : month <= 5
           ? { name: `Summer ${year}`, start: `${year}-04-01`, end: `${year}-05-31` }
           : { name: `Kharif ${year}`, start: `${year}-06-01`, end: `${year}-09-30` };
-  const seasonDays = Math.max(1, -daysUntil(season.start, season.end));
-  const seasonDone = Math.min(100, Math.max(0, Math.round((-daysUntil(season.start, today) / seasonDays) * 100)));
-  const inSeason = (row: Row) => text(row.date) >= season.start && text(row.date) <= season.end;
-  const seasonSales = sum(invoices.filter(inSeason), (r) => totalsOf(r).total);
-  const seasonCollected = sum(receipts.filter(inSeason), (r) => num(r.amount));
+  /* Previous season for the Season Progress toggle (Kharif <-> Rabi). */
+  const prevSeason = season.name.startsWith("Rabi")
+    ? { name: `Kharif ${Number(season.start.slice(0,4))}`, start: `${season.start.slice(0,4)}-06-01`, end: `${season.start.slice(0,4)}-09-30` }
+    : season.name.startsWith("Kharif")
+      ? { name: `Rabi ${year-1}–${String(year).slice(2)}`, start: `${year-1}-10-01`, end: `${year}-03-31` }
+      : { name: `Rabi ${year-1}–${String(year).slice(2)}`, start: `${year-1}-10-01`, end: `${year}-03-31` };
+  const selSeason = seasonView==="prev" ? prevSeason : season;
+  const seasonTargetOf = (name:string)=>name.startsWith("Kharif")?6000000:name.startsWith("Summer")?2000000:3800000;
+  const seasonDays = Math.max(1, -daysUntil(selSeason.start, selSeason.end));
+  const seasonDone = Math.min(100, Math.max(0, Math.round((-daysUntil(selSeason.start, viewDate) / seasonDays) * 100)));
+  const inSel = (row: Row) => text(row.date) >= selSeason.start && text(row.date) <= selSeason.end;
+  const seasonSales = sum(invoices.filter(inSel), (r) => totalsOf(r).total);
+  const seasonCollected = sum(receipts.filter(inSel), (r) => num(r.amount));
 
   const salesToday = salesIn(0, 0);
   const salesMonth = salesIn(0, 29);
@@ -223,7 +232,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   /* Category share from this season's bill lines, matched to product category. */
   const categoryOf = new Map(products.map((p) => [text(p.name), text(p.category) || "Other"]));
   const catTotals = new Map<string, number>();
-  invoices.filter(inSeason).forEach((row) =>
+  invoices.filter(inSel).forEach((row) =>
     linesOf(row).forEach((line) => {
       const cat = categoryOf.get(line.product) ?? "Other";
       catTotals.set(cat, (catTotals.get(cat) ?? 0) + lineTaxable(line) + lineTax(line));
@@ -235,7 +244,16 @@ export function Dashboard({ api, go }: ScreenProps) {
      exactly to season sales. */
   const catRows = catRaw.map((r, i) => ({ ...r, value: catRawSum && seasonSales ? Math.round((r.value / catRawSum) * seasonSales) : r.value }));
   if (catRows.length && seasonSales) catRows[catRows.length - 1].value += seasonSales - catRows.reduce((s, r) => s + r.value, 0);
+  catRows.sort((a,b)=>b.value-a.value);
   const catSum = Math.max(1, catRows.reduce((s, r) => s + r.value, 0));
+  const catTotal = catRows.reduce((s, r) => s + r.value, 0);
+  /* Category trend: month-wise sales inside the selected season. */
+  const selMonths:string[]=[];{let cur=selSeason.start.slice(0,7);const last=selSeason.end.slice(0,7);while(cur<=last){selMonths.push(cur);const [yy,mm]=cur.split('-').map(Number);cur=mm===12?`${yy+1}-01`:`${yy}-${String(mm+1).padStart(2,'0')}`}}
+  const catTrend=selMonths.map(m=>({month:m,total:sum(invoices.filter(r=>inSel(r)&&text(r.date).startsWith(m)),r=>totalsOf(r).total)}));
+  const catTrendPeak=Math.max(1,...catTrend.map(t=>t.total));
+  /* Top products in the selected season by bill value. */
+  const prodTotals=new Map<string,{value:number;qty:number;cat:string}>();invoices.filter(inSel).forEach(r=>linesOf(r).forEach(l=>{const e=prodTotals.get(l.product)??{value:0,qty:0,cat:categoryOf.get(l.product)??'Other'};e.value+=lineTaxable(l)+lineTax(l);e.qty+=num(l.qty);prodTotals.set(l.product,e)}));
+  const topProducts=[...prodTotals.entries()].map(([name,v])=>({name,...v})).sort((a,b)=>b.value-a.value).slice(0,5);
   const catVars = ["var(--ag-season-teal)", "var(--ag-season-clay)", "var(--ag-p)", "var(--ag-season-sage)"];
   let cursor = 0;
   const donut = catRows
@@ -341,10 +359,12 @@ export function Dashboard({ api, go }: ScreenProps) {
   const debtorDueDate=(name:string)=>{const rows=invoices.filter(r=>text(r.customer)===name&&invDueAmt(r)>0).map(invDueDate).sort();return rows[0]||viewDate};
   const oldestGet=debtors.length?debtors.map(c=>debtorDueDate(text(c.name))).sort()[0]:viewDate;
   const overdueGetCount=debtors.filter(c=>debtorDueDate(text(c.name))<viewDate).length;
-  const seasonTarget=3800000;
+  const seasonTarget=seasonTargetOf(selSeason.name);
   const seasonPct=Math.min(100,Math.round(seasonSales/seasonTarget*100));
   const seasonDue=Math.max(0,seasonSales-seasonCollected);
-  const daysLeft=Math.max(0,daysUntil(season.end,viewDate));
+  const daysLeft=Math.max(0,daysUntil(selSeason.end,viewDate));
+  const seasonStages=selSeason.name.startsWith("Kharif")?[["Sowing","Jun"],["Vegetative","Jul-Aug"],["Flowering","Sep"],["Harvest","Sep-Oct"]]:selSeason.name.startsWith("Summer")?[["Sowing","Apr"],["Vegetative","Apr-May"],["Flowering","May"],["Harvest","May-Jun"]]:[["Sowing","Oct-Nov"],["Vegetative","Dec-Jan"],["Flowering","Feb"],["Harvest","Mar"]];
+  const stageNow=viewDate<selSeason.start?-1:viewDate>selSeason.end?4:Math.min(3,Math.floor(seasonDone/25));
   const expiryCards=[...expired,...expiring,...batches.filter(b=>num(b.qty)>0&&daysUntil(b.expiryDate)>60).sort((a,b)=>daysUntil(a.expiryDate)-daysUntil(b.expiryDate))].slice(0,12);
   const counterRows=(dayInvoices.length?dayInvoices:invoices).slice(0,10);
   const attentionItems=[
@@ -367,7 +387,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   return (
     <div className={"ag-season ag-dashd"+(showCelebration?" ag-celebrating":"")}>
       <header className="ag-dashd-top">
-        <div className="ag-dashd-shop">
+        <div className="ag-dashd-shop" style={{fontSize:(text(shop.shopName)||"Sri Venkateswara Agro").length>34?14:(text(shop.shopName)||"Sri Venkateswara Agro").length>26?16.5:20}}>
           <h1 title={text(shop.shopName) || "Sri Venkateswara Agro"}>{text(shop.shopName) || "Sri Venkateswara Agro"}</h1>
           <p>{greeting}, {text(shop.owner) || "B. Ravinder"}{showCelebration&&celebration?.when==="today"?` · Happy ${celebration.name}`:""}</p>
         </div>
@@ -517,21 +537,25 @@ export function Dashboard({ api, go }: ScreenProps) {
 
       <div className="ag-muse-two ag-widget-group-contents" style={{display:(widgetOn("season")||widgetOn("category"))?undefined:"none"}}>
         <section className="ag-muse-card" data-widget="season" style={{display:widgetOn("season")?undefined:"none",order:orderOf("season")}}>
-          <div className="ag-muse-head"><div><h2>Season Progress</h2><p>{season.name.replace("–","-")} · 1 Nov – 31 Mar</p></div><div className="ag-muse-seg ag-muse-seasonseg"><button>Kharif 2026</button><button className="ag-on">{season.name.replace("–","-")}</button></div></div>
+          <div className="ag-muse-head"><div><h2>Season Progress</h2><p>{selSeason.name.replace("–","-")} · {date(selSeason.start)} – {date(selSeason.end)}</p></div><div className="ag-muse-seg ag-muse-seasonseg"><button className={seasonView==="prev"?"ag-on":""} onClick={()=>setSeasonView("prev")}>{prevSeason.name.replace("–","-")}</button><button className={seasonView==="current"?"ag-on":""} onClick={()=>setSeasonView("current")}>{season.name.replace("–","-")}</button></div></div>
           <div className="ag-muse-seasonbody">
             <div className="ag-muse-ring" style={{background:`conic-gradient(var(--ag-season-teal) ${seasonPct}%,var(--ag-line) 0)`}}><span><b>{seasonPct}%</b><small>of target</small></span></div>
             <div><small className="ag-muse-label">SALES</small><b className="ag-muse-mid">{moneyShort(seasonSales)}</b><p>of {moneyShort(seasonTarget)} target</p><small className="ag-muse-label">COLLECTED</small><b className="ag-muse-mid ag-muse-green">{moneyShort(seasonCollected)}</b><p>{seasonSales?Math.round(seasonCollected/seasonSales*100):0}% of sales · {money(seasonDue)} season bills due{cashLentDue?` + ${money(cashLentDue)} cash lent = ${money(seasonDue+cashLentDue)} total`:""}</p>
-            <div className="ag-muse-pills"><span className="ag-muse-pill-red" title={`Season is ${seasonDone}% over but sales are ${seasonPct}% of target`}>▼ {Math.max(0,seasonDone-seasonPct)}% behind pace · need {money(Math.round(daysLeft?Math.max(0,(seasonTarget-seasonSales)/daysLeft):0))}/day</span><span className="ag-muse-pill-green">{daysLeft} days left</span></div></div>
+            <div className="ag-muse-pills">{daysLeft===0?<span className="ag-muse-pill-green">Season complete · {seasonPct}% of target</span>:seasonDone>seasonPct?<span className="ag-muse-pill-red" title={`Season is ${seasonDone}% over but sales are ${seasonPct}% of target`}>▼ {seasonDone-seasonPct}% behind pace · need {money(Math.round(daysLeft?Math.max(0,(seasonTarget-seasonSales)/daysLeft):0))}/day</span>:<span className="ag-muse-pill-green" title={`Season is ${seasonDone}% over and sales are ${seasonPct}% of target`}>▲ On pace · {seasonPct}% of target</span>}<span className="ag-muse-pill-green">{daysLeft} days left</span></div></div>
           </div>
-          <ol className="ag-muse-stages">{[["Sowing","Nov"],["Vegetative","Dec-Jan · Now"],["Flowering","Feb"],["Harvest","Mar"]].map(([st,when],i)=><li key={st} className={i===1?"ag-now":i===0?"ag-done":""}><span>{i===0?<Check size={13} strokeWidth={3.2}/>:i+1}</span><b>{st}</b><small>{when}</small></li>)}</ol>
-          <div className="ag-muse-next"><div><small>NEXT ACTION</small><p>Vegetative stage — push Urea top-dress and collect {money(seasonDue+cashLentDue)} total due.</p></div><button className="ag-muse-outline" onClick={()=>go("dues")}>Collect Dues <ArrowRight size={14}/></button></div>
+          <ol className="ag-muse-stages">{seasonStages.map(([st,when],i)=><li key={st} className={i===stageNow?"ag-now":i<stageNow?"ag-done":""}><span>{i<stageNow?<Check size={13} strokeWidth={3.2}/>:i+1}</span><b>{st}</b><small>{when}{i===stageNow?" · Now":""}</small></li>)}</ol>
+          <div className="ag-muse-next"><div><small>NEXT ACTION</small><p>{stageNow>=4?"Season complete — collect the balance due and plan the next season.":`${seasonStages[Math.max(0,stageNow)][0]} stage — keep inputs ready and collect ${money(seasonDue+cashLentDue)} total due.`}</p></div><button className="ag-muse-outline" onClick={()=>go("dues")}>Collect Dues <ArrowRight size={14}/></button></div>
         </section>
         <section className="ag-muse-card" data-widget="category" style={{display:widgetOn("category")?undefined:"none",order:orderOf("category")}}>
-          <div className="ag-muse-head"><div><h2>Category-wise Sales</h2><p>This season (Rabi) · {moneyShort(seasonSales)}</p></div><div className="ag-muse-seg ag-muse-iconseg">{(["donut","bars","trend","top"] as const).map((v,i)=><button key={v} className={cropView===v?"ag-on":""} onClick={()=>setCropView(v)} aria-label={v}>{[<ChartPie key="d" size={15}/>,<ChartColumn key="b" size={15}/>,<TrendingUp key="t" size={15}/>,<List key="l" size={15}/>][i]}</button>)}</div></div>
-          <div className="ag-muse-cropbody">
-            <div className="ag-muse-donut" style={{background:`conic-gradient(${donut})`}}><span><b>{moneyShort(catSum)}</b><small>Total Sales</small></span></div>
-            <ul className="ag-muse-croplist">{catRows.map((r,i)=><li key={r.cat}><span><i style={{background:catVars[i%4]}}/><b>{r.cat}</b></span><span><b>{catSum?Math.round(r.value/catSum*100):0}%</b> {moneyShort(r.value)}</span></li>)}</ul>
-          </div>
+          <div className="ag-muse-head"><div><h2>Category-wise Sales</h2><p>{selSeason.name.replace("–","-")} · {moneyShort(seasonSales)}</p></div><div className="ag-muse-seg ag-muse-iconseg">{([["donut","Donut chart"],["bars","Bar chart"],["trend","Month trend"],["top","Top products"]] as const).map(([v,label],i)=><button key={v} className={cropView===v?"ag-on":""} onClick={()=>setCropView(v)} aria-label={label} title={label}>{[<ChartPie key="d" size={15}/>,<ChartColumn key="b" size={15}/>,<TrendingUp key="t" size={15}/>,<List key="l" size={15}/>][i]}</button>)}</div></div>
+          {catRows.length===0?<div className="ag-muse-note">No category sales yet in {selSeason.name.replace("–","-")}. Bills you make will appear here category-wise.</div>:
+          cropView==="donut"?<div className="ag-muse-cropbody">
+            <div className="ag-muse-donut" title={catRows.map(r=>`${r.cat}: ${money(r.value)} (${Math.round(r.value/catSum*100)}%)`).join(" · ")} style={{background:`conic-gradient(${donut})`}}><span><b>{moneyShort(catTotal)}</b><small>Total Sales</small></span></div>
+            <ul className="ag-muse-croplist">{catRows.map((r,i)=><li key={r.cat} title={`${r.cat}: ${money(r.value)} of ${money(catTotal)}`}><span><i style={{background:catVars[i%4]}}/><b>{r.cat}</b></span><span><b>{Math.round(r.value/catSum*100)}%</b> {moneyShort(r.value)}</span></li>)}</ul>
+          </div>:
+          cropView==="bars"?<ul className="ag-muse-catbars">{catRows.map((r,i)=><li key={r.cat} title={`${r.cat}: ${money(r.value)} (${Math.round(r.value/catSum*100)}%)`}><span><b>{r.cat}</b><small>{moneyShort(r.value)} · {Math.round(r.value/catSum*100)}%</small></span><div className="ag-muse-bar"><i style={{width:`${Math.max(3,r.value/catSum*100)}%`,background:catVars[i%4]}}/></div></li>)}</ul>:
+          cropView==="trend"?<div className="ag-muse-cattrend">{catTrend.map(t=><span key={t.month} title={`${t.month}: ${money(t.total)}`}><i style={{height:`${Math.max(4,t.total/catTrendPeak*100)}%`}}/><small>{["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(t.month.slice(5,7))-1]}</small><small>{t.total?moneyShort(t.total):"—"}</small></span>)}</div>:
+          <ul className="ag-muse-cattop">{topProducts.map((r,i)=><li key={r.name} title={`${r.name} (${r.cat}): ${money(Math.round(r.value))}`}><span><em>{i+1}</em><span><b>{r.name}</b><small>{r.cat} · {r.qty} qty</small></span></span><b>{moneyShort(Math.round(r.value))}</b></li>)}</ul>}
           <div className="ag-muse-note">↑ {catRows[0]?`${catRows[0].cat} leads at ${Math.round(catRows[0].value/catSum*100)}% — keep its inputs ready at the counter.`:"No category sales yet this season."}</div>
         </section>
       </div>
