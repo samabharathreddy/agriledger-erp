@@ -4918,3 +4918,16 @@ html,body{overscroll-behavior:none}
 .ag-dashd-place{max-width:min(240px,42vw)!important}
 .ag-dashd-hero{position:relative!important;z-index:60!important}
 .ag-dashd-kpis{position:relative!important;z-index:1!important}
+
+/* Hero Live time accurate + alignment 2026-12-22 (Bharath: time
+   is not updating accurate, live alignment move side little bit
+   near time). Live dot + Live + ticking IST clock sit tight
+   together beside the location pill; weather refresh time is a
+   separate small line under it, so the two never confuse. */
+.ag-dashd-updated{display:inline-flex!important;flex-direction:column;justify-content:center;gap:1px;margin-left:-3px;line-height:1.15;white-space:nowrap}
+.ag-dashd-live-line{display:inline-flex;align-items:center;gap:5px}
+.ag-dashd-live-line i{width:7px;height:7px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 3px rgb(74 222 128/.25);flex:none}
+.ag-dashd-live-line b{font-weight:850}
+.ag-dashd-live-line time{font-variant-numeric:tabular-nums;font-weight:850}
+.ag-dashd-updated small{font-size:10.5px;font-weight:700;color:rgb(255 255 255/.82);max-width:190px;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1280px){.ag-dashd-updated{display:none!important}}

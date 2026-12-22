@@ -39,6 +39,8 @@ export function PrintPageButton() {
   );
 }
 
+const istTime=(d=new Date())=>d.toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"numeric",minute:"2-digit",second:"2-digit",hour12:true}).toLowerCase();
+
 function useCallbackPlace(place:{lat:number;lon:number},setWeather:(w:any)=>void,setStatus:(s:{kind:string;msg:string})=>void){
   return useCallback(async()=>{
     setStatus({kind:"loading",msg:"Refreshing weather…"});
@@ -53,7 +55,7 @@ function useCallbackPlace(place:{lat:number;lon:number},setWeather:(w:any)=>void
       const layers=[j.hourly?.soil_moisture_0_to_1cm?.[hour],j.hourly?.soil_moisture_1_to_3cm?.[hour],j.hourly?.soil_moisture_3_to_9cm?.[hour]].filter((x:any)=>typeof x==="number");
       const soil=layers.length?Math.round((layers.reduce((a:number,b:number)=>a+b,0)/layers.length)*1000)/10:undefined;
       const time=(iso?:string)=>iso?new Date(iso).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",hour12:true}).toLowerCase():"";
-      setWeather({temp:j.current?.temperature_2m,feels:j.current?.apparent_temperature,humidity:j.current?.relative_humidity_2m,dew:j.hourly?.dew_point_2m?.[hour],wind:j.current?.wind_speed_10m,gust:j.current?.wind_gusts_10m,rain:j.current?.precipitation,rainChance:j.daily?.precipitation_probability_max?.[0]??0,windDir:j.current?.wind_direction_10m,code:j.current?.weather_code,soil,sunrise:time(j.daily?.sunrise?.[0]),sunset:time(j.daily?.sunset?.[0]),updated:new Date().toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",second:"2-digit",hour12:true}).toLowerCase(),forecast:(j.daily?.time??[]).map((day:string,i:number)=>({day,max:Math.round(j.daily.temperature_2m_max[i]),min:Math.round(j.daily.temperature_2m_min[i]),rain:j.daily.precipitation_probability_max?.[i]??0}))});
+      setWeather({temp:j.current?.temperature_2m,feels:j.current?.apparent_temperature,humidity:j.current?.relative_humidity_2m,dew:j.hourly?.dew_point_2m?.[hour],wind:j.current?.wind_speed_10m,gust:j.current?.wind_gusts_10m,rain:j.current?.precipitation,rainChance:j.daily?.precipitation_probability_max?.[0]??0,windDir:j.current?.wind_direction_10m,code:j.current?.weather_code,soil,sunrise:time(j.daily?.sunrise?.[0]),sunset:time(j.daily?.sunset?.[0]),updated:istTime(),forecast:(j.daily?.time??[]).map((day:string,i:number)=>({day,max:Math.round(j.daily.temperature_2m_max[i]),min:Math.round(j.daily.temperature_2m_min[i]),rain:j.daily.precipitation_probability_max?.[i]??0}))});
       setStatus({kind:"ok",msg:""});
     }catch{
       setStatus({kind:"error",msg:"Refresh failed — last data shown"});
@@ -108,6 +110,8 @@ export function Dashboard({ api, go }: ScreenProps) {
   const [placeSearching,setPlaceSearching]=useState(false);
   const [placeStatus,setPlaceStatus]=useState<{kind:""|"loading"|"error"|"ok";msg:string}>({kind:"",msg:""});
   const [weatherStatus,setWeatherStatus]=useState<{kind:string;msg:string}>({kind:"",msg:""});
+  const [nowIst,setNowIst]=useState(()=>istTime());
+  useEffect(()=>{const tick=()=>setNowIst(istTime());tick();const id=setInterval(tick,1000);return()=>clearInterval(id)},[]);
   const placeAutoTried=useRef(false);
   const placeWrapRef=useRef<HTMLSpanElement>(null);
   const placePopRef=useRef<HTMLSpanElement>(null);
@@ -507,7 +511,7 @@ export function Dashboard({ api, go }: ScreenProps) {
                 <span className="ag-place-nearby"><small>Nearby towns · near {place.name.split(",")[0]}</small><span className="ag-place-chips">{[...NEARBY_TOWNS].sort((a,b)=>kmBetween(place,a)-kmBetween(place,b)).slice(0,5).map((p)=><button key={p.name} type="button" className={p.name===place.name?"ag-place-chip-on":""} onClick={()=>choosePlace({...p,source:"manual"})}>{p.name.split(",")[0]} <span>{fmtKm(kmBetween(place,p))}</span></button>)}</span></span>
               </span>}
             </span>
-            <span className="ag-dashd-updated" role="status" aria-live="polite">{weatherStatus.kind==="loading"?"Refreshing weather…":weatherStatus.kind==="error"?weatherStatus.msg:`Live · Updated ${weather.updated || "…"} IST`}</span>
+            <span className="ag-dashd-updated" role="timer" aria-label={`Live time ${nowIst} IST`} title={weather.updated?`Weather last refreshed ${weather.updated} IST`:"Weather loading"}><span className="ag-dashd-live-line"><i aria-hidden="true" /><b>Live</b><time>{nowIst} IST</time></span><small>{weatherStatus.kind==="loading"?"Refreshing weather…":weatherStatus.kind==="error"?weatherStatus.msg:`Weather updated ${weather.updated || "…"}`}</small></span>
             <button type="button" className="ag-dashd-refresh" disabled={weatherStatus.kind==="loading"} aria-busy={weatherStatus.kind==="loading"} onClick={()=>loadWeather()}><RefreshCw size={13} className={weatherStatus.kind==="loading"?"ag-spin":""} /> {weatherStatus.kind==="loading"?"Refreshing…":"Refresh"}</button>
           </div>
           <h2>{season.name.split(" ")[0]} Season in <em>Full Swing</em></h2>
