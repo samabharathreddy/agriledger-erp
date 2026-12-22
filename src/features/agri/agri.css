@@ -4895,3 +4895,26 @@ html,body{overscroll-behavior:none}
 @keyframes ag-spin{to{transform:rotate(360deg)}}
 .ag-dashd-refresh:disabled{opacity:.75;cursor:wait}
 @media (prefers-reduced-motion:reduce){.ag-spin{animation:none}}
+
+/* Location dropdown small compact 2026-12-22 (Bharath screenshot:
+   panel too big/tall, success message huge, search double border,
+   covers KPI). Max 300px, GPS/search 36px, single search border
+   (no focus ring), success box removed in screens.tsx, compact
+   chips, height auto capped with scroll, anchored below pill. */
+.ag-dashd-pop.ag-dashd-place-pop{z-index:999!important;width:min(300px,calc(100vw - 24px))!important;max-width:300px!important;padding:8px!important;border-radius:14px!important;max-height:min(360px,calc(100dvh - 24px))!important;overflow-y:auto!important;scrollbar-width:thin}
+.ag-dashd-pop>button.ag-place-gps{height:36px!important;min-height:36px!important;padding:0 10px!important;border-radius:10px!important;font-size:13px!important;gap:6px!important;margin:0 0 6px!important}
+.ag-dashd-pop>button.ag-place-gps svg{width:15px!important;height:15px!important}
+.ag-place-status{margin:0 0 6px!important;padding:5px 8px!important;border-radius:8px!important;font-size:11px!important;line-height:1.35!important;font-weight:700!important;white-space:normal}
+.ag-place-search{height:36px!important;padding:0 10px!important;border:1.5px solid #d96c47!important;border-radius:10px!important;box-shadow:none!important;outline:0!important}
+.ag-place-search:focus-within{border-color:#0b6474!important;box-shadow:none!important;outline:0!important}
+.ag-place-search input{border:0!important;outline:0!important;box-shadow:none!important;appearance:none!important;-webkit-appearance:none!important;font-size:13px!important}
+.ag-place-search input:focus{border:0!important;outline:0!important;box-shadow:none!important}
+.ag-place-list{max-height:140px!important;margin-top:5px!important}
+.ag-place-list button{min-height:30px!important;padding:4px 7px!important;border-radius:8px!important}
+.ag-place-nearby{gap:4px!important;margin-top:7px!important;padding-top:7px!important}
+.ag-place-nearby>small{font-size:11px!important}
+.ag-place-chips{gap:5px!important}
+.ag-place-chips button{min-height:26px!important;padding:3px 9px!important;font-size:11.5px!important;border-width:1px!important;line-height:1.2!important}
+.ag-dashd-place{max-width:min(240px,42vw)!important}
+.ag-dashd-hero{position:relative!important;z-index:60!important}
+.ag-dashd-kpis{position:relative!important;z-index:1!important}

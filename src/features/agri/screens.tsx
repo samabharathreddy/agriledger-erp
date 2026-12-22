@@ -118,12 +118,12 @@ export function Dashboard({ api, go }: ScreenProps) {
     const placePop=()=>{
       const wrap=placeWrapRef.current,pop=placePopRef.current;if(!wrap||!pop)return;
       const pill=wrap.getBoundingClientRect();
-      const width=Math.min(320,window.innerWidth-24);
+      const width=Math.min(300,window.innerWidth-24);
       const left=Math.max(12,Math.min(pill.left,window.innerWidth-width-12));
       const height=pop.offsetHeight||320;
-      let top=pill.bottom+8;
-      if(top+height>window.innerHeight-12)top=Math.max(12,pill.top-height-8);
-      pop.style.setProperty("position","fixed","important");pop.style.setProperty("left",left+"px","important");pop.style.setProperty("top",top+"px","important");pop.style.setProperty("width",width+"px","important");pop.style.setProperty("max-height",Math.max(180,window.innerHeight-top-12)+"px","important");pop.style.setProperty("overflow-y","auto","important");pop.style.setProperty("visibility","visible","important");
+      let top=pill.bottom+6;
+      if(top+height>window.innerHeight-12)top=Math.max(12,pill.top-height-6);
+      pop.style.setProperty("position","fixed","important");pop.style.setProperty("left",left+"px","important");pop.style.setProperty("top",top+"px","important");pop.style.setProperty("width",width+"px","important");pop.style.setProperty("max-height",Math.min(360,Math.max(180,window.innerHeight-top-12))+"px","important");pop.style.setProperty("overflow-y","auto","important");pop.style.setProperty("visibility","visible","important");
     };
     const raf=requestAnimationFrame(()=>{placePop();placeInputRef.current?.focus({preventScroll:true})});
     window.addEventListener("resize",placePop);
@@ -494,10 +494,10 @@ export function Dashboard({ api, go }: ScreenProps) {
           <div className="ag-dashd-hero-meta">
             <span className="ag-dashd-live"><i /> LIVE SEASON <b>{season.name.split(" ")[0].toUpperCase()}</b></span>
             <span className="ag-dashd-rel ag-place-wrap" ref={placeWrapRef}>
-              <button className="ag-dashd-place" title={place.name} aria-label={`Weather place: ${place.name}. Change place`} onClick={()=>{setPlaceOpen(!placeOpen);setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false)}}><MapPin size={14} /><span className="ag-dashd-place-name" style={{fontSize:place.name.length>36?11:place.name.length>27?12:13}}>{place.name}</span><ChevronDown size={13} /></button>
+              <button className="ag-dashd-place" title={place.name} aria-label={`Weather place: ${place.name}. Change place`} onClick={()=>{if(placeStatus.kind==="ok")setPlaceStatus({kind:"",msg:""});setPlaceOpen(!placeOpen);setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false)}}><MapPin size={14} /><span className="ag-dashd-place-name" style={{fontSize:place.name.length>36?11:place.name.length>27?12:13}}>{place.name}</span><ChevronDown size={13} /></button>
               {placeOpen && <span className="ag-dashd-pop ag-dashd-place-pop" ref={placePopRef} style={placePopStyle}>
                 <button type="button" className="ag-place-gps" disabled={placeStatus.kind==="loading"} onClick={()=>useMyLocation(false)}><LocateFixed size={16} strokeWidth={2.2} aria-hidden="true" /> {placeStatus.kind==="loading"?"Finding your location…":"Use my location"}</button>
-                {placeStatus.msg && <span className={`ag-place-status ag-place-status-${placeStatus.kind}`} role="status" aria-live="polite">{placeStatus.msg}</span>}
+                {placeStatus.msg && placeStatus.kind!=="ok" && <span className={`ag-place-status ag-place-status-${placeStatus.kind}`} role="status" aria-live="polite">{placeStatus.msg}</span>}
                 <span className="ag-place-search"><Search size={14}/><input ref={placeInputRef} value={placeQuery} onChange={(e)=>setPlaceQuery(e.target.value)} placeholder="Search town / village..." aria-label="Search weather place" /></span>
                 {placeQuery.trim().length>=2 && <span className="ag-place-list">
                 {placeSearching && <span className="ag-place-empty">Searching towns…</span>}
