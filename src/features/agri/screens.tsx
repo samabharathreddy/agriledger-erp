@@ -70,7 +70,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const [place,setPlace]=useState({name:"Hanamkonda, Warangal",lat:18.0059,lon:79.5582});
   const [placeOpen,setPlaceOpen]=useState(false); const [placeQuery,setPlaceQuery]=useState("");
   const [placeResults,setPlaceResults]=useState<{name:string;lat:number;lon:number}[]>([]);
-  const [dashQuery,setDashQuery]=useState(""); const [calOpen,setCalOpen]=useState(false);
+  const [dashQuery,setDashQuery]=useState(""); const [searchOpen,setSearchOpen]=useState(false); const [calOpen,setCalOpen]=useState(false);
   const [widgetsOpen,setWidgetsOpen]=useState(false); const [bellOpen,setBellOpen]=useState(false); const [firmOpen,setFirmOpen]=useState(false);
   const [widgets,setWidgets]=useState<Record<string,boolean>>(()=>{try{return JSON.parse(window.localStorage.getItem("agriledger-dash-widgets")||"{}")}catch{return{}}});
   const widgetOn=(k:string)=>widgets[k]!==false;
@@ -78,9 +78,13 @@ export function Dashboard({ api, go }: ScreenProps) {
   const loadWeather=useCallbackPlace(place,setWeather);
   useEffect(()=>{loadWeather()},[loadWeather]);
   /* Escape closes every dashboard popover (Widgets, calendar, bell, firm, place). */
-  useEffect(()=>{if(!widgetsOpen&&!calOpen&&!bellOpen&&!firmOpen&&!placeOpen)return;const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){setWidgetsOpen(false);setCalOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)}};document.addEventListener("keydown",key);return()=>document.removeEventListener("keydown",key)},[widgetsOpen,calOpen,bellOpen,firmOpen,placeOpen]);
+  useEffect(()=>{if(!widgetsOpen&&!calOpen&&!bellOpen&&!firmOpen&&!placeOpen)return;const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){setWidgetsOpen(false);setCalOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false);setSearchOpen(false)}};document.addEventListener("keydown",key);return()=>document.removeEventListener("keydown",key)},[widgetsOpen,calOpen,bellOpen,firmOpen,placeOpen]);
   useEffect(()=>{const close=()=>{setWidgetsOpen(false);setCalOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)};window.addEventListener("ag-close-dashboard-pops",close);return()=>window.removeEventListener("ag-close-dashboard-pops",close)},[]);
-  useEffect(()=>{if(!calOpen&&!widgetsOpen)return;const down=(e:MouseEvent)=>{const t=e.target as HTMLElement;if(calOpen&&!t.closest(".ag-dashd-cal-pop")&&!t.closest(".ag-dd-menu")&&!t.closest("[data-cal-trigger]"))setCalOpen(false);if(widgetsOpen&&!t.closest(".ag-dashd-widgets-pop")&&!t.closest(".ag-dashd-widgets-btn"))setWidgetsOpen(false)};document.addEventListener("mousedown",down);return()=>document.removeEventListener("mousedown",down)},[calOpen,widgetsOpen]);
+  /* Outside click closes EVERY dashboard dropdown (calendar, widgets,
+     bell/notifications, Main Shop, location). Trigger+panel live inside
+     .ag-dashd-rel, so any mousedown outside that wrapper closes all.
+     Calendar month/year menu (.ag-dd-menu) is portalled to body: keep open. */
+  useEffect(()=>{if(!calOpen&&!widgetsOpen&&!bellOpen&&!firmOpen&&!placeOpen&&!searchOpen)return;const down=(e:MouseEvent)=>{const t=e.target as HTMLElement;if(t.closest(".ag-dd-menu"))return;if(!t.closest(".ag-dashd-rel")){setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)}if(!t.closest(".ag-dashd-search"))setSearchOpen(false)};document.addEventListener("mousedown",down);return()=>document.removeEventListener("mousedown",down)},[calOpen,widgetsOpen,bellOpen,firmOpen,placeOpen,searchOpen]);
   useEffect(()=>{if(placeQuery.trim().length<3){setPlaceResults([]);return}const t=window.setTimeout(()=>{fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(placeQuery.trim())}&count=6&language=en&format=json`).then(r=>r.json()).then(j=>setPlaceResults((j.results??[]).map((x:any)=>({name:[x.name,x.admin2,x.admin1].filter(Boolean).join(", "),lat:x.latitude,lon:x.longitude})))).catch(()=>setPlaceResults([]))},350);return()=>window.clearTimeout(t)},[placeQuery]);
   const invoices = live(store["sales-invoices"] ?? []);
   const products = store.products ?? [];
@@ -289,13 +293,13 @@ export function Dashboard({ api, go }: ScreenProps) {
     <div className="ag-season ag-dashd">
       <header className="ag-dashd-top">
         <div className="ag-dashd-shop">
-          <h1>{text(shop.shopName) || "Sri Venkateswara Agro"}</h1>
+          <h1 title={text(shop.shopName) || "Sri Venkateswara Agro"}>{text(shop.shopName) || "Sri Venkateswara Agro"}</h1>
           <p>{greeting}, {text(shop.owner) || "B. Ravinder"}</p>
         </div>
         <div className="ag-dashd-search">
           <Search size={17} />
-          <input value={dashQuery} onChange={(e)=>setDashQuery(e.target.value)} onKeyDown={(e)=>{if(e.key==="Escape")setDashQuery("")}} placeholder="Search farmer / bill" aria-label="Search farmer or bill" />
-          {searchHits.length>0 && <div className="ag-dashd-pop ag-dashd-search-pop">{searchHits.map((h,i)=><button key={i} onClick={()=>go(h.to)}><b>{h.label}</b><small>{h.sub}</small></button>)}</div>}
+          <input value={dashQuery} onFocus={()=>setSearchOpen(true)} onChange={(e)=>{setDashQuery(e.target.value);setSearchOpen(true)}} onKeyDown={(e)=>{if(e.key==="Escape")setDashQuery("")}} placeholder="Search farmer / bill" aria-label="Search farmer or bill" />
+          {searchOpen&&searchHits.length>0 && <div className="ag-dashd-pop ag-dashd-search-pop">{searchHits.map((h,i)=><button key={i} onClick={()=>go(h.to)}><b>{h.label}</b><small>{h.sub}</small></button>)}</div>}
         </div>
         <div className="ag-dashd-rel">
           <button className="ag-dashd-pill" data-cal-trigger aria-expanded={calOpen} onClick={()=>{setCalOpen(!calOpen);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false)}}>
@@ -327,12 +331,12 @@ export function Dashboard({ api, go }: ScreenProps) {
 
       <div className="ag-dashd-quick" style={{display:widgetOn("quick")?undefined:"none"}}>
         <span className="ag-dashd-quick-label"><Zap size={16} /> Quick:</span>
-        <button onClick={()=>go("dues")}>Collect Due</button>
-        <button onClick={()=>go("purchase-bills")}>Pay Supplier</button>
-        <button onClick={()=>go("customers")}>Add Farmer</button>
-        <button onClick={()=>go("products",true)}>Add Product</button>
-        <button onClick={()=>go("expenses",true)}>Add Expense</button>
-        <button onClick={()=>go("reports")}>Day Report</button>
+        <button onClick={()=>go("dues")}><HandCoins size={15}/>Collect Due</button>
+        <button onClick={()=>go("purchase-bills")}><Truck size={15}/>Pay Supplier</button>
+        <button onClick={()=>go("customers")}><Users size={15}/>Add Farmer</button>
+        <button onClick={()=>go("products",true)}><PackagePlus size={15}/>Add Product</button>
+        <button onClick={()=>go("expenses",true)}><Wallet size={15}/>Add Expense</button>
+        <button onClick={()=>go("reports")}><ChartColumn size={15}/>Day Report</button>
       </div>
 
       <section className="ag-dashd-hero" style={{display:widgetOn("hero")?undefined:"none"}}>

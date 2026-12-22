@@ -4305,3 +4305,89 @@ html,body{overscroll-behavior:none}
    Component rules use display:grid!important, which overrode the inline
    display:none from the widget toggle, so rows stored but never hid. */
 .ag-dashd [style*="display: none"]{display:none!important}
+
+/* Compact dashboard 2026-12-22 (Bharath): smaller calendar + hero,
+   stable top bar with long shop name, small beautiful Quick cards,
+   red bell. Overrides exact-match sizes above at his request. */
+/* 1) Calendar small: 302px panel, compact cells/header/footer */
+.ag-dashd-pop.ag-dashd-cal-pop{width:min(302px,calc(100vw - 24px))!important;max-width:min(302px,calc(100vw - 24px))!important;padding:11px!important;border-radius:15px!important}
+.ag-dashd-cal-pop .ag-nf-cal header{grid-template-columns:27px 27px minmax(0,1fr) 70px 27px 27px!important;gap:4px!important;margin-bottom:6px!important}
+.ag-dashd-cal-pop .ag-nf-cal header>button:not(.ag-dd-btn){width:27px!important;height:30px!important;border-radius:8px!important;font-size:12px}
+.ag-dashd-cal-pop .ag-nf-cal header>button.ag-dd-btn{height:30px!important;min-height:30px!important;padding:0 5px!important;border-radius:8px!important;gap:4px!important}
+.ag-dashd-cal-pop .ag-nf-cal header>button.ag-dd-btn .ag-dd-label{font-size:13px!important}
+.ag-dashd-cal-pop .ag-nf-cal header>button.ag-dd-btn .ag-dd-chev{width:15px;height:15px;font-size:10px}
+.ag-dashd-cal-pop .ag-nf-cal-week span{font-size:11px!important;padding:2px 0 3px!important}
+.ag-dashd-cal-pop .ag-nf-cal-days{gap:1px}
+.ag-dashd-cal-pop .ag-nf-cal-days button{height:34px!important;padding:0 0 6px!important;font-size:13px!important;border-radius:9px!important}
+.ag-dashd-cal-pop .ag-nf-cal-dot{bottom:4px;width:4px;height:4px}
+.ag-dashd-cal-pop .ag-nf-cal-holidays{gap:4px;margin-top:8px;padding-top:8px}
+.ag-dashd-cal-pop .ag-nf-cal-holidays>b{font-size:12.5px}
+.ag-dashd-cal-pop .ag-nf-cal-holiday-row{gap:7px}
+.ag-dashd-cal-pop .ag-nf-cal-holiday-row small{padding:2px 7px;font-size:11px;border-radius:6px}
+.ag-dashd-cal-pop .ag-nf-cal-holiday-row em{font-size:12.5px}
+.ag-dashd-cal-pop .ag-nf-cal-holidays p{font-size:11px;line-height:1.35}
+.ag-dashd-cal-pop .ag-nf-cal footer{gap:7px;margin-top:9px}
+.ag-dashd-cal-pop .ag-nf-cal footer button{min-height:36px;border-radius:10px;font-size:13px}
+/* 2) Hero compact: shorter, proportional forecast/advisory, Live Updated back */
+.ag-dashd-hero{grid-template-columns:minmax(0,1fr) 410px!important;gap:16px!important;min-height:212px!important;padding:12px 18px 13px!important;border-radius:17px!important}
+.ag-dashd-hero-meta{gap:8px!important;min-height:32px}
+.ag-dashd-live{height:28px!important;padding:0 6px 0 10px!important;font-size:11px!important}
+.ag-dashd-live b{padding:2px 8px;font-size:11px}
+.ag-dashd-place,.ag-dashd-refresh{height:32px!important;padding:0 12px!important;font-size:13px!important}
+.ag-dashd-updated{display:inline!important;font-size:12px!important}
+.ag-dashd-hero h2{font-size:31px!important;margin:9px 0 4px!important}
+.ag-dashd-hero-sub{font-size:15px!important}
+.ag-dashd-weather-row{padding-top:11px!important}
+.ag-dashd-weather-row>span{gap:9px!important;padding:0 13px!important}
+.ag-dashd-weather-row>span:first-child{padding-left:0!important}
+.ag-dashd-weather-row>span>svg{width:33px!important;height:33px!important;padding:7px!important}
+.ag-dashd-weather-row b{font-size:18px!important}
+.ag-dashd-weather-row small{font-size:11.5px!important;line-height:1.35!important}
+.ag-dashd-sun{margin-top:9px!important;font-size:14px!important}
+.ag-dashd-hero-side{gap:8px!important}
+.ag-dashd-forecast{gap:6px!important}
+.ag-dashd-forecast>span{height:104px!important;min-height:104px!important;padding:7px 2px!important;border-radius:13px!important;gap:2px!important}
+.ag-dashd-forecast small{font-size:11px!important}
+.ag-dashd-forecast>span>svg{width:18px!important;height:18px!important;margin:1px 0!important}
+.ag-dashd-forecast b{font-size:13.5px!important}
+.ag-dashd-advisory{min-height:52px!important;padding:7px 14px!important;font-size:13px!important;gap:9px!important}
+.ag-dashd-advisory>svg:first-child{width:30px;height:30px;padding:6px}
+@media(max-width:1500px){
+ .ag-dashd-hero{grid-template-columns:minmax(0,1fr) 370px!important;gap:14px!important}
+ .ag-dashd-hero h2{font-size:29px!important}
+ .ag-dashd-hero-sub{font-size:14px!important}
+ .ag-dashd-updated{display:inline!important}
+ .ag-dashd-weather-row>span{padding:0 10px!important}
+ .ag-dashd-weather-row>span:first-child{padding-left:0!important}
+}
+@media(max-width:1280px){.ag-dashd-updated{display:none!important}}
+@media(max-width:1000px){.ag-dashd-hero{grid-template-columns:1fr!important;min-height:0!important}.ag-dashd-hero-meta{flex-wrap:wrap!important}}
+@media(max-width:560px){.ag-dashd-hero{padding:13px!important}.ag-dashd-hero h2{font-size:24px!important;white-space:normal}.ag-dashd-forecast>span{height:92px!important;min-height:92px!important}}
+/* 3) Long shop name: fixed reserved block, shrink/ellipsis, top row stable */
+.ag-dashd-top>*{flex:none}
+.ag-dashd-shop{flex:0 0 208px!important;width:208px;min-width:0!important;overflow:hidden}
+.ag-dashd-shop h1{font-size:20px!important;line-height:1.15!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.ag-dashd-shop p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.ag-dashd-search{flex:1 1 120px!important;min-width:96px!important}
+@media(max-width:1500px){.ag-dashd-shop{flex-basis:178px!important;width:178px}.ag-dashd-shop h1{font-size:17.5px!important}}
+@media(max-width:760px){.ag-dashd-shop{flex:1 1 100%!important;width:auto}}
+/* 4) Quick Actions: small beautiful equal cards */
+.ag-dashd-quick{gap:8px!important;padding:8px 12px!important;min-height:52px;border-radius:14px!important;background:linear-gradient(180deg,#fffaf0,#fff6e6)!important;box-shadow:0 4px 14px rgb(120 72 20/.06)}
+.ag-dashd-quick-label{font-size:13.5px!important;gap:5px!important}
+.ag-dashd-quick button{flex:1 1 0;min-width:0;height:36px!important;padding:0 10px!important;border-radius:11px!important;font-size:13px!important;font-weight:750!important;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 2px 6px rgb(120 72 20/.07);transition:transform .12s ease,box-shadow .12s ease,border-color .12s ease}
+.ag-dashd-quick button svg{flex:none}
+.ag-dashd-quick button:hover{transform:translateY(-1px);border-color:#c85a32!important;box-shadow:0 5px 12px rgb(198 83 31/.16)}
+.ag-dashd-quick button:nth-of-type(1) svg{color:#0a9d62}
+.ag-dashd-quick button:nth-of-type(2) svg{color:#0b5563}
+.ag-dashd-quick button:nth-of-type(3) svg{color:#7c3aed}
+.ag-dashd-quick button:nth-of-type(4) svg{color:#c6531f}
+.ag-dashd-quick button:nth-of-type(5) svg{color:#b45309}
+.ag-dashd-quick button:nth-of-type(6) svg{color:#2563eb}
+@media(max-width:1100px){.ag-dashd-quick{flex-wrap:wrap!important}.ag-dashd-quick button{flex:1 1 30%}}
+/* 5) Bell red, last */
+.ag-dashd-bell{color:#dc2626!important;border-color:#f3c2c2!important;background:#fff7f7!important}
+.ag-dashd-bell svg{color:#dc2626!important;stroke:#dc2626!important}
+.ag-dashd-bell:hover{background:#fee2e2!important}
+.ag-dashd-bell em{background:#dc2626!important;color:#fff!important}
+.ag-dashd-hero{height:auto!important}
+@media(max-width:1500px){.ag-dashd-shop{flex-basis:196px!important;width:196px}.ag-dashd-shop h1{font-size:16.5px!important}}
