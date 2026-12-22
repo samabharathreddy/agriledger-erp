@@ -116,8 +116,10 @@ export function SalesInvoices(props: PageProps) {
   const [gridSettings, setGridSettings] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [printPreview, setPrintPreview] = useState(false);
-  const [waFormatOpen, setWaFormatOpen] = useState(false);
-  const [waFormat, setWaFormat] = useState(() => { try { return localStorage.getItem("agri-wa-format") || "Photo Bill"; } catch { return "Photo Bill"; } });
+  const [waFormatOpen, setWaFormatOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("wa") === "1");
+  const [waFormat, setWaFormat] = useState(() => { try { const saved=localStorage.getItem("agri-wa-format")||""; return ["Photo Bill","Tax Invoice PDF","Ledger Bill","Compact Receipt","Message Only"].includes(saved)?saved:"Compact Receipt"; } catch { return "Compact Receipt"; } });
+  const [waBillId, setWaBillId] = useState("");
+  const [waAsk, setWaAsk] = useState(true);
   const [modesOpen, setModesOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [villageFilter, setVillageFilter] = useState("All");
@@ -256,7 +258,7 @@ export function SalesInvoices(props: PageProps) {
           <button className="ag-btn ag-btn-primary" disabled={due <= 0} onClick={() => go("receipts", true, { customer: text(selected.customer), amount: due, invoice: text(selected.no) })}>₹ Collect money</button>
           <button className="ag-btn ag-btn-soft" onClick={() => { const doc = buildDoc("sales-invoices", selected, api.store); if (doc) ui.print(doc); }}>Print</button>
           {waPhone ? (
-            <a className="ag-btn ag-btn-soft" target="_blank" rel="noreferrer" href={whatsappLink(waPhone, whatsappBillText(selected))}><WhatsAppIcon size={18}/> WhatsApp bill</a>
+            <button type="button" className="ag-btn ag-btn-soft" onClick={() => { setWaBillId(selected.id); setWaFormatOpen(true); }}><WhatsAppIcon size={18}/> WhatsApp bill</button>
           ) : null}
           <button className="ag-btn ag-btn-soft" onClick={() => { setEditId(selected.id); setTheme("A"); }}>Edit</button>
         </div>
@@ -364,7 +366,7 @@ export function SalesInvoices(props: PageProps) {
     return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>
       {due>0 && <button type="button" className="ag-collect-btn" title={`Collect ${money(due)}`}
         onClick={()=>go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) })}><HandCoins size={14} /> Collect</button>}
-      {wa ? <a className="ag-wa-only" aria-label="WhatsApp bill" title="WhatsApp bill" target="_blank" rel="noreferrer" href={whatsappLink(wa, whatsappBillText(row))}><WhatsAppIcon size={20}/></a> : <span className="ag-wa-only ag-wa-off" aria-hidden="true"><WhatsAppIcon size={20}/></span>}
+      {wa ? <button type="button" className="ag-wa-only" aria-label="WhatsApp bill" title="WhatsApp bill" onClick={() => { setSelectedId(row.id); setWaBillId(row.id); setWaFormatOpen(true); }}><WhatsAppIcon size={20}/></button> : <span className="ag-wa-only ag-wa-off" aria-hidden="true"><WhatsAppIcon size={20}/></span>}
       <button type="button" aria-label={`Print ${text(row.no)}`} title="Print"
         onClick={()=>{ const doc=buildDoc("sales-invoices", row, api.store); if(doc) ui.print(doc); }}><Printer size={16}/></button>
       <RowMenu label={`More actions for ${text(row.no)}`} actions={actionsFor("sales-invoices", row, { ...props, edit: () => { setSelectedId(row.id); setEditId(row.id); if(theme==="D"||theme==="AD") setTheme("A"); } })} />
@@ -496,16 +498,71 @@ export function SalesInvoices(props: PageProps) {
       </div>
     </Modal>
   );
-  const waFormatModal = waFormatOpen && (
-    <Modal title="WhatsApp format" onClose={() => setWaFormatOpen(false)}
-      footer={<button className="ag-btn ag-btn-primary" onClick={() => setWaFormatOpen(false)}>Done</button>}>
-      <div className="ag-wa-format-list">
-        {["Photo Bill","Text Bill","Short Summary","Due Reminder","Payment Receipt"].map(f => (
-          <button key={f} type="button" className={waFormat===f?"ag-on":""} onClick={() => { setWaFormat(f); try{localStorage.setItem("agri-wa-format",f);}catch{} }}>
-            <WhatsAppIcon size={17}/> <span>{f}</span> {waFormat===f && <b>Selected</b>}
-          </button>))}
-        <p>Selected format is used when you tap WhatsApp on a bill.</p>
+  const waRow = all.find((r) => r.id === waBillId) ?? selected;
+  const waCustomer = waRow ? customerOf(waRow) : undefined;
+  const waTotals = waRow ? totalsOf(waRow) : { total: 0, taxable: 0, tax: 0 };
+  const waDue = waRow ? dueOf(waRow) : 0;
+  const waPrevious = waRow ? sum(all.filter((r) => r.id !== waRow.id && r.customer === waRow.customer && r.status !== "Cancelled"), dueOf) : 0;
+  const waPhoneRaw = text(waCustomer?.phone).replace(/\D/g, "");
+  const waPhone = waPhoneRaw.length === 10 ? `91${waPhoneRaw}` : waPhoneRaw;
+  const waLines = waRow ? linesOf(waRow) : [];
+  const waFormats = [
+    { name: "Photo Bill", sub: "Big clear bill photo", best: "Best for WhatsApp — farmer opens instantly", icon: "▣" },
+    { name: "Tax Invoice PDF", sub: "Full A4 PDF file", best: "Best for GST records & wholesale", icon: "▤" },
+    { name: "Ledger Bill", sub: "Previous + Current + Total", best: "Best when old balance is pending", icon: "☰" },
+    { name: "Compact Receipt", sub: "Small receipt photo", best: "Best for small cash bills", icon: "▦" },
+    { name: "Message Only", sub: "Text message, no file", best: "Fastest — opens farmer chat directly", icon: "◯" },
+  ];
+  const waPreview = (format: string) => {
+    if (!waRow) return null;
+    if (format === "Message Only") return <div className="ag-wa-preview ag-wa-preview-message"><div className="ag-wa-message">{`Namaste ${text(waRow.customer)} garu,\nThis is Sri Venkateswara Agro.\nYour bill details:\n*Invoice ${text(waRow.no)}* · ${date(waRow.date)}\n${waLines.slice(0, 3).map((line) => `• ${line.product} × ${num(line.qty)} = ${money(lineTaxable(line) + lineTax(line))}`).join("\n")}${waLines.length > 3 ? `\n+${waLines.length - 3} more items` : ""}\nBill total: *${money(waTotals.total)}*\nPaid: ${money(waRow.paid)} (${text(waRow.payMode) || "—"})\nBalance: ${waDue > 0 ? money(waDue) : "Nil ✓"}`}</div></div>;
+    return (
+      <div className={`ag-wa-preview${format === "Compact Receipt" ? " ag-wa-preview-compact" : ""}`}>
+        <div className="ag-wa-preview-head"><span>Phone {text(waCustomer?.phone) || "—"}</span><span>{text(waRow.no)}</span></div>
+        <div className="ag-wa-preview-farmer"><b>{text(waRow.customer)}</b><span>{text(waCustomer?.village) || "—"} · {date(waRow.date)}</span></div>
+        <div className="ag-wa-preview-items">
+          {waLines.slice(0, 3).map((line, i) => (
+            <div key={i}><span>{line.product} × {num(line.qty)}</span><b>{money(lineTaxable(line) + lineTax(line))}</b></div>
+          ))}
+          {waLines.length > 3 && <em>+{waLines.length - 3} more items</em>}
+          {waLines.length === 0 && <em>No items on this bill</em>}
+        </div>
+        {format === "Ledger Bill" && (
+          <div className="ag-wa-ledger-boxes">
+            <span><small>PREVIOUS</small><b>{money(waPrevious)}</b></span>
+            <span><small>BILL</small><b>{money(waTotals.total)}</b></span>
+            <span className="ag-wa-ledger-total"><small>TOTAL</small><b>{money(waPrevious + waTotals.total)}</b></span>
+          </div>
+        )}
+        <div className="ag-wa-preview-row"><span>Paid ({text(waRow.payMode) || "—"})</span><b>{money(waRow.paid)}</b></div>
+        <div className="ag-wa-preview-row"><span>Balance to collect</span><b>{waDue > 0 ? money(waDue) : "Nil ✓"}</b></div>
+        <div className={`ag-wa-preview-total${format === "Compact Receipt" ? " ag-wa-total-brown" : ""}`}><span>Bill total</span><b>{money(waTotals.total)}</b></div>
       </div>
+    );
+  };
+  const waFormatModal = waFormatOpen && waRow && (
+    <Modal title="WhatsApp bill · Send on WhatsApp?" onClose={() => setWaFormatOpen(false)}
+      footer={<div className="ag-wa-modal-foot">
+        <label className="ag-wa-ask"><input type="checkbox" checked={waAsk} onChange={(e) => setWaAsk(e.target.checked)} /> Ask every time</label>
+        <span className="ag-wa-foot-actions">
+          <button className="ag-btn ag-btn-soft" onClick={() => setWaFormatOpen(false)}>× Skip</button>
+          <button className="ag-btn ag-btn-soft" onClick={() => { const doc = buildDoc("sales-invoices", waRow, api.store); if (doc) ui.print(doc); }}><Download size={16} /> Download</button>
+          {waPhone ? <a className="ag-btn ag-wa-send" target="_blank" rel="noreferrer" href={whatsappLink(waPhone, whatsappBillText(waRow))} onClick={() => setWaFormatOpen(false)}><WhatsAppIcon size={17} /> Send {waFormat}</a> : null}
+        </span>
+      </div>}>
+      <p className="ag-wa-subtitle">Choose a format to share with your farmer on WhatsApp</p>
+      <div className="ag-wa-cards">
+        {waFormats.map((f) => (
+          <button key={f.name} type="button" className={`ag-wa-card${waFormat === f.name ? " ag-on" : ""}`}
+            onClick={() => { setWaFormat(f.name); try { localStorage.setItem("agri-wa-format", f.name); } catch {} }}>
+            {waPreview(f.name)}
+            <span className="ag-wa-card-name"><i>{f.icon}</i> {f.name}</span>
+            <span className="ag-wa-card-sub">{f.sub}</span>
+            <span className="ag-wa-card-best">{f.best}</span>
+          </button>
+        ))}
+      </div>
+      <p className="ag-wa-note">Send opens the share sheet — pick WhatsApp, then {text(waRow.customer)}; the {waFormat.toLowerCase()} goes attached with the bill message. On desktop the file downloads and the chat opens ready to attach.</p>
     </Modal>
   );
   const seasonMonthsShort = shownSeason ? shownSeason.months.replace(/\s*\d{4}/g, "") : "";
