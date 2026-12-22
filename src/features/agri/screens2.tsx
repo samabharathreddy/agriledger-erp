@@ -206,7 +206,7 @@ export function SalesInvoices(props: PageProps) {
   );
 
   const all = api.store["sales-invoices"] ?? [];
-  const rowsBase = all.filter((row)=>text(row.date)>=from && text(row.date)<=to && (payMode==="All"||row.payMode===payMode) && (saleType==="All"||row.saleType===saleType));
+  const rowsBase = all.filter((row)=>text(row.date)>=from && text(row.date)<=to && (payMode==="All"||row.payMode===payMode) && (saleType==="All"||row.saleType===saleType) && (villageFilter==="All" || (villageFilter==="__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village)===villageFilter)));
   const rows = live(rowsBase.filter((row)=>status==="All"||row.status===status));
   const statusCount = (value:string) => value==="All" ? rowsBase.length : rowsBase.filter((r)=>r.status===value).length;
   const total = sum(rows, (r) => totalsOf(r).total);
@@ -712,7 +712,7 @@ export function SalesInvoices(props: PageProps) {
           {filtersOpen && <span className="ag-filters-panel" role="dialog" aria-label="Filters">
             <span className="ag-filters-cols">
               <label>SALE TYPE<select aria-label="Sale type" value={saleType} onChange={e=>setSaleType(e.target.value)}><option value="All">Retail and wholesale</option><option>Retail</option><option>Wholesale</option></select></label>
-              <label>VILLAGE<select aria-label="Village" value={villageFilter} onChange={e=>setVillageFilter(e.target.value)}><option value="All">All villages</option>{[...new Set(all.map(r=>text(customerOfEarly(r)?.village)).filter(Boolean))].sort().map(v=><option key={v}>{v}</option>)}</select></label>
+              <label>VILLAGE<select aria-label="Village" value={villageFilter} onChange={e=>setVillageFilter(e.target.value)}><option value="All">All villages</option>{[...new Set(all.map(r=>text(customerOfEarly(r)?.village)).filter(Boolean))].sort().map(v=><option key={v}>{v}</option>)}<option value="__none">No village</option></select></label>
               <label>SORT<select aria-label="Sort" value={`${sort.key}:${sort.dir}`} onChange={e=>{const [k,d]=e.target.value.split(":");setSort({key:k as InvoiceColumn,dir:Number(d) as 1|-1});}}><option value="date:-1">Newest first</option><option value="date:1">Oldest first</option><option value="amount:-1">Amount high</option><option value="balance:-1">Balance high</option></select></label>
             </span>
             <b className="ag-aging-title">Balance aging <em>tap a bucket to filter</em></b>

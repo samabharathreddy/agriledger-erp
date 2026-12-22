@@ -175,6 +175,10 @@ export function AgriApp() {
       const menuH=Math.min(360, 70+sel.options.length*42); menu.style.top = `${rect.bottom+menuH>window.innerHeight?Math.max(8,rect.top-menuH-6):rect.bottom+6}px`;
       menu.style.minWidth = `${Math.max(rect.width, 220)}px`;
       const options = [...sel.options];
+      const head = document.createElement("div");
+      head.className = "ag-dd-head";
+      head.textContent = (sel.getAttribute("aria-label") || "Select").toUpperCase();
+      menu.appendChild(head);
       if (options.length > 5) {
         const search = document.createElement("input");
         search.className = "ag-dd-search";
@@ -213,6 +217,10 @@ export function AgriApp() {
         list.appendChild(item);
       });
       menu.appendChild(list);
+      const foot = document.createElement("div");
+      foot.className = "ag-dd-foot";
+      foot.textContent = `${options.length} options`;
+      menu.appendChild(foot);
       document.body.appendChild(menu);
     };
     let seq = 0;
@@ -362,7 +370,7 @@ export function AgriApp() {
             <Lock size={15} className="ag-owner-icon" />
             <button className="ag-icon-btn" title="Restore the sample data" aria-label="Restore the sample data" onClick={() => setConfirm({ title: "Restore the sample data?", body: "Everything you have entered in this browser is replaced by the sample shop.", action: "Restore", danger: true, onConfirm: () => { api.resetToSample(); notify("Sample data restored"); } })}><RefreshCw size={15} /></button>
           </div>
-          <div className="ag-build-stamp" title="App version">Build 23 Dec · 1:31 AM IST</div>
+          <div className="ag-build-stamp" title="App version">Build 23 Dec · 1:36 AM IST</div>
           <div className="ag-theme">
             <button className="ag-theme-card" aria-label="Change side theme" title="Side theme" aria-expanded={themeOpen} onClick={() => { setAllOpen(false); window.dispatchEvent(new Event("ag-close-dashboard-pops")); setThemeOpen((open) => !open); }}>
               <span className="ag-theme-palette"><Palette size={14} /></span>
