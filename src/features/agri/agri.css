@@ -4883,3 +4883,15 @@ html,body{overscroll-behavior:none}
 .ag-dashd-bell em{top:-3px!important;right:-3px!important}
 .ag-dashd-bell-pop{right:0!important;max-width:min(320px,calc(100vw - 36px))!important;max-height:min(70dvh,480px);overflow-y:auto;overscroll-behavior:auto}
 .ag-dashd-top button,.ag-dashd-quick button,.ag-dashd-kpis>button{cursor:pointer}
+
+/* Location dropdown anchor fix 2026-12-22 (Bharath: use my
+   location dropdown went down). Panel is fixed-positioned from
+   the pill rect in screens.tsx: directly below pill, left
+   aligned, clamped inside viewport, flips above if no room.
+   Search focus uses preventScroll so page never jumps down. */
+.ag-place-wrap{position:relative!important;display:inline-flex!important;flex:0 1 auto;min-width:0}
+.ag-dashd-pop.ag-dashd-place-pop{position:fixed!important;right:auto!important;width:min(320px,calc(100vw - 24px))!important;max-width:320px!important;z-index:340!important;margin:0!important}
+.ag-spin{animation:ag-spin 0.9s linear infinite}
+@keyframes ag-spin{to{transform:rotate(360deg)}}
+.ag-dashd-refresh:disabled{opacity:.75;cursor:wait}
+@media (prefers-reduced-motion:reduce){.ag-spin{animation:none}}

@@ -39,20 +39,26 @@ export function PrintPageButton() {
   );
 }
 
-function useCallbackPlace(place:{lat:number;lon:number},setWeather:(w:any)=>void){
-  return useCallback(()=>{
-    let live=true;
-    const url=`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code&hourly=dew_point_2m,soil_moisture_0_to_1cm,soil_moisture_1_to_3cm,soil_moisture_3_to_9cm&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=5&timezone=Asia%2FKolkata`;
-    fetch(url).then(r=>r.json()).then(j=>{
-      if(!live)return;
+function useCallbackPlace(place:{lat:number;lon:number},setWeather:(w:any)=>void,setStatus:(s:{kind:string;msg:string})=>void){
+  return useCallback(async()=>{
+    setStatus({kind:"loading",msg:"Refreshing weather…"});
+    const url=`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code&hourly=dew_point_2m,soil_moisture_0_to_1cm,soil_moisture_1_to_3cm,soil_moisture_3_to_9cm&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=5&timezone=Asia%2FKolkata&_=${Date.now()}`;
+    const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),12000);
+    try{
+      const r=await fetch(url,{cache:"no-store",signal:ctrl.signal});
+      if(!r.ok)throw new Error("weather "+r.status);
+      const j=await r.json();
+      if(!j.current)throw new Error("weather empty");
       const hour=Math.min(23,new Date().getHours());
       const layers=[j.hourly?.soil_moisture_0_to_1cm?.[hour],j.hourly?.soil_moisture_1_to_3cm?.[hour],j.hourly?.soil_moisture_3_to_9cm?.[hour]].filter((x:any)=>typeof x==="number");
       const soil=layers.length?Math.round((layers.reduce((a:number,b:number)=>a+b,0)/layers.length)*1000)/10:undefined;
       const time=(iso?:string)=>iso?new Date(iso).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",hour12:true}).toLowerCase():"";
-      setWeather({temp:j.current?.temperature_2m,feels:j.current?.apparent_temperature,humidity:j.current?.relative_humidity_2m,dew:j.hourly?.dew_point_2m?.[hour],wind:j.current?.wind_speed_10m,gust:j.current?.wind_gusts_10m,rain:j.current?.precipitation,rainChance:j.daily?.precipitation_probability_max?.[0]??0,windDir:j.current?.wind_direction_10m,code:j.current?.weather_code,soil,sunrise:time(j.daily?.sunrise?.[0]),sunset:time(j.daily?.sunset?.[0]),updated:new Date().toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",hour12:true}).toLowerCase(),forecast:(j.daily?.time??[]).map((day:string,i:number)=>({day,max:Math.round(j.daily.temperature_2m_max[i]),min:Math.round(j.daily.temperature_2m_min[i]),rain:j.daily.precipitation_probability_max?.[i]??0}))});
-    }).catch(()=>{});
-    return()=>{live=false};
-  },[place.lat,place.lon,setWeather]);
+      setWeather({temp:j.current?.temperature_2m,feels:j.current?.apparent_temperature,humidity:j.current?.relative_humidity_2m,dew:j.hourly?.dew_point_2m?.[hour],wind:j.current?.wind_speed_10m,gust:j.current?.wind_gusts_10m,rain:j.current?.precipitation,rainChance:j.daily?.precipitation_probability_max?.[0]??0,windDir:j.current?.wind_direction_10m,code:j.current?.weather_code,soil,sunrise:time(j.daily?.sunrise?.[0]),sunset:time(j.daily?.sunset?.[0]),updated:new Date().toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit",second:"2-digit",hour12:true}).toLowerCase(),forecast:(j.daily?.time??[]).map((day:string,i:number)=>({day,max:Math.round(j.daily.temperature_2m_max[i]),min:Math.round(j.daily.temperature_2m_min[i]),rain:j.daily.precipitation_probability_max?.[i]??0}))});
+      setStatus({kind:"ok",msg:""});
+    }catch{
+      setStatus({kind:"error",msg:"Refresh failed — last data shown"});
+    }finally{clearTimeout(timer)}
+  },[place.lat,place.lon,setWeather,setStatus]);
 }
 
 const wxCondition=(c?:number)=>c===undefined?"—":c===0?"Clear Sky":c<=2?"Partly Cloudy":c===3?"Overcast":c===45||c===48?"Fog":c>=51&&c<=57?"Drizzle":c>=61&&c<=67?"Rain":c>=80&&c<=82?"Rain Showers":c>=95?"Thunderstorm":"Cloudy";
@@ -101,7 +107,29 @@ export function Dashboard({ api, go }: ScreenProps) {
   const [placeResults,setPlaceResults]=useState<WeatherPlace[]>([]);
   const [placeSearching,setPlaceSearching]=useState(false);
   const [placeStatus,setPlaceStatus]=useState<{kind:""|"loading"|"error"|"ok";msg:string}>({kind:"",msg:""});
+  const [weatherStatus,setWeatherStatus]=useState<{kind:string;msg:string}>({kind:"",msg:""});
   const placeAutoTried=useRef(false);
+  const placeWrapRef=useRef<HTMLSpanElement>(null);
+  const placePopRef=useRef<HTMLSpanElement>(null);
+  const placeInputRef=useRef<HTMLInputElement>(null);
+  const [placePopStyle]=useState<React.CSSProperties>({visibility:"hidden"});
+  useEffect(()=>{
+    if(!placeOpen)return;
+    const placePop=()=>{
+      const wrap=placeWrapRef.current,pop=placePopRef.current;if(!wrap||!pop)return;
+      const pill=wrap.getBoundingClientRect();
+      const width=Math.min(320,window.innerWidth-24);
+      const left=Math.max(12,Math.min(pill.left,window.innerWidth-width-12));
+      const height=pop.offsetHeight||320;
+      let top=pill.bottom+8;
+      if(top+height>window.innerHeight-12)top=Math.max(12,pill.top-height-8);
+      pop.style.setProperty("position","fixed","important");pop.style.setProperty("left",left+"px","important");pop.style.setProperty("top",top+"px","important");pop.style.setProperty("width",width+"px","important");pop.style.setProperty("max-height",Math.max(180,window.innerHeight-top-12)+"px","important");pop.style.setProperty("overflow-y","auto","important");pop.style.setProperty("visibility","visible","important");
+    };
+    const raf=requestAnimationFrame(()=>{placePop();placeInputRef.current?.focus({preventScroll:true})});
+    window.addEventListener("resize",placePop);
+    window.addEventListener("scroll",placePop,true);
+    return()=>{cancelAnimationFrame(raf);window.removeEventListener("resize",placePop);window.removeEventListener("scroll",placePop,true)};
+  },[placeOpen,placeQuery,placeResults,placeStatus]);
   const choosePlace=(p:WeatherPlace,close=true)=>{setPlace(p);savePlace(p);setPlaceQuery("");setPlaceResults([]);if(close)setPlaceOpen(false)};
   const useMyLocation=(auto=false)=>{
     if(!navigator.geolocation){setPlace(DEFAULT_PLACE);savePlace(DEFAULT_PLACE);setPlaceStatus({kind:"error",msg:"Location is not available in this browser. Showing Hanamkonda — search your town below."});return}
@@ -136,7 +164,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const moveWidget=(k:string,dir:number)=>{const i=widgetOrder.indexOf(k),j=i+dir;if(i<0||j<0||j>=widgetOrder.length)return;const next=[...widgetOrder];[next[i],next[j]]=[next[j],next[i]];saveWidgetOrder(next)};
   const dropWidget=(target:string)=>{if(!dragWidget||dragWidget===target)return;const next=widgetOrder.filter(k=>k!==dragWidget);next.splice(next.indexOf(target),0,dragWidget);saveWidgetOrder(next);setDragWidget("")};
   const orderOf=(k:string)=>widgetOrder.indexOf(k)+1;
-  const loadWeather=useCallbackPlace(place,setWeather);
+  const loadWeather=useCallbackPlace(place,setWeather,setWeatherStatus);
   useEffect(()=>{loadWeather()},[loadWeather]);
   /* Load weather from the current location: first visit (nothing saved)
      or a saved GPS choice refreshes coordinates; a manual town is kept. */
@@ -465,12 +493,12 @@ export function Dashboard({ api, go }: ScreenProps) {
         <div className="ag-dashd-hero-main">
           <div className="ag-dashd-hero-meta">
             <span className="ag-dashd-live"><i /> LIVE SEASON <b>{season.name.split(" ")[0].toUpperCase()}</b></span>
-            <span className="ag-dashd-rel">
+            <span className="ag-dashd-rel ag-place-wrap" ref={placeWrapRef}>
               <button className="ag-dashd-place" title={place.name} aria-label={`Weather place: ${place.name}. Change place`} onClick={()=>{setPlaceOpen(!placeOpen);setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false)}}><MapPin size={14} /><span className="ag-dashd-place-name" style={{fontSize:place.name.length>36?11:place.name.length>27?12:13}}>{place.name}</span><ChevronDown size={13} /></button>
-              {placeOpen && <span className="ag-dashd-pop ag-dashd-place-pop">
+              {placeOpen && <span className="ag-dashd-pop ag-dashd-place-pop" ref={placePopRef} style={placePopStyle}>
                 <button type="button" className="ag-place-gps" disabled={placeStatus.kind==="loading"} onClick={()=>useMyLocation(false)}><LocateFixed size={16} strokeWidth={2.2} aria-hidden="true" /> {placeStatus.kind==="loading"?"Finding your location…":"Use my location"}</button>
                 {placeStatus.msg && <span className={`ag-place-status ag-place-status-${placeStatus.kind}`} role="status" aria-live="polite">{placeStatus.msg}</span>}
-                <span className="ag-place-search"><Search size={14}/><input autoFocus value={placeQuery} onChange={(e)=>setPlaceQuery(e.target.value)} placeholder="Search town / village..." aria-label="Search weather place" /></span>
+                <span className="ag-place-search"><Search size={14}/><input ref={placeInputRef} value={placeQuery} onChange={(e)=>setPlaceQuery(e.target.value)} placeholder="Search town / village..." aria-label="Search weather place" /></span>
                 {placeQuery.trim().length>=2 && <span className="ag-place-list">
                 {placeSearching && <span className="ag-place-empty">Searching towns…</span>}
                 {!placeSearching && [...new Map([...NEARBY_TOWNS.filter(p=>p.name.toLowerCase().includes(placeQuery.trim().toLowerCase())),...placeResults].map(p=>[`${p.name}|${p.lat.toFixed(3)}|${p.lon.toFixed(3)}`,p])).values()].slice(0,8).map((p)=><button key={`${p.name}-${p.lat}-${p.lon}`} className={p.name===place.name?"ag-place-on":""} onClick={()=>choosePlace({...p,source:"manual"})}><MapPin size={13}/><span className="ag-place-rowtext"><b>{p.name.split(",")[0]}</b><small>{p.name.split(",").slice(1).join(",").trim()||"Telangana"} · {fmtKm(kmBetween(place,p))}</small></span>{p.name===place.name&&<Check size={14}/>}</button>)}
@@ -479,8 +507,8 @@ export function Dashboard({ api, go }: ScreenProps) {
                 <span className="ag-place-nearby"><small>Nearby towns · near {place.name.split(",")[0]}</small><span className="ag-place-chips">{[...NEARBY_TOWNS].sort((a,b)=>kmBetween(place,a)-kmBetween(place,b)).slice(0,5).map((p)=><button key={p.name} type="button" className={p.name===place.name?"ag-place-chip-on":""} onClick={()=>choosePlace({...p,source:"manual"})}>{p.name.split(",")[0]} <span>{fmtKm(kmBetween(place,p))}</span></button>)}</span></span>
               </span>}
             </span>
-            <span className="ag-dashd-updated">Live · Updated {weather.updated || "…" } IST</span>
-            <button className="ag-dashd-refresh" onClick={loadWeather}><RefreshCw size={13} /> Refresh</button>
+            <span className="ag-dashd-updated" role="status" aria-live="polite">{weatherStatus.kind==="loading"?"Refreshing weather…":weatherStatus.kind==="error"?weatherStatus.msg:`Live · Updated ${weather.updated || "…"} IST`}</span>
+            <button type="button" className="ag-dashd-refresh" disabled={weatherStatus.kind==="loading"} aria-busy={weatherStatus.kind==="loading"} onClick={()=>loadWeather()}><RefreshCw size={13} className={weatherStatus.kind==="loading"?"ag-spin":""} /> {weatherStatus.kind==="loading"?"Refreshing…":"Refresh"}</button>
           </div>
           <h2>{season.name.split(" ")[0]} Season in <em>Full Swing</em></h2>
           <p className="ag-dashd-hero-sub">Wheat • Gram • Mustard • Vegetables thriving — irrigation on track.</p>
@@ -505,7 +533,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           </div>
           <button className="ag-dashd-advisory" onClick={()=>go("batches")}>
             <Sprout size={18} />
-            <span><b>Advisory:</b> {expired.length?`${expired.length} expired batch${expired.length===1?" is":"es are"} still in stock — remove from sale first.`:expiring30.length?`${expiring30.length} batch${expiring30.length===1?" expires":"es expire"} within 30 days — push to other farmers first.`:"Soil is dry — irrigate first, then top-dress Urea + DAP."}</span>
+            <span><b>Advisory:</b> {expired.length?`${expired.length} expired batch${expired.length===1?" is":"es are"} still in stock — remove from sale first.`:expiring30.length?`${expiring30.length} batch${expiring30.length===1?" expires":"es expire"} within 30 days — push to other farmers first.`:(weather.rainChance??0)>=50?"Rain likely today — delay spraying and fertilizer top-dress.":weather.soil!==undefined&&weather.soil<15?"Soil is dry — irrigate first, then top-dress Urea + DAP.":"Soil moisture is okay — continue regular crop care and watch the forecast."}</span>
             <ArrowRight size={17} />
           </button>
         </div>
