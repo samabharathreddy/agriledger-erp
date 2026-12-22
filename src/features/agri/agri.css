@@ -5811,3 +5811,11 @@ tr:not(.ag-print-cancelled) .ag-print-inv{text-decoration:none!important}
 .ag-season-opt.ag-on .ag-season-radio{background:#f97316!important;border-color:#f97316!important}
 .ag-sales-head-d4{overflow:visible!important;position:relative!important;z-index:60!important}
 .ag-sales-kpis-ref{position:relative!important;z-index:1!important}
+
+/* Payment Split icons overlap + UPI duplicate fix — 2026-12-23 */
+.ag-ref-split-chip{gap:5px!important;overflow:hidden!important}
+.ag-split-ic{flex:none!important;width:auto!important;min-width:24px!important;height:22px!important;padding:0 4px!important;border-radius:999px!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;overflow:hidden!important}
+.ag-split-ic svg{display:block!important;flex:none!important;max-width:26px!important}
+.ag-split-ic-upi svg{width:24px!important;height:auto!important}
+.ag-split-label{flex:none!important;white-space:nowrap!important}
+.ag-ref-split-chip em{flex:none!important;white-space:nowrap!important}
