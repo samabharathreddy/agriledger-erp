@@ -4935,3 +4935,14 @@ html,body{overscroll-behavior:none}
 /* Weather auto-refresh one-line 2026-12-22 */
 .ag-dashd-updated{flex-direction:row!important;align-items:center;gap:6px;font-size:12.5px!important}
 .ag-dashd-updated small{font-size:11px;max-width:none}
+
+/* Live time clipped fix 2026-12-22: shrink location pill, clear gap */
+.ag-dashd-hero-meta{gap:10px!important;min-width:0!important}
+.ag-dashd-place{max-width:185px!important;min-width:0!important}
+.ag-dashd-place-name{overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;min-width:0!important}
+.ag-dashd-updated{flex:none!important;overflow:visible!important;text-overflow:clip!important;margin-left:8px!important;white-space:nowrap!important}
+.ag-dashd-refresh{flex:none!important;margin-left:4px!important}
+@media(max-width:1500px){.ag-dashd-place{max-width:165px!important}.ag-dashd-updated{font-size:12px!important}}
+.ag-place-wrap{flex:none!important}
+.ag-dashd-updated small{max-width:175px!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
+@media(max-width:1500px){.ag-dashd-place{max-width:150px!important}}
