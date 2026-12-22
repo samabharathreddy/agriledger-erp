@@ -3995,3 +3995,56 @@ html,body{overscroll-behavior:none}
 .ag-place-list button{min-height:32px!important;padding:5px 7px!important;text-align:left!important;justify-items:start!important}
 .ag-place-list button b{text-align:left!important;font-size:12.5px!important}
 @media(max-width:900px){.ag-dashd-place-pop{width:min(212px,calc(100vw - 32px))!important;min-width:0!important}}
+
+/* Muse inside-data dropdowns 2026-12-22: calendar 302, widgets 340, location 320 */
+.ag-dashd-cal-pop{width:302px!important;min-width:302px!important;max-width:min(302px,calc(100vw - 24px))!important;padding:12px!important;border-radius:14px!important;background:#fffdf8!important;box-sizing:border-box}
+.ag-dashd-cal-pop .ag-nf-cal{width:100%!important;box-sizing:border-box;border:0!important;box-shadow:none!important;padding:0!important;background:transparent!important}
+.ag-nf-cal header{display:flex;gap:4px;align-items:center;margin-bottom:6px}
+.ag-nf-cal header>button{width:27px!important;height:34px!important;flex:none;border-radius:8px}
+.ag-nf-cal header .ag-dd-btn,.ag-nf-cal header select{height:34px!important;min-height:34px!important;padding:0 8px!important;border:1px solid #e7d6b8!important;border-radius:9px!important;background:#fff!important;font-size:13px!important;font-weight:750!important;color:#173b36!important}
+.ag-nf-cal header .ag-nf-cal-month{flex:1 1 auto!important;min-width:0!important;width:auto!important}
+.ag-nf-cal header .ag-nf-cal-year{flex:0 0 74px!important;width:74px!important;min-width:74px!important}
+.ag-nf-cal header .ag-dd-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.ag-nf-cal-week span{font-size:11px!important;padding:2px 0!important;color:#8a7554!important}
+.ag-nf-cal-days button{height:36px!important;padding:0!important;border-radius:10px!important;font-size:13.5px!important}
+.ag-nf-cal-days .ag-nf-cal-on{background:linear-gradient(135deg,#f97316,#ea580c)!important;color:#fff!important}
+.ag-nf-cal-days .ag-nf-cal-today{outline:0!important;box-shadow:inset 0 0 0 2px #0f766e}
+.ag-nf-cal footer{display:flex;gap:8px;margin-top:8px}
+.ag-nf-cal footer button{flex:1;min-height:40px;border-radius:10px;font:inherit;font-weight:800;cursor:pointer}
+.ag-nf-cal footer .ag-nf-cal-yesterday{border:1px solid #e7d6b8;background:#fff;color:#173b36}
+.ag-nf-cal footer .ag-nf-cal-today-btn{border:0;background:linear-gradient(135deg,#f97316,#ea580c);color:#fff}
+.ag-dashd-holidays{padding:8px 0 0!important;border-top:1px solid #f0e2cb;margin-top:8px}
+.ag-dashd-holidays>b{font-size:12px;color:#0b5563;display:block;margin-bottom:5px}
+.ag-dashd-holiday-rows{display:grid;gap:2px;max-height:96px;overflow-y:auto;scrollbar-width:thin}
+.ag-dashd-holiday-rows span{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:8px}
+.ag-dashd-holiday-rows span:hover{background:#f5ead6}
+.ag-dashd-holiday-rows small{flex:none;min-width:76px;text-align:center;background:#fff1e6;color:#9a3d1c;border:1px solid #f3d3b8;border-radius:999px;padding:2px 7px;font-size:11px;font-weight:850}
+.ag-dashd-holiday-rows em{font-style:normal;font-size:12.5px;font-weight:700;color:#2f2618;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-dashd-widgets-pop{width:340px!important;min-width:340px!important;max-width:min(340px,88vw)!important;max-height:min(72vh,580px)!important;overflow-y:auto!important;padding:14px!important;border-radius:14px!important;box-sizing:border-box}
+.ag-widgets-head{display:grid;gap:1px;padding:0 2px 8px}
+.ag-widgets-head b{font-size:15px;color:#173b36}
+.ag-widgets-head small{font-size:11.5px;color:#8a7554}
+.ag-dashd-widgets-pop label{display:flex!important;align-items:center;gap:10px;min-height:50px!important;padding:8px 9px!important;border-radius:10px;cursor:pointer}
+.ag-dashd-widgets-pop label:hover{background:#f5ead6}
+.ag-dashd-widgets-pop input[type=checkbox]{width:22px!important;height:22px!important;flex:none;accent-color:#12805c;cursor:pointer}
+.ag-dashd-widgets-pop label>span{flex:1;min-width:0;display:grid;gap:1px;text-align:left}
+.ag-dashd-widgets-pop label b{font-size:13.5px;line-height:1.3;color:#173b36;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-dashd-widgets-pop label small{font-size:11.5px;line-height:1.3;color:#8a7554;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-dashd-widgets-pop label em{flex:none;font-style:normal;font-size:11px;font-weight:850;border-radius:999px;padding:3px 9px;background:#fff1e6;color:#c0562f}
+.ag-dashd-widgets-pop label.ag-widget-on em{background:#dff2e4;color:#12805c}
+.ag-widgets-done{position:sticky;bottom:0;width:100%;min-height:40px;margin-top:8px;border:0;border-radius:10px;background:linear-gradient(135deg,#f97316,#ea580c);color:#fff;font:inherit;font-weight:850;cursor:pointer}
+.ag-dashd-place-pop{width:min(320px,calc(100vw - 48px))!important;min-width:min(320px,calc(100vw - 48px))!important;max-width:320px!important;padding:8px!important;border-radius:12px!important;box-sizing:border-box;text-align:left!important}
+.ag-place-gps{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;height:34px;border:0;border-radius:10px;background:#0b5563;color:#fff;font:inherit;font-size:13px;font-weight:800;cursor:pointer;margin-bottom:6px}
+.ag-place-search{height:34px!important}
+.ag-place-list{max-height:176px!important}
+.ag-place-list button{min-height:0!important;padding:6px 8px!important}
+.ag-place-rowtext{display:grid;gap:0;min-width:0;text-align:left}
+.ag-place-rowtext b{font-size:13px!important;line-height:1.3}
+.ag-place-rowtext small{font-size:11px;line-height:1.3;color:#8a7554;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-place-nearby{display:grid;gap:5px;margin-top:8px;padding-top:8px;border-top:1px solid #f0e2cb}
+.ag-place-nearby>small{font-size:11px;font-weight:800;color:#8a7554;text-align:left}
+.ag-place-chips{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.ag-place-chips::-webkit-scrollbar{display:none}
+.ag-place-chips button{flex:none;border:1px solid #e7d6b8;background:#fff;color:#173b36;border-radius:999px;padding:4px 10px;font:inherit;font-size:11.5px;font-weight:750;cursor:pointer;white-space:nowrap}
+.ag-place-chips button.ag-place-chip-on{background:#c0562f;border-color:#c0562f;color:#fff}
+@media(max-width:900px){.ag-dashd-cal-pop{width:min(302px,calc(100vw - 24px))!important;min-width:0!important}.ag-dashd-widgets-pop{width:min(340px,88vw)!important;min-width:0!important}}

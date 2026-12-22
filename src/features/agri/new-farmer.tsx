@@ -1,4 +1,4 @@
-import { ArrowLeft, BadgeCheck, CalendarDays, Camera, Check, ChevronLeft, ChevronRight, Copy, MapPin, ScanLine, Search, ShieldCheck, Sprout, Trash2, UserPlus, Users, X } from "lucide-react";
+import { ArrowLeft, BadgeCheck, CalendarDays, Camera, Check, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Copy, MapPin, ScanLine, Search, ShieldCheck, Sprout, Trash2, UserPlus, Users, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { date as fmtDate, money, num, text, todayIso, uid } from "./format";
 import type { ScreenProps } from "./shell";
@@ -41,12 +41,12 @@ const PIN_FALLBACK: Record<string, { mandal: string; district: string; state: st
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 
 /** Small modern calendar popover — one clean border, month/year dropdowns. */
-export function SmallCalendar({ value, onPick, max }: { value: string; onPick: (iso: string) => void; max?: string }) {
+export function SmallCalendar({ value, onPick, max, footer }: { value: string; onPick: (iso: string) => void; max?: string; footer?: "clear" | "yesterday" }) {
   const today = todayIso();
   const [view, setView] = useState(() => (value || today).slice(0, 7));
   const [y, m] = view.split("-").map(Number);
   const first = new Date(y, m - 1, 1);
-  const startPad = (first.getDay() + 6) % 7;
+  const startPad = first.getDay();
   const daysInMonth = new Date(y, m, 0).getDate();
   const cells: (string | null)[] = [
     ...Array.from({ length: startPad }, () => null),
@@ -56,16 +56,18 @@ export function SmallCalendar({ value, onPick, max }: { value: string; onPick: (
   return (
     <div className="ag-nf-cal" role="dialog" aria-label="Calendar">
       <header>
+        <button type="button" aria-label="Previous year" onClick={() => shift(-12)}><ChevronsLeft size={15} /></button>
         <button type="button" aria-label="Previous month" onClick={() => shift(-1)}><ChevronLeft size={15} /></button>
-        <select aria-label="Month" value={m} onChange={(e) => setView(`${y}-${String(Number(e.target.value)).padStart(2, "0")}`)}>
+        <select className="ag-nf-cal-month" aria-label="Month" value={m} onChange={(e) => setView(`${y}-${String(Number(e.target.value)).padStart(2, "0")}`)}>
           {MONTHS.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
         </select>
-        <select aria-label="Year" value={y} onChange={(e) => setView(`${e.target.value}-${String(m).padStart(2, "0")}`)}>
+        <select className="ag-nf-cal-year" aria-label="Year" value={y} onChange={(e) => setView(`${e.target.value}-${String(m).padStart(2, "0")}`)}>
           {Array.from({ length: 91 }, (_, i) => new Date().getFullYear() - 80 + i).map((yy) => <option key={yy} value={yy}>{yy}</option>)}
         </select>
         <button type="button" aria-label="Next month" onClick={() => shift(1)}><ChevronRight size={15} /></button>
+        <button type="button" aria-label="Next year" onClick={() => shift(12)}><ChevronsRight size={15} /></button>
       </header>
-      <div className="ag-nf-cal-week">{["Mo","Tu","We","Th","Fr","Sa","Su"].map((d) => <span key={d}>{d}</span>)}</div>
+      <div className="ag-nf-cal-week">{["Su","Mo","Tu","We","Th","Fr","Sa"].map((d) => <span key={d}>{d}</span>)}</div>
       <div className="ag-nf-cal-days">
         {cells.map((iso, i) => iso ? (
           <button key={iso} type="button" disabled={Boolean(max && iso > max)}
@@ -74,8 +76,10 @@ export function SmallCalendar({ value, onPick, max }: { value: string; onPick: (
         ) : <span key={`pad-${i}`} />)}
       </div>
       <footer>
-        <button type="button" onClick={() => onPick("")}>Clear</button>
-        <button type="button" onClick={() => onPick(today)}>Today</button>
+        {footer === "yesterday"
+          ? <button type="button" className="ag-nf-cal-yesterday" onClick={() => { const d = new Date(); d.setDate(d.getDate() - 1); onPick(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`); }}>Yesterday</button>
+          : <button type="button" onClick={() => onPick("")}>Clear</button>}
+        <button type="button" className="ag-nf-cal-today-btn" onClick={() => onPick(today)}>Today</button>
       </footer>
     </div>
   );
