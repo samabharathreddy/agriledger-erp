@@ -121,6 +121,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   };
   const [dashQuery,setDashQuery]=useState(""); const [searchOpen,setSearchOpen]=useState(false); const [calOpen,setCalOpen]=useState(false);
   const [widgetsOpen,setWidgetsOpen]=useState(false); const [bellOpen,setBellOpen]=useState(false); const [firmOpen,setFirmOpen]=useState(false);
+  const [celebrationDismissed,setCelebrationDismissed]=useState(()=>{try{return window.localStorage.getItem("agriledger-celebration-dismissed")||""}catch{return""}});
   const [widgets,setWidgets]=useState<Record<string,boolean>>(()=>{try{return JSON.parse(window.localStorage.getItem("agriledger-dash-widgets")||"{}")}catch{return{}}});
   /* Core widgets are FIXED (always on). Remaining widgets are optional:
      they appear only when selected in Widgets (remembered choice). */
@@ -200,7 +201,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const getAmount = getFilter === "All" ? receivable + cashLentDue : sum(getRows, invDueAmt);
   const payRows = bills.filter((b) => Math.max(0, totalsOf(b).total - num(b.paid)) > 0 && inDueFilter(text(b.dueDate) || text(b.date), payFilter));
   const payAmount = payFilter === "All" ? payable : sum(payRows, (b) => Math.max(0, totalsOf(b).total - num(b.paid)));
-  const HOLIDAYS: [string, string][] = [["2026-12-25","Christmas"],["2027-01-01","New Year"],["2027-01-14","Sankranti"],["2027-01-26","Republic Day"],["2027-03-03","Holi"],["2027-03-26","Sri Rama Navami"],["2027-04-14","Ambedkar Jayanti"],["2027-08-15","Independence Day"],["2027-10-02","Gandhi Jayanti"],["2027-10-20","Dussehra"],["2027-11-08","Diwali"],["2027-12-25","Christmas"]];
+  const HOLIDAYS: [string, string][] = [["2026-12-24","Christmas Eve"],["2026-12-25","Christmas"],["2026-12-31","New Year Eve"],["2027-01-01","New Year"],["2027-01-14","Sankranti"],["2027-01-15","Kanuma"],["2027-01-26","Republic Day"],["2027-03-03","Holi"],["2027-03-26","Sri Rama Navami"],["2027-04-14","Ambedkar Jayanti"],["2027-05-01","May Day"],["2027-06-02","Telangana Formation Day"],["2027-08-15","Independence Day"],["2027-09-05","Teachers Day"],["2027-10-02","Gandhi Jayanti"],["2027-10-20","Dussehra"],["2027-11-08","Diwali"],["2027-11-14","Childrens Day"],["2027-12-24","Christmas Eve"],["2027-12-25","Christmas"],["2027-12-31","New Year Eve"]];
   const nextHolidays = HOLIDAYS.filter(([d]) => d >= viewDate).slice(0, 8);
   const calDotDates = new Set([...invoices, ...receipts].map((r) => text(r.date)).filter(Boolean));
 
@@ -284,6 +285,17 @@ export function Dashboard({ api, go }: ScreenProps) {
   const healthy=products.length?Math.round(products.filter(p=>num(p.stock)>num(p.reorder)).length/products.length*100):0;
   const expiring30=batches.filter(b=>num(b.qty)>0&&daysUntil(b.expiryDate)>=0&&daysUntil(b.expiryDate)<=30);
   const istHour=Number(new Intl.DateTimeFormat("en-GB",{hour:"numeric",hour12:false,timeZone:"Asia/Kolkata"}).format(new Date())); const greeting=istHour<5?"Good night":istHour<12?"Good morning":istHour<17?"Good afternoon":istHour<21?"Good evening":"Good night";
+  /* Holiday/event celebration: on the event day (and its eve) the
+     dashboard opens festive — greeting + celebration strip + hero
+     accent. Dismissible for that day, remembered. ?celebrate=Name
+     previews any event (e.g. ?celebrate=Christmas). */
+  const forcedCelebration=typeof window!=="undefined"?new URLSearchParams(window.location.search).get("celebrate"):"";
+  const todayEvent=HOLIDAYS.find(([d])=>d===today)?.[1];
+  const eveEvent=HOLIDAYS.find(([d])=>d===addDays(today,1))?.[1];
+  const celebration=forcedCelebration?{name:forcedCelebration,when:"today" as const}:todayEvent?{name:todayEvent,when:"today" as const}:eveEvent?{name:eveEvent,when:"tomorrow" as const}:null;
+  const celebrationKey=celebration?`${today}|${celebration.name}`:"";
+  const showCelebration=!!celebration&&celebrationDismissed!==celebrationKey;
+  const dismissCelebration=()=>{setCelebrationDismissed(celebrationKey);try{window.localStorage.setItem("agriledger-celebration-dismissed",celebrationKey)}catch{}};
   const dashTokens=dashQuery.toLowerCase().split(/\s+/).filter(Boolean);
   const dashMatch=(hay:string)=>{const h=hay.toLowerCase().replace(/\s+/g," ");const flat=h.replace(/\s/g,"");return dashTokens.every(t=>h.includes(t)||flat.includes(t))};
   const searchHits=dashTokens.length?[...customers.filter(c=>dashMatch(`${text(c.name)} ${text(c.village)} ${text(c.phone)}`)).slice(0,4).map(c=>({label:text(c.name),sub:`Farmer · ${text(c.village)}`,to:"customers"})),...invoices.filter(r=>dashMatch(`${text(r.no)} ${text(r.customer)}`)).slice(0,4).map(r=>({label:text(r.no),sub:`Bill · ${text(r.customer)} · ${money(totalsOf(r).total)}`,to:"sales-invoices"}))]:[];
@@ -353,11 +365,11 @@ export function Dashboard({ api, go }: ScreenProps) {
     );
 
   return (
-    <div className="ag-season ag-dashd">
+    <div className={"ag-season ag-dashd"+(showCelebration?" ag-celebrating":"")}>
       <header className="ag-dashd-top">
         <div className="ag-dashd-shop">
           <h1 title={text(shop.shopName) || "Sri Venkateswara Agro"}>{text(shop.shopName) || "Sri Venkateswara Agro"}</h1>
-          <p>{greeting}, {text(shop.owner) || "B. Ravinder"}</p>
+          <p>{greeting}, {text(shop.owner) || "B. Ravinder"}{showCelebration&&celebration?.when==="today"?` · Happy ${celebration.name}`:""}</p>
         </div>
         <div className="ag-dashd-search">
           <Search size={17} />
@@ -392,6 +404,13 @@ export function Dashboard({ api, go }: ScreenProps) {
         </div>
       </header>
 
+      {showCelebration&&celebration && <div className="ag-celebration" role="status">
+        <span className="ag-celebration-confetti" aria-hidden="true">{Array.from({length:14},(_,i)=><i key={i} style={{left:`${4+i*7}%`,animationDelay:`${(i%7)*0.45}s`}}/>)}</span>
+        <span className="ag-celebration-icon"><PartyPopper size={20}/></span>
+        <span className="ag-celebration-text"><b>{greeting}, {text(shop.owner) || "B. Ravinder"} — {celebration.when==="today"?`Happy ${celebration.name}!`:`${celebration.name} tomorrow!`}</b><small>{celebration.when==="today"?"Wishing you, your family and your farmers a joyful day.":"Get ready — tomorrow is a celebration day at the shop."}</small></span>
+        <button type="button" className="ag-celebration-x" aria-label="Dismiss celebration for today" title="Dismiss for today" onClick={dismissCelebration}>×</button>
+      </div>}
+
       <div className="ag-dashd-quick" data-widget="quick" style={{display:widgetOn("quick")?undefined:"none",order:orderOf("quick")}} >
         <span className="ag-dashd-quick-label"><Zap size={16} /> Quick:</span>
         <button onClick={()=>go("dues")}><HandCoins size={15}/>Collect Due</button>
@@ -407,7 +426,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <div className="ag-dashd-hero-meta">
             <span className="ag-dashd-live"><i /> LIVE SEASON <b>{season.name.split(" ")[0].toUpperCase()}</b></span>
             <span className="ag-dashd-rel">
-              <button className="ag-dashd-place" onClick={()=>{setPlaceOpen(!placeOpen);setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false)}}><MapPin size={14} /> {place.name} <ChevronDown size={13} /></button>
+              <button className="ag-dashd-place" title={place.name} aria-label={`Weather place: ${place.name}. Change place`} onClick={()=>{setPlaceOpen(!placeOpen);setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false)}}><MapPin size={14} /><span className="ag-dashd-place-name" style={{fontSize:place.name.length>36?11:place.name.length>27?12:13}}>{place.name}</span><ChevronDown size={13} /></button>
               {placeOpen && <span className="ag-dashd-pop ag-dashd-place-pop">
                 <button type="button" className="ag-place-gps" disabled={placeStatus.kind==="loading"} onClick={()=>useMyLocation(false)}><LocateFixed size={16} strokeWidth={2.2} aria-hidden="true" /> {placeStatus.kind==="loading"?"Finding your location…":"Use my location"}</button>
                 {placeStatus.msg && <span className={`ag-place-status ag-place-status-${placeStatus.kind}`} role="status" aria-live="polite">{placeStatus.msg}</span>}
