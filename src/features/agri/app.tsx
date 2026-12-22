@@ -370,7 +370,7 @@ export function AgriApp() {
             <Lock size={15} className="ag-owner-icon" />
             <button className="ag-icon-btn" title="Restore the sample data" aria-label="Restore the sample data" onClick={() => setConfirm({ title: "Restore the sample data?", body: "Everything you have entered in this browser is replaced by the sample shop.", action: "Restore", danger: true, onConfirm: () => { api.resetToSample(); notify("Sample data restored"); } })}><RefreshCw size={15} /></button>
           </div>
-          <div className="ag-build-stamp" title="App version">Build 23 Dec · 1:50 AM IST</div>
+          <div className="ag-build-stamp" title="App version">Build 23 Dec · 1:54 AM IST</div>
           <div className="ag-theme">
             <button className="ag-theme-card" aria-label="Change side theme" title="Side theme" aria-expanded={themeOpen} onClick={() => { setAllOpen(false); window.dispatchEvent(new Event("ag-close-dashboard-pops")); setThemeOpen((open) => !open); }}>
               <span className="ag-theme-palette"><Palette size={14} /></span>

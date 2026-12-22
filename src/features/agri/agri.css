@@ -5966,3 +5966,11 @@ tr:not(.ag-print-cancelled) .ag-print-inv{text-decoration:none!important}
 .ag-sales-overview .ag-apple-settings,.ag-sales-filterbar-ref .ag-apple-settings,.ag-grid-settings-btn.ag-apple-settings{background:linear-gradient(135deg,#7c3aed 0%,#db2777 55%,#f97316 100%)!important;border:1.5px solid #7c3aed!important;color:#fff!important;box-shadow:0 6px 16px rgb(219 39 119/.35),inset 0 1px 0 rgb(255 255 255/.45)!important}
 .ag-sales-overview .ag-apple-settings svg,.ag-grid-settings-btn.ag-apple-settings svg{color:#fff!important;stroke:#fff!important;stroke-width:2.4!important;filter:drop-shadow(0 1px 1px rgb(0 0 0/.35))!important}
 .ag-sales-overview .ag-apple-settings:hover{background:linear-gradient(135deg,#8b5cf6 0%,#ec4899 55%,#fb923c 100%)!important;color:#fff!important}
+
+/* Season dropdown above overview + height scroll — 2026-12-23 */
+.ag-sales-head-d4{z-index:95!important;overflow:visible!important}
+.ag-season-wrap{position:relative!important;z-index:96!important}
+.ag-season-panel{z-index:200!important;max-height:min(540px,calc(100dvh - 210px))!important;overflow-y:auto!important;overscroll-behavior:contain!important;scrollbar-width:thin!important;scrollbar-color:#d8c9b8 transparent!important}
+.ag-season-panel::-webkit-scrollbar{width:6px!important}
+.ag-season-panel::-webkit-scrollbar-thumb{background:#d8c9b8!important;border-radius:999px!important}
+.ag-season-opt{flex:none!important}
