@@ -354,13 +354,13 @@ export function Dashboard({ api, go }: ScreenProps) {
             <button className="ag-dashd-refresh" onClick={loadWeather}><RefreshCw size={13} /> Refresh</button>
           </div>
           <h2>{season.name.split(" ")[0]} Season in <em>Full Swing</em></h2>
-          <p className="ag-dashd-hero-sub">Wheat • Gram • Mustard • Vegetables — check soil moisture before irrigating.</p>
+          <p className="ag-dashd-hero-sub">Wheat • Gram • Mustard • Vegetables thriving — irrigation on track.</p>
           <div className="ag-dashd-weather-row">
             <span><WxIcon code={weather.code} size={18} /><span><b>{weather.temp!==undefined?`${weather.temp.toFixed(1)}°C`:"—"}</b><small>{wxCondition(weather.code)} · Feels {weather.feels!==undefined?`${weather.feels.toFixed(1)}°C`:"—"}<br />Rain {weather.rainChance??0}% today · {(weather.rain??0).toFixed(1)} mm now</small></span></span>
             <span><Droplets size={18} /><span><b>{weather.humidity??"—"}%</b><small>Humidity · Dew {weather.dew!==undefined?`${weather.dew.toFixed(1)}°C`:"—"}<br />Wind {wxCompass(weather.windDir)} {weather.wind?.toFixed(1)??"—"} km/h · Gusts {weather.gust?Math.round(weather.gust):"—"}</small></span></span>
             <span><Sprout size={18} /><span><b>{weather.soil!==undefined?`${weather.soil}%`:"—"}</b><small>Soil Moisture<br />{weather.soil===undefined?"Loading":weather.soil<15?"Dry · Irrigate first":weather.soil<25?"Medium":"Good"}</small></span></span>
           </div>
-          <p className="ag-dashd-sun"><Sunrise size={15} /> Sunrise {weather.sunrise||"—"} · <Sunset size={15} /> Sunset {weather.sunset||"—"}</p>
+          <p className="ag-dashd-sun"><Sunrise size={16} /> Sunrise {weather.sunrise||"—"} • Sunset {weather.sunset||"—"}</p>
         </div>
         <div className="ag-dashd-hero-side">
           <div className="ag-dashd-forecast">
@@ -369,14 +369,14 @@ export function Dashboard({ api, go }: ScreenProps) {
                 <small>{i===0?"TODAY":weekday(f.day)}</small>
                 <small>{Number(f.day.slice(8))} {["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(f.day.slice(5,7))-1]}</small>
                 <CloudSun size={16} />
-                <b>{weather.forecast.length?`${f.max}°/${f.min}°`:"—°"}</b>
+                <b>{weather.forecast.length?`${f.max}° /${f.min}°`:"—°"}</b>
                 <small><Umbrella size={11} /> {f.rain}%</small>
               </span>
             ))}
           </div>
           <button className="ag-dashd-advisory" onClick={()=>go("batches")}>
             <Sprout size={18} />
-            <span><b>Advisory:</b> {expired.length?`${expired.length} expired batch${expired.length===1?" is":"es are"} still in stock — remove from sale first.`:expiring30.length?`${expiring30.length} batch${expiring30.length===1?" expires":"es expire"} within 30 days — sell to high-use farmers first.`:"Soil is dry — irrigate first, then top-dress Urea + DAP."}</span>
+            <span><b>Advisory:</b> {expired.length?`${expired.length} expired batch${expired.length===1?" is":"es are"} still in stock — remove from sale first.`:expiring30.length?`${expiring30.length} batch${expiring30.length===1?" expires":"es expire"} within 30 days — push to other farmers first.`:"Soil is dry — irrigate first, then top-dress Urea + DAP."}</span>
             <ArrowRight size={17} />
           </button>
         </div>
