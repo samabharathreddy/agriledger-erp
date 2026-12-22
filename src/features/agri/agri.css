@@ -3984,3 +3984,14 @@ html,body{overscroll-behavior:none}
  .ag-dashd-top{flex-wrap:wrap!important;row-gap:7px!important}
 }
 @media(max-width:900px){.ag-dashd-hero{grid-template-columns:1fr!important}.ag-dashd-place-pop{width:min(300px,calc(100vw - 32px));min-width:0}}
+
+/* Location dropdown narrow left 2026-12-22 */
+.ag-dashd-place-pop{width:212px!important;min-width:212px!important;max-width:212px!important;left:0!important;right:auto!important;padding:6px!important;text-align:left!important}
+.ag-place-head{justify-content:flex-start!important;padding:2px 3px 6px!important}
+.ag-place-head small{display:none!important}
+.ag-place-search{height:34px!important;padding:0 8px!important}
+.ag-place-search input{font-size:12.5px!important;text-align:left!important}
+.ag-place-list{max-height:172px!important;margin-top:4px!important}
+.ag-place-list button{min-height:32px!important;padding:5px 7px!important;text-align:left!important;justify-items:start!important}
+.ag-place-list button b{text-align:left!important;font-size:12.5px!important}
+@media(max-width:900px){.ag-dashd-place-pop{width:min(212px,calc(100vw - 32px))!important;min-width:0!important}}
