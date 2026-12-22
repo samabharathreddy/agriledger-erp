@@ -170,10 +170,10 @@ export function AgriApp() {
       menu.setAttribute("role", "listbox");
       const rect = btn.getBoundingClientRect();
       menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 300))}px`;
-      menu.style.top = `${Math.min(rect.bottom + 6, window.innerHeight - 340)}px`;
+      const menuH=Math.min(360, 70+sel.options.length*42); menu.style.top = `${rect.bottom+menuH>window.innerHeight?Math.max(8,rect.top-menuH-6):rect.bottom+6}px`;
       menu.style.minWidth = `${Math.max(rect.width, 220)}px`;
       const options = [...sel.options];
-      if (options.length > 7) {
+      if (options.length > 5) {
         const search = document.createElement("input");
         search.className = "ag-dd-search";
         search.placeholder = "Search…";
