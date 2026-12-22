@@ -5641,3 +5641,26 @@ tr:not(.ag-print-cancelled) .ag-print-inv{text-decoration:none!important}
 .ag-print-pay-cash{background:#f0fdf4!important;color:#15803d!important;border-color:#bbf7d0!important}
 .ag-print-pay-credit{background:#fff7ed!important;color:#c2410c!important;border-color:#fed7aa!important}
 @media(max-width:760px){.ag-print-cards{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+
+/* Dashboard hero compact one row + collapse scale stable — ccaf9290 */
+@media(min-width:761px){
+ .ag-content{width:min(100%,calc(100vw - 260px))!important;margin-inline:auto!important;box-sizing:border-box!important}
+ .ag-dashd-hero{padding:14px 18px!important;gap:14px!important}
+ .ag-dashd-hero-meta{flex-wrap:nowrap!important;gap:7px!important}
+ .ag-dashd-hero-meta>*{flex:none!important}
+ .ag-dashd-place{max-width:196px!important}
+ .ag-dashd-live,.ag-dashd-updated{font-size:12px!important}
+ .ag-dashd-refresh{padding:6px 12px!important;font-size:12.5px!important}
+ .ag-dashd-hero h2{font-size:31px!important;margin:8px 0 4px!important}
+ .ag-dashd-forecast{width:302px!important}
+}
+@media(max-width:1280px){.ag-dashd-updated{display:none!important}}
+@media(min-width:761px){
+ .ag-dashd-hero{grid-template-columns:minmax(0,1fr) 272px!important}
+ .ag-dashd-hero-main{overflow:hidden!important}
+ .ag-dashd-forecast{width:272px!important}
+ .ag-dashd-place{max-width:158px!important}
+ .ag-dashd-season-pill{padding:5px 9px!important;font-size:11px!important}
+ .ag-dashd-live{font-size:11.5px!important}
+ .ag-dashd-refresh{padding:5px 10px!important;font-size:12px!important}
+}
