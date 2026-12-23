@@ -58,7 +58,7 @@ const DEFAULT_INVOICE_COLUMNS: InvoiceColumn[] = ["invoice","farmer","village","
 // scrollbar moves across them.
 const INVOICE_COLUMN_WIDTHS: Record<InvoiceColumn, number> = {
   invoice:126, products:150, farmer:130, village:124, phone:95, date:86, payment:122,
-  amount:80, paid:78, balance:80, status:134, saleType:80, items:64, gst:78, actions:108,
+  amount:80, paid:78, balance:80, status:82, saleType:80, items:64, gst:78, actions:214,
 };
 const INVOICE_COLUMNS_KEY = "agriledger-sales-grid-columns";
 const initialsOf = (name:string) => name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase() || "?";
@@ -141,9 +141,10 @@ export function SalesInvoices(props: PageProps) {
     if (typeof window === "undefined") return DEFAULT_INVOICE_COLUMNS;
     try { const saved = JSON.parse(window.localStorage.getItem(INVOICE_COLUMNS_KEY) ?? "[]") as string[];
       const valid = saved.filter((c): c is InvoiceColumn => INVOICE_COLUMNS.some(d=>d.key===c));
-      return valid.length ? valid : DEFAULT_INVOICE_COLUMNS; } catch { return DEFAULT_INVOICE_COLUMNS; }
+      return valid.length ? [...valid.filter(c=>c!=="actions"), ...(valid.includes("actions")?["actions" as InvoiceColumn]:[])] : DEFAULT_INVOICE_COLUMNS; } catch { return DEFAULT_INVOICE_COLUMNS; }
   });
   const [gridSettings, setGridSettings] = useState(false);
+  const [dragCol, setDragCol] = useState<InvoiceColumn|null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [printPreview, setPrintPreview] = useState(false);
   const [waFormatOpen, setWaFormatOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("wa") === "1");
@@ -423,7 +424,7 @@ export function SalesInvoices(props: PageProps) {
   const rowActions = (row:Row) => {
     const customer=customerOf(row), due=dueOf(row);
     const phone=text(customer?.phone).replace(/\D/g,""); const wa=phone.length===10?`91${phone}`:phone;
-    return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>
+    return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>{due>0 && row.status!=="Cancelled" && <button type="button" className="ag-collect-btn" title={`Collect ${money(due)}`} onClick={()=>go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) })}><HandCoins size={17} /><span>Collect</span></button>}
       {wa ? <button type="button" className="ag-wa-only" aria-label="WhatsApp bill" title="WhatsApp bill" onClick={() => { setSelectedId(row.id); setWaBillId(row.id); setWaFormatOpen(true); }}><WhatsAppIcon size={20}/></button> : <span className="ag-wa-only ag-wa-off" aria-hidden="true"><WhatsAppIcon size={20}/></span>}
       <button type="button" aria-label={`Print ${text(row.no)}`} title="Print"
         onClick={()=>{ const doc=buildDoc("sales-invoices", row, api.store); if(doc) ui.print(doc); }}><Printer size={16}/></button>
@@ -437,14 +438,14 @@ export function SalesInvoices(props: PageProps) {
       case "invoice": return row.status==="Cancelled" ? <span className="ag-id ag-invoice-cancelled"><s>{text(row.no)}</s><em>⦸ CANCELLED</em></span> : <span className="ag-id">{text(row.no)}</span>;
       case "products": return <span className="ag-products-cell">{itemsSummary(row)||"—"}</span>;
       case "farmer": return <span className="ag-farmer-cell"><span className={`ag-farmer-avatar ag-av-${avatarTone(text(row.customer))}`}>{initialsOf(text(row.customer))}</span><span className="ag-two"><b>{text(row.customer)}</b><small>{maskedPhone(customer?.phone)}</small></span></span>;
-      case "village": return <span className="ag-village"><span className="ag-village-pin"><MapPin size={12} fill="currentColor"/></span>{text(customer?.village)||"—"}</span>;
+      case "village": return <span className="ag-village"><span className="ag-village-pin"><MapPin size={16} strokeWidth={2.6} fill="currentColor"/></span>{text(customer?.village)||"—"}</span>;
       case "phone": return maskedPhone(customer?.phone)||"—";
       case "date": return <span>{date(row.date)}</span>;
-      case "payment": return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><UpiIcon size={15}/></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)==="Cash"?<Banknote size={13}/>:text(row.payMode)==="Card"?<CreditCard size={13}/>:text(row.payMode)==="Bank transfer"?<Landmark size={13}/>:text(row.payMode)==="Credit"?<HandCoins size={13}/>:null}{text(row.payMode)||"—"}</span>;
+      case "payment": return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><UpiIcon size={15}/></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)==="Cash"?<CashIcon size={20}/>:text(row.payMode)==="Card"?<CreditCard size={16}/>:text(row.payMode)==="Bank transfer"?<BankIcon size={18}/>:text(row.payMode)==="Credit"?<HandCoins size={16}/>:null}{text(row.payMode)==="Bank transfer"?"Bank":text(row.payMode)||"—"}</span>;
       case "amount": return row.status==="Cancelled" ? <s className="ag-num ag-amount-cancelled">{money(totals.total)}</s> : <b className="ag-num">{money(totals.total)}</b>;
       case "paid": return <span className="ag-num">{money(row.paid)}</span>;
       case "balance": return row.status==="Cancelled" ? <span className="ag-two ag-cancelled-balance"><s>{money(totals.total - num(row.paid))}</s><small>not due</small></span> : <span className={`ag-num ${due>0?"ag-tone-bad":""}`}>{due>0?money(due):"₹0"}</span>;
-      case "status": return row.status==="Cancelled" ? <span className="ag-status-pill ag-status-cancelled ag-cancelled-stamp">⦸ CANCELLED</span> : <span className="ag-status-wrap"><span className={`ag-status-pill ag-status-${text(row.status).toLowerCase()}`}>{text(row.status)}</span>{due>0 && <button type="button" className="ag-collect-btn" title={`Collect ${money(due)}`} onClick={e=>{e.stopPropagation();go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) });}}><HandCoins size={16} /><span>Collect</span></button>}</span>;
+      case "status": return row.status==="Cancelled" ? <span className="ag-status-pill ag-status-cancelled ag-cancelled-stamp">⦸ CANCELLED</span> : <span className={`ag-status-pill ag-status-${text(row.status).toLowerCase()}`}>{text(row.status)}</span>;
       case "saleType": return text(row.saleType)||"—";
       case "items": return `${linesOf(row).length} items`;
       case "gst": return <span className="ag-num">{money(totals.tax)}</span>;
@@ -459,7 +460,7 @@ export function SalesInvoices(props: PageProps) {
           <th className="ag-check-col"><input type="checkbox" aria-label="Select all on page" checked={pageRows.length>0&&pageRows.every(r=>checked.includes(r.id))}
             onChange={e=>setChecked(e.target.checked?[...new Set([...checked,...pageRows.map(r=>r.id)])]:checked.filter(id=>!pageRows.some(r=>r.id===id)))}/></th>
           {columns.map(k=>INVOICE_COLUMNS.find(c=>c.key===k)!).filter(Boolean).map(col=>(
-            <th key={col.key} className={`${col.right?"ag-r ":""}ag-th-${col.key}`}><button className="ag-sort-btn" onClick={()=>setSort(prev=>({key:col.key,dir:prev.key===col.key?(prev.dir===1?-1:1):1}))}>
+            <th key={col.key} draggable={col.key!=="actions"} title={col.key==="actions"?"Actions frozen":"Drag to move column"} onDragStart={e=>{setDragCol(col.key);e.dataTransfer.effectAllowed="move";}} onDragOver={e=>{if(dragCol&&col.key!=="actions")e.preventDefault();}} onDrop={e=>{e.preventDefault(); if(!dragCol||dragCol===col.key||col.key==="actions")return; setColumns(prev=>{const rest=prev.filter(c=>c!=="actions"&&c!==dragCol); const i=rest.indexOf(col.key); rest.splice(i,0,dragCol); return prev.includes("actions")?[...rest,"actions" as InvoiceColumn]:rest;}); setDragCol(null);}} onDragEnd={()=>setDragCol(null)} className={`${col.right?"ag-r ":""}ag-th-${col.key}${dragCol===col.key?" ag-th-dragging":""}`}><button className="ag-sort-btn" onClick={()=>setSort(prev=>({key:col.key,dir:prev.key===col.key?(prev.dir===1?-1:1):1}))}>
               {col.label}{sort.key===col.key?(sort.dir===1?" ↑":" ↓"):""}</button></th>))}
         </tr></thead>
         <tbody>

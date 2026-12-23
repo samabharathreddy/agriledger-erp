@@ -6084,3 +6084,34 @@ tr:not(.ag-print-cancelled) .ag-print-inv{text-decoration:none!important}
 @media(max-width:1100px){.ag-grid-scroll{overflow-x:auto!important}}
 .ag-sales-grid tbody td{padding-inline:6px!important}.ag-sales-grid thead th{padding-inline:6px!important}.ag-sales-grid .ag-village{font-size:12.5px!important;gap:5px!important}.ag-sales-grid .ag-village-pin{width:22px!important;height:22px!important}.ag-sales-grid .ag-pay-pill{padding-inline:6px!important}
 .ag-sales-grid .ag-village{white-space:normal!important;line-height:1.15!important;overflow-wrap:break-word!important}
+
+/* Frozen actions + drag columns + best village/payment icons */
+.ag-grid-scroll{overflow-x:auto!important;scrollbar-gutter:stable}
+.ag-sales-grid thead th{cursor:grab;user-select:none}
+.ag-sales-grid thead th:active{cursor:grabbing}
+.ag-sales-grid th.ag-th-actions,.ag-sales-grid td.ag-cell-actions{position:sticky!important;right:0!important;z-index:5!important;background:#f4fbf7!important;box-shadow:-10px 0 14px -10px rgb(6 78 59/.35)!important}
+.ag-sales-grid thead th.ag-th-actions{z-index:6!important;background:#dff3e8!important;color:#075e4b!important;text-transform:uppercase;letter-spacing:.04em}
+.ag-sales-grid tbody tr.ag-row-cancelled td.ag-cell-actions{background:#fff1f1!important}
+.ag-sales-grid th.ag-th-dragging{opacity:.45}
+.ag-col-actions{width:214px!important}.ag-col-status{width:82px!important}
+.ag-sales-grid .ag-row-actions{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:7px!important;flex-wrap:nowrap!important}
+.ag-sales-grid .ag-row-actions .ag-collect-btn{width:auto!important;min-width:92px!important;height:40px!important;padding:0 14px!important;display:inline-flex!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;gap:7px!important;border:0!important;border-radius:10px!important;background:linear-gradient(180deg,#ff7a1a,#f95d04)!important;color:#fff!important;font-size:14px!important;font-weight:900!important;box-shadow:0 7px 16px rgb(249 93 4/.30)!important}
+.ag-sales-grid .ag-row-actions .ag-collect-btn svg{width:18px!important;height:18px!important}
+.ag-sales-grid .ag-row-actions>button:not(.ag-collect-btn),.ag-sales-grid .ag-row-actions .ag-wa-only{width:40px!important;height:40px!important;flex:none!important;border-radius:10px!important}
+.ag-sales-grid .ag-row-actions .ag-wa-only{background:#e7f8ec!important;border:1.5px solid #b9e8c8!important;display:grid!important;place-items:center!important}
+.ag-sales-grid .ag-row-actions .ag-wa-off{filter:grayscale(1);opacity:.55}
+.ag-sales-grid .ag-village{gap:8px!important;font-size:13.5px!important;font-weight:800!important;color:#173f45!important}
+.ag-sales-grid .ag-village-pin{width:30px!important;height:30px!important;border-radius:10px!important;background:linear-gradient(145deg,#0e9f6e,#087f6b)!important;color:#fff!important;box-shadow:0 6px 13px rgb(8 127 107/.28),inset 0 1px 0 rgb(255 255 255/.45)!important;display:grid!important;place-items:center!important}
+.ag-sales-grid .ag-village-pin svg{width:17px!important;height:17px!important}
+.ag-sales-grid .ag-pay-pill{min-width:82px;justify-content:center}
+.ag-sales-grid .ag-pay-pill .ag-cash-icon{width:24px!important;height:auto!important}
+.ag-sales-grid .ag-pay-pill .ag-bank-icon{width:19px!important;height:19px!important}
+.ag-sales-grid .ag-status-pill{min-width:68px;justify-content:center}
+.ag-col-check{width:30px!important}.ag-col-invoice{width:132px!important}.ag-col-farmer{width:142px!important}.ag-col-village{width:140px!important}.ag-col-date{width:92px!important}.ag-col-payment{width:104px!important}.ag-col-amount{width:86px!important}.ag-col-balance{width:80px!important}.ag-col-status{width:84px!important}.ag-col-actions{width:222px!important}
+.ag-sales-grid .ag-village{white-space:nowrap!important}
+.ag-sales-grid .ag-pay-pill.ag-pay-upi svg{width:36px!important;height:19px!important}
+.ag-sales-grid .ag-pay-pill{min-width:76px}
+.ag-sales-grid td.ag-cell-actions{padding-inline:6px!important}
+.ag-sales-grid .ag-row-actions{gap:5px!important}
+.ag-sales-grid .ag-row-actions .ag-collect-btn{min-width:84px!important;padding:0 10px!important}
+.ag-sales-grid .ag-row-actions>button:not(.ag-collect-btn),.ag-sales-grid .ag-row-actions .ag-wa-only{width:38px!important;height:38px!important}
