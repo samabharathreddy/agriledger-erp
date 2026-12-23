@@ -75,3 +75,75 @@
 .ag-muse-edit-banner{display:flex;align-items:center;gap:12px;background:linear-gradient(120deg,#e6f1ff,#dbeafa);border:1px solid #bccfe7;border-radius:14px;padding:12px 15px;margin-bottom:14px;color:#285580}.ag-muse-edit-banner>div{display:grid;gap:4px;flex:1}.ag-muse-edit-banner b{font-size:14px}.ag-muse-edit-banner small{font-size:12px;color:#607a96}.ag-muse-edit-banner button{background:white;border:1px solid #c5d5e7;border-radius:9px;padding:8px 12px;font-size:12px;color:#27577e;font-weight:700;white-space:nowrap}.ag-muse-grand small,.ag-muse-grand b{color:white!important}
 
 .ag-muse-attachment{display:flex;gap:6px;align-items:center}.ag-muse-attachment img{max-width:90px;max-height:65px;object-fit:contain;border:1px solid #dce7de;border-radius:8px}.ag-muse-preview-attachment{margin:13px 0;display:grid;gap:8px}.ag-muse-preview-attachment img{max-width:100%;max-height:360px;object-fit:contain;border:1px solid #dce7de;border-radius:8px}
+
+/* Reference interaction system: compact, rounded green dropdowns and typography. */
+.ag-muse-pop{position:fixed;z-index:16000;background:#fffefa;border:1px solid #e2e7db;box-shadow:0 14px 34px rgba(27,61,44,.18),0 3px 10px #20362612;border-radius:14px;overflow:auto;overscroll-behavior:contain;padding:9px;box-sizing:border-box;color:#173126;font-family:"Hanken Grotesk","Segoe UI",sans-serif}
+.ag-muse-pop-title{font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif;color:#178349;font-size:10px;font-weight:850;letter-spacing:.065em;text-transform:uppercase;padding:4px 5px 8px}
+.ag-muse-pop-search{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;min-height:38px;border:1px solid #7ba98c;border-radius:10px;padding:0 10px;color:#688373;background:#fff;margin:0 0 7px!important;box-shadow:0 0 0 2px #cce5d744}
+.ag-muse-pop-search input{font:600 12px/1.4 "Hanken Grotesk",sans-serif;border:none!important;outline:none!important;box-shadow:none!important;min-width:0;width:100%;height:36px;background:transparent!important;padding:0!important;color:#193e2b!important}
+.ag-muse-pop-search input::placeholder{color:#8b9b8d}
+.ag-muse-pop-options{display:grid;gap:3px}
+.ag-muse-pop-options button{display:flex;align-items:center;gap:9px;width:100%;min-height:37px;text-align:left;padding:7px 9px;background:transparent;border:1px solid transparent;border-radius:9px;color:#1e3429;cursor:pointer;font-family:"Hanken Grotesk",sans-serif}
+.ag-muse-pop-options button>span:not(.ag-muse-option-check){display:flex;flex:1;min-width:0;flex-direction:column;gap:2px}
+.ag-muse-pop-options button b{font-size:13px;font-weight:800;line-height:1.25}
+.ag-muse-pop-options button small{font-size:10px;color:#708175;font-weight:650}
+.ag-muse-pop-options button.ag-on{border-color:#cbe5d2;background:#eaf6ed;color:#165c38}
+.ag-muse-pop-options button.ag-active:not(.ag-on),.ag-muse-pop-options button:hover{background:#f1f6ef;border-color:#e2ebdf}
+.ag-muse-option-check{display:grid;place-items:center;flex:0 0 21px;width:21px;height:21px;color:white;background:#168a46;border-radius:50%}
+.ag-muse-pop footer{margin:6px -9px -9px;padding:8px 12px;border-top:1px solid #e8eadf;text-align:center;background:#fcfbf5;color:#899286;font-size:10px;font-weight:700}
+.ag-muse-pop-options p{font-size:12px;text-align:center;padding:12px;color:#718478}
+.ag-muse-select-trigger{display:flex!important;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0;height:40px;padding:0 10px!important;background:#f7faf6!important;color:#223e30!important;border:1px solid #e0e9df!important;border-radius:10px!important;font-family:"Hanken Grotesk","Segoe UI",sans-serif!important;font-size:13px!important;font-weight:750!important;text-align:left;box-shadow:none!important}
+.ag-muse-select-trigger>span:not(.ag-muse-chevron):not(.ag-muse-date-icon){flex:1;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;min-width:0}
+.ag-muse-select-trigger:disabled{opacity:.5;cursor:not-allowed}.ag-muse-select-trigger[aria-expanded=true]{border-color:#82b294!important;box-shadow:0 0 0 2px #d3ebd4!important}
+.ag-muse-chevron{display:inline-grid;place-items:center;background:#e7f3e9;border-radius:50%;width:23px;height:23px;flex:0 0 23px;color:#426a50}
+.ag-muse-rotate{transform:rotate(180deg)}
+.ag-muse-select-compact{height:30px!important;font-size:11px!important;border-radius:99px!important;padding:0 7px!important;background:#fff!important;gap:3px!important}
+.ag-muse-select-compact .ag-muse-chevron{width:19px;height:19px;flex-basis:19px}
+.ag-muse-date-icon{width:28px;height:28px;border-radius:8px;background:#f0e8ff;display:grid;place-items:center;color:#7b49bb;flex:0 0 28px}
+.ag-muse-date-trigger{background:#fff!important;color:#203e2c!important;font-weight:850!important}
+.ag-muse-date-pop{font-size:12px;width:292px;padding:12px;border-radius:17px}
+.ag-muse-date-pop header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 0 13px}
+.ag-muse-date-pop header b{font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif;color:#183b2b;font-size:16px;font-weight:850}
+.ag-muse-date-pop header button{display:grid;place-items:center;background:#e5f3e7;color:#30724a;border:0;border-radius:10px;width:33px;height:33px;cursor:pointer}
+.ag-muse-date-pop header button:disabled{opacity:.4;cursor:not-allowed}
+.ag-muse-date-week,.ag-muse-date-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.ag-muse-date-week span{font-size:11px;color:#839385;font-weight:750;text-align:center;padding:2px 0 8px}
+.ag-muse-date-grid button{border:1px solid transparent;background:#fff;border-radius:9px;color:#283f2e;height:32px;display:grid;place-items:center;font-weight:750;font-family:"Hanken Grotesk",sans-serif;cursor:pointer}
+.ag-muse-date-grid button:hover{background:#edf7ee;color:#1c6740}.ag-muse-date-grid button.ag-on{background:#167c3f;color:#fff;box-shadow:0 3px 7px #177a3d36}
+.ag-muse-date-grid button.ag-today:not(.ag-on){border-color:#65a574;background:#eff8ef;color:#197737}.ag-muse-date-grid button.ag-outside{color:#9ca99e}.ag-muse-date-grid button:disabled{color:#c0c9c0;cursor:not-allowed;background:#fcfcfa}
+.ag-muse-date-pop footer{display:flex;justify-content:flex-end;gap:8px;margin:8px -12px -12px;padding:9px 12px}
+.ag-muse-date-pop footer button{border:1px solid #d9e8d9;border-radius:9px;padding:7px 12px;background:#fff;font-weight:750;color:#336344}
+.ag-muse-date-pop footer button:last-child{background:#e6f4e8;color:#217743}
+.ag-sb.ag-bl.ag-muse-sale{font-family:"Hanken Grotesk","Segoe UI",sans-serif;color:#233c2f;font-size:13px}
+.ag-muse-sale .ag-muse-title h2,.ag-muse-sale .ag-bl-party h2,.ag-muse-sale .ag-muse-invoice h2,.ag-muse-sale .ag-bl-productsbar>b,.ag-muse-sale .ag-muse-bottom h2{font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif!important;font-weight:850!important;color:#132d20!important;letter-spacing:-.015em}
+.ag-muse-sale .ag-muse-title h2{font-size:21px!important}.ag-muse-sale .ag-muse-title h2 em{font-family:"Hanken Grotesk",sans-serif!important;font-weight:700!important;color:#63776a!important}
+.ag-muse-sale .ag-bl-party h2,.ag-muse-sale .ag-muse-invoice h2{font-size:16px!important}
+.ag-muse-sale .ag-bl-tabs button,.ag-muse-sale .ag-bl-tabs b,.ag-muse-sale .ag-muse-facts b{font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif!important;font-weight:800}
+.ag-muse-sale .ag-bl-farmer-pick label,.ag-muse-sale .ag-muse-farmer-data label,.ag-muse-sale .ag-muse-invoice label,.ag-muse-sale .ag-muse-settings-grid label{font:750 12px/1.3 "Hanken Grotesk",sans-serif!important;color:#335342!important}
+.ag-muse-label-ic{display:inline-block;vertical-align:-2px;margin-right:4px}.ag-muse-label-ic.blue{color:#3882a7}.ag-muse-label-ic.red{color:#c75452}.ag-muse-label-ic.purple{color:#8754c3}.ag-muse-label-ic.amber{color:#c28e30}.ag-muse-label-ic.green{color:#379467}
+.ag-muse-sale .ag-bl-tab.ag-on{background:linear-gradient(110deg,#209454,#116433)!important;box-shadow:0 4px 12px #256b4140!important}
+.ag-muse-sale .ag-bl-tab-new{border-style:dashed!important;color:#42745a!important;font-weight:650!important}
+.ag-muse-sale .ag-bl-today{font-weight:750;color:#385f47}.ag-muse-live-dot{width:8px;height:8px;background:#138a44;border-radius:50%;display:inline-block;flex:none}.ag-muse-saved-icon{color:#4774bc;vertical-align:-3px;margin-right:3px}
+.ag-muse-theme{min-width:122px;display:flex;align-items:center}.ag-muse-theme .ag-muse-select-trigger{border-radius:99px;background:#fff!important;height:36px;font-size:12px!important}
+.ag-muse-sale .ag-muse-title-tools>button[title="Today’s invoices"]{background:#fff4c9!important;color:#b98222!important;border:1px solid #f4df9e!important;border-radius:50%!important;min-width:38px}
+.ag-muse-sale .ag-muse-title-tools>button:first-child svg{color:#396cc4;background:#eaf1ff;padding:6px;width:28px;height:28px;border-radius:7px}
+.ag-muse-sale .ag-muse-clock svg{color:#c23d8e;background:#fde9f4;padding:5px;width:27px;height:27px;border-radius:7px}
+.ag-muse-sale .ag-bl-farmer-btn>span:first-child{font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif;font-weight:800}.ag-muse-sale .ag-bl-farmer-btn small{font-family:"Hanken Grotesk",sans-serif;color:#72867a;font-size:11px;font-weight:750}
+.ag-muse-sale .ag-bl-farmer-menu{width:min(600px,calc(100vw - 24px))!important;min-width:min(440px,calc(100vw - 24px))!important;max-width:calc(100vw - 24px)!important;right:auto!important;border:1px solid #e1e9df!important;border-radius:16px!important;padding:8px!important;z-index:150!important;background:#fff!important;box-shadow:0 16px 34px #173a281f!important}
+.ag-muse-farmer-search{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;border:1px solid #76a284;border-radius:11px;padding:0 10px;margin:1px 1px 8px!important;min-height:40px;background:#fff;box-shadow:0 0 0 2px #d9eedc}.ag-muse-farmer-search svg{color:#4384c0}.ag-muse-farmer-search input{min-width:0;width:100%;border:none!important;outline:none!important;box-shadow:none!important;height:38px;background:none!important;padding:0!important;color:#254b36;font-family:"Hanken Grotesk",sans-serif;font-size:13px}
+.ag-muse-farmer-count{font-weight:850;font-size:11px;letter-spacing:.07em;color:#65786b;padding:6px 8px}
+.ag-muse-sale .ag-bl-farmer-option{display:grid!important;grid-template-columns:42px minmax(0,1fr) auto!important;align-items:center!important;padding:9px!important;border-radius:12px!important;gap:9px!important;color:#213e2c!important}
+.ag-muse-sale .ag-bl-farmer-option:hover,.ag-muse-sale .ag-bl-farmer-option[aria-selected=true]{background:#e6f4e9!important}.ag-muse-sale .ag-bl-farmer-option .ag-bl-farmer-avatar{background:#117d73;color:#fff;border-radius:50%;font-size:13px;font-weight:850}.ag-muse-sale .ag-bl-farmer-option:nth-of-type(3n+2) .ag-bl-farmer-avatar{background:#b95b22}.ag-muse-sale .ag-bl-farmer-option:nth-of-type(3n) .ag-bl-farmer-avatar{background:#3776a8}
+.ag-muse-sale .ag-bl-farmer-meta b{font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif;font-size:14px;font-weight:850;line-height:1.2;color:#173827}.ag-muse-sale .ag-bl-farmer-meta small{font-size:12px;color:#617666;font-weight:700}.ag-muse-farmer-right{display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:12px;color:#284b37;white-space:nowrap}.ag-muse-farmer-right em{font-size:11px!important;padding:3px 8px!important}
+.ag-muse-sale .ag-muse-facts>div:last-child{background:#dcf2e5!important;border-color:#d2eada!important}.ag-muse-farmer-status button{width:100%;height:100%;border:0;background:none!important;display:flex;align-items:center;justify-content:center;gap:7px;color:#176b42!important;font:800 12px "Bricolage Grotesque","Hanken Grotesk",sans-serif;cursor:pointer}
+.ag-muse-sale .ag-muse-mode-top button{font-weight:850!important}.ag-muse-sale .ag-muse-mode-top button .ag-muse-credit-symbol,.ag-muse-sale .ag-muse-payment-cards button .ag-muse-credit-symbol{color:#c68822}.ag-muse-sale .ag-muse-mode-top button.ag-on svg{color:#fff}
+.ag-muse-sale .ag-bl-productsbar .ag-btn-outline{background:#ddf2e7!important;color:#236240!important;border-color:#d0e9d9!important;box-shadow:none!important}.ag-muse-sale .ag-bl-productsbar .ag-btn-primary{background:linear-gradient(120deg,#168c45,#11753b)!important;color:#fff!important;box-shadow:0 6px 12px #1b873b25!important}
+.ag-muse-sale .ag-muse-scan-symbol{color:#8654b9!important;flex:none;width:19px!important;height:19px!important;background:none!important}
+.ag-muse-sale .ag-muse-categories button{display:inline-flex;align-items:center;gap:5px;font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif;font-size:12px;font-weight:850;letter-spacing:-.013em}
+.ag-muse-sale .ag-muse-categories button:nth-child(2) svg{color:#2b9562}.ag-muse-sale .ag-muse-categories button:nth-child(3) svg{color:#bb5153}.ag-muse-sale .ag-muse-categories button:nth-child(4) svg{color:#c59432}.ag-muse-sale .ag-muse-categories button:nth-child(5) svg{color:#778a86}.ag-muse-sale .ag-muse-categories button.ag-on svg{color:#fff}
+.ag-muse-sale .ag-muse-categories button:nth-child(3) b{background:#fae7e5;color:#b94242}.ag-muse-sale .ag-muse-categories button:nth-child(4) b{background:#fff1d2;color:#9a6e1d}
+.ag-muse-sale .ag-bl-grid th{font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif!important;font-weight:850!important;color:#15565b!important;background:linear-gradient(180deg,#fffcf0,#faf2dd)!important}
+.ag-muse-sale .ag-bl-grid th:nth-last-child(2){color:#b85420!important}.ag-muse-sale .ag-bl-grid th .ag-muse-select-compact{margin-top:3px;max-width:110px}
+.ag-muse-sale .ag-bl-grid td,.ag-muse-sale .ag-bl-grid td input{font-family:"Hanken Grotesk",sans-serif;font-weight:650;color:#284937}
+.ag-muse-sale .ag-muse-settings-grid .ag-muse-select-trigger{margin-top:5px}.ag-muse-sale .ag-muse-summary dd .ag-muse-select-compact{width:58px;min-width:58px}.ag-muse-sale .ag-muse-settings-grid label>span .ag-muse-select-trigger{width:100px;flex:none}
+@media(max-width:680px){.ag-muse-sale .ag-bl-farmer-menu{width:min(390px,calc(100vw - 28px))!important;min-width:0!important}}
