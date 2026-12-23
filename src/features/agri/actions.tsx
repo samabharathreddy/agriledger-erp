@@ -127,11 +127,12 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
       const paymentHistory = () => {
         const receipts = (api.store.receipts ?? []).filter((r) => text(r.againstInvoice) === text(row.no))
           .sort((a, b) => text(a.date).localeCompare(text(b.date)));
-        const entries: [string, string, string, number, string][] = receipts.length
-          ? receipts.map((r) => [date(r.date), text(r.no), text(r.mode) || "—", num(r.amount), text(r.notes)])
-          : num(row.paid) > 0
-            ? [[date(row.date), "At billing", text(row.payMode) || "—", num(row.paid), "Received with the bill"]]
-            : [];
+        const amounts = receipts.map(r=>num(r.appliedAmount??r.amount));
+        const atBilling = Math.max(0,num(row.paid)-amounts.reduce((a,b)=>a+b,0));
+        const entries: [string,string,string,number,string][] = [
+          ...(atBilling>0?[[date(row.date),"At billing / prior collections",text(row.payMode)||"—",atBilling,"Previously received"] as [string,string,string,number,string]]:[]),
+          ...receipts.map((r,i)=>[date(r.date),text(r.no),text(r.mode)||"—",amounts[i],text(r.notes)] as [string,string,string,number,string]),
+        ];
         let running = totals.total - num(row.returnedAmount);
         const rows = entries.length
           ? entries.map(([when, receipt, mode, amount, note]) => {
