@@ -30,6 +30,12 @@ const rangeOf = (period: string, today: string): [string, string] => {
   switch (period) {
     case "Today":
       return [today, today];
+    case "Yesterday": {
+      const yesterday = addDays(today, -1);
+      return [yesterday, yesterday];
+    }
+    case "Last 30 days":
+      return [addDays(today, -29), today];
     case "This week": {
       const weekdayIndex = (new Date(y, m - 1, d).getDay() + 6) % 7;
       return [addDays(today, -weekdayIndex), addDays(today, 6 - weekdayIndex)];
@@ -176,37 +182,43 @@ export function SalesInvoices(props: PageProps) {
     return () => window.clearTimeout(timer);
   }, [editId]);
   const today = todayIso();
-  const [period, setPeriod] = useState("This month");
+  const [period, setPeriod] = useState("Season");
   const [seasonKey, setSeasonKey] = useState<string | null>(() => { const [yy, mm] = todayIso().split("-").map(Number); return mm >= 11 ? `rabi-${yy}` : mm >= 6 ? `kharif-${yy}` : mm >= 4 ? `summer-${yy}` : `rabi-${yy - 1}`; });
   const [custom, setCustom] = useState<[string, string]>([addDays(today, -30), today]);
   const [payMode, setPayMode] = useState("All");
   const [saleType, setSaleType] = useState("All"); const [status,setStatus]=useState("All");
-  useEffect(()=>{ setPage(1); },[query,period,seasonKey,payMode,saleType,status,theme,perPage]);
+  useEffect(()=>{ setPage(1); },[query,period,seasonKey,custom[0],custom[1],payMode,saleType,villageFilter,status,theme,perPage]);
 
   // Crop seasons replace FY: Kharif Jun–Oct, Rabi Nov–Mar, Summer Apr–May
   // (same ranges as seasonOf in format.ts). Current season first, then previous.
+  const all = api.store["sales-invoices"] ?? [];
+  const datedInvoices = all.map(r => text(r.date).slice(0, 10)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d));
+  const y = Number(today.slice(0,4));
+  const earliestYear = Math.min(y - 3, ...datedInvoices.map(d => Number(d.slice(0,4))));
+  const latestYear = Math.max(y + 1, ...datedInvoices.map(d => Number(d.slice(0,4))));
+  const latestDate = datedInvoices.reduce((last,d) => d > last ? d : last, today);
   const seasonOptions = (() => {
-    const y = now.getFullYear();
     const list: { key: string; name: string; from: string; to: string; months: string }[] = [];
-    for (let yr = y + 1; yr >= y - 3; yr--) {
+    for (let yr = latestYear; yr >= earliestYear - 1; yr--) {
       list.push({ key: `rabi-${yr}`, name: `Rabi ${yr}–${String(yr + 1).slice(2)}`, from: `${yr}-11-01`, to: `${yr + 1}-03-31`, months: `Nov ${yr} – Mar ${yr + 1}` });
       list.push({ key: `kharif-${yr}`, name: `Kharif ${yr}`, from: `${yr}-06-01`, to: `${yr}-10-31`, months: `Jun – Oct ${yr}` });
       list.push({ key: `summer-${yr}`, name: `Summer ${yr}`, from: `${yr}-04-01`, to: `${yr}-05-31`, months: `Apr – May ${yr}` });
     }
-    return list.filter((o) => o.from <= today).sort((a, b) => b.from.localeCompare(a.from)).slice(0, 9);
+    return list.filter((o) => o.from <= latestDate).sort((a, b) => b.from.localeCompare(a.from));
   })();
-  const currentSeason = seasonOptions[0];
+  const currentSeason = seasonOptions.find(o => o.from <= today && o.to >= today);
   const selectedSeason = seasonOptions.find((o) => o.key === seasonKey) ?? null;
-  const shownSeason = selectedSeason ?? currentSeason;
-  const [from, to] = selectedSeason ? [selectedSeason.from, selectedSeason.to] as [string, string] : period === "Custom" ? custom : rangeOf(period, today);
+  const shownSeason = selectedSeason;
+  const [from, to] = period === "Season" && selectedSeason ? [selectedSeason.from, selectedSeason.to] as [string, string] : period === "Custom" ? custom : rangeOf(period, today);
+  const seasonForRange = (start: string, end: string) => seasonOptions.find(o => start >= o.from && end <= o.to)?.key ?? null;
+  const dateScopeLabel = period === "Season" ? selectedSeason?.name ?? "All seasons" : period === "Custom" ? "Custom dates" : period === "All time" ? "All seasons" : period;
   const customerOfEarly = (row: Row) => (api.store.customers ?? []).find((c) => c.name === row.customer);
   const filter = useCallback(
     (row: Row) =>
-      text(row.date) >= from && text(row.date) <= to && (payMode === "All" || (payMode === "Credit" ? dueOf(row) > 0 : row.payMode === payMode)) && (saleType === "All" || row.saleType === saleType) && (villageFilter === "All" || text(customerOfEarly(row)?.village) === villageFilter) && (status==="All" || row.status===status),
-    [from, to, payMode, saleType, villageFilter, status],
+      text(row.date) >= from && text(row.date) <= to && (payMode === "All" || (payMode === "Credit" ? dueOf(row) > 0 : row.payMode === payMode)) && (saleType === "All" || row.saleType === saleType) && (villageFilter === "All" || (villageFilter === "__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village) === villageFilter)) && (status==="All" || row.status===status),
+    [from, to, payMode, saleType, villageFilter, status, api.store.customers],
   );
 
-  const all = api.store["sales-invoices"] ?? [];
   const rowsBase = all.filter((row)=>text(row.date)>=from && text(row.date)<=to && (payMode==="All"||(payMode==="Credit"?dueOf(row)>0:row.payMode===payMode)) && (saleType==="All"||row.saleType===saleType) && (villageFilter==="All" || (villageFilter==="__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village)===villageFilter)));
   const rows = live(rowsBase.filter((row)=>status==="All"||row.status===status));
   const statusCount = (value:string) => value==="All" ? rowsBase.length : rowsBase.filter((r)=>r.status===value).length;
@@ -221,12 +233,14 @@ export function SalesInvoices(props: PageProps) {
     : 0;
   const change = before > 0 ? Math.round(((total - before) / before) * 100) : null;
 
-  const label = selectedSeason ? `${selectedSeason.name}, ${date(from)} to ${date(to)}` : period === "Custom" || period === "All time" ? (period === "All time" ? "All time" : `${date(from)} to ${date(to)}`) : `${period}, ${date(from)} to ${date(to)}`;
+  const label = period === "All time" ? "All time" : `${dateScopeLabel}, ${date(from)} to ${date(to)}`;
 
 
-  const searchedRows = (status==="Cancelled" ? rowsBase.filter(r=>r.status==="Cancelled") : rows).filter((r) => {
+  const normalizeInvoiceNo = (v: unknown) => text(v).toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^(rab|kha|sum)20(\d{2})/, "$1$2");
+  const searchedRows = rowsBase.filter(r => status === "All" || r.status === status).filter((r) => {
     const needle = query.trim().toLowerCase();
-    return !needle || [r.no, r.customer, r.status, r.payMode, customerOfEarly(r)?.village, customerOfEarly(r)?.phone, itemsSummary(r)].some((v) => text(v).toLowerCase().includes(needle));
+    const numberNeedle = normalizeInvoiceNo(needle);
+    return !needle || (numberNeedle.length > 0 && normalizeInvoiceNo(r.no).includes(numberNeedle)) || [r.no, r.customer, r.status, r.payMode, customerOfEarly(r)?.village, customerOfEarly(r)?.phone, itemsSummary(r)].some((v) => text(v).toLowerCase().includes(needle));
   });
   const sortValue = (row:Row,key:InvoiceColumn):string|number => {
     switch(key){ case "amount": return totalsOf(row).total; case "paid": return num(row.paid); case "balance": return dueOf(row);
@@ -235,8 +249,8 @@ export function SalesInvoices(props: PageProps) {
       case "saleType": return text(row.saleType); case "items": return linesOf(row).length; default: return text(row.date); } };
   const visibleRows = [...searchedRows].sort((a,b)=>{ const x=sortValue(a,sort.key),y=sortValue(b,sort.key);
     return (typeof x==="number"&&typeof y==="number" ? x-y : String(x).localeCompare(String(y))) * sort.dir; });
-  // Print list shows cancelled bills too (like the reference), excluded from totals.
-  const printRows = status === "All" ? [...visibleRows, ...rowsBase.filter((r) => r.status === "Cancelled" && (!query.trim() || [r.no, r.customer, r.status, r.payMode].some((v) => text(v).toLowerCase().includes(query.trim().toLowerCase()))))].sort((a,b)=>{ const x=sortValue(a,sort.key),y=sortValue(b,sort.key); return (typeof x==="number"&&typeof y==="number" ? x-y : String(x).localeCompare(String(y))) * sort.dir; }) : visibleRows;
+  // The same filtered rows feed the grid, print and export; cancelled bills stay excluded from financial totals.
+  const printRows = visibleRows;
   const pageCount = Math.max(1, Math.ceil(visibleRows.length/perPage));
   const safePage = Math.min(page,pageCount);
   const pageRows = visibleRows.slice((safePage-1)*perPage, safePage*perPage);
@@ -365,12 +379,12 @@ export function SalesInvoices(props: PageProps) {
     <section className="ag-sales-kpis ag-sales-kpis-ref" aria-label="Sales summary">
       <article className="ag-ref-kpi ag-ref-kpi-first">
         <span className="ag-ref-kpi-icon ag-ref-icon-green"><ReceiptText size={20} /></span>
-        <span className="ag-ref-kpi-text"><small>TOTAL SALES INVOICE AMOUNT</small><b>{money(total)}</b><em>{rows.length} invoice{rows.length===1?"":"s"} · {shownSeason?.name ?? label}</em></span>
+        <span className="ag-ref-kpi-text"><small>TOTAL SALES INVOICE AMOUNT</small><b>{money(total)}</b><em>{rows.length} invoice{rows.length===1?"":"s"} · {dateScopeLabel}</em></span>
         <span className="ag-ref-kpi-foot"><b>{collectedPct}% collected</b><em>cancelled excluded</em></span>
       </article>
       <article className="ag-ref-kpi ag-ref-kpi-received">
         <span className="ag-ref-kpi-icon ag-ref-icon-blue">₹</span>
-        <span className="ag-ref-kpi-text"><small>TOTAL RECEIVED</small><b>{money(received)}</b><em>{rows.length} invoice{rows.length===1?"":"s"} · {shownSeason?.name ?? ""}</em></span>
+        <span className="ag-ref-kpi-text"><small>TOTAL RECEIVED</small><b>{money(received)}</b><em>{rows.length} invoice{rows.length===1?"":"s"} · {dateScopeLabel}</em></span>
         <span className="ag-ref-kpi-foot"><span className="ag-ref-pill-green">{change !== null ? `${change >= 0 ? "↗" : "↘"} ${Math.abs(change)}% vs before` : "— vs before"}</span><span className="ag-ref-dots">·······</span></span>
       </article>
       <article className="ag-ref-kpi">
@@ -484,11 +498,29 @@ export function SalesInvoices(props: PageProps) {
           <button disabled={safePage>=pageCount} onClick={()=>setPage(safePage+1)} aria-label="Next page"><ChevronRight size={16}/></button>
         </span>
         <div className="ag-per-page"><span>Per page</span><span className="ag-per-page-segments" role="group" aria-label="Invoices per page">{[8,15,25,50].map(n=><button type="button" key={n} className={perPage===n?"ag-on":""} aria-pressed={perPage===n} onClick={()=>setPerPage(n)}>{n}</button>)}</span></div>
-        <span>Total in view: <b>{money(sum(visibleRows,r=>totalsOf(r).total))}</b> <b className="ag-tone-bad">{money(sum(visibleRows,dueOf))} outstanding</b></span>
+        <span>Total in view: <b>{money(sum(live(visibleRows),r=>totalsOf(r).total))}</b> <b className="ag-tone-bad">{money(sum(visibleRows,dueOf))} outstanding</b></span>
       </footer>
     </section>
   );
   const [calMonth, setCalMonth] = useState(() => today.slice(0, 7));
+  const [rangeAnchor, setRangeAnchor] = useState<string | null>(null);
+  const focusCalendar = (start: string, end: string) => setCalMonth((today >= start && today <= end ? today : start).slice(0,7));
+  const selectSeason = (key: string | null) => {
+    const chosen = seasonOptions.find(o => o.key === key);
+    setSeasonKey(key); setPeriod(chosen ? "Season" : "All time"); setRangeAnchor(null); setSeasonOpen(false);
+    if (chosen) focusCalendar(chosen.from, chosen.to); else setCalMonth(today.slice(0,7));
+  };
+  const choosePreset = (name: string) => {
+    setRangeAnchor(null);
+    if (name === "Custom") {
+      const next: [string,string] = period === "All time" ? [today,today] : [from,to];
+      setCustom(next); setPeriod("Custom"); setSeasonKey(seasonForRange(...next)); focusCalendar(...next);
+    } else {
+      const next = rangeOf(name,today);
+      setPeriod(name); setSeasonKey(name === "All time" ? null : seasonForRange(...next));
+      focusCalendar(...next); setCalendarOpen(false);
+    }
+  };
   const calDays = (() => {
     const [y, m] = calMonth.split("-").map(Number);
     const first = new Date(y, m - 1, 1);
@@ -501,23 +533,24 @@ export function SalesInvoices(props: PageProps) {
     setCalMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
   };
   const pickDay = (day: string) => {
-    setSeasonKey(null);
-    setPeriod("Custom");
-    setCustom((prev) => (day < prev[0] || prev[0] !== prev[1] ? [day, day] : [prev[0], day]));
+    const next: [string,string] = rangeAnchor ? (rangeAnchor <= day ? [rangeAnchor,day] : [day,rangeAnchor]) : [day,day];
+    setPeriod("Custom"); setCustom(next); setSeasonKey(seasonForRange(...next));
+    setRangeAnchor(rangeAnchor ? null : day);
+    if (rangeAnchor) setCalendarOpen(false);
   };
   const smallCalendar = (
     <span className="ag-small-cal-wrap">
-      <button type="button" className="ag-small-cal-btn" aria-label="Choose dates" onClick={(e) => { closeSalesDropdowns("calendar"); setCalendarOpen((v) => !v); }}>
-        <CalendarDays size={16} /> {selectedSeason ? selectedSeason.name.replace("–","-") : period==="All time" ? "All Seasons" : `${date(from)} – ${date(to)}`} <ChevronDown size={14} />
+      <button type="button" className="ag-small-cal-btn" aria-label="Choose dates" title={period === "All time" ? "All seasons" : `${date(from)} – ${date(to)}`} onClick={() => { closeSalesDropdowns("calendar"); if (!calendarOpen) { setRangeAnchor(null); focusCalendar(from,to); } setCalendarOpen(v => !v); }}>
+        <CalendarDays size={16} /> {period === "Season" && selectedSeason ? selectedSeason.name.replace("–","-") : period==="All time" ? "All Seasons" : from === to ? date(from) : `${date(from).replace(/ 20(\d{2})$/, " '$1")} – ${date(to).replace(/ 20(\d{2})$/, " '$1")}`} <ChevronDown size={14} />
       </button>
       {calendarOpen && (
         <div className="ag-small-cal ag-ref-cal" role="dialog" aria-label="Choose dates">
-          <div className="ag-ref-cal-presets">{["Today","Yesterday","This week","This month","Last month","Last 30 days","This year","All time","Custom"].map(x=><button key={x} type="button" className={period===x&&!seasonKey?"ag-on":""} onClick={()=>{setSeasonKey(null);setPeriod(x);if(x!=="Custom")setCalendarOpen(false);}}>{x}</button>)}</div>
+          <div className="ag-ref-cal-presets">{["Today","Yesterday","This week","This month","Last month","Last 30 days","This year","All time","Custom"].map(x=><button key={x} type="button" className={period===x?"ag-on":""} onClick={()=>choosePreset(x)}>{x}</button>)}</div>
           <header>
             <button type="button" aria-label="Previous year" onClick={() => shiftMonth(-12)}>«</button>
             <button type="button" aria-label="Previous month" onClick={() => shiftMonth(-1)}>‹</button>
             <select aria-label="Month" value={calMonth.slice(5)} onChange={e=>setCalMonth(`${calMonth.slice(0,4)}-${e.target.value}`)}>{["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"].map((m,i)=><option key={m} value={String(i+1).padStart(2,"0")}>{m}</option>)}</select>
-            <select aria-label="Year" value={calMonth.slice(0,4)} onChange={e=>setCalMonth(`${e.target.value}-${calMonth.slice(5)}`)}>{[2024,2025,2026,2027].map(y=><option key={y}>{y}</option>)}</select>
+            <select aria-label="Year" value={calMonth.slice(0,4)} onChange={e=>setCalMonth(`${e.target.value}-${calMonth.slice(5)}`)}>{Array.from({length:Math.max(latestYear,Number(calMonth.slice(0,4))) - Math.min(earliestYear - 1,Number(calMonth.slice(0,4))) + 1},(_,i)=>Math.min(earliestYear - 1,Number(calMonth.slice(0,4)))+i).map(y=><option key={y}>{y}</option>)}</select>
             <button type="button" aria-label="Next month" onClick={() => shiftMonth(1)}>›</button>
             <button type="button" aria-label="Next year" onClick={() => shiftMonth(12)}>»</button>
           </header>
@@ -526,10 +559,10 @@ export function SalesInvoices(props: PageProps) {
             {calDays.map((day) => (
               <button key={day} type="button"
                 className={`${day.slice(0,7) !== calMonth ? "ag-dim " : ""}${day >= from && day <= to ? "ag-in-range " : ""}${day === today ? "ag-today" : ""}`}
-                onClick={() => pickDay(day)}>{Number(day.slice(8))}{all.some(r=>text(r.date)===day)?<i/>:null}</button>
+                aria-label={date(day)} aria-pressed={day >= from && day <= to} onClick={() => pickDay(day)}>{Number(day.slice(8))}{all.some(r=>text(r.date)===day)?<i/>:null}</button>
             ))}
           </div>
-          <div className="ag-ref-cal-holidays"><b>Holidays & festivals — {new Date(`${calMonth}-02`).toLocaleDateString("en-IN",{month:"short",year:"numeric"})}</b><span><em>25 Dec</em> Christmas</span><small>★ holiday/festival · dot = a bill that day. Tap From, then To.</small></div>
+          <div className="ag-ref-cal-holidays"><b>Holidays & festivals — {new Date(`${calMonth}-02`).toLocaleDateString("en-IN",{month:"short",year:"numeric"})}</b>{calMonth.endsWith("-12") && <span><em>25 Dec</em> Christmas</span>}<small>{rangeAnchor ? `From ${date(rangeAnchor)} selected. Tap To.` : "Dot = a bill that day. Tap From, then To."}</small></div>
         </div>
       )}
     </span>
@@ -660,15 +693,15 @@ export function SalesInvoices(props: PageProps) {
             </button>
             {seasonOpen && <span className="ag-season-panel" role="listbox" aria-label="Season">
               <b className="ag-season-title">Season</b>
-              <small className="ag-season-sub">Rabi Nov–Mar · Kharif Jun–Oct · invoices + KPI cards follow</small>
-              {seasonOptions.filter(o=>!o.key.startsWith("summer")).slice(0,4).map(o=>{ const list=live(all.filter(r=>text(r.date)>=o.from&&text(r.date)<=o.to)); const active=seasonKey===o.key; return (
-                <button key={o.key} type="button" role="option" aria-selected={active} className={`ag-season-opt${active?" ag-on":""}`} onClick={()=>{setSeasonKey(o.key);setSeasonOpen(false);}}>
+              <small className="ag-season-sub">Rabi Nov–Mar · Kharif Jun–Oct · Summer Apr–May</small>
+              {seasonOptions.map(o=>{ const list=live(all.filter(r=>text(r.date)>=o.from&&text(r.date)<=o.to)); const active=seasonKey===o.key; return (
+                <button key={o.key} type="button" role="option" aria-selected={active} className={`ag-season-opt${active?" ag-on":""}`} onClick={()=>selectSeason(o.key)}>
                   <span className={`ag-season-ic${o.key.startsWith("kharif")?" ag-season-ic-rain":""}`}>{o.key.startsWith("kharif")?<CloudRain size={19}/>:<Wheat size={19}/>}</span>
-                  <span className="ag-season-main"><b>{o.name.replace("–","-")}{o.key===currentSeason?.key && <em>CURRENT</em>}</b><small>{date(o.from)} – {date(o.to)} · {o.key.startsWith("kharif")?"Monsoon season":"Winter season"}</small></span>
+                  <span className="ag-season-main"><b>{o.name.replace("–","-")}{o.key===currentSeason?.key && <em>CURRENT</em>}</b><small>{date(o.from)} – {date(o.to)} · {o.key.startsWith("kharif")?"Monsoon season":o.key.startsWith("summer")?"Summer season":"Winter season"}</small></span>
                   <span className="ag-season-amt"><b>{list.length} bills</b><small>{moneyShort(sum(list,r=>totalsOf(r).total))}</small></span>
                   <span className="ag-season-radio">{active?<Check size={14}/>:null}</span>
                 </button>);})}
-              <button type="button" role="option" aria-selected={!seasonKey} className={`ag-season-opt${!seasonKey?" ag-on":""}`} onClick={()=>{setSeasonKey(null);setPeriod("All time");setSeasonOpen(false);}}>
+              <button type="button" role="option" aria-selected={!seasonKey} className={`ag-season-opt${!seasonKey?" ag-on":""}`} onClick={()=>selectSeason(null)}>
                 <span className="ag-season-ic ag-season-ic-all"><LayoutGrid size={19}/></span>
                 <span className="ag-season-main"><b>All Seasons</b><small>Every season together</small></span>
                 <span className="ag-season-amt"><b>{live(all).length} bills</b><small>{moneyShort(sum(live(all),r=>totalsOf(r).total))}</small></span>
