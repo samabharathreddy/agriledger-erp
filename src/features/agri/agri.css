@@ -6704,3 +6704,26 @@ header.ag-sales-head-d4 .ag-d4-datetime::after,header.ag-sales-head-d4 .ag-d4-da
 .ag-invoice-cal .ag-ref-cal-holidays b { font-size: 12px!important; line-height: 1.2!important; }
 .ag-invoice-cal .ag-ref-cal-holidays small { font-size: 11px!important; line-height: 1.3!important; }
 .ag-invoice-cal .ag-ref-cal-holidays span { font-size: 11.5px!important; }
+
+/* The app replaces native selects with ag-dd-btn controls. Size those visible controls, too. */
+.ag-small-cal.ag-ref-cal.ag-invoice-cal { padding: 10px!important; }
+.ag-invoice-cal.ag-ref-cal header > button.ag-dd-btn {
+  display: flex!important; align-items: center!important; justify-content: space-between!important;
+  gap: 4px!important; width: 100%!important; min-width: 0!important; max-width: 100%!important;
+  height: 30px!important; min-height: 30px!important; padding: 0 7px!important;
+  border: 1px solid #dce3da!important; background: #fff!important;
+  font: 750 12px var(--ag-font)!important; color: #294b49!important; border-radius: 8px!important;
+  white-space: nowrap!important;
+}
+.ag-invoice-cal.ag-ref-cal header > button.ag-dd-btn .ag-dd-label {
+  display: block!important; font-size: 12px!important; line-height: 1.1!important;
+  white-space: nowrap!important; overflow: hidden!important; text-overflow: ellipsis!important;
+}
+.ag-invoice-cal.ag-ref-cal header > button.ag-dd-btn .ag-dd-chev {
+  flex: 0 0 auto!important; line-height: 1!important; margin: 0!important;
+  color: #63827a!important;
+}
+.ag-invoice-cal .ag-ref-cal-presets button { height: 26px!important; }
+.ag-invoice-cal .ag-small-cal-week, .ag-invoice-cal .ag-small-cal-days { gap: 3px!important; }
+.ag-invoice-cal.ag-ref-cal .ag-small-cal-days button { height: 27px!important; min-height: 27px!important; }
+.ag-invoice-cal .ag-ref-cal-holidays { margin-top: 6px!important; padding-top: 6px!important; }
