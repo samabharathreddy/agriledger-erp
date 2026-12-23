@@ -6413,3 +6413,22 @@ header.ag-sales-head-d4 .ag-d4-datetime::after,header.ag-sales-head-d4 .ag-d4-da
 .ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-collect-btn span{display:none!important;}
 .ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-collect-btn svg{width:21px!important;height:21px!important;stroke:#fff!important;stroke-width:2.1!important;fill:none!important;}
 .ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-collect-btn:focus-visible{outline:2px solid #075365!important;outline-offset:2px!important;}
+
+/* Final action strip polish: larger icons, clear frozen-column edge, official UPI and red pin. */
+.ag-sales-grid-card .ag-col-actions{width:214px!important;}
+.ag-sales-grid-card .ag-sales-grid thead th.ag-th-actions{background:#e1eee7!important;border-left:1px solid #c6dad0!important;box-shadow:-7px 0 11px -9px rgba(13,66,56,.42)!important;}
+.ag-sales-grid-card .ag-sales-grid td.ag-cell-actions{padding:10px 9px!important;border-left:1px solid #d5e1da!important;box-shadow:-7px 0 11px -9px rgba(13,66,56,.30)!important;background:#fdfefc!important;}
+.ag-sales-grid-card .ag-sales-grid tbody tr:nth-child(even) td.ag-cell-actions{background:#eaf3ed!important;}
+.ag-sales-grid-card .ag-sales-grid tbody tr.ag-row-on td.ag-cell-actions,.ag-sales-grid-card .ag-sales-grid tbody tr:hover td.ag-cell-actions{background:#e8f2eb!important;}
+.ag-sales-grid-card .ag-sales-grid tbody tr.ag-row-cancelled td.ag-cell-actions{background:repeating-linear-gradient(135deg,#fbe4e0 0px,#fbe4e0 18px,#fff1ef 18px,#fff1ef 38px)!important;border-left-color:#e8c6c3!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions{width:max-content!important;max-width:100%!important;margin-inline:auto!important;justify-content:center!important;align-items:center!important;gap:6px!important;min-height:45px!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions>button,.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-wa-only,.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-row-menu>button{box-sizing:border-box!important;width:43px!important;min-width:43px!important;max-width:43px!important;height:45px!important;flex:0 0 43px!important;border-radius:10px!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions>button:not(.ag-collect-btn) svg,.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-row-menu>button svg{width:23px!important;height:23px!important;stroke-width:2.1!important;flex:none!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-wa-only svg{width:30px!important;height:30px!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-collect-btn{background:linear-gradient(150deg,#ffab5e,#ec7733)!important;border:1px solid #e6823b!important;box-shadow:inset 0 1px 0 #ffe0bc,0 3px 9px rgba(214,107,44,.22)!important;display:grid!important;place-items:center!important;color:#fff!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-collect-btn svg{width:27px!important;height:27px!important;stroke:#fff!important;fill:none!important;stroke-width:1.8!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-village-pin{background:linear-gradient(145deg,#fff3ed,#fbe4dd)!important;border:1px solid #efc8bd!important;color:#c74b3d!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-village-pin svg{stroke:#c74b3d!important;fill:#c74b3d!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-village-pin svg circle{fill:#fff!important;stroke:#fff!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-pay-pill.ag-pay-upi{background:#fff!important;border:1px solid #deded7!important;padding:5px 10px!important;min-height:38px!important;border-radius:10px!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-upi-official-logo{display:block!important;width:70px!important;height:auto!important;aspect-ratio:537/205!important;object-fit:contain!important;max-width:100%!important;flex:none!important;}
