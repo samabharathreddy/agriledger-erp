@@ -145,7 +145,7 @@ export function SalesInvoices(props: PageProps) {
   });
   const [selectedId, setSelectedId] = useState("");
   const [editId, setEditId] = useState("");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(text(props.prefill?.query));
   const [columns, setColumns] = useState<InvoiceColumn[]>(() => {
     if (typeof window === "undefined") return DEFAULT_INVOICE_COLUMNS;
     try { const saved = JSON.parse(window.localStorage.getItem(INVOICE_COLUMNS_KEY) ?? "[]") as string[];
@@ -224,8 +224,8 @@ export function SalesInvoices(props: PageProps) {
     return () => window.clearTimeout(timer);
   }, [editId]);
   const today = todayIso();
-  const [period, setPeriod] = useState("Season");
-  const [seasonKey, setSeasonKey] = useState<string | null>(() => { const [yy, mm] = todayIso().split("-").map(Number); return mm >= 11 ? `rabi-${yy}` : mm >= 6 ? `kharif-${yy}` : mm >= 4 ? `summer-${yy}` : `rabi-${yy - 1}`; });
+  const [period, setPeriod] = useState(props.prefill?.query ? "All time" : props.prefill?.today ? "Today" : "Season");
+  const [seasonKey, setSeasonKey] = useState<string | null>(() => { if (props.prefill?.query) return null; const [yy, mm] = todayIso().split("-").map(Number); return mm >= 11 ? `rabi-${yy}` : mm >= 6 ? `kharif-${yy}` : mm >= 4 ? `summer-${yy}` : `rabi-${yy - 1}`; });
   const [custom, setCustom] = useState<[string, string]>([addDays(today, -30), today]);
   const [payMode, setPayMode] = useState("All");
   const [saleType, setSaleType] = useState("All"); const [status,setStatus]=useState("All");
