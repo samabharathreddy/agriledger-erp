@@ -78,3 +78,33 @@ header.ag-sales-head-d4.ag-muse-counter-header .ag-d4-live{background:#e4f7eb!im
 @media(max-width:900px){.ag-page:has(>.ag-muse-counter-header){padding-top:10px!important}.ag-page:has(>.ag-muse-counter-header) .ag-sales-kpis-ref>*{height:auto!important;max-height:none!important;min-height:120px!important}}
 
 .ag-modal:has(.ag-muse-wa-party) .ag-wa-preview{height:auto!important;min-height:300px!important;max-height:none!important;flex:1 0 auto!important;overflow:visible!important}.ag-modal:has(.ag-muse-wa-party) .ag-wa-preview-items{padding:5px!important;font-size:10px!important;line-height:1.15!important}.ag-modal:has(.ag-muse-wa-party) .ag-wa-preview-items>div{min-width:0!important;gap:4px!important;margin:0!important;padding:2px 0!important}.ag-modal:has(.ag-muse-wa-party) .ag-wa-preview-items>div>span{min-width:0!important;overflow:hidden!important;display:block!important;text-overflow:ellipsis!important;white-space:nowrap!important}.ag-modal:has(.ag-muse-wa-party) .ag-wa-preview-total{margin-top:auto!important;flex-shrink:0!important}.ag-modal:has(.ag-muse-wa-party) .ag-wa-ledger-boxes{gap:3px!important;padding:3px!important}.ag-modal:has(.ag-muse-wa-party) .ag-wa-ledger-boxes b{font-size:9px!important}
+
+/* Match the reference text and control hierarchy without changing the selected artwork header. */
+.ag-page:has(>.ag-sales-head-d4) .ag-sales-kpis-ref,.ag-page:has(>.ag-sales-head-d4) .ag-sales-filterbar-ref,.ag-page:has(>.ag-sales-head-d4) .ag-sales-grid-card{font-family:"Hanken Grotesk","Segoe UI",sans-serif}
+.ag-page:has(>.ag-sales-head-d4) .ag-ref-kpi-text>small{font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif!important;font-size:10px!important;font-weight:800!important;line-height:12px!important;letter-spacing:.025em;color:#456354!important}
+.ag-page:has(>.ag-sales-head-d4) .ag-ref-kpi-text>b{font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif!important;font-weight:850!important;font-size:20px!important;line-height:23px!important}
+.ag-page:has(>.ag-sales-head-d4) .ag-ref-kpi-text>em{font-size:10px!important;line-height:12px!important;color:#536c5f!important;font-weight:650!important}
+.ag-page:has(>.ag-sales-head-d4) .ag-ref-kpi-foot{font-family:"Hanken Grotesk",sans-serif;font-weight:750}
+.ag-page:has(>.ag-sales-head-d4:not(.ag-muse-counter-header)) .ag-sales-kpis-ref>*{min-height:120px!important;height:120px!important;max-height:120px!important;padding:11px!important}
+.ag-page:has(>.ag-sales-head-d4:not(.ag-muse-counter-header)) .ag-sales-kpis-ref>*:not(:first-child){background:#fff!important;border-color:#e1e7de!important}
+.ag-sales-filterbar-ref .ag-status-tabs button{font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif!important;font-weight:850!important}
+.ag-sales-filterbar-ref .ag-status-tabs button .ag-tab-count,.ag-sales-filterbar-ref .ag-status-tabs button b{font-family:"Hanken Grotesk",sans-serif}
+.ag-sales-grid-card .ag-sales-grid th{font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif!important;font-weight:850!important;color:#375c53!important;letter-spacing:.02em}
+.ag-sales-grid-card .ag-sales-grid td{font-family:"Hanken Grotesk",sans-serif!important;font-weight:680!important;color:#213b30}
+.ag-sales-grid-card .ag-sales-grid td .ag-id,.ag-sales-grid-card .ag-sales-grid td .ag-two>b{font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif!important;font-weight:800!important}
+.ag-sales-grid-card .ag-sales-grid td .ag-two small{font-family:"Hanken Grotesk",sans-serif!important;color:#819185!important;font-weight:650}
+.ag-season-panel,.ag-view-panel,.ag-modes-rich,.ag-filters-panel,.ag-grid-settings-panel,.ag-invoice-cal{font-family:"Hanken Grotesk","Segoe UI",sans-serif!important;background:#fffefa!important;border:1px solid #dfe7dc!important;box-shadow:0 13px 38px #26443227!important;color:#264334!important;border-radius:15px!important}
+.ag-season-panel .ag-season-title,.ag-view-head,.ag-modes-head,.ag-ging-title,.ag-aging-title,.ag-filters-cols label{font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif!important;font-weight:850!important;letter-spacing:.055em;color:#315c46!important}
+.ag-season-panel .ag-season-opt,.ag-view-panel .ag-view-opt,.ag-modes-rich>button{border-radius:10px!important}
+.ag-season-panel .ag-season-opt.ag-on,.ag-view-panel .ag-view-opt.ag-on,.ag-modes-rich>button.ag-on{background:#e6f5ea!important;border-color:#c8e3cf!important}
+.ag-season-main>b,.ag-view-text>b,.ag-mode-main>b{font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif!important;font-weight:850!important;color:#214333!important}
+.ag-season-main>small,.ag-view-text>small,.ag-mode-main>small{font-family:"Hanken Grotesk",sans-serif!important;color:#708679!important;font-weight:650}
+.ag-season-radio,.ag-view-check{color:#138644!important}.ag-season-opt.ag-on .ag-season-radio{background:#188b48!important;color:white!important}
+.ag-filters-cols .ag-muse-select-trigger{margin-top:5px;min-height:38px;max-width:100%}.ag-filters-cols .ag-muse-select-trigger .ag-muse-chevron{width:21px;height:21px;flex-basis:21px}
+.ag-invoice-cal>header{display:flex!important;align-items:center;gap:4px!important}.ag-invoice-cal>header>.ag-muse-select-trigger{min-width:0!important;flex:1 1 auto!important;width:auto!important;height:31px!important;padding:0 5px!important;font-size:12px!important;border-radius:8px!important}.ag-invoice-cal>header>.ag-muse-select-trigger>span:not(.ag-muse-chevron){flex:1;min-width:26px}.ag-invoice-cal>header>.ag-muse-select-trigger .ag-muse-chevron{width:19px;height:19px;flex-basis:19px}
+.ag-invoice-cal>header>button:not(.ag-muse-select-trigger){flex:0 0 26px!important;min-width:26px!important}
+.ag-invoice-cal .ag-ref-cal-presets button{font-family:"Hanken Grotesk",sans-serif!important;font-weight:750!important}.ag-invoice-cal .ag-small-cal-days button{font-family:"Hanken Grotesk",sans-serif!important;font-weight:750!important}
+.ag-modal:has(.ag-muse-collect) h2,.ag-modal:has(.ag-muse-preview) h2,.ag-modal:has(.ag-muse-wa-party) h2{font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif!important;font-weight:850!important;color:#182d24!important}
+.ag-modal:has(.ag-muse-collect) .ag-muse-collect-fields label,.ag-muse-collect-cards b,.ag-muse-preview-cards b,.ag-muse-preview-head b,.ag-muse-preview-party b{font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif!important;font-weight:800!important}
+.ag-modal:has(.ag-muse-collect),.ag-modal:has(.ag-muse-preview),.ag-modal:has(.ag-muse-wa-party){font-family:"Hanken Grotesk","Segoe UI",sans-serif}
+@media(max-width:870px){.ag-page:has(>.ag-sales-head-d4:not(.ag-muse-counter-header)) .ag-sales-kpis-ref>*{height:auto!important;max-height:none!important;min-height:120px!important}}
