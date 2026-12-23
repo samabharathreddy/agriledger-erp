@@ -6783,3 +6783,28 @@ header.ag-sales-head-d4 .ag-d4-datetime::after,header.ag-sales-head-d4 .ag-d4-da
 .ag-sales-grid-card .ag-invoice-category-s { background: #eee8fa!important; color: #6a4ca6!important; border-color: #d9caf1!important; }
 .ag-sales-grid-card .ag-invoice-category-other,
 .ag-sales-grid-card .ag-invoice-category-unknown { background: #f1f3f3!important; color: #657777!important; border-color: #dce4e1!important; }
+
+/* Muse-style invoice grid resize: drag the right edge of each movable header. */
+.ag-sales-grid-card .ag-sales-grid col[class^="ag-col-"]:not(.ag-col-check) {
+  width: var(--ag-invoice-col-width, auto)!important;
+}
+.ag-sales-grid-card .ag-sales-grid thead th:not(.ag-check-col):not(.ag-th-actions) {
+  padding-right: 10px!important;
+}
+.ag-sales-grid-card .ag-sales-grid .ag-invoice-resize-handle {
+  position: absolute!important; top: 0!important; right: 0!important; bottom: 0!important;
+  width: 8px!important; cursor: col-resize!important; z-index: 15!important;
+  touch-action: none!important; user-select: none!important;
+}
+.ag-sales-grid-card .ag-sales-grid .ag-invoice-resize-handle::after {
+  content: ""!important; position: absolute!important; top: 8px!important; bottom: 8px!important; right: 2px!important;
+  width: 2px!important; border-radius: 2px!important; background: #426b62!important;
+  opacity: 0!important; transition: opacity .12s!important;
+}
+.ag-sales-grid-card .ag-sales-grid thead th:hover .ag-invoice-resize-handle::after,
+.ag-sales-grid-card .ag-sales-grid .ag-invoice-resize-handle:focus-visible::after {
+  opacity: .65!important;
+}
+.ag-sales-grid-card .ag-sales-grid .ag-invoice-resize-handle:focus-visible {
+  outline: 2px solid #216b61!important; outline-offset: -2px!important;
+}
