@@ -57,8 +57,8 @@ const DEFAULT_INVOICE_COLUMNS: InvoiceColumn[] = ["invoice","farmer","village","
 // re-aligns existing columns — extra fields extend the table and the side
 // scrollbar moves across them.
 const INVOICE_COLUMN_WIDTHS: Record<InvoiceColumn, number> = {
-  invoice:152, products:170, farmer:140, village:105, phone:105, date:114, payment:108,
-  amount:92, paid:85, balance:98, status:118, saleType:85, items:70, gst:85, actions:168,
+  invoice:152, products:170, farmer:144, village:148, phone:105, date:102, payment:146,
+  amount:96, paid:85, balance:86, status:156, saleType:85, items:70, gst:85, actions:126,
 };
 const INVOICE_COLUMNS_KEY = "agriledger-sales-grid-columns";
 const initialsOf = (name:string) => name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase() || "?";
@@ -424,8 +424,6 @@ export function SalesInvoices(props: PageProps) {
     const customer=customerOf(row), due=dueOf(row);
     const phone=text(customer?.phone).replace(/\D/g,""); const wa=phone.length===10?`91${phone}`:phone;
     return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>
-      {due>0 && <button type="button" className="ag-collect-btn" title={`Collect ${money(due)}`}
-        onClick={()=>go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) })}><HandCoins size={14} /> Collect</button>}
       {wa ? <button type="button" className="ag-wa-only" aria-label="WhatsApp bill" title="WhatsApp bill" onClick={() => { setSelectedId(row.id); setWaBillId(row.id); setWaFormatOpen(true); }}><WhatsAppIcon size={20}/></button> : <span className="ag-wa-only ag-wa-off" aria-hidden="true"><WhatsAppIcon size={20}/></span>}
       <button type="button" aria-label={`Print ${text(row.no)}`} title="Print"
         onClick={()=>{ const doc=buildDoc("sales-invoices", row, api.store); if(doc) ui.print(doc); }}><Printer size={16}/></button>
@@ -446,7 +444,7 @@ export function SalesInvoices(props: PageProps) {
       case "amount": return row.status==="Cancelled" ? <s className="ag-num ag-amount-cancelled">{money(totals.total)}</s> : <b className="ag-num">{money(totals.total)}</b>;
       case "paid": return <span className="ag-num">{money(row.paid)}</span>;
       case "balance": return row.status==="Cancelled" ? <span className="ag-two ag-cancelled-balance"><s>{money(totals.total - num(row.paid))}</s><small>not due</small></span> : <span className={`ag-num ${due>0?"ag-tone-bad":""}`}>{due>0?money(due):"₹0"}</span>;
-      case "status": return row.status==="Cancelled" ? <span className="ag-status-pill ag-status-cancelled ag-cancelled-stamp">⦸ CANCELLED</span> : <span className={`ag-status-pill ag-status-${text(row.status).toLowerCase()}`}>{text(row.status)}</span>;
+      case "status": return row.status==="Cancelled" ? <span className="ag-status-pill ag-status-cancelled ag-cancelled-stamp">⦸ CANCELLED</span> : <span className="ag-status-wrap"><span className={`ag-status-pill ag-status-${text(row.status).toLowerCase()}`}>{text(row.status)}</span>{due>0 && <button type="button" className="ag-collect-btn" title={`Collect ${money(due)}`} onClick={e=>{e.stopPropagation();go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) });}}><HandCoins size={16} /><span>Collect</span></button>}</span>;
       case "saleType": return text(row.saleType)||"—";
       case "items": return `${linesOf(row).length} items`;
       case "gst": return <span className="ag-num">{money(totals.tax)}</span>;
@@ -455,7 +453,7 @@ export function SalesInvoices(props: PageProps) {
   };
   const salesGrid = () => (
     <section className="ag-sales-grid-card" aria-label="Sales invoices grid">
-      <div className="ag-grid-scroll"><table className="ag-sales-grid" style={{width:34+columns.reduce((a,c)=>a+INVOICE_COLUMN_WIDTHS[c],0)}}>
+      <div className="ag-grid-scroll"><table className="ag-sales-grid" style={{width:"100%",minWidth:34+columns.reduce((a,c)=>a+INVOICE_COLUMN_WIDTHS[c],0)}}>
         <colgroup><col className="ag-col-check" style={{width:34}}/>{columns.map(k=>INVOICE_COLUMNS.find(c=>c.key===k)!).filter(Boolean).map(c=><col key={c.key} className={`ag-col-${c.key}`} style={{width:INVOICE_COLUMN_WIDTHS[c.key]}}/>)}</colgroup>
         <thead><tr>
           <th className="ag-check-col"><input type="checkbox" aria-label="Select all on page" checked={pageRows.length>0&&pageRows.every(r=>checked.includes(r.id))}

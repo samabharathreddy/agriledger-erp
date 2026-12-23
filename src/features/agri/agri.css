@@ -5981,3 +5981,69 @@ tr:not(.ag-print-cancelled) .ag-print-inv{text-decoration:none!important}
 .ag-season-panel,.ag-view-panel,.ag-filters-panel,.ag-modes-menu,.ag-small-cal,.ag-grid-settings-panel,.ag-bl-farmer-menu,.ag-bl-plusmenu,.ag-bl-sharemenu{max-height:min(72dvh,560px)!important;overflow-y:auto!important;overscroll-behavior:contain}
 .ag-bl-sharemenu{bottom:calc(100% + 8px)!important;top:auto!important}
 .ag-btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* Sales table only — glass mint reference e6950039, proper alignment 2026-12-23 */
+.ag-sales-grid-card{background:linear-gradient(115deg,#eefaf3 0%,#e3f6ef 38%,#eaf6fb 72%,#fdf3e7 100%)!important;border:1.5px solid #cfe9dc!important;border-radius:20px!important;box-shadow:0 18px 42px rgb(11 79 74/.10),inset 0 1px 0 #fff!important;overflow:hidden!important}
+.ag-sales-grid{table-layout:fixed!important;border-collapse:separate!important;border-spacing:0!important}
+.ag-sales-grid thead th{background:linear-gradient(90deg,#dff3e9,#e6f4ec 55%,#eef7f2)!important;color:#174e52!important;font-size:14px!important;font-weight:850!important;letter-spacing:0!important;padding:16px 12px!important;border-bottom:1.5px solid #cfe9dc!important;text-align:left!important;vertical-align:middle!important}
+.ag-sales-grid thead th.ag-th-amount,.ag-sales-grid thead th.ag-th-balance{text-align:right!important}
+.ag-sales-grid thead th.ag-th-amount .ag-sort-btn,.ag-sales-grid thead th.ag-th-balance .ag-sort-btn{margin-left:auto!important}
+.ag-sort-btn{font:inherit!important;color:inherit!important}
+.ag-sales-grid tbody td{padding:14px 12px!important;border-bottom:1px solid rgb(23 78 82/.09)!important;vertical-align:middle!important;color:#173f45!important;font-size:15px!important;font-weight:600!important;background:transparent!important;overflow:hidden!important}
+.ag-sales-grid tbody tr{background:rgb(255 255 255/.34)!important}
+.ag-sales-grid tbody tr:nth-child(even){background:rgb(255 255 255/.55)!important}
+.ag-sales-grid tbody tr:hover{background:rgb(255 255 255/.78)!important}
+.ag-sales-grid tbody tr.ag-row-on{background:#e7f7ee!important}
+.ag-sales-grid td.ag-cell-amount,.ag-sales-grid td.ag-cell-balance{text-align:right!important;font-variant-numeric:tabular-nums!important}
+.ag-sales-grid td.ag-cell-amount b{font-size:17px!important;font-weight:850!important;color:#102f3a!important}
+.ag-sales-grid td.ag-cell-balance .ag-num{font-size:16px!important;font-weight:800!important}
+.ag-sales-grid .ag-id{color:#12805c!important;font-weight:800!important;font-size:15px!important;white-space:nowrap!important}
+.ag-sales-grid .ag-check-col{text-align:center!important;padding-left:8px!important;padding-right:4px!important}
+.ag-sales-grid .ag-check-col input{width:20px!important;height:20px!important;accent-color:#0e9f6e!important;cursor:pointer!important;vertical-align:middle!important}
+.ag-sales-grid .ag-farmer-cell{display:flex!important;align-items:center!important;gap:12px!important;min-width:0!important}
+.ag-sales-grid .ag-farmer-avatar{width:48px!important;height:48px!important;font-size:15px!important;font-weight:850!important;flex:none!important;box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.7),0 4px 10px rgb(11 79 74/.10)!important}
+.ag-sales-grid .ag-farmer-cell .ag-two{display:flex!important;flex-direction:column!important;gap:2px!important;min-width:0!important}
+.ag-sales-grid .ag-farmer-cell b{font-size:16px!important;font-weight:850!important;line-height:1.18!important;color:#102f3a!important;white-space:normal!important}
+.ag-sales-grid .ag-farmer-cell small{font-size:13px!important;color:#71808a!important;font-weight:600!important}
+.ag-sales-grid .ag-village{display:flex!important;align-items:center!important;gap:10px!important;font-size:15px!important;font-weight:700!important;white-space:nowrap!important}
+.ag-sales-grid .ag-village-pin{width:36px!important;height:36px!important;background:#fff1e2!important;color:#f97316!important;box-shadow:inset 0 0 0 1.5px #ffe3c2,0 4px 10px rgb(249 115 22/.12)!important}
+.ag-sales-grid .ag-village-pin svg{width:17px!important;height:17px!important}
+.ag-sales-grid td.ag-cell-date{white-space:nowrap!important;font-weight:700!important}
+.ag-sales-grid .ag-pay-pill{min-height:38px!important;padding:7px 13px!important;border-radius:11px!important;font-size:14px!important;font-weight:800!important;gap:7px!important;box-shadow:inset 0 1px 0 #fff,0 4px 10px rgb(11 79 74/.07)!important}
+.ag-pay-pill.ag-pay-bank-transfer{background:#e3efff!important;color:#1769d6!important;border:1.5px solid #bcd8ff!important}
+.ag-pay-pill.ag-pay-cash{background:#dcf7e6!important;color:#12805c!important;border:1.5px solid #a9e8c3!important}
+.ag-pay-pill.ag-pay-credit{background:#fff0df!important;color:#ea580c!important;border:1.5px solid #ffd3a8!important}
+.ag-pay-pill.ag-pay-upi{background:#fff!important;border:1.5px solid #dbe7e1!important;padding-inline:16px!important}
+.ag-status-wrap{display:inline-flex!important;align-items:center!important;white-space:nowrap!important}
+.ag-sales-grid .ag-status-pill{min-height:40px!important;padding:8px 16px!important;border-radius:12px!important;font-size:14px!important;font-weight:850!important;box-shadow:inset 0 1px 0 #fff!important}
+.ag-status-pill.ag-status-paid{background:#d9f7e4!important;color:#12805c!important;border:1.5px solid #a9e8c3!important}
+.ag-status-pill.ag-status-credit{background:#ffe9d6!important;color:#ea580c!important;border:1.5px solid #ffc79b!important}
+.ag-status-pill.ag-status-partial{background:#efe4ff!important;color:#7c3aed!important;border:1.5px solid #d9c2ff!important}
+.ag-status-wrap .ag-collect-btn{display:inline-flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:1px!important;width:74px!important;height:54px!important;margin-left:-7px!important;padding:5px 8px!important;border:0!important;border-radius:13px!important;background:linear-gradient(180deg,#ff7a1a,#f95d04)!important;color:#fff!important;font-size:14px!important;font-weight:900!important;line-height:1.05!important;cursor:pointer!important;box-shadow:0 8px 18px rgb(249 93 4/.32),inset 0 1px 0 rgb(255 255 255/.45)!important;position:relative!important;z-index:1!important}
+.ag-status-wrap .ag-collect-btn:hover{background:linear-gradient(180deg,#ff8a36,#ff6a0a)!important}
+.ag-sales-grid td.ag-cell-actions{background:transparent!important;box-shadow:none!important;text-align:right!important}
+.ag-sales-grid thead th.ag-th-actions{background:linear-gradient(90deg,#eef7f2,#eef7f2)!important;box-shadow:none!important}
+.ag-sales-grid .ag-row-actions{display:inline-flex!important;gap:9px!important;align-items:center!important;justify-content:flex-end!important}
+.ag-sales-grid .ag-row-actions button{width:42px!important;height:42px!important;border-radius:12px!important;border:1.5px solid #e2ece7!important;background:#fff!important;color:#173f45!important;box-shadow:0 5px 13px rgb(11 79 74/.10)!important;display:grid!important;place-items:center!important;cursor:pointer!important}
+.ag-sales-grid .ag-row-actions .ag-wa-only{border:0!important;background:transparent!important;box-shadow:none!important}
+.ag-sales-grid .ag-row-actions .ag-wa-only svg{width:34px!important;height:34px!important}
+.ag-grid-foot{background:rgb(255 255 255/.55)!important;border-top:1px solid #cfe9dc!important}
+@media(max-width:900px){.ag-grid-scroll{overflow-x:auto!important}.ag-sales-grid{min-width:1180px!important}}
+.ag-sales-grid .ag-farmer-avatar{width:42px!important;height:42px!important;font-size:13px!important}
+.ag-sales-grid .ag-farmer-cell{gap:10px!important}.ag-sales-grid .ag-farmer-cell b{font-size:15px!important}
+.ag-sales-grid .ag-village{gap:8px!important;font-size:13.5px!important}.ag-sales-grid .ag-village-pin{width:28px!important;height:28px!important}
+.ag-sales-grid td.ag-cell-date{font-size:13.5px!important}
+.ag-sales-grid .ag-pay-pill{min-height:36px!important;padding:6px 10px!important;font-size:13px!important;gap:5px!important}
+.ag-sales-grid td.ag-cell-amount b{font-size:15.5px!important}.ag-sales-grid td.ag-cell-balance .ag-num{font-size:15px!important}
+.ag-sales-grid .ag-status-pill{min-height:38px!important;padding:7px 13px!important;font-size:13.5px!important}
+.ag-status-wrap .ag-collect-btn{width:66px!important;height:50px!important;font-size:13px!important}
+.ag-sales-grid .ag-row-actions{gap:6px!important}.ag-sales-grid .ag-row-actions button{width:38px!important;height:38px!important}
+.ag-sales-grid .ag-row-actions .ag-wa-only svg{width:30px!important;height:30px!important}
+.ag-sales-grid tbody td{padding:12px 10px!important}
+.ag-sales-grid tbody td{padding-inline:8px!important}
+.ag-sales-grid .ag-id{font-size:14px!important}
+.ag-sales-grid .ag-village{font-size:13px!important}
+.ag-sales-grid .ag-pay-pill{font-size:12.5px!important;padding-inline:9px!important}
+.ag-sales-grid .ag-pay-pill{gap:4px!important;padding-inline:7px!important}
+.ag-sales-grid .ag-village-pin{width:26px!important;height:26px!important}
+.ag-sales-grid .ag-village{gap:7px!important}
