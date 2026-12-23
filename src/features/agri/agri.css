@@ -6396,3 +6396,9 @@ header.ag-page-head.ag-sales-head.ag-sales-head-d4{
 header.ag-sales-head-d4::before{display:none!important;}
 header.ag-sales-head-d4 .ag-d4-datetime::after,header.ag-sales-head-d4 .ag-d4-datetime::before{display:none!important;content:none!important;}
 @media(max-width:900px){header.ag-page-head.ag-sales-head.ag-sales-head-d4{background-size:cover!important;background-position:70% center!important;}}
+
+/* Clear, polished village location marker in Sales Invoices only. */
+.ag-sales-grid-card .ag-sales-grid .ag-village{gap:7px!important;align-items:center!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-village-pin{width:24px!important;height:24px!important;flex:0 0 24px!important;display:grid!important;place-items:center!important;border-radius:50%!important;background:linear-gradient(145deg,#e9faf2,#d9efe8)!important;border:1px solid #badfd2!important;color:#0b786b!important;box-shadow:inset 0 1px 0 #fff9!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-village-pin svg{width:16px!important;height:16px!important;stroke-width:1.8!important;stroke:#0b786b!important;fill:#0b786b!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-village-pin svg circle{fill:#fff!important;stroke:#fff!important;stroke-width:1!important;}
