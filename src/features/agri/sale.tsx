@@ -94,9 +94,8 @@ interface Part {
 
 /** Where bills that are still open are kept, so they survive moving to another screen. */
 const OPEN = "open-bills";
-/** Invoice series letter per kind: Fertilizer F, Pesticide P, Seed S, Other G, no mixed series.
- *  Full number carries the season, e.g. RAB-26-27-F-0058, next F-0059 / P-0047 / S-0011,
- *  each series with its own counter. */
+/** Category series F, P, S; combined invoices use FP, FS, PS or FPS.
+ *  Existing single-category season series/counters are preserved. */
 const SERIES: Record<string, string> = { Fertilizer: "F", Pesticide: "P", Seed: "S" };
 const seasonBaseOf = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`);
@@ -248,8 +247,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
 
   const find = (name: string) => products.find((p) => p.name === name);
   const kindOf = (name: string) => {
-    const kind = text(find(name)?.category);
-    return SERIES[kind] ? kind : "Other";
+    const kind = text(find(name)?.category).trim().toLowerCase();
+    if (kind === "f" || kind === "fertilizer" || kind === "fertilizers" || kind === "fertiliser" || kind === "fertilisers") return "Fertilizer";
+    if (kind === "p" || kind === "pesticide" || kind === "pesticides") return "Pesticide";
+    if (kind === "s" || kind === "seed" || kind === "seeds") return "Seed";
+    return "Other";
   };
   const batchesOf = (name: string) =>
     (store.batches ?? [])
@@ -318,9 +320,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
    * series; the bill discount is shared between them in proportion to value.
    */
   const interestAmt = bill.interestKind === "%" ? round2(((gross - billDiscount) * num(bill.interest)) / 100) : bill.interestKind === "₹" ? num(bill.interest) : 0;
-  // Invoice logic (not shown on screen): F/P/S series only, no M/G.
-  // "Other" lines ride on the first F/P/S invoice present, or F when alone.
-  // With separate invoices off, everything goes on the first category's series.
+  // Each single-category sale keeps F/P/S. Combined purchases include every
+  // purchased category in one number, in a stable F-P-S order. Other lines
+  // remain included in the same bill (or the first category when splitting).
   const present = ["Fertilizer", "Pesticide", "Seed"].filter((kind) => items.some((item) => kindOf(item.product) === kind));
   const groups = items.length === 0 ? [] : split ? (present.length ? present : ["Fertilizer"]) : [present[0] ?? "Fertilizer"];
   // Counter floors: old INV bills already used these numbers, so F/P/S never restart at 1.
@@ -335,14 +337,20 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           const ownKind = kindOf(item.product);
           return ownKind === kind || (ownKind === "Other" && groupIndex === 0);
         });
-    const series = `${seasonBaseOf(bill.date)}-${SERIES[kind]}`;
-    const no = nextNumber(numbered, "no", series);
+    const mixed = !split && present.length > 1;
+    const letterCode = mixed ? present.map(category => SERIES[category]).join("") : SERIES[kind];
+    // Compact mixed season identifiers keep tax invoice numbers within 16 characters.
+    // e.g. RAB2627-FPS-0001. Each mixed series has its own consecutive counter.
+    const season = mixed ? seasonBaseOf(bill.date).replace(/-/g, "") : seasonBaseOf(bill.date);
+    const series = `${season}-${letterCode}`;
+    const seriesRows = mixed ? numbered.filter(row => text(row.no).trim().toUpperCase().startsWith(`${series}-`)) : numbered;
+    const no = nextNumber(seriesRows, "no", series);
     numbered.push({ id: no, no });
     const partGross = grossOf(own);
     const discount = gross > 0 ? round2((billDiscount * partGross) / gross) : 0;
     const interestShare = gross > 0 ? round2((interestAmt * partGross) / gross) : 0;
     const raw = Math.max(0, partGross - discount + interestShare);
-    return { category: kind, series, no, items: own, gross: partGross, discount, total: bill.roundOffOn === false ? round2(raw) : Math.round(raw) };
+    return { category: mixed ? present.join(" + ") : kind, series, no, items: own, gross: partGross, discount, total: bill.roundOffOn === false ? round2(raw) : Math.round(raw) };
   });
   const total = partsBase.reduce((s, part) => s + part.total, 0);
   const roundOff = round2(total - (gross - billDiscount + interestAmt));
@@ -431,6 +439,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
 
   const check = (): string => {
     if (items.length === 0) return "Add at least one product to the bill.";
+    if (parts.some(part => part.no.length > 16)) return "Invoice numbering series has reached its 16-character limit. Contact the shop administrator before saving.";
     if (items.some((item) => num(item.qty) <= 0)) return "Quantity must be more than zero on every line.";
     const noBatch = items.find((item) => !text(item.batch).trim());
     if (noBatch) return `Batch no. is missing for ${noBatch.product}. Select or type the batch no. in its row.`;
