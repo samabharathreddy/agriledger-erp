@@ -57,8 +57,8 @@ const DEFAULT_INVOICE_COLUMNS: InvoiceColumn[] = ["invoice","farmer","village","
 // re-aligns existing columns — extra fields extend the table and the side
 // scrollbar moves across them.
 const INVOICE_COLUMN_WIDTHS: Record<InvoiceColumn, number> = {
-  invoice:152, products:170, farmer:144, village:148, phone:105, date:102, payment:146,
-  amount:96, paid:85, balance:86, status:156, saleType:85, items:70, gst:85, actions:126,
+  invoice:126, products:150, farmer:130, village:124, phone:95, date:86, payment:122,
+  amount:80, paid:78, balance:80, status:134, saleType:80, items:64, gst:78, actions:108,
 };
 const INVOICE_COLUMNS_KEY = "agriledger-sales-grid-columns";
 const initialsOf = (name:string) => name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase() || "?";
@@ -453,8 +453,8 @@ export function SalesInvoices(props: PageProps) {
   };
   const salesGrid = () => (
     <section className="ag-sales-grid-card" aria-label="Sales invoices grid">
-      <div className="ag-grid-scroll"><table className="ag-sales-grid" style={{width:"100%",minWidth:34+columns.reduce((a,c)=>a+INVOICE_COLUMN_WIDTHS[c],0)}}>
-        <colgroup><col className="ag-col-check" style={{width:34}}/>{columns.map(k=>INVOICE_COLUMNS.find(c=>c.key===k)!).filter(Boolean).map(c=><col key={c.key} className={`ag-col-${c.key}`} style={{width:INVOICE_COLUMN_WIDTHS[c.key]}}/>)}</colgroup>
+      <div className="ag-grid-scroll"><table className="ag-sales-grid" style={{width:"100%",minWidth:30+columns.reduce((a,c)=>a+INVOICE_COLUMN_WIDTHS[c],0)}}>
+        <colgroup><col className="ag-col-check" style={{width:30}}/>{columns.map(k=>INVOICE_COLUMNS.find(c=>c.key===k)!).filter(Boolean).map(c=><col key={c.key} className={`ag-col-${c.key}`} style={{width:INVOICE_COLUMN_WIDTHS[c.key]}}/>)}</colgroup>
         <thead><tr>
           <th className="ag-check-col"><input type="checkbox" aria-label="Select all on page" checked={pageRows.length>0&&pageRows.every(r=>checked.includes(r.id))}
             onChange={e=>setChecked(e.target.checked?[...new Set([...checked,...pageRows.map(r=>r.id)])]:checked.filter(id=>!pageRows.some(r=>r.id===id)))}/></th>
