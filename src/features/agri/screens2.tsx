@@ -323,7 +323,7 @@ export function SalesInvoices(props: PageProps) {
     return (["F","P","S","Other","Unknown"] as InvoiceCategory[]).filter(code => codes.includes(code) || (!codes.length && code === "Unknown"));
   };
   const normalizeInvoiceNo = (v: unknown) => text(v).toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^(rab|kha|sum)20(\d{2})/, "$1$2");
-  const searchedRows = rowsBase.filter(r => status === "All" || r.status === status).filter((r) => {
+  const searchedRows = agedRows.filter(r => status === "All" || r.status === status).filter((r) => {
     const needle = query.trim().toLowerCase();
     const numberNeedle = normalizeInvoiceNo(needle);
     return !needle || (numberNeedle.length > 0 && normalizeInvoiceNo(r.no).includes(numberNeedle)) || [r.no, r.customer, r.status, r.payMode, customerOfEarly(r)?.village, customerOfEarly(r)?.phone, itemsSummary(r), ...invoiceCategories(r).map(code => categoryLabels[code])].some((v) => text(v).toLowerCase().includes(needle));
