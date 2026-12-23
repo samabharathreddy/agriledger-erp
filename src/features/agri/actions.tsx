@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   PackagePlus,
   Pencil,
+  Phone,
   Printer,
   ReceiptText,
   ShoppingCart,
@@ -32,6 +33,8 @@ interface Context extends ScreenProps {
   edit: () => void;
   /** Opens the row's own dashboard, where the screen has one. */
   open?: () => void;
+  previewInvoice?: () => void;
+  whatsappInvoice?: () => void;
 }
 
 /** Lines copied to a new document: batch and expiry are dropped so they are picked afresh. */
@@ -189,7 +192,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
       // works; cancelled bills clearly block return / e-Invoice / re-cancel.
       return [
         { label: "View/Edit", icon: Pencil, onSelect: ctx.edit },
-        { label: "Generate e-Invoice", icon: FileText, onSelect: generateEInvoice },
+        { label: "G-Invoice", icon: FileText, onSelect: generateEInvoice },
         { label: "Convert To Return", icon: Undo2, onSelect: () => cancelled ? notify(`Invoice ${name} is cancelled — return cannot be created`) : go("sales-returns", true, { customer: row.customer, invoiceNo: row.no, lines: copyLines(row) }) },
         { label: "Preview Delivery Challan", icon: Truck, onSelect: () => challan ? ui.print(challan) : notify("Delivery challan is not available") },
         { label: "Payment History", icon: HandCoins, onSelect: paymentHistory },
@@ -205,9 +208,10 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
         { ...remove, label: "Delete", divider: false },
         duplicate,
         { label: "Open PDF", icon: FileDown, onSelect: openPdf },
-        { label: "Preview", icon: Eye, onSelect: () => doc ? ui.print(doc) : notify("Preview is not available") },
+        { label: "Preview", icon: Eye, onSelect: ctx.previewInvoice ?? (() => doc ? ui.print(doc) : notify("Preview is not available")) },
         { label: "Print", icon: Printer, onSelect: () => doc ? ui.print(doc) : notify("Print is not available") },
         { label: "View History", icon: History, onSelect: () => ui.history(row, `Invoice ${name}`) },
+        ...(ctx.whatsappInvoice ? [{label:"WhatsApp bill (photo / PDF)",icon:Phone,onSelect:ctx.whatsappInvoice}] : []),
       ];
     }
     case "e-invoices": {
