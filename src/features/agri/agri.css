@@ -6132,3 +6132,17 @@ tr:not(.ag-print-cancelled) .ag-print-inv{text-decoration:none!important}
 .ag-sales-grid .ag-row-actions .ag-wa-only svg{width:24px!important;height:24px!important}
 .ag-sales-grid .ag-row-actions>button:not(.ag-collect-btn) svg,.ag-sales-grid .ag-row-actions .ag-row-menu>button svg{width:21px!important;height:21px!important}
 .ag-sales-grid .ag-row-actions>button:hover,.ag-sales-grid .ag-row-actions .ag-wa-only:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgb(15 60 50/.16)!important}
+
+/* Collect smaller + Actions background matches side fields 2026-12-23 */
+.ag-col-actions{width:212px!important}
+.ag-sales-grid thead th.ag-th-actions{background:linear-gradient(90deg,#e6f4ec,#eef7f2)!important;box-shadow:none!important;border-left:1px solid rgb(23 78 82/.08)!important}
+.ag-sales-grid tbody td.ag-cell-actions{background:linear-gradient(90deg,rgb(255 255 255/.34),rgb(255 255 255/.34)),linear-gradient(115deg,#e8f7ef,#eaf6fb)!important;box-shadow:none!important;border-left:1px solid rgb(23 78 82/.08)!important;padding:8px!important}
+.ag-sales-grid tbody tr:nth-child(even) td.ag-cell-actions{background:linear-gradient(90deg,rgb(255 255 255/.55),rgb(255 255 255/.55)),linear-gradient(115deg,#e8f7ef,#eaf6fb)!important}
+.ag-sales-grid tbody tr:hover td.ag-cell-actions{background:linear-gradient(90deg,rgb(255 255 255/.78),rgb(255 255 255/.78)),linear-gradient(115deg,#e8f7ef,#eaf6fb)!important}
+.ag-sales-grid tbody tr.ag-row-cancelled td.ag-cell-actions{background:repeating-linear-gradient(135deg,#fff0f0 0 14px,#ffe4e4 14px 28px)!important}
+.ag-sales-grid .ag-row-actions{gap:6px!important;min-height:36px!important;justify-content:flex-end!important}
+.ag-sales-grid .ag-row-actions .ag-collect-btn{width:74px!important;min-width:74px!important;height:34px!important;padding:0 9px!important;gap:5px!important;border-radius:9px!important;font-size:13px!important;box-shadow:0 4px 10px rgb(249 93 4/.26)!important}
+.ag-sales-grid .ag-row-actions .ag-collect-btn svg{width:15px!important;height:15px!important}
+.ag-sales-grid .ag-row-actions>button:not(.ag-collect-btn),.ag-sales-grid .ag-row-actions .ag-wa-only,.ag-sales-grid .ag-row-actions .ag-row-menu>button{width:36px!important;height:36px!important;min-width:36px!important;border-radius:9px!important;box-shadow:0 3px 8px rgb(15 60 50/.08)!important}
+.ag-sales-grid .ag-row-actions .ag-wa-only svg{width:20px!important;height:20px!important}
+.ag-sales-grid .ag-row-actions>button:not(.ag-collect-btn) svg,.ag-sales-grid .ag-row-actions .ag-row-menu>button svg{width:18px!important;height:18px!important}
