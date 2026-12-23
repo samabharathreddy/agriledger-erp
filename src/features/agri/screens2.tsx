@@ -58,7 +58,7 @@ const DEFAULT_INVOICE_COLUMNS: InvoiceColumn[] = ["invoice","farmer","village","
 // scrollbar moves across them.
 const INVOICE_COLUMN_WIDTHS: Record<InvoiceColumn, number> = {
   invoice:150, products:150, farmer:165, village:133, phone:95, date:114, payment:143,
-  amount:99, paid:78, balance:108, status:118, saleType:80, items:64, gst:78, actions:246,
+  amount:99, paid:78, balance:108, status:118, saleType:80, items:64, gst:78, actions:194,
 };
 const INVOICE_COLUMNS_KEY = "agriledger-sales-grid-columns";
 const initialsOf = (name:string) => name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase() || "?";
@@ -424,7 +424,7 @@ export function SalesInvoices(props: PageProps) {
   const rowActions = (row:Row) => {
     const customer=customerOf(row), due=dueOf(row);
     const phone=text(customer?.phone).replace(/\D/g,""); const wa=phone.length===10?`91${phone}`:phone;
-    return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>{due>0 && row.status!=="Cancelled" && <button type="button" className="ag-collect-btn" title={`Collect ${money(due)}`} onClick={()=>go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) })}><HandCoins size={17} /><span>Collect</span></button>}
+    return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>{due>0 && row.status!=="Cancelled" && <button type="button" className="ag-collect-btn" aria-label={`Collect payment ${money(due)}`} title={`Collect payment ${money(due)}`} onClick={()=>go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) })}><HandCoins size={21} /><span>Collect</span></button>}
       {wa ? <button type="button" className="ag-wa-only" aria-label="WhatsApp bill" title="WhatsApp bill" onClick={() => { setSelectedId(row.id); setWaBillId(row.id); setWaFormatOpen(true); }}><WhatsAppIcon size={20}/></button> : <span className="ag-wa-only ag-wa-off" aria-hidden="true"><WhatsAppIcon size={20}/></span>}
       <button type="button" aria-label={`Print ${text(row.no)}`} title="Print"
         onClick={()=>{ const doc=buildDoc("sales-invoices", row, api.store); if(doc) ui.print(doc); }}><Printer size={16}/></button>
