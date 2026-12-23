@@ -1,6 +1,6 @@
 import { Banknote, CalendarDays, ChevronDown, Clock3, CreditCard, Minus, ImagePlus, Landmark, NotebookText, Plus, Printer, Save, Search, Settings, Share2, Smartphone, Trash2, UserPlus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { date, daysUntil, istTime, linesOf, live, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
+import { date, daysUntil, inWords, istTime, linesOf, live, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
 import { GST_RATES, PAY_MODES, UNITS } from "./modules";
 import { buildDoc } from "./print";
 import type { PrintDoc } from "./print";
@@ -8,6 +8,8 @@ import type { ScreenProps } from "./shell";
 import type { Line, Row } from "./types";
 import { Empty, Modal, productSubline } from "./ui";
 import { NewFarmerEntry } from "./new-farmer";
+import "./muse-sale.css";
+import upiLogo from "./upi-official.svg";
 
 /** One row of a bill while it is being typed. */
 interface Item {
@@ -77,7 +79,7 @@ interface Bill {
   interest?: number;
   interestKind?: string;
   roundOffOn?: boolean;
-  extraCols?: { category?: boolean; code?: boolean; description?: boolean; discount?: boolean; brand?: boolean; packSize?: boolean; hsn?: boolean; stock?: boolean; purchaseRate?: boolean };
+  extraCols?: { category?: boolean; code?: boolean; description?: boolean; discount?: boolean; brand?: boolean; packSize?: boolean; hsn?: boolean; stock?: boolean; purchaseRate?: boolean; cases?: boolean; lot?: boolean; expiry?: boolean; mfg?: boolean; unit?: boolean; tax?: boolean };
 }
 
 /** One invoice that a bill will be saved as. A mixed bill becomes up to four of these. */
@@ -118,7 +120,7 @@ const SALE_THEMES = [
 ] as const;
 type SaleTheme = (typeof SALE_THEMES)[number]["id"];
 
-const netOf = (item: Item) => num(item.qty) * num(item.price) * (1 - Math.min(100, num(item.discount)) / 100);
+const netOf = (item: Item) => num(item.qty) * num(item.price) * (1 - Math.min(100, Math.max(0, num(item.discount))) / 100);
 const taxableOf = (item: Item) => netOf(item) / (1 + num(item.gst) / 100);
 const grossOf = (items: Item[]) => items.reduce((s, item) => s + netOf(item), 0);
 
@@ -129,7 +131,7 @@ const toLine = (item: Item, gstEnabled = true): Line => ({
   qty: num(item.qty),
   // Kept unrounded so that rate x quantity x tax comes back to exactly the price typed.
   // With GST off, the typed price is the final price and the saved tax rate is 0.
-  rate: gstEnabled ? num(item.price) / (1 + num(item.gst) / 100) : num(item.price),
+  rate: num(item.price) * (1 - Math.min(100, Math.max(0, num(item.discount))) / 100) / (gstEnabled ? 1 + num(item.gst) / 100 : 1),
   gst: gstEnabled ? num(item.gst) : 0,
   ...(item.exp ? { expiry: item.exp } : {}),
   ...(num(item.cases) ? { cases: num(item.cases) } : {}),
@@ -159,6 +161,10 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const [farmerQuery, setFarmerQuery] = useState("");
   const [plusOpen, setPlusOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [heldOpen, setHeldOpen] = useState(false);
+  const [clock, setClock] = useState(() => new Date());
+  useEffect(() => { const timer = window.setInterval(() => setClock(new Date()), 1000); return () => window.clearInterval(timer); }, []);
   // Search popup stays centred in the viewport; the background page is
   // deliberately NOT scroll-locked, so it can still be scrolled to the top
   // while the popup is open.
@@ -287,7 +293,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       } else if (event.key === "F4") {
         event.preventDefault();
         keys.current.newBill();
-      } else if (event.key === "F9") {
+      } else if (event.key === "F9" || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s")) {
         event.preventDefault();
         keys.current.save(false);
       }
@@ -539,16 +545,25 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   };
 
   const extra = bill.extraCols ?? {};
+  const selectMode = (mode: string) => mode === "Split" ? set({ payMode: "Cash", payCash: 0, payUpi: 0, received: null }) : set({ payMode: mode, payCash: null, payUpi: null, received: mode === "Credit" ? 0 : null });
+  const currentMode = splitPay ? "Split" : bill.payMode;
+  const modes = [["Cash","At counter"],["UPI","GPay / PhonePe"],["Credit","Udhar Khata"],["Split","Cash+UPI+Credit"]] as const;
+  const modeIcon = (mode: string) => mode === "Cash" ? <Banknote size={17}/> : mode === "UPI" ? <img className="ag-muse-upi" src={upiLogo} alt="UPI"/> : mode === "Credit" ? <NotebookText size={17}/> : <CreditCard size={17}/>;
+  const previewNo = (letter: string) => nextNumber([...invoices, {id:"floor", no: `${seasonBaseOf(bill.date)}-${letter}-${letter === "F" ? "0058" : letter === "P" ? "0046" : "0010"}`}], "no", `${seasonBaseOf(bill.date)}-${letter}`).split("-").slice(-2).join("-");
+  const clockLabel = clock.toLocaleTimeString("en-IN", {timeZone:"Asia/Kolkata", hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:true});
+  const totalQty = items.reduce((sum, i) => sum + num(i.qty), 0);
+  const gridExtras = ["cases","lot","expiry","mfg","unit","tax","category","code","description","hsn","stock","purchaseRate"].some(key => Boolean(extra[key as keyof typeof extra]));
+  const blankCells = (number: number) => <><td className="ag-bl-no">{number}</td>{!gInvoice && !gridExtras ? <><td><button className="ag-muse-empty-input" type="button" onClick={()=>{setFinderOpen(true);searchRef.current?.focus()}}>Search item…</button></td><td><input placeholder="Company" disabled/></td><td>—</td><td><input placeholder="Batch" disabled/></td><td><span className="ag-muse-empty-qty">− &nbsp; 0 &nbsp; +</span></td><td><input value="0" disabled readOnly/></td><td><input value="0" disabled readOnly/></td><td></td><td></td></> : <td colSpan={20} className="ag-bl-empty"><button type="button" className="ag-muse-empty-input" onClick={()=>{setFinderOpen(true);searchRef.current?.focus()}}>Search item…</button></td>}</>;
   const seasonPrefix = parts.map((part) => part.no).join(", ") || "F/P/S by category";
   const shopTitle = /venkateswara/i.test(text(shop?.name)) ? "SRI VENKATESWARA FERTILIZER AND PESTICIDES AND SEEDS" : (text(shop?.name) || "SRI VENKATESWARA FERTILIZER AND PESTICIDES AND SEEDS").toUpperCase();
   const shareText = [`*${shopTitle}*`,`Namaste ${bill.customer},`,`Bill: *${seasonPrefix}* · ${date(bill.date)}`,...items.map((i,x)=>`${x+1}. ${i.product}${i.batch?` (${i.batch})`:""} × ${num(i.qty)} = ${money(num(i.qty)*num(i.price))}`),`Current bill: *${money(total)}*`,num(party?.balance)>0?`Previous amount: ${money(party?.balance)}\nTotal amount: *${money(num(party?.balance)+total)}*`:"",balance>0?`Balance due: *${money(balance)}*`:"Paid in full ✅","Thank you 🙏"].filter(Boolean).join("\n");
 
   if (adding) return <NewFarmerEntry api={api} go={go} notify={notify} ui={ui} firmId="main" shopName={text(shop?.shopName) || "Sri Venkateswara Agro"} onBack={() => setAdding(false)} onSaved={(row) => { setAdding(false); set({ customer: text(row.name), phone: text(row.phone), billTo: "" }); }} />;
   return (
-    <div className={`ag-sb ag-bl ag-bl-theme-${saleTheme} ag-bl-kisan`}>
+    <div className={`ag-sb ag-bl ag-bl-theme-${saleTheme} ag-bl-kisan ${gInvoice ? "" : "ag-muse-sale"}`}>
       {/* ---------- Open bills ---------- */}
       <div className="ag-bl-tabs" role="tablist" aria-label="Open bills">
-        {bills.map((entry, index) => (
+        {bills.filter(entry => gInvoice || !entry.held).map((entry, index) => (
           <div key={entry.id} className={`ag-bl-tab ${entry.id === bill.id ? "ag-on" : ""}`}>
             <button role="tab" aria-selected={entry.id === bill.id} onClick={() => { write(bills.map((e)=>e.id===entry.id?{...e,held:false}:e)); setActiveId(entry.id); setError(""); }}>
               <b>{entry.held ? "Held" : entry.billKind === "g-invoice" ? "G-Invoice" : "Sale"} #{index + 1}</b>
@@ -561,8 +576,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           </div>
         ))}
         <button className="ag-bl-tab-new" onClick={newBill}>
-          <Plus size={16} /> New bill <kbd>F4</kbd>
+          <Plus size={16} /> New bill {gInvoice && <kbd>F4</kbd>}
         </button>
+        {!gInvoice && <><button className="ag-bl-tab-new" onClick={holdBill}><Clock3 size={15}/> Hold bill</button><div className="ag-muse-held"><button className="ag-bl-tab-new" onClick={() => setHeldOpen(!heldOpen)}><Clock3 size={15}/> Held bills ({bills.filter(e=>e.held).length}) <ChevronDown size={14}/></button>{heldOpen && <div className="ag-muse-held-menu">{bills.filter(e=>e.held).map(e=><button key={e.id} onClick={()=>{write(bills.map(x=>x.id===e.id?{...x,held:false}:x));setActiveId(e.id);setHeldOpen(false)}}>{e.customer} · {money(tabTotal(e))}</button>)}{!bills.some(e=>e.held) && <span>No held bills</span>}</div>}</div></>}
         <span className="ag-grow" />
         <label className="ag-bl-theme-pick">Theme
           <select aria-label="Sale Bill theme" value={saleTheme} onChange={(e) => setSaleTheme(e.target.value as SaleTheme)}>
@@ -579,6 +595,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
 
       <section className="ag-bl-sheet">
         {/* ---------- Exact fields from the current billing software ---------- */}
+        {!gInvoice && <div className="ag-muse-title"><span className="ag-muse-title-icon"><NotebookText size={23}/></span><div><small>Home › Sale Bill</small><h2>New Sale Bill <em>Create fertilizer bill for farmer</em></h2></div><div className="ag-muse-title-tools"><button type="button" onClick={()=>{setFinderOpen(true);searchRef.current?.focus()}}><Search size={16}/> Search product, farmer, bill no… <kbd>F2</kbd></button><button type="button" onClick={()=>go("sales-invoices")} title="Today’s invoices"><NotebookText size={18}/></button><div className="ag-muse-clock"><CalendarDays size={18}/><span><b>{date(today)}</b><small>{clockLabel} IST</small></span></div></div></div>}
         <div className="ag-bl-exact-top">
           {gInvoice ? (
             <div className="ag-bl-kindpick" aria-label="G-Invoice">
@@ -612,10 +629,10 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         {/* ---------- Who and when ---------- */}
         <div className="ag-bl-head">
           <div className="ag-bl-party">
-            <h2>{gInvoice ? "Buyer shop" : "Bill to"}</h2>
+            <h2>{gInvoice ? "Buyer shop" : <><span className="ag-muse-icon blue"><UserPlus size={17}/></span> Farmer Details <sup>*</sup><span className="ag-grow"/><button type="button" onClick={()=>{setFarmerOpen(true);setFarmerQuery("")}}><Search size={14}/> Find Farmer</button><button type="button" onClick={()=>{setFarmerOpen(false);setFinderOpen(false);setAdding(true)}}><UserPlus size={14}/> Add New Farmer</button></>}</h2>
             <div className="ag-sb-row">
               {/* Farmer name is dropdown-only: pick from the list, no free typing. */}
-              <div className="ag-bl-farmer-pick">
+              <div className="ag-bl-farmer-pick">{!gInvoice && <label>Farmer Name *</label>}
                 <button
                   type="button"
                   aria-label={gInvoice ? "Select buyer shop" : "Select farmer"}
@@ -624,7 +641,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                   className="ag-bl-farmer-btn"
                   onClick={() => { setPlusOpen(false); setMoreOpen(false); setShareOpen(false); setFinderOpen(false); setFarmerOpen((open) => !open); setFarmerQuery(""); }}
                 >
-                  <span className={walkIn ? "ag-bl-farmer-placeholder" : ""}>{walkIn ? (gInvoice ? "Select buyer shop *" : "Select farmer *") : bill.customer}</span>
+                  <span className={walkIn ? "ag-bl-farmer-placeholder" : ""}>{!gInvoice && <span className="ag-bl-farmer-avatar">{walkIn ? "F" : bill.customer.split(" ").map(w=>w[0]).slice(0,2).join("").toUpperCase()}</span>}<span><b>{walkIn ? (gInvoice ? "Select buyer shop *" : "Select farmer") : bill.customer}</b>{!gInvoice && <small>{walkIn ? "Dropdown only" : [text(party?.village),text(party?.phone)].filter(Boolean).join(" · ")}</small>}</span></span>
                   <ChevronDown size={16} />
                 </button>
                 {farmerOpen ? (
@@ -672,14 +689,16 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                   </div>
                 ) : null}
               </div>
-              <button className="ag-btn ag-btn-outline ag-btn-icon" title="Add a new customer" aria-label="Add a new customer" onClick={() => { setFarmerOpen(false); setFinderOpen(false); setAdding(true); }}>
+              <button className="ag-btn ag-btn-outline ag-btn-icon ag-muse-hide-add" title="Add a new customer" aria-label="Add a new customer" onClick={() => { setFarmerOpen(false); setFinderOpen(false); setAdding(true); }}>
                 <UserPlus size={17} />
               </button>
             </div>
+            {!gInvoice && <div className="ag-muse-farmer-data"><label>Mobile Number *<input aria-label="Mobile number" type="tel" value={bill.phone || text(party?.phone)} placeholder="—" onChange={e=>set({phone:e.target.value})}/></label><label>Village<input value={text(party?.village)} readOnly placeholder="—"/></label><label>Taluka / District<input value={[text(party?.taluka),text(party?.district)].filter(Boolean).join(", ")} readOnly placeholder="—"/></label><label>Aadhaar / ID (Optional)<input value={text(party?.aadhaar).replace(/\d(?=\d{4})/g,"X")} readOnly placeholder="XXXX XXXX 0000"/></label><label>Crop Type<input value={text(party?.crop)} readOnly placeholder="—"/></label></div>}
             <div className="ag-sb-pair">
               <input aria-label="Phone No." type="tel" value={bill.phone || text(party?.phone)} placeholder="Phone No." onChange={(event) => set({ phone: event.target.value })} />
               {gInvoice ? null : <input aria-label="Biller's Name" value={bill.biller ?? ""} placeholder="BILLER'S NAME" onChange={(event) => set({ biller: event.target.value })} />}
             </div>
+            {!gInvoice && <div className="ag-muse-facts"><div><small>PREVIOUS BALANCE</small><b className={num(party?.balance)>0?"ag-tone-bad":""}>{walkIn?"—":money(party?.balance)}</b></div><div><small>TOTAL PURCHASES</small><b>{walkIn?"—":`${history.length} Bills`}</b></div><div><small>LAST PURCHASE</small><b>{walkIn?"—":history[0]?date(history[0].date):"—"}</b></div><div><small>{walkIn?"SELECT FARMER":"CUSTOMER"}</small><b>{walkIn?"—":text(party?.type)||"Farmer"}</b></div></div>}
             {walkIn || gInvoice ? null : (
               <>
                 <div className="ag-bl-farmer">
@@ -705,6 +724,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             )}
           </div>
 
+          {!gInvoice && <div className="ag-muse-invoice"><h2><span className="ag-muse-icon purple"><NotebookText size={17}/></span> Invoice Details <span className="ag-grow"/><small>{present.length ? present.map(k=>SERIES[k]).join("/")+" · "+present.join(" + ") : "Select product"}</small></h2><label>Invoice number</label><div className="ag-muse-number">{parts.length ? parts.map(part=><b key={part.no}>{part.no}</b>) : <><b>{seasonBaseOf(bill.date)}</b>{["F","P","S"].map(letter=><b key={letter} className={"ag-series-"+letter}>{previewNo(letter)}</b>)}</>}</div><div className="ag-muse-invoice-pair"><label>Bill Date<input aria-label="Bill date" type="date" value={bill.date} max={today} onChange={e=>set({date:e.target.value})}/></label><label>Sales Person<input value={bill.biller??""} placeholder="Sales person" onChange={e=>set({biller:e.target.value})}/></label></div><label>Payment Type</label><div className="ag-muse-mode-top">{modes.map(([mode])=><button type="button" key={mode} aria-pressed={currentMode===mode} className={currentMode===mode?"ag-on":""} onClick={()=>selectMode(mode)}>{modeIcon(mode)} {mode==="Credit"?"Credit (Udhar)":mode==="UPI"?"":mode}</button>)}</div></div>}
           <dl className="ag-bl-meta">
             <div>
               <dt>Invoice Number</dt>
@@ -774,7 +794,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
 
         {/* ---------- Add items ---------- */}
         <div className="ag-bl-productsbar">
-          <b>Products</b><span>{items.length} {items.length === 1 ? "Item" : "Items"}</span>
+          <b>{!gInvoice && <span className="ag-muse-title-icon"><CreditCard size={18}/></span>}Products</b><span>{items.length} {items.length === 1 ? "Item" : "Items"}</span>
           <span className="ag-grow" />
           <button type="button" className="ag-btn ag-btn-outline" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>Scan Barcode</button>
           <button type="button" className="ag-btn ag-btn-primary" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>Add Product</button>
@@ -892,8 +912,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         </div>
 
         {/* ---------- The grid ---------- */}
+        {!gInvoice && <div className="ag-muse-categories">{[["All","All"],["Fertilizer","Fertilizers"],["Pesticide","Pesticides"],["Seed","Seeds"],["Other","Others"]].map(([key,label])=><button type="button" key={key} className={category===key?"ag-on":""} onClick={()=>{setCategory(key); setFinderOpen(true);}}>{label} <b>{key==="All"?products.length:products.filter(p=>kindOf(text(p.name))===key).length}</b></button>)}</div>}
         <div className="ag-bl-plusbar">
-          <span>Items</span>
+          <span>Grid fields</span>
           <span className="ag-grow" />
           <div className="ag-bl-pluswrap">
             <button type="button" className="ag-bl-plus" aria-label="Add columns" aria-expanded={plusOpen} onClick={() => { setFarmerOpen(false); setMoreOpen(false); setShareOpen(false); setPlusOpen(!plusOpen); }}>
@@ -903,7 +924,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               <div className="ag-bl-plusmenu" role="menu" aria-label="Optional columns">
                 {(
                   [
-                    ["category", "Item Category"],
+                    ["cases","Cases"],["lot","Lot No."],["expiry","Expiry Date"],["mfg","Mfg. Date"],["unit","Unit"],["tax","Tax"],["category", "Item Category"],
                     ["code", "Item Code"],
                     ["description", "Description"],
                     ["discount", "Discount"],
@@ -918,7 +939,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                     {label}
                   </label>
                 ))}
-                <button type="button" className="ag-bl-moresettings" aria-expanded={moreOpen} onClick={() => { setFarmerOpen(false); setPlusOpen(false); setShareOpen(false); setMoreOpen(!moreOpen); }}>
+                <button type="button" className="ag-bl-moresettings" aria-expanded={moreOpen} onClick={() => { setFarmerOpen(false); setShareOpen(false); setMoreOpen(!moreOpen); }}>
                   <Settings size={15} /> More Settings
                 </button>
                 {moreOpen && ([["brand","Brand"],["packSize","Pack Size"],["hsn","HSN"],["stock","Stock"],["purchaseRate","Purchase Rate"]] as const).map(([key,label]) => (
@@ -929,22 +950,22 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           </div>
         </div>
         <div className="ag-table-scroll ag-bl-scroll">
-          <table className="ag-bl-grid">
+          <table className={`ag-bl-grid ${!gInvoice && !gridExtras ? "ag-muse-basic-grid" : ""}`}>
             <thead>
               <tr>
                 <th>#</th>
-                <th>Item</th>
+                <th>Product Name</th>{!gInvoice && <><th>Brand</th><th>Pack Size</th></>}
                 {extra.category && <th>Item Category</th>}
                 {extra.code && <th>Item Code</th>}
                 {extra.description && <th>Description</th>}
-                {gInvoice ? <th>HSN</th> : <th>Cases</th>}
+                {gInvoice ? <th>HSN</th> : extra.cases && <th>Cases</th>}
                 <th>Batch no.</th>
-                {gInvoice ? null : <th>Lot no.</th>}
-                <th>Exp. date</th>
-                <th>Mfg. date</th>
-                <th>Company</th>
+                {!gInvoice && extra.lot && <th>Lot no.</th>}
+                {(gInvoice || extra.expiry) && <th>Exp. date</th>}
+                {(gInvoice || extra.mfg) && <th>Mfg. date</th>}
+                {gInvoice && <th>Company</th>}
                 <th>Qty</th>
-                <th>Unit</th>
+                {(gInvoice || extra.unit) && <th>Unit</th>}
                 <th>
                   Price/Unit (₹)
                   <select className="ag-bl-taxmode" aria-label="Price includes tax or not" disabled={!gstEnabled} value={bill.priceMode} onChange={(event) => set({ priceMode: event.target.value as Bill["priceMode"] })}>
@@ -952,9 +973,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                     <option value="without">Without Tax</option>
                   </select>
                 </th>
-                <th>Tax %</th>
-                <th>Tax Amount</th>
-                {extra.brand && <th>Brand</th>}{extra.packSize && <th>Pack Size</th>}{extra.hsn && <th>HSN</th>}{extra.stock && <th>Stock</th>}{extra.purchaseRate && <th>Purchase Rate</th>}{extra.discount && <th>Discount</th>}
+                {(gInvoice || extra.tax) && <><th>Tax %</th><th>Tax Amount</th></>}
+                {gInvoice && extra.brand && <th>Brand</th>}{gInvoice && extra.packSize && <th>Pack Size</th>}{extra.hsn && <th>HSN</th>}{extra.stock && <th>Stock</th>}{extra.purchaseRate && <th>Purchase Rate</th>}{(!gInvoice || extra.discount) && <th>Dis %</th>}
                 <th className="ag-bl-amount-head">
                   Amount (₹) <small>{!gstEnabled ? "No GST" : withTax ? "with GST" : "without GST"}</small>
                 </th>
@@ -975,12 +995,13 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                       <span>
                         <b>{item.product}</b>
                         <small>
-                          {text(product?.packSize)}
+                          {!gInvoice && `${kind} · `}{text(product?.packSize)}{!gInvoice && ` · ${num(product?.stock)} in stock`}
                           {Boolean(product?.restricted) && ", restricted"}
                           {short && <em className="ag-tone-bad">, only {num(product?.stock)} in stock</em>}
                         </small>
                       </span>
                     </td>
+                    {!gInvoice && <><td>{text(product?.brand)||item.company||"—"}</td><td>{text(product?.packSize)||"—"}</td></>}
                     {extra.category && <td>{text(product?.category) || kind}</td>}
                     {extra.code && <td>{text(product?.barcode) || text(product?.hsn) || "-"}</td>}
                     {extra.description && (
@@ -988,7 +1009,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                         <input aria-label={`Description of ${item.product}`} value={item.description ?? ""} placeholder="Description" onChange={(event) => patch(index, { description: event.target.value })} />
                       </td>
                     )}
-                    {gInvoice ? <td>{text(product?.hsn) || "-"}</td> : (
+                    {gInvoice ? <td>{text(product?.hsn) || "-"}</td> : extra.cases && (
                     <td>
                       <input
                         aria-label={`Cases of ${item.product}`}
@@ -1016,20 +1037,20 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                         ))}
                       </datalist>
                     </td>
-                    {gInvoice ? null : (
+                    {!gInvoice && extra.lot && (
                     <td>
                       <input aria-label={`Lot number of ${item.product}`} value={item.lot} placeholder="Lot" onChange={(event) => patch(index, { lot: event.target.value })} />
                     </td>
                     )}
-                    <td className={item.exp && daysUntil(item.exp) < 0 ? "ag-bl-cell-bad" : item.exp && daysUntil(item.exp) <= 60 ? "ag-bl-cell-warn" : ""}>
+                    {(gInvoice || extra.expiry) && <td className={item.exp && daysUntil(item.exp) < 0 ? "ag-bl-cell-bad" : item.exp && daysUntil(item.exp) <= 60 ? "ag-bl-cell-warn" : ""}>
                       <input className="ag-bl-date" aria-label={`Expiry date of ${item.product}`} type="date" value={item.exp} onChange={(event) => patch(index, { exp: event.target.value })} />
-                    </td>
-                    <td>
+                    </td>}
+                    {(gInvoice || extra.mfg) && <td>
                       <input className="ag-bl-date" aria-label={`Manufacturing date of ${item.product}`} type="date" max={today} value={item.mfg} onChange={(event) => patch(index, { mfg: event.target.value })} />
-                    </td>
-                    <td>
+                    </td>}
+                    {gInvoice && <td>
                       <input aria-label={`Company of ${item.product}`} value={item.company} placeholder="Company" onChange={(event) => patch(index, { company: event.target.value })} />
-                    </td>
+                    </td>}
                     <td className={short ? "ag-bl-cell-bad" : ""}>
                       <span className="ag-qty-stepper" onClick={() => setFinderOpen(false)} onFocus={() => setFinderOpen(false)}>
                         <button type="button" aria-label={`Decrease qty of ${item.product}`} onClick={() => patch(index, { qty: Math.max(0, num(item.qty) - 1) })}><Minus size={12} /></button>
@@ -1037,17 +1058,17 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                         <button type="button" aria-label={`Increase qty of ${item.product}`} onClick={() => patch(index, { qty: num(item.qty) + 1 })}><Plus size={12} /></button>
                       </span>
                     </td>
-                    <td>
+                    {(gInvoice || extra.unit) && <td>
                       <select aria-label={`Unit of ${item.product}`} value={item.unit} onChange={(event) => patch(index, { unit: event.target.value })}>
                         {[...new Set([item.unit, ...UNITS])].map((unit) => (
                           <option key={unit}>{unit}</option>
                         ))}
                       </select>
-                    </td>
+                    </td>}
                     <td>
                       <input aria-label={`Price of ${item.product}`} className="ag-r" type="number" min="0" step="0.01" value={shownPrice(item)} onChange={(event) => patch(index, { price: typedPrice(item, num(event.target.value)) })} />
                     </td>
-                    <td>
+                    {(gInvoice || extra.tax) && <><td>
                       <select aria-label={`Tax rate of ${item.product}`} disabled={!gstEnabled} value={String(effectiveGst(item))} onChange={(event) => patch(index, { gst: num(event.target.value) })}>
                         {[...new Set([String(effectiveGst(item)), ...GST_RATES])].map((rate) => (
                           <option key={rate} value={rate}>
@@ -1056,13 +1077,13 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                         ))}
                       </select>
                     </td>
-                    <td className="ag-r ag-num">{money(round2(netOf(item) - taxableItem(item)))}</td>
-                    {extra.brand && <td>{text(product?.brand) || "-"}</td>}
-                    {extra.packSize && <td>{text(product?.packSize) || "-"}</td>}
+                    <td className="ag-r ag-num">{money(round2(netOf(item) - taxableItem(item)))}</td></>}
+                    {gInvoice && extra.brand && <td>{text(product?.brand) || "-"}</td>}
+                    {gInvoice && extra.packSize && <td>{text(product?.packSize) || "-"}</td>}
                     {extra.hsn && <td>{text(product?.hsn) || "-"}</td>}
                     {extra.stock && <td className="ag-r">{num(product?.stock)}</td>}
                     {extra.purchaseRate && <td className="ag-r ag-num">{money(product?.purchasePrice)}</td>}
-                    {extra.discount && (
+                    {(!gInvoice || extra.discount) && (
                       <td>
                         <input aria-label={`Discount of ${item.product}`} className="ag-r" type="number" min="0" max="100" value={item.discount ?? ""} placeholder="0" onChange={(event) => patch(index, { discount: num(event.target.value) })} />
                       </td>
@@ -1078,23 +1099,17 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               })}
               {items.length > 0 && (
                 <tr className="ag-bl-blankrow">
-                  <td className="ag-bl-no">{items.length + 1}</td>
-                  <td colSpan={20} className="ag-bl-empty">
-                    <Plus size={14} /> Use top search to add next product
-                  </td>
+                  {blankCells(items.length+1)}
                 </tr>
               )}
               {items.length === 0 &&
                 [1, 2].map((n) => (
                   <tr key={n} className="ag-bl-blankrow">
-                    <td className="ag-bl-no">{n}</td>
-                    <td colSpan={20} className="ag-bl-empty">
-                      {n === 1 ? "Use top search to add an item" : ""}
-                    </td>
+                    {blankCells(n)}
                   </tr>
                 ))}
             </tbody>
-            {items.length > 0 && (
+            {gInvoice && items.length > 0 && (
               <tfoot>
                 <tr>
                   <td colSpan={2 + Number(Boolean(extra.category)) + Number(Boolean(extra.code)) + Number(Boolean(extra.description))}>
@@ -1117,17 +1132,17 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           </table>
         </div>
 
-        {items.length === 0 && (
+        {(items.length === 0 || !gInvoice) && (
           <div className="ag-bl-addrowbar">
             <button type="button" className="ag-bl-addrow" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>
-              ADD ROW
+              {gInvoice ? "ADD ROW" : "+ Click to add another product or press Enter"}
             </button>
-            <span className="ag-bl-totalword">TOTAL</span>
-            <b className="ag-num">0</b>
+            <span className="ag-grow"/><b className="ag-num">{gInvoice?"0":`Total Qty: ${totalQty}`}</b>
           </div>
         )}
 
         {/* ---------- Payment and totals ---------- */}
+        {!gInvoice && <div className="ag-muse-bottom"><section className="ag-muse-notes"><h2><span className="ag-muse-icon amber"><NotebookText size={16}/></span> NOTES / REMARKS <small>Optional</small></h2><textarea maxLength={200} aria-label="Notes or remarks" value={bill.description??""} placeholder="Add note for farmer (optional)..." onChange={e=>set({description:e.target.value})}/><div className="ag-muse-notechips">{["Delivery tomorrow","Balance next visit","Spray advice given"].map(note=><button type="button" key={note} onClick={()=>set({description:[bill.description,note].filter(Boolean).join("\n").slice(0,200)})}>+ {note}</button>)}</div><small>{(bill.description??"").length}/200</small></section><section className="ag-muse-payment"><h2><span className="ag-muse-icon green"><Banknote size={17}/></span> Payment &amp; Discount <small>{currentMode}</small></h2><div className="ag-muse-payment-cards">{modes.map(([mode,sub])=><button type="button" className={currentMode===mode?"ag-on":""} aria-pressed={currentMode===mode} key={mode} onClick={()=>selectMode(mode)}>{modeIcon(mode)}<b>{mode}</b><small>{sub}</small></button>)}</div>{splitPay && <div className="ag-muse-split"><label>Cash<input type="number" min="0" value={bill.payCash??0} onChange={e=>set({payCash:Math.max(0,num(e.target.value))})}/></label><label>UPI<input type="number" min="0" value={bill.payUpi??0} onChange={e=>set({payUpi:Math.max(0,num(e.target.value))})}/></label></div>}<div className="ag-muse-received"><label>AMOUNT RECEIVED (₹)<input type="number" min="0" disabled={splitPay||currentMode==="Credit"} value={splitPay?tendered:currentMode==="Credit"?0:bill.received??total} onChange={e=>set({received:Math.max(0,num(e.target.value))})}/></label><label>BALANCE DUE (₹)<input readOnly value={balance}/></label></div><div className="ag-muse-exact"><button type="button" disabled={splitPay||currentMode==="Credit"} onClick={()=>set({received:null})}>Exact</button><small>{balance>0?"Balance due":change>0?`Return ${money(change)}`:"Paid in full"}</small></div><div className="ag-muse-quick"><small>QUICK:</small>{[["Half",total/2],["₹500",500],["₹1,000",1000],["₹2,000",2000]].map(([label,amount])=><button type="button" key={String(label)} disabled={splitPay||currentMode==="Credit"} onClick={()=>set({received:Number(amount)})}>{label}</button>)}</div><div className="ag-muse-ledger">{[["PREVIOUS AMOUNT",num(party?.balance)],["CURRENT BILL",total],["PAID NOW",paid],["TOTAL PAYABLE",num(party?.balance)+balance]].map(([label,amount])=><div key={String(label)}><small>{label}</small><b>{money(Number(amount))}</b></div>)}</div><p className="ag-muse-ledger-note">✓ Any balance due is added to farmer’s khata.</p>{restricted.length>0 && <label className="ag-notice ag-notice-bad"><input type="checkbox" checked={bill.restrictedOk} onChange={e=>set({restrictedOk:e.target.checked})}/> I checked the buyer is allowed to buy {restricted.map(i=>i.product).join(", ")}.</label>}{overLimit && <label className="ag-notice ag-notice-warn"><input type="checkbox" checked={Boolean(bill.creditOverride)} onChange={e=>set({creditOverride:e.target.checked})}/> Owner approved credit-limit override.</label>}</section><section className="ag-muse-summary"><h2><span className="ag-muse-icon purple"><NotebookText size={17}/></span> Bill Summary <small>{items.length} items</small></h2><dl><div><dt>Sub Total</dt><dd>{money(gross)}</dd></div><div><dt>Discount</dt><dd><input aria-label="Bill discount" type="number" min="0" placeholder="0" value={bill.discountValue||""} onChange={e=>set({discountValue:Math.max(0,num(e.target.value))})}/><select aria-label="Discount type" value={bill.discountKind} onChange={e=>set({discountKind:e.target.value as Bill["discountKind"]})}><option>₹</option><option>%</option></select></dd></div><div><dt>Transport / Delivery</dt><dd>{money(0)}</dd></div><div><dt>Taxable Amount</dt><dd>{money(round2(subtotal))}</dd></div><div><dt>GST {withTax?"(Included)":""} <button type="button" className="ag-bl-gst-small" aria-pressed={gstEnabled} onClick={()=>set({gstEnabled:!gstEnabled,...(gstEnabled?{priceMode:"with" as const}:{})})}>GST {gstEnabled?"ON":"OFF"}</button></dt><dd>{money(round2(gst))}</dd></div>{interestAmt!==0 && <div><dt>Interest</dt><dd>{money(interestAmt)}</dd></div>}{roundOff!==0 && <div><dt>Round Off</dt><dd>{money(roundOff)}</dd></div>}</dl><div className="ag-muse-grand"><span><b>Grand Total</b><small>{items.length} items · {gstEnabled?"incl. GST":"no GST"}</small></span><strong>{money(total)}</strong></div><div className="ag-muse-words"><small>AMOUNT IN WORDS</small><b>{inWords(total)}</b></div><div className="ag-muse-save"><button className="ag-btn ag-btn-primary" type="button" disabled={!!check()} onClick={()=>save(false)}><Save size={17}/> Save Bill <small>(Ctrl+S)</small></button><div><button className="ag-btn ag-btn-outline" disabled={!!check()} onClick={()=>save(true)}><Printer size={17}/> Save &amp; Print</button><button className="ag-btn ag-btn-outline" onClick={()=>askClose(bill,"bill")}><Trash2 size={17}/> Clear</button></div></div></section></div>}
         <div className="ag-bl-foot">
           <div className="ag-bl-pay">
             <div className="ag-bl-exact-bottom">
@@ -1285,6 +1300,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           </div>
         </div>
       </section>
+      {!gInvoice && <section className="ag-muse-details"><button type="button" aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(!detailsOpen)}><span className="ag-muse-icon amber"><Settings size={17}/></span> Bill details &amp; settings <small>Cases · Lot · Mfg · Interest · Copies · Share</small><span className="ag-grow"/><ChevronDown size={16}/></button>{detailsOpen && <div className="ag-muse-settings"><div className="ag-muse-settings-grid"><label>Phone No.<input value={bill.phone??""} placeholder="Phone No." onChange={e=>set({phone:e.target.value})}/></label><label>Biller’s Name<input value={bill.biller??""} placeholder="BILLER’S NAME" onChange={e=>set({biller:e.target.value})}/></label><label>Bill Date<input type="date" value={bill.date} max={today} onChange={e=>set({date:e.target.value})}/></label><label>Time (IST)<span><input type="time" value={/^\d{2}:\d{2}/.test(bill.time??"")?bill.time:istTime()} onChange={e=>set({time:e.target.value})}/><button type="button" onClick={()=>set({time:istTime()})}>Now IST</button></span></label><label>Interest<span><input type="number" min="0" value={bill.interest||""} placeholder="0" onChange={e=>set({interest:Math.max(0,num(e.target.value))})}/><select value={bill.interestKind||"NONE"} onChange={e=>set({interestKind:e.target.value})}><option>NONE</option><option>₹</option><option>%</option></select></span></label><label>No. of copies<select value={bill.copies||"Original"} onChange={e=>set({copies:e.target.value})}><option>Original</option><option>Duplicate</option><option>Triplicate</option><option>Original + Duplicate</option></select></label><label>GST (Optional)<button type="button" className="ag-muse-toggle" aria-pressed={gstEnabled} onClick={()=>set({gstEnabled:!gstEnabled,...(gstEnabled?{priceMode:"with" as const}:{})})}>{gstEnabled?"● On — GST bill":"○ Off — No GST"}</button></label><label>Round Off<button type="button" className="ag-muse-toggle" aria-pressed={bill.roundOffOn!==false} onClick={()=>set({roundOffOn:bill.roundOffOn===false})}>{bill.roundOffOn!==false?`● On (${roundOff.toFixed(2)})`:"○ Off"}</button></label><label>Payment mode<select value={currentMode} onChange={e=>selectMode(e.target.value)}>{[...new Set([...PAY_MODES,"Credit","Split"])].map(mode=><option key={mode}>{mode}</option>)}</select></label><label>Sale type<select value={bill.saleType} onChange={e=>set({saleType:e.target.value})}><option>Retail</option><option>Wholesale</option></select></label><label>Place of supply<select value={bill.place} onChange={e=>set({place:e.target.value})}>{[...new Set([homeState,...STATES])].map(state=><option key={state}>{state}</option>)}</select></label></div><div className="ag-muse-settings-actions"><label className="ag-btn ag-btn-outline"><ImagePlus size={15}/> {bill.imageName||"Add Image"}<input type="file" accept="image/*" hidden onChange={e=>set({imageName:e.target.files?.[0]?.name??""})}/></label><div className="ag-bl-sharewrap"><button className="ag-btn ag-btn-outline" onClick={()=>setShareOpen(!shareOpen)}>WhatsApp bill <ChevronDown size={14}/></button>{shareOpen && <div className="ag-bl-sharemenu"><a href={`https://wa.me/${text(bill.phone||party?.phone).replace(/\D/g,"")}?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer">WhatsApp message</a><button type="button" onClick={()=>{void navigator.clipboard?.writeText(shareText);notify("Bill summary copied");setShareOpen(false)}}>Copy summary</button></div>}</div><span className="ag-grow"/><button className="ag-btn ag-btn-outline" onClick={()=>setMoreOpen(!moreOpen)}>Grid fields (Cases, Lot, Mfg…)</button></div>{moreOpen && <div className="ag-muse-grid-options">{([["cases","Cases"],["lot","Lot"],["expiry","Expiry"],["mfg","Mfg."],["unit","Unit"],["tax","Tax"],["category","Category"],["code","Item code"],["description","Description"],["hsn","HSN"],["stock","Stock"],["purchaseRate","Purchase rate"]] as const).map(([key,label])=><label key={key}><input type="checkbox" checked={Boolean(extra[key])} onChange={e=>set({extraCols:{...extra,[key]:e.target.checked}})}/>{label}</label>)}</div>}</div>}</section>}
+      {!gInvoice && <div className="ag-muse-page-foot"><span>{check()||"Ready to save · Stock updates when bill is saved"}</span><b>Items: {items.length} | Farmer: {walkIn?"—":bill.customer} | Total: {money(total)}</b></div>}
 
       {bill.date < today && items.length > 0 && !bill.held && (
         <p className="ag-form-alert" role="alert">
