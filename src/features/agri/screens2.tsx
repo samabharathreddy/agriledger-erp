@@ -65,8 +65,8 @@ const DEFAULT_INVOICE_COLUMNS: InvoiceColumn[] = ["invoice","farmer","village","
 // re-aligns existing columns — extra fields extend the table and the side
 // scrollbar moves across them.
 const INVOICE_COLUMN_WIDTHS: Record<InvoiceColumn, number> = {
-  invoice:150, products:150, farmer:165, village:133, phone:95, date:114, payment:143,
-  amount:99, paid:78, balance:108, status:118, saleType:80, items:64, gst:78, actions:214,
+  invoice:122, products:150, farmer:148, village:108, phone:95, date:106, payment:104,
+  amount:94, paid:78, balance:86, status:84, saleType:80, items:64, gst:78, actions:190,
 };
 const INVOICE_COLUMNS_KEY = "agriledger-sales-grid-columns";
 const INVOICE_WIDTHS_KEY = "agriledger-sales-grid-widths";
