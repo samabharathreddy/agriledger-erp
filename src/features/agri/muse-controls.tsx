@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { date, todayIso } from "./format";
 
 interface Option { value: string; label: string; description?: string; icon?: ReactNode }
-const toOptions=(options:(string|Option)[])=>options.map(o=>typeof o==="string"?{value:o,label:o}:o);
+const toOptions=(options:(string|Option)[]):Option[]=>options.map(o=>typeof o==="string"?{value:o,label:o}:o);
 function usePopup(width: number) {
   const [open,setOpen]=useState(false);
   const [style,setStyle]=useState<CSSProperties>({});
