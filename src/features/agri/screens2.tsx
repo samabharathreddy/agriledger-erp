@@ -68,6 +68,8 @@ const INVOICE_COLUMN_WIDTHS: Record<InvoiceColumn, number> = {
   amount:99, paid:78, balance:108, status:118, saleType:80, items:64, gst:78, actions:214,
 };
 const INVOICE_COLUMNS_KEY = "agriledger-sales-grid-columns";
+const INVOICE_WIDTHS_KEY = "agriledger-sales-grid-widths";
+const clampInvoiceWidth = (value:number) => Math.min(600, Math.max(64, Math.round(value)));
 const initialsOf = (name:string) => name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase() || "?";
 const avatarTone = (name:string) => [...name].reduce((a,c)=>a+c.charCodeAt(0),0)%6;
 const maskedPhone = (phone:unknown) => { const d=text(phone).replace(/\D/g,""); return d.length>=6 ? `${d.slice(0,6)}xxxx` : text(phone); };
@@ -150,6 +152,25 @@ export function SalesInvoices(props: PageProps) {
       const valid = saved.filter((c): c is InvoiceColumn => INVOICE_COLUMNS.some(d=>d.key===c));
       return valid.length ? [...valid.filter(c=>c!=="actions"), ...(valid.includes("actions")?["actions" as InvoiceColumn]:[])] : DEFAULT_INVOICE_COLUMNS; } catch { return DEFAULT_INVOICE_COLUMNS; }
   });
+  const [columnWidths, setColumnWidths] = useState<Partial<Record<InvoiceColumn,number>>>(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const raw = JSON.parse(window.localStorage.getItem(INVOICE_WIDTHS_KEY) ?? "{}") as Record<string,unknown>;
+      if (!raw || typeof raw !== "object") return {};
+      const widths: Partial<Record<InvoiceColumn,number>> = {};
+      for (const col of INVOICE_COLUMNS) {
+        const val = raw[col.key];
+        if (col.key !== "actions" && typeof val === "number" && Number.isFinite(val)) widths[col.key] = clampInvoiceWidth(val);
+      }
+      return widths;
+    } catch { return {}; }
+  });
+  const resizeColumn = useRef<{ key: InvoiceColumn; x: number; width: number } | null>(null);
+  const widthOfColumn = (key:InvoiceColumn) => key === "actions" ? INVOICE_COLUMN_WIDTHS.actions : columnWidths[key] ?? INVOICE_COLUMN_WIDTHS[key];
+  const setInvoiceColumnWidth = (key:InvoiceColumn, value:number) => {
+    if (key !== "actions" && Number.isFinite(value)) setColumnWidths(prev => ({...prev,[key]:clampInvoiceWidth(value)}));
+  };
+  useEffect(() => { window.localStorage.setItem(INVOICE_WIDTHS_KEY, JSON.stringify(columnWidths)); }, [columnWidths]);
   const [gridSettings, setGridSettings] = useState(false);
   const [dragCol, setDragCol] = useState<InvoiceColumn|null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -473,7 +494,7 @@ export function SalesInvoices(props: PageProps) {
   });
   const gridSettingsPanel = gridSettings && (
     <div className="ag-grid-settings ag-columns-panel" role="dialog" aria-label="Columns">
-      <header><b>Columns</b><span><button onClick={()=>setColumns(INVOICE_COLUMNS.map(c=>c.key))}>Select all</button><button onClick={()=>setColumns(DEFAULT_INVOICE_COLUMNS)}>Reset</button></span></header>
+      <header><b>Columns</b><span><button onClick={()=>setColumns(INVOICE_COLUMNS.map(c=>c.key))}>Select all</button><button onClick={()=>{setColumns(DEFAULT_INVOICE_COLUMNS);setColumnWidths({});}}>Reset</button></span></header>
       <p>Tick fields to show — extra fields scroll sideways under the frozen Actions column, alignment never squeezes. Drag a heading to reorder, its right edge to resize. Actions stays frozen at the right. Saved automatically.</p>
       <div className="ag-grid-field-list">
         {INVOICE_COLUMNS.map(col=>(
@@ -526,14 +547,25 @@ export function SalesInvoices(props: PageProps) {
   };
   const salesGrid = () => (
     <section className="ag-sales-grid-card" aria-label="Sales invoices grid">
-      <div className="ag-grid-scroll"><table className="ag-sales-grid" style={{width:"100%",minWidth:30+columns.reduce((a,c)=>a+INVOICE_COLUMN_WIDTHS[c],0)}}>
-        <colgroup><col className="ag-col-check" style={{width:30}}/>{columns.map(k=>INVOICE_COLUMNS.find(c=>c.key===k)!).filter(Boolean).map(c=><col key={c.key} className={`ag-col-${c.key}`} style={{width:INVOICE_COLUMN_WIDTHS[c.key]}}/>)}</colgroup>
+      <div className="ag-grid-scroll"><table className="ag-sales-grid" style={{width:"100%",minWidth:30+columns.reduce((a,c)=>a+widthOfColumn(c),0)}}>
+        <colgroup><col className="ag-col-check" style={{width:30}}/>{columns.map(k=>INVOICE_COLUMNS.find(c=>c.key===k)!).filter(Boolean).map(c=><col key={c.key} className={`ag-col-${c.key}`} style={{width:widthOfColumn(c.key),"--ag-invoice-col-width":`${widthOfColumn(c.key)}px`} as CSSProperties}/>)}</colgroup>
         <thead><tr>
           <th className="ag-check-col"><input type="checkbox" aria-label="Select all on page" checked={pageRows.length>0&&pageRows.every(r=>checked.includes(r.id))}
             onChange={e=>setChecked(e.target.checked?[...new Set([...checked,...pageRows.map(r=>r.id)])]:checked.filter(id=>!pageRows.some(r=>r.id===id)))}/></th>
           {columns.map(k=>INVOICE_COLUMNS.find(c=>c.key===k)!).filter(Boolean).map(col=>(
-            <th key={col.key} draggable={col.key!=="actions"} title={col.key==="actions"?"Actions frozen":"Drag to move column"} onDragStart={e=>{setDragCol(col.key);e.dataTransfer.effectAllowed="move";}} onDragOver={e=>{if(dragCol&&col.key!=="actions")e.preventDefault();}} onDrop={e=>{e.preventDefault(); if(!dragCol||dragCol===col.key||col.key==="actions")return; setColumns(prev=>{const rest=prev.filter(c=>c!=="actions"&&c!==dragCol); const i=rest.indexOf(col.key); rest.splice(i,0,dragCol); return prev.includes("actions")?[...rest,"actions" as InvoiceColumn]:rest;}); setDragCol(null);}} onDragEnd={()=>setDragCol(null)} className={`${col.right?"ag-r ":""}ag-th-${col.key}${dragCol===col.key?" ag-th-dragging":""}`}><button className="ag-sort-btn" onClick={()=>setSort(prev=>({key:col.key,dir:prev.key===col.key?(prev.dir===1?-1:1):1}))}>
-              {col.label}{sort.key===col.key?<i className="ag-sort-arrow" aria-hidden="true">{sort.dir===1?"▲":"▼"}</i>:null}</button></th>))}
+            <th key={col.key} draggable={col.key!=="actions"} title={col.key==="actions"?"Actions frozen at the right":"Drag to reorder column · drag right edge to resize"} onDragStart={e=>{if(col.key==="actions"||resizeColumn.current){e.preventDefault();return;}setDragCol(col.key);e.dataTransfer.effectAllowed="move";}} onDragOver={e=>{if(dragCol&&col.key!=="actions")e.preventDefault();}} onDrop={e=>{e.preventDefault(); if(!dragCol||dragCol===col.key||col.key==="actions")return; setColumns(prev=>{const rest=prev.filter(c=>c!=="actions"&&c!==dragCol); const i=rest.indexOf(col.key); rest.splice(i,0,dragCol); return prev.includes("actions")?[...rest,"actions" as InvoiceColumn]:rest;}); setDragCol(null);}} onDragEnd={()=>setDragCol(null)} className={`${col.right?"ag-r ":""}ag-th-${col.key}${dragCol===col.key?" ag-th-dragging":""}`}><button className="ag-sort-btn" onClick={()=>setSort(prev=>({key:col.key,dir:prev.key===col.key?(prev.dir===1?-1:1):1}))}>
+              {col.label}{sort.key===col.key?<i className="ag-sort-arrow" aria-hidden="true">{sort.dir===1?"▲":"▼"}</i>:null}</button>
+              {col.key!=="actions" && <span className="ag-invoice-resize-handle" role="separator" aria-label={`Resize ${col.label} column`} aria-orientation="vertical" aria-valuemin={64} aria-valuemax={600} aria-valuenow={widthOfColumn(col.key)} tabIndex={0} title="Drag to resize"
+                draggable={false}
+                onDragStart={e=>{e.preventDefault();e.stopPropagation();}}
+                onClick={e=>e.stopPropagation()}
+                onPointerDown={e=>{e.preventDefault();e.stopPropagation();setDragCol(null);const th=e.currentTarget.closest("th");resizeColumn.current={key:col.key,x:e.clientX,width:th?.getBoundingClientRect().width??widthOfColumn(col.key)};e.currentTarget.setPointerCapture(e.pointerId);}}
+                onPointerMove={e=>{const state=resizeColumn.current;if(state?.key===col.key&&e.currentTarget.hasPointerCapture(e.pointerId))setInvoiceColumnWidth(state.key,state.width+e.clientX-state.x);}}
+                onPointerUp={e=>{e.stopPropagation();resizeColumn.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}
+                onPointerCancel={()=>{resizeColumn.current=null;}} onLostPointerCapture={()=>{resizeColumn.current=null;}}
+                onDoubleClick={e=>{e.stopPropagation();setColumnWidths(prev=>{const next={...prev};delete next[col.key];return next;});}}
+                onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();e.stopPropagation();setInvoiceColumnWidth(col.key,widthOfColumn(col.key)+(e.key==="ArrowLeft"?-8:8));}}}/>}
+            </th>))}
         </tr></thead>
         <tbody>
           {pageRows.map(row=>(
