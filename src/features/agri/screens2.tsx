@@ -1,6 +1,6 @@
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, Palette, Ban, Contrast, Table2, Wheat, CloudRain, LayoutDashboard, CheckCheck, Split, Timer, CircleX, Filter, BookOpen, CheckCircle2, Trophy, Target, Users, Columns2, Rows3, History } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappBillText, whatsappLink } from "./format";
+import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappBillText, whatsappLink } from "./format";
 import { NewFarmerEntry, RangeCalendar } from "./new-farmer";
 import { InsideLedger } from "./inside-ledger";
 import { PAY_MODES, moduleById } from "./modules";
@@ -11,6 +11,7 @@ import type { Row } from "./types";
 import { Empty, Modal, Pill, RowMenu } from "./ui";
 import { actionsFor } from "./actions";
 import officialUpiLogo from "./upi-official.svg";
+import "./muse-counter.css";
 
 interface PageProps extends ScreenProps {
   openNew?: boolean;
@@ -145,6 +146,15 @@ export function SalesInvoices(props: PageProps) {
   });
   const [selectedId, setSelectedId] = useState("");
   const [editId, setEditId] = useState("");
+  const [previewId, setPreviewId] = useState("");
+  const [collectId, setCollectId] = useState("");
+  const [collectAmount, setCollectAmount] = useState("");
+  const [collectDate, setCollectDate] = useState(todayIso);
+  const [collectMode, setCollectMode] = useState("Cash");
+  const [collectNote, setCollectNote] = useState("");
+  const [collectRef, setCollectRef] = useState("");
+  const savingReceipt = useRef(false);
+  const [artHeader, setArtHeader] = useState(()=>{try{return localStorage.getItem("agri-sales-art-header")==="true"}catch{return false}});
   const [query, setQuery] = useState(text(props.prefill?.query));
   const [columns, setColumns] = useState<InvoiceColumn[]>(() => {
     if (typeof window === "undefined") return DEFAULT_INVOICE_COLUMNS;
@@ -197,9 +207,9 @@ export function SalesInvoices(props: PageProps) {
   }, [calendarOpen, positionCalendar]);
   const [printPreview, setPrintPreview] = useState(false);
   const [waFormatOpen, setWaFormatOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("wa") === "1");
-  const [waFormat, setWaFormat] = useState(() => { try { const saved=localStorage.getItem("agri-wa-format")||""; return ["Photo Bill","Tax Invoice PDF","Ledger Bill","Compact Receipt","Message Only"].includes(saved)?saved:"Compact Receipt"; } catch { return "Compact Receipt"; } });
+  const [waFormat, setWaFormat] = useState(() => { try { const saved=localStorage.getItem("agri-wa-format")||""; return ["Photo Bill","Tax Invoice PDF","Ledger Bill","Compact Receipt","Message Only"].includes(saved)?saved:"Photo Bill"; } catch { return "Photo Bill"; } });
   const [waBillId, setWaBillId] = useState("");
-  const [waAsk, setWaAsk] = useState(true);
+  const [waAsk, setWaAsk] = useState(()=>{try{return localStorage.getItem("agri-wa-ask")!=="false"}catch{return true}});
   const [modesOpen, setModesOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [seasonOpen, setSeasonOpen] = useState(false);
@@ -326,6 +336,10 @@ export function SalesInvoices(props: PageProps) {
   const pageRows = visibleRows.slice((safePage-1)*perPage, safePage*perPage);
   const selected = visibleRows.find((r) => r.id === selectedId) ?? visibleRows[0];
   const customerOf = (row: Row) => (api.store.customers ?? []).find((c) => c.name === row.customer);
+  const openCollect=(row:Row)=>{savingReceipt.current=false;setCollectId(row.id);setCollectAmount(String(dueOf(row)));setCollectDate(todayIso());setCollectMode("Cash");setCollectNote("");setCollectRef("");};
+  const openWhatsapp=(row:Row)=>{setSelectedId(row.id);setWaBillId(row.id);if(waAsk)setWaFormatOpen(true);else void sendWhatsApp(row);};
+  const openEdit=(row:Row)=>{setSelectedId(row.id);setEditId(row.id);if(theme==="D"||theme==="AD")setTheme("A");};
+  const invoiceActions=(row:Row)=>actionsFor("sales-invoices",row,{...props,edit:()=>openEdit(row),previewInvoice:()=>setPreviewId(row.id),whatsappInvoice:()=>openWhatsapp(row)});
   const themeToggle = (
     <span className="ag-theme-dropdown ag-view-wrap">
       <button type="button" className="ag-view-btn" aria-haspopup="listbox" aria-expanded={viewOpen} aria-label="Sales invoice theme"
@@ -337,6 +351,7 @@ export function SalesInvoices(props: PageProps) {
       {viewOpen && (
         <span className="ag-view-panel" role="listbox" aria-label="Sales view">
           <span className="ag-view-head">SALES VIEW</span>
+          <button type="button" className="ag-view-opt" onClick={()=>{setArtHeader(!artHeader);try{localStorage.setItem("agri-sales-art-header",String(!artHeader))}catch{}setViewOpen(false)}}><span className="ag-view-ic"><Palette size={20}/></span><span className="ag-view-text"><b>{artHeader?"Muse header":"Artwork header"}</b><small>Switch header style</small></span></button>
           {INVOICE_THEMES.map((t) => (
             <button key={t.value} type="button" role="option" aria-selected={theme === t.value}
               className={`ag-view-opt${theme === t.value ? " ag-on" : ""}`}
@@ -391,10 +406,10 @@ export function SalesInvoices(props: PageProps) {
           <div><dt>Balance</dt><dd className={due > 0 ? "ag-tone-bad" : ""}>{due > 0 ? money(due) : "Nil"}</dd></div>
         </dl>
         <div className="ag-receipt-actions">
-          <button className="ag-btn ag-btn-primary" disabled={due <= 0} onClick={() => go("receipts", true, { customer: text(selected.customer), amount: due, invoice: text(selected.no) })}>₹ Collect money</button>
+          <button className="ag-btn ag-btn-primary" disabled={due <= 0} onClick={() => openCollect(selected)}>₹ Collect money</button>
           <button className="ag-btn ag-btn-soft" onClick={() => { const doc = buildDoc("sales-invoices", selected, api.store); if (doc) ui.print(doc); }}>Print</button>
           {waPhone ? (
-            <button type="button" className="ag-btn ag-btn-soft" onClick={() => { setWaBillId(selected.id); setWaFormatOpen(true); }}><WhatsAppIcon size={18}/> WhatsApp bill</button>
+            <button type="button" className="ag-btn ag-btn-soft" onClick={() => openWhatsapp(selected)}><WhatsAppIcon size={18}/> WhatsApp bill</button>
           ) : null}
           <button className="ag-btn ag-btn-soft" onClick={() => { setEditId(selected.id); setTheme("A"); }}>Edit</button>
         </div>
@@ -509,11 +524,11 @@ export function SalesInvoices(props: PageProps) {
   const rowActions = (row:Row) => {
     const customer=customerOf(row), due=dueOf(row);
     const phone=text(customer?.phone).replace(/\D/g,""); const wa=phone.length===10?`91${phone}`:phone;
-    return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>{due>0 && row.status!=="Cancelled" && <button type="button" className="ag-collect-btn" aria-label={`Collect payment ${money(due)}`} title={`Collect payment ${money(due)}`} onClick={()=>go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) })}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.2" strokeWidth="1.7"/><path d="M8.2 7.3h7.6M8.2 10.2h7.6M9 7.3h2.2c3.9 0 3.9 5.7 0 5.7H8.7l6.2 4.1" strokeWidth="1.8"/></svg><span>Collect</span></button>}
-      {wa ? <button type="button" className="ag-wa-only" aria-label="WhatsApp bill" title="WhatsApp bill" onClick={() => { setSelectedId(row.id); setWaBillId(row.id); setWaFormatOpen(true); }}><WhatsAppIcon size={20}/></button> : <span className="ag-wa-only ag-wa-off" aria-hidden="true"><WhatsAppIcon size={20}/></span>}
+    return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>{due>0 && row.status!=="Cancelled" && <button type="button" className="ag-collect-btn" aria-label={`Collect payment ${money(due)}`} title={`Collect payment ${money(due)}`} onClick={()=>openCollect(row)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.2" strokeWidth="1.7"/><path d="M8.2 7.3h7.6M8.2 10.2h7.6M9 7.3h2.2c3.9 0 3.9 5.7 0 5.7H8.7l6.2 4.1" strokeWidth="1.8"/></svg><span>Collect</span></button>}
+      {wa ? <button type="button" className="ag-wa-only" aria-label="WhatsApp bill" title="WhatsApp bill" onClick={() => openWhatsapp(row)}><WhatsAppIcon size={20}/></button> : <span className="ag-wa-only ag-wa-off" aria-hidden="true"><WhatsAppIcon size={20}/></span>}
       <button type="button" aria-label={`Print ${text(row.no)}`} title="Print"
         onClick={()=>{ const doc=buildDoc("sales-invoices", row, api.store); if(doc) ui.print(doc); }}><Printer size={16}/></button>
-      <RowMenu label={`More actions for ${text(row.no)}`} actions={actionsFor("sales-invoices", row, { ...props, edit: () => { setSelectedId(row.id); setEditId(row.id); if(theme==="D"||theme==="AD") setTheme("A"); } })} />
+      <RowMenu label={`More actions for ${text(row.no)}`} actions={invoiceActions(row)} />
     </span>;
   };
   const cellFor = (row:Row,key:InvoiceColumn) => {
@@ -695,6 +710,14 @@ export function SalesInvoices(props: PageProps) {
       </div>
     </Modal>
   );
+  const previewRow = all.find(row=>row.id===previewId);
+  const collectRow = all.find(row=>row.id===collectId);
+  const collectDue=collectRow?dueOf(collectRow):0;
+  const amountToCollect=Math.round(num(collectAmount)*100)/100;
+  const canCollect=!!collectRow&&collectRow.status!=="Cancelled"&&collectDue>0&&Number.isFinite(amountToCollect)&&amountToCollect>0&&collectDate!==""&&collectDate<=today;
+  const saveReceipt=(share:boolean)=>{if(!collectRow||!canCollect||savingReceipt.current)return;savingReceipt.current=true;const receipts=[...(api.store.receipts??[])]; const makeReceipt=(amount:number,againstInvoice:string,notes:string)=>{const no=nextNumber(receipts,"no","RC");const record:Row={id:uid(),no,date:collectDate,customer:collectRow.customer,amount,mode:collectMode,reference:collectRef,againstInvoice,notes};receipts.push(record);api.create("receipts",record);}; const against=Math.min(collectDue,amountToCollect);makeReceipt(against,text(collectRow.no),collectNote); const extra=Math.round((amountToCollect-against)*100)/100;if(extra>0)makeReceipt(extra,"",[collectNote,`Additional receipt on account after ${text(collectRow.no)}`].filter(Boolean).join(" · "));setCollectId("");props.notify(`Receipt saved · ${money(amountToCollect)}`);if(share){setSelectedId(collectRow.id);setWaBillId(collectRow.id);setWaFormatOpen(true);}};
+  const collectModal=collectRow&&<Modal title={`Collect payment · ${text(collectRow.no)}`} onClose={()=>setCollectId("")} footer={<div className="ag-muse-collect-foot"><button className="ag-btn ag-btn-danger" onClick={()=>setCollectId("")}>Cancel</button><button className="ag-btn ag-btn-outline" disabled={!canCollect} onClick={()=>saveReceipt(true)}><WhatsAppIcon size={17}/> Collect &amp; WhatsApp</button><button className="ag-btn ag-btn-primary" disabled={!canCollect} onClick={()=>saveReceipt(false)}><HandCoins size={17}/> Save receipt</button></div>}><div className="ag-muse-collect"><div className="ag-muse-collect-cards"><div><small>Farmer</small><b>{text(collectRow.customer)}</b><small>{text(customerOf(collectRow)?.village)}</small></div><div><small>Bill total</small><b>{money(totalsOf(collectRow).total)}</b></div><div><small>Already paid</small><b>{money(collectRow.paid)}</b></div><div><small>Due now</small><b>{money(collectDue)}</b></div></div><div className="ag-muse-collect-quick">{[[`Full ${money(collectDue)}`,collectDue],["Half",Math.round(collectDue*50)/100],["Full + ₹ 5,000 advance",collectDue+5000]].map(([label,value])=><button type="button" key={String(label)} className={amountToCollect===value?"ag-on":""} onClick={()=>setCollectAmount(String(value))}>{label}</button>)}</div><div className="ag-muse-collect-fields"><label>Amount received *<input aria-label="Amount received" type="number" min="0.01" step=".01" value={collectAmount} onChange={e=>setCollectAmount(e.target.value)}/><small>{amountToCollect===collectDue?"This clears the due in full.":amountToCollect<collectDue?`Remaining due: ${money(Math.max(0,collectDue-amountToCollect))}`:`${money(amountToCollect-collectDue)} additional payment on account.`}</small></label><label>Payment date<input type="date" value={collectDate} max={today} onChange={e=>setCollectDate(e.target.value)}/></label><label>Mode<select aria-label="Payment mode" value={collectMode} onChange={e=>setCollectMode(e.target.value)}>{PAY_MODES.map(mode=><option key={mode}>{mode}</option>)}</select></label>{collectMode!=="Cash"&&<label>Reference<input value={collectRef} onChange={e=>setCollectRef(e.target.value)} placeholder="UPI / bank reference"/></label>}<label className="ag-muse-wide">Note<textarea value={collectNote} onChange={e=>setCollectNote(e.target.value)} placeholder="Optional receipt note"/></label></div><p className="ag-muse-collect-notice">Receipt is saved in Customer receipts against this invoice. Any extra payment is applied to older outstanding bills, with any remaining credit retained in the farmer’s ledger.</p></div></Modal>;
+  const invoicePreview=previewRow&&(()=>{const row=previewRow,customer=customerOf(row),totals=totalsOf(row),due=dueOf(row),prev=num(row.previousBalance),shop=(api.store.shop??[])[0];const invoke=(name:string)=>{setPreviewId("");invoiceActions(row).find(action=>action.label===name)?.onSelect();};return <Modal title={`Preview · ${text(row.no)}`} onClose={()=>setPreviewId("")} footer={<div className="ag-muse-preview-foot"><button className="ag-btn ag-btn-outline" onClick={()=>invoke("Payment History")}><HandCoins size={16}/> Payment History</button><button className="ag-btn ag-btn-outline" onClick={()=>invoke("View History")}><History size={16}/> View History</button><button className="ag-btn ag-btn-outline" onClick={()=>invoke("Open PDF")}><Download size={16}/> Open PDF</button><button className="ag-btn ag-btn-outline" onClick={()=>{setPreviewId("");openWhatsapp(row)}}><WhatsAppIcon size={16}/> WhatsApp</button><button className="ag-btn ag-btn-outline" onClick={()=>{setPreviewId("");openEdit(row)}}><Pencil size={16}/> Edit</button><button className="ag-btn ag-btn-primary" onClick={()=>invoke("Print")}><Printer size={16}/> Print</button></div>}><div className="ag-muse-preview"><div className="ag-muse-preview-head"><div><b>{text(shop?.shopName)||text(shop?.name)||"Your shop"}</b><small>Tax invoice · {text(row.copies)||"Original"} copy</small></div><div><b>{text(row.no)}</b><small>{date(row.date)} {text(row.time)}</small></div></div><div className="ag-muse-preview-party"><span className="ag-avatar">{text(row.customer).split(" ").map(w=>w[0]).slice(0,2).join("")}</span><div><b>{text(row.customer)}</b><small>{[text(customer?.village),text(customer?.phone)].filter(Boolean).join(" · ")}</small><small>{[text(row.saleType),text(row.placeOfSupply)].filter(Boolean).join(" · ")}</small></div><Pill value={text(row.status)}/></div><div className="ag-muse-preview-cards"><div><small>BILL TOTAL</small><b>{money(totals.total)}</b></div><div><small>PAID · {text(row.payMode).toUpperCase()}</small><b>{money(row.paid)}</b></div><div><small>BALANCE TO COLLECT</small><b>{row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil ✓"}</b></div></div><div className="ag-muse-preview-progress"><span style={{width:`${totals.total?Math.max(0,Math.min(100,(num(row.paid)/totals.total)*100)):0}%`}}/></div><table><thead><tr><th>#</th><th>ITEM</th><th>QTY</th><th>PRICE/UNIT</th><th>GST</th><th>AMOUNT</th></tr></thead><tbody>{linesOf(row).map((line,i)=><tr key={i}><td>{i+1}</td><td><b>{line.product}</b><small>{[text(line.company),line.batch?`Batch ${line.batch}`:"",line.expiry?`Exp ${date(line.expiry)}`:""].filter(Boolean).join(" · ")}</small></td><td>{num(line.qty)} {text(line.unit)}</td><td>{money(num(line.qty)?(lineTaxable(line)+lineTax(line))/num(line.qty):0)}</td><td>{num(line.gst)}%</td><td><b>{money(lineTaxable(line)+lineTax(line))}</b></td></tr>)}</tbody></table><dl className="ag-muse-preview-totals">{[["Taxable value",money(totals.taxable)],["GST",money(totals.tax)],...(num(row.discount)?[["Discount",money(row.discount)]]:[]),["Current bill amount",money(totals.total)],["Previous amount",money(prev)],["Total amount",money(totals.total+prev)],[`Paid (${text(row.payMode)})`,money(row.paid)],["Balance to collect",row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil ✓"]].map(([label,value])=><div key={label} className={label==="Total amount"?"ag-muse-preview-total":""}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></div></Modal>;})();
   const waRow = all.find((r) => r.id === waBillId) ?? selected;
   const waCustomer = waRow ? customerOf(waRow) : undefined;
   const waTotals = waRow ? totalsOf(waRow) : { total: 0, taxable: 0, tax: 0 };
@@ -737,17 +760,21 @@ export function SalesInvoices(props: PageProps) {
       </div>
     );
   };
+  const imageBill = (row:Row,format:string):Promise<File|null>=>new Promise(resolve=>{const shop=(api.store.shop??[])[0],customer=customerOf(row),items=linesOf(row),totals=totalsOf(row),due=dueOf(row);const compact=format==="Compact Receipt";const ledger=format==="Ledger Bill";const w=700,h=350+items.length*60+(ledger?70:0);const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;const ctx=canvas.getContext("2d");if(!ctx){resolve(null);return;}const paint=(value:string,x:number,y:number,size=19,color="#19372e",bold=false,align:CanvasTextAlign="left")=>{ctx.font=`${bold?"700":"400"} ${size}px Arial, sans-serif`;ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(value,x,y);};ctx.fillStyle=compact?"#fff8e8":"#ffffff";ctx.fillRect(0,0,w,h);ctx.fillStyle=ledger?"#0c5664":compact?"#735332":"#126a3b";ctx.fillRect(0,0,w,104);paint(text(shop?.shopName)||text(shop?.name)||"Your shop",24,38,26,"white",true);paint(`Invoice ${text(row.no)} · ${date(row.date)}`,24,71,17,"white");paint(text(shop?.phone),w-24,71,17,"white",false,"right");paint(text(row.customer),24,138,24,"#19372e",true);paint([text(customer?.village),text(customer?.phone)].filter(Boolean).join(" · "),24,164,17);paint(text(row.status),w-24,137,21,row.status==="Cancelled"?"#a72f2f":"#237347",true,"right");let y=193;items.forEach((line,index)=>{ctx.fillStyle=index%2?"#f3f8f3":"#fff";ctx.fillRect(12,y-15,w-24,58);let name=line.product;if(name.length>44)name=name.slice(0,42)+"…";paint(name,24,y+8,18,"#19372e",true);paint(`${num(line.qty)} ${text(line.unit)} × ${money(num(line.qty)?(lineTaxable(line)+lineTax(line))/num(line.qty):0)} · GST ${num(line.gst)}%`,24,y+31,15,"#58716a");paint(money(lineTaxable(line)+lineTax(line)),w-24,y+8,18,"#19372e",true,"right");y+=60;});if(ledger){paint("Previous balance",24,y+12,19);paint(money(row.previousBalance),w-24,y+12,19,"#19372e",true,"right");y+=30;paint("Current bill + previous",24,y+12,19);paint(money(num(row.previousBalance)+totals.total),w-24,y+12,19,"#19372e",true,"right");y+=35;}paint(`Paid (${text(row.payMode)})`,24,y+16,19);paint(money(row.paid),w-24,y+16,19,"#16714a",true,"right");paint("Balance to collect",24,y+47,19);paint(row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil",w-24,y+47,20,due>0?"#a73e33":"#16714a",true,"right");ctx.fillStyle=ledger?"#0c5664":compact?"#735332":"#126a3b";ctx.fillRect(16,y+65,w-32,62);paint("Bill total",30,y+104,23,"white",true);paint(money(totals.total),w-30,y+104,30,"white",true,"right");canvas.toBlob(blob=>resolve(blob?new File([blob],`${text(row.no).replace(/[^\w-]/g,"-")}-${compact?"receipt":ledger?"ledger":"bill"}.png`,{type:"image/png"}):null),"image/png");});
+  const downloadBillImage=(file:File)=>{const url=URL.createObjectURL(file);const link=document.createElement("a");link.href=url;link.download=file.name;link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  const downloadWhatsApp=async()=>{if(!waRow)return;if(waFormat==="Tax Invoice PDF"){const doc=buildDoc("sales-invoices",waRow,api.store);if(doc)ui.print(doc);return;}if(waFormat==="Message Only"){await navigator.clipboard?.writeText(whatsappBillText(waRow));props.notify("Bill message copied");return;}const file=await imageBill(waRow,waFormat);if(file)downloadBillImage(file);else props.notify("Could not generate bill image");};
+  const sendWhatsApp=async(row:Row|undefined=waRow)=>{if(!row)return;const digits=text(customerOf(row)?.phone||row.phone).replace(/\D/g,"");const phone=digits.length===10?`91${digits}`:digits;if(!phone){props.notify("No WhatsApp number saved");return;}const url=whatsappLink(phone,whatsappBillText(row));if(waFormat==="Message Only"){window.open(url,"_blank","noopener");setWaFormatOpen(false);return;}if(waFormat==="Tax Invoice PDF"){const doc=buildDoc("sales-invoices",row,api.store);if(doc)ui.print(doc);props.notify("Save the invoice as PDF, then attach it to the farmer’s WhatsApp chat.");return;}const file=await imageBill(row,waFormat);if(!file){props.notify("Could not generate bill image");return;}if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],text:whatsappBillText(row)});setWaFormatOpen(false);return;}catch(e){if(e instanceof DOMException&&e.name==="AbortError")return;}}downloadBillImage(file);window.open(url,"_blank","noopener");props.notify("Bill image downloaded. Attach it in WhatsApp before sending.");setWaFormatOpen(false);};
   const waFormatModal = waFormatOpen && waRow && (
     <Modal title="WhatsApp bill · Send on WhatsApp?" onClose={() => setWaFormatOpen(false)}
       footer={<div className="ag-wa-modal-foot">
-        <label className="ag-wa-ask"><input type="checkbox" checked={waAsk} onChange={(e) => setWaAsk(e.target.checked)} /> Ask every time</label>
+        <label className="ag-wa-ask"><input type="checkbox" checked={waAsk} onChange={(e) => {setWaAsk(e.target.checked);try{localStorage.setItem("agri-wa-ask",String(e.target.checked))}catch{}}} /> Ask every time</label>
         <span className="ag-wa-foot-actions">
           <button className="ag-btn ag-btn-soft" onClick={() => setWaFormatOpen(false)}>× Skip</button>
-          <button className="ag-btn ag-btn-soft" onClick={() => { const doc = buildDoc("sales-invoices", waRow, api.store); if (doc) ui.print(doc); }}><Download size={16} /> Download</button>
-          {waPhone ? <a className="ag-btn ag-wa-send" target="_blank" rel="noreferrer" href={whatsappLink(waPhone, whatsappBillText(waRow))} onClick={() => setWaFormatOpen(false)}><WhatsAppIcon size={17} /> Send {waFormat}</a> : null}
+          <button className="ag-btn ag-btn-soft" onClick={()=>void downloadWhatsApp()}><Download size={16} /> {waFormat==="Tax Invoice PDF"?"Save PDF":waFormat==="Message Only"?"Copy":"Download"}</button>
+          {waPhone ? <button className="ag-btn ag-wa-send" onClick={()=>void sendWhatsApp()}><WhatsAppIcon size={17} /> {waFormat==="Tax Invoice PDF"?"Prepare PDF":`Send ${waFormat}`}</button> : null}
         </span>
       </div>}>
-      <p className="ag-wa-subtitle">Choose a format to share with your farmer on WhatsApp</p>
+      <div className="ag-muse-wa-party"><div><b>{text(waRow.customer)} · {text(waCustomer?.village)}</b><small>{text(waRow.no)} · {date(waRow.date)} · {text(waRow.payMode)}</small></div><div><small>Bill total</small><b>{money(waTotals.total)}</b></div></div><p className="ag-muse-wa-best"><WhatsAppIcon size={16}/> <b>Best for WhatsApp: Photo Bill</b> — farmer opens it instantly in the chat. Choose PDF for GST records.</p>
       <div className="ag-wa-cards">
         {waFormats.map((f) => (
           <button key={f.name} type="button" className={`ag-wa-card${waFormat === f.name ? " ag-on" : ""}`}
@@ -759,12 +786,12 @@ export function SalesInvoices(props: PageProps) {
           </button>
         ))}
       </div>
-      <p className="ag-wa-note">Send opens the share sheet — pick WhatsApp, then {text(waRow.customer)}; the {waFormat.toLowerCase()} goes attached with the bill message. On desktop the file downloads and the chat opens ready to attach.</p>
+      <p className="ag-wa-note">Photo, ledger and compact bills generate a downloadable image. On a device that supports file sharing, choose WhatsApp in the share sheet; on desktop attach the downloaded image yourself. Tax Invoice PDF opens the print/save PDF view.</p>
     </Modal>
   );
   const seasonMonthsShort = shownSeason ? shownSeason.months.replace(/\s*\d{4}/g, "") : "";
   const pageHead = (
-    <header className="ag-page-head ag-sales-head ag-sales-head-d4">
+    <header className={`ag-page-head ag-sales-head ag-sales-head-d4${artHeader?"":" ag-muse-counter-header"}`}>
       <div className="ag-d4-left">
         <div className="ag-d4-title-row">
           <span className="ag-d4-icon" aria-hidden="true"><ReceiptText size={24} /></span>
@@ -884,7 +911,7 @@ export function SalesInvoices(props: PageProps) {
       );
     };
     return (<>
-      {pageHead}{waFormatModal}{above}{toolbarExtra}
+      {pageHead}{waFormatModal}{collectModal}{invoicePreview}{above}{toolbarExtra}
       {theme === "A" && salesGrid()}
       {theme === "B" && <section className="ag-bill-cards" aria-label="Farmer balance first">
         {balanceFirst.length === 0 ? <Empty title="No invoices">No bills match these filters.</Empty> : balanceFirst.map(billCard)}
@@ -934,7 +961,7 @@ export function SalesInvoices(props: PageProps) {
   // D lists bills as cards, A+D keeps the A table beside the D receipt.
   return (
     <>
-      {pageHead}{waFormatModal}
+      {pageHead}{waFormatModal}{collectModal}{invoicePreview}
       {above}
       {toolbarExtra}
       <div className={theme === "D" ? "ag-invoice-split" : "ag-invoice-combo"}>
