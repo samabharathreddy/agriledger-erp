@@ -1,3 +1,6 @@
+@import "./muse-counter.css";
+@import "./muse-sale.css";
+
 /* ==========================================================================
    AgriLedger – shop workspace styles
    Every class starts with "ag-" so nothing here collides with Tailwind/Quanta.
