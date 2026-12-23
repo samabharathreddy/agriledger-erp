@@ -6047,3 +6047,5 @@ tr:not(.ag-print-cancelled) .ag-print-inv{text-decoration:none!important}
 .ag-sales-grid .ag-pay-pill{gap:4px!important;padding-inline:7px!important}
 .ag-sales-grid .ag-village-pin{width:26px!important;height:26px!important}
 .ag-sales-grid .ag-village{gap:7px!important}
+.ag-sales-grid .ag-pay-pill{font-size:12px!important}
+.ag-sales-grid .ag-village{font-size:12.5px!important}
