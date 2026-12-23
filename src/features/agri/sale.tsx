@@ -163,6 +163,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [heldOpen, setHeldOpen] = useState(false);
+  const [globalOpen, setGlobalOpen] = useState(false);
+  const [globalQuery, setGlobalQuery] = useState("");
   const [clock, setClock] = useState(() => new Date());
   useEffect(() => { const timer = window.setInterval(() => setClock(new Date()), 1000); return () => window.clearInterval(timer); }, []);
   // Search popup stays centred in the viewport; the background page is
@@ -286,7 +288,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const keys = useRef({ save: (_print: boolean) => {}, newBill: () => {} });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "F2") {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setGlobalOpen(true); } else if (event.key === "F2") {
         event.preventDefault();
         searchRef.current?.focus();
         searchRef.current?.select();
@@ -552,11 +554,39 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const previewNo = (letter: string) => nextNumber([...invoices, {id:"floor", no: `${seasonBaseOf(bill.date)}-${letter}-${letter === "F" ? "0058" : letter === "P" ? "0046" : "0010"}`}], "no", `${seasonBaseOf(bill.date)}-${letter}`).split("-").slice(-2).join("-");
   const clockLabel = clock.toLocaleTimeString("en-IN", {timeZone:"Asia/Kolkata", hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:true});
   const totalQty = items.reduce((sum, i) => sum + num(i.qty), 0);
+  const weightKg = items.reduce((sum,i)=>{const pack=text(find(i.product)?.packSize).match(/([\d.]+)\s*(kg|g)\b/i);return sum+(pack?num(pack[1])*num(i.qty)*(pack[2].toLowerCase()==="g"?.001:1):0)},0);
+  const globalNeedle=globalQuery.trim().toLowerCase();
+  const searchMatch=(...values:unknown[])=>Boolean(globalNeedle)&&values.some(value=>text(value).toLowerCase().includes(globalNeedle));
   const gridExtras = ["cases","lot","expiry","mfg","unit","tax","category","code","description","hsn","stock","purchaseRate"].some(key => Boolean(extra[key as keyof typeof extra]));
   const blankCells = (number: number) => <><td className="ag-bl-no">{number}</td>{!gInvoice && !gridExtras ? <><td><button className="ag-muse-empty-input" type="button" onClick={()=>{setFinderOpen(true);searchRef.current?.focus()}}>Search item…</button></td><td><input placeholder="Company" disabled/></td><td>—</td><td><input placeholder="Batch" disabled/></td><td><span className="ag-muse-empty-qty">− &nbsp; 0 &nbsp; +</span></td><td><input value="0" disabled readOnly/></td><td><input value="0" disabled readOnly/></td><td></td><td></td></> : <td colSpan={20} className="ag-bl-empty"><button type="button" className="ag-muse-empty-input" onClick={()=>{setFinderOpen(true);searchRef.current?.focus()}}>Search item…</button></td>}</>;
   const seasonPrefix = parts.map((part) => part.no).join(", ") || "F/P/S by category";
   const shopTitle = /venkateswara/i.test(text(shop?.name)) ? "SRI VENKATESWARA FERTILIZER AND PESTICIDES AND SEEDS" : (text(shop?.name) || "SRI VENKATESWARA FERTILIZER AND PESTICIDES AND SEEDS").toUpperCase();
   const shareText = [`*${shopTitle}*`,`Namaste ${bill.customer},`,`Bill: *${seasonPrefix}* · ${date(bill.date)}`,...items.map((i,x)=>`${x+1}. ${i.product}${i.batch?` (${i.batch})`:""} × ${num(i.qty)} = ${money(num(i.qty)*num(i.price))}`),`Current bill: *${money(total)}*`,num(party?.balance)>0?`Previous amount: ${money(party?.balance)}\nTotal amount: *${money(num(party?.balance)+total)}*`:"",balance>0?`Balance due: *${money(balance)}*`:"Paid in full ✅","Thank you 🙏"].filter(Boolean).join("\n");
+
+  const productSearch = (<label className="ag-search">
+            <Search size={17} />
+            <input
+              ref={searchRef}
+              value={query}
+              placeholder="Add an item: type a name, brand, HSN, or scan a barcode"
+              aria-label="Search products to add"
+              onFocus={() => setFinderOpen(true)}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setFinderOpen(true);
+              }}
+              onKeyDown={(event) => {
+                // Enter adds the first match, which is also what a barcode scanner sends.
+                if (event.key === "Enter" && shown[0] && num(shown[0].stock) > 0) {
+                  add(text(shown[0].name));
+                  setQuery("");
+                  setFinderOpen(true); // stay open: next row is ready by default
+                }
+                if (event.key === "Escape") setFinderOpen(false);
+              }}
+            />
+            <kbd>F2</kbd>
+          </label>);
 
   if (adding) return <NewFarmerEntry api={api} go={go} notify={notify} ui={ui} firmId="main" shopName={text(shop?.shopName) || "Sri Venkateswara Agro"} onBack={() => setAdding(false)} onSaved={(row) => { setAdding(false); set({ customer: text(row.name), phone: text(row.phone), billTo: "" }); }} />;
   return (
@@ -595,7 +625,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
 
       <section className="ag-bl-sheet">
         {/* ---------- Exact fields from the current billing software ---------- */}
-        {!gInvoice && <div className="ag-muse-title"><span className="ag-muse-title-icon"><NotebookText size={23}/></span><div><small>Home › Sale Bill</small><h2>New Sale Bill <em>Create fertilizer bill for farmer</em></h2></div><div className="ag-muse-title-tools"><button type="button" onClick={()=>{setFinderOpen(true);searchRef.current?.focus()}}><Search size={16}/> Search product, farmer, bill no… <kbd>F2</kbd></button><button type="button" onClick={()=>go("sales-invoices")} title="Today’s invoices"><NotebookText size={18}/></button><div className="ag-muse-clock"><CalendarDays size={18}/><span><b>{date(today)}</b><small>{clockLabel} IST</small></span></div></div></div>}
+        {!gInvoice && <div className="ag-muse-title"><span className="ag-muse-title-icon"><NotebookText size={23}/></span><div><small>Home › Sale Bill</small><h2>New Sale Bill <em>Create fertilizer bill for farmer</em></h2></div><div className="ag-muse-title-tools"><button type="button" onClick={()=>{setGlobalOpen(!globalOpen);setGlobalQuery("")}}><Search size={16}/> Search product, farmer, bill no… <kbd>Ctrl K</kbd></button>{globalOpen && <div className="ag-muse-global"><div><input autoFocus aria-label="Search product, farmer, bill number" placeholder="Search product, farmer, bill no…" value={globalQuery} onChange={e=>setGlobalQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Escape")setGlobalOpen(false)}}/><button type="button" aria-label="Close search" onClick={()=>setGlobalOpen(false)}><X size={16}/></button></div>{globalNeedle && <><h4>Products</h4>{products.filter(p=>searchMatch(p.name,p.brand,p.barcode)).slice(0,6).map(p=><button key={p.id} onClick={()=>{add(text(p.name));setGlobalOpen(false)}}>{text(p.name)}</button>)}<h4>Farmers</h4>{customers.filter(c=>searchMatch(c.name,c.phone,c.village)).slice(0,6).map(c=><button key={c.id} onClick={()=>{set({customer:text(c.name),phone:text(c.phone),billTo:""});setGlobalOpen(false)}}>{text(c.name)} · {text(c.village)}</button>)}<h4>Invoices</h4>{invoices.filter(i=>searchMatch(i.no,i.customer)).slice(0,6).map(i=><button key={i.id} onClick={()=>{setGlobalOpen(false);go("sales-invoices",false,{query:text(i.no)})}}>{text(i.no)} · {text(i.customer)}</button>)}</>}</div>}<button type="button" onClick={()=>go("sales-invoices",false,{today:true})} title="Today’s invoices"><NotebookText size={18}/></button><div className="ag-muse-clock"><CalendarDays size={18}/><span><b>{date(today)}</b><small>{clockLabel} IST</small></span></div></div></div>}
         <div className="ag-bl-exact-top">
           {gInvoice ? (
             <div className="ag-bl-kindpick" aria-label="G-Invoice">
@@ -793,37 +823,16 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         )}
 
         {/* ---------- Add items ---------- */}
+        <div className={gInvoice?"":"ag-muse-productsection"}>
         <div className="ag-bl-productsbar">
           <b>{!gInvoice && <span className="ag-muse-title-icon"><CreditCard size={18}/></span>}Products</b><span>{items.length} {items.length === 1 ? "Item" : "Items"}</span>
           <span className="ag-grow" />
+          {!gInvoice && productSearch}
           <button type="button" className="ag-btn ag-btn-outline" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>Scan Barcode</button>
           <button type="button" className="ag-btn ag-btn-primary" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>Add Product</button>
         </div>
         <div className="ag-sb-finder ag-bl-finder">
-          <label className="ag-search">
-            <Search size={17} />
-            <input
-              ref={searchRef}
-              value={query}
-              placeholder="Add an item: type a name, brand, HSN, or scan a barcode"
-              aria-label="Search products to add"
-              onFocus={() => setFinderOpen(true)}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setFinderOpen(true);
-              }}
-              onKeyDown={(event) => {
-                // Enter adds the first match, which is also what a barcode scanner sends.
-                if (event.key === "Enter" && shown[0] && num(shown[0].stock) > 0) {
-                  add(text(shown[0].name));
-                  setQuery("");
-                  setFinderOpen(true); // stay open: next row is ready by default
-                }
-                if (event.key === "Escape") setFinderOpen(false);
-              }}
-            />
-            <kbd>F2</kbd>
-          </label>
+          {gInvoice && productSearch}
           {usual.length > 0 && !walkIn && (
             <span className="ag-bl-usual">
               Usually buys
@@ -1137,10 +1146,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             <button type="button" className="ag-bl-addrow" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>
               {gInvoice ? "ADD ROW" : "+ Click to add another product or press Enter"}
             </button>
-            <span className="ag-grow"/><b className="ag-num">{gInvoice?"0":`Total Qty: ${totalQty}`}</b>
+            <span className="ag-grow"/><b className="ag-num">{gInvoice?"0":`Total Qty: ${totalQty} | Total Weight: ${weightKg?`${weightKg.toLocaleString("en-IN",{maximumFractionDigits:2})} kg`:"—"}`}</b>
           </div>
         )}
 
+        </div>
         {/* ---------- Payment and totals ---------- */}
         {!gInvoice && <div className="ag-muse-bottom"><section className="ag-muse-notes"><h2><span className="ag-muse-icon amber"><NotebookText size={16}/></span> NOTES / REMARKS <small>Optional</small></h2><textarea maxLength={200} aria-label="Notes or remarks" value={bill.description??""} placeholder="Add note for farmer (optional)..." onChange={e=>set({description:e.target.value})}/><div className="ag-muse-notechips">{["Delivery tomorrow","Balance next visit","Spray advice given"].map(note=><button type="button" key={note} onClick={()=>set({description:[bill.description,note].filter(Boolean).join("\n").slice(0,200)})}>+ {note}</button>)}</div><small>{(bill.description??"").length}/200</small></section><section className="ag-muse-payment"><h2><span className="ag-muse-icon green"><Banknote size={17}/></span> Payment &amp; Discount <small>{currentMode}</small></h2><div className="ag-muse-payment-cards">{modes.map(([mode,sub])=><button type="button" className={currentMode===mode?"ag-on":""} aria-pressed={currentMode===mode} key={mode} onClick={()=>selectMode(mode)}>{modeIcon(mode)}<b>{mode}</b><small>{sub}</small></button>)}</div>{splitPay && <div className="ag-muse-split"><label>Cash<input type="number" min="0" value={bill.payCash??0} onChange={e=>set({payCash:Math.max(0,num(e.target.value))})}/></label><label>UPI<input type="number" min="0" value={bill.payUpi??0} onChange={e=>set({payUpi:Math.max(0,num(e.target.value))})}/></label></div>}<div className="ag-muse-received"><label>AMOUNT RECEIVED (₹)<input type="number" min="0" disabled={splitPay||currentMode==="Credit"} value={splitPay?tendered:currentMode==="Credit"?0:bill.received??total} onChange={e=>set({received:Math.max(0,num(e.target.value))})}/></label><label>BALANCE DUE (₹)<input readOnly value={balance}/></label></div><div className="ag-muse-exact"><button type="button" disabled={splitPay||currentMode==="Credit"} onClick={()=>set({received:null})}>Exact</button><small>{balance>0?"Balance due":change>0?`Return ${money(change)}`:"Paid in full"}</small></div><div className="ag-muse-quick"><small>QUICK:</small>{[["Half",total/2],["₹500",500],["₹1,000",1000],["₹2,000",2000]].map(([label,amount])=><button type="button" key={String(label)} disabled={splitPay||currentMode==="Credit"} onClick={()=>set({received:Number(amount)})}>{label}</button>)}</div><div className="ag-muse-ledger">{[["PREVIOUS AMOUNT",num(party?.balance)],["CURRENT BILL",total],["PAID NOW",paid],["TOTAL PAYABLE",num(party?.balance)+balance]].map(([label,amount])=><div key={String(label)}><small>{label}</small><b>{money(Number(amount))}</b></div>)}</div><p className="ag-muse-ledger-note">✓ Any balance due is added to farmer’s khata.</p>{restricted.length>0 && <label className="ag-notice ag-notice-bad"><input type="checkbox" checked={bill.restrictedOk} onChange={e=>set({restrictedOk:e.target.checked})}/> I checked the buyer is allowed to buy {restricted.map(i=>i.product).join(", ")}.</label>}{overLimit && <label className="ag-notice ag-notice-warn"><input type="checkbox" checked={Boolean(bill.creditOverride)} onChange={e=>set({creditOverride:e.target.checked})}/> Owner approved credit-limit override.</label>}</section><section className="ag-muse-summary"><h2><span className="ag-muse-icon purple"><NotebookText size={17}/></span> Bill Summary <small>{items.length} items</small></h2><dl><div><dt>Sub Total</dt><dd>{money(gross)}</dd></div><div><dt>Discount</dt><dd><input aria-label="Bill discount" type="number" min="0" placeholder="0" value={bill.discountValue||""} onChange={e=>set({discountValue:Math.max(0,num(e.target.value))})}/><select aria-label="Discount type" value={bill.discountKind} onChange={e=>set({discountKind:e.target.value as Bill["discountKind"]})}><option>₹</option><option>%</option></select></dd></div><div><dt>Transport / Delivery</dt><dd>{money(0)}</dd></div><div><dt>Taxable Amount</dt><dd>{money(round2(subtotal))}</dd></div><div><dt>GST {withTax?"(Included)":""} <button type="button" className="ag-bl-gst-small" aria-pressed={gstEnabled} onClick={()=>set({gstEnabled:!gstEnabled,...(gstEnabled?{priceMode:"with" as const}:{})})}>GST {gstEnabled?"ON":"OFF"}</button></dt><dd>{money(round2(gst))}</dd></div>{interestAmt!==0 && <div><dt>Interest</dt><dd>{money(interestAmt)}</dd></div>}{roundOff!==0 && <div><dt>Round Off</dt><dd>{money(roundOff)}</dd></div>}</dl><div className="ag-muse-grand"><span><b>Grand Total</b><small>{items.length} items · {gstEnabled?"incl. GST":"no GST"}</small></span><strong>{money(total)}</strong></div><div className="ag-muse-words"><small>AMOUNT IN WORDS</small><b>{inWords(total)}</b></div><div className="ag-muse-save"><button className="ag-btn ag-btn-primary" type="button" disabled={!!check()} onClick={()=>save(false)}><Save size={17}/> Save Bill <small>(Ctrl+S)</small></button><div><button className="ag-btn ag-btn-outline" disabled={!!check()} onClick={()=>save(true)}><Printer size={17}/> Save &amp; Print</button><button className="ag-btn ag-btn-outline" onClick={()=>askClose(bill,"bill")}><Trash2 size={17}/> Clear</button></div></div></section></div>}
         <div className="ag-bl-foot">
