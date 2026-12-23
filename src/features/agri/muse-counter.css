@@ -62,3 +62,17 @@ header.ag-sales-head-d4.ag-muse-counter-header .ag-d4-live{background:#e4f7eb!im
 .ag-page:has(.ag-muse-counter-header) .ag-sales-kpis-ref>*{min-height:116px!important;height:116px!important;max-height:116px!important;padding:12px!important}
 .ag-page:has(.ag-muse-counter-header) .ag-sales-kpis-ref>*:not(:first-child){background:#fff!important;border:1px solid #e4e8df!important;box-shadow:0 4px 12px #51442008!important}
 @media(max-width:900px){.ag-page:has(.ag-muse-counter-header) .ag-sales-kpis-ref>*{height:auto!important;max-height:none!important;min-height:116px!important}}
+
+/* Align the compact Muse page's vertical spacing and stop KPI footnotes overlapping. */
+.ag-page:has(>.ag-muse-counter-header){padding-top:18px!important;gap:0!important}
+.ag-page:has(>.ag-muse-counter-header)>.ag-muse-counter-header{margin:0 0 14px!important}
+.ag-page:has(>.ag-muse-counter-header)>.ag-sales-kpis-ref{margin:0 0 14px!important}
+.ag-page:has(>.ag-muse-counter-header)>.ag-sales-filterbar-ref{margin:0!important}
+.ag-page:has(>.ag-muse-counter-header)>.ag-sales-grid-card{margin:0!important}
+.ag-page:has(>.ag-muse-counter-header) .ag-sales-kpis-ref>*{height:120px!important;min-height:120px!important;max-height:120px!important;padding:11px!important}
+.ag-page:has(>.ag-muse-counter-header) .ag-ref-kpi-text{padding:0!important}
+.ag-page:has(>.ag-muse-counter-header) .ag-ref-kpi-text small{font-size:10px!important;line-height:12px!important}
+.ag-page:has(>.ag-muse-counter-header) .ag-ref-kpi-text>b{font-size:20px!important;line-height:22px!important}
+.ag-page:has(>.ag-muse-counter-header) .ag-ref-kpi-text>em{font-size:9px!important;line-height:11px!important}
+.ag-page:has(>.ag-muse-counter-header) .ag-ref-kpi-foot{padding:3px 7px!important;min-height:21px!important;font-size:9px!important}
+@media(max-width:900px){.ag-page:has(>.ag-muse-counter-header){padding-top:10px!important}.ag-page:has(>.ag-muse-counter-header) .ag-sales-kpis-ref>*{height:auto!important;max-height:none!important;min-height:120px!important}}
