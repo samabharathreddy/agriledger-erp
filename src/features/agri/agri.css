@@ -6615,3 +6615,92 @@ header.ag-sales-head-d4 .ag-d4-datetime::after,header.ag-sales-head-d4 .ag-d4-da
     width: 62px!important; height: auto!important;
   }
 }
+
+/* Invoice calendar: full readable controls, dated range states, viewport-aware placement. */
+.ag-small-cal.ag-ref-cal.ag-invoice-cal {
+  box-sizing: border-box!important;
+  width: min(352px, calc(100vw - 24px))!important;
+  max-width: min(352px, calc(100vw - 24px))!important;
+  max-height: var(--ag-cal-height, 420px)!important;
+  overflow-x: hidden!important; overflow-y: auto!important;
+  scrollbar-width: thin!important;
+  padding: 12px!important; border-radius: 14px!important;
+  left: var(--ag-cal-offset, 0px)!important; right: auto!important;
+  top: calc(100% + 8px)!important; bottom: auto!important;
+  z-index: 260!important;
+  background: #fffdf9!important;
+  border: 1px solid #e3ded1!important;
+  box-shadow: 0 12px 32px rgba(30,63,57,.20)!important;
+}
+.ag-small-cal.ag-ref-cal.ag-invoice-cal.ag-cal-flip {
+  top: auto!important; bottom: calc(100% + 8px)!important;
+}
+.ag-invoice-cal .ag-ref-cal-presets {
+  display: grid!important; grid-template-columns: repeat(3,minmax(0,1fr))!important;
+  gap: 5px!important; margin-bottom: 9px!important;
+}
+.ag-invoice-cal .ag-ref-cal-presets button {
+  min-width: 0!important; height: 28px!important; padding: 0 4px!important;
+  border-radius: 8px!important; font-size: 12px!important; line-height: 1!important;
+  border: 1px solid #e2ded1!important; background: #fbf9f4!important;
+}
+.ag-invoice-cal .ag-ref-cal-presets button.ag-on {
+  border-color: #a3d4be!important; background: #e6f4ec!important; color: #086244!important;
+}
+.ag-invoice-cal.ag-ref-cal header {
+  display: grid!important;
+  grid-template-columns: 29px 29px minmax(0,1.15fr) minmax(0,1fr) 29px 29px!important;
+  gap: 5px!important; align-items: center!important;
+  margin: 0 0 7px!important; width: 100%!important;
+}
+.ag-invoice-cal.ag-ref-cal header button {
+  width: 29px!important; height: 30px!important; min-width: 29px!important;
+  border-radius: 8px!important; color: #22575a!important; background: #edf3ef!important;
+  border: 1px solid #dbe7df!important; font-size: 16px!important;
+}
+.ag-invoice-cal.ag-ref-cal header select {
+  width: 100%!important; min-width: 0!important; height: 30px!important;
+  min-height: 30px!important; box-sizing: border-box!important;
+  padding: 0 5px!important; font-family: var(--ag-font)!important;
+  font-size: 12px!important; line-height: normal!important; border-radius: 8px!important;
+  appearance: auto!important; background: #fff!important; border: 1px solid #e2ded1!important;
+  color: #294b49!important;
+}
+.ag-invoice-cal .ag-small-cal-week, .ag-invoice-cal .ag-small-cal-days {
+  display: grid!important; grid-template-columns: repeat(7,minmax(0,1fr))!important;
+  gap: 4px!important;
+}
+.ag-invoice-cal .ag-small-cal-week { margin-bottom: 3px!important; }
+.ag-invoice-cal .ag-small-cal-week span {
+  padding: 2px 0!important; text-align: center!important; font-size: 11px!important;
+  color: #72847e!important; font-weight: 700!important;
+}
+.ag-invoice-cal.ag-ref-cal .ag-small-cal-days button {
+  height: 29px!important; min-height: 29px!important; border-radius: 7px!important;
+  padding: 0!important; font-size: 12.5px!important; line-height: 1!important;
+  background: #fff!important; border: 1px solid transparent!important;
+  color: #345451!important; font-weight: 700!important;
+}
+.ag-invoice-cal.ag-ref-cal .ag-small-cal-days button:hover { background: #e6f4ec!important; }
+.ag-invoice-cal.ag-ref-cal .ag-small-cal-days button.ag-in-range {
+  background: #e4f1e9!important; color: #0c6b4f!important;
+}
+.ag-invoice-cal.ag-ref-cal .ag-small-cal-days button.ag-range-edge {
+  background: #136d5d!important; color: #fff!important; border-color: #136d5d!important;
+}
+.ag-invoice-cal.ag-ref-cal .ag-small-cal-days button.ag-dim { opacity: .42!important; }
+.ag-invoice-cal.ag-ref-cal .ag-small-cal-days button.ag-today {
+  outline: 1.5px solid #e6a05d!important; outline-offset: -2px!important;
+}
+.ag-invoice-cal.ag-ref-cal .ag-small-cal-days button i {
+  width: 4px!important; height: 4px!important; bottom: 3px!important;
+  margin-left: -2px!important; background: #d3823e!important;
+}
+.ag-invoice-cal.ag-ref-cal .ag-small-cal-days button.ag-range-edge i { background: #ffdb98!important; }
+.ag-invoice-cal .ag-ref-cal-holidays {
+  padding: 8px 0 0!important; margin-top: 8px!important;
+  border-top: 1px solid #ebeadf!important; gap: 4px!important; color: #405a50!important;
+}
+.ag-invoice-cal .ag-ref-cal-holidays b { font-size: 12px!important; line-height: 1.2!important; }
+.ag-invoice-cal .ag-ref-cal-holidays small { font-size: 11px!important; line-height: 1.3!important; }
+.ag-invoice-cal .ag-ref-cal-holidays span { font-size: 11.5px!important; }
