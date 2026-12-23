@@ -10,6 +10,7 @@ import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
 import { Empty, Modal, Pill, RowMenu } from "./ui";
 import { actionsFor } from "./actions";
+import officialUpiLogo from "./upi-official.svg";
 
 interface PageProps extends ScreenProps {
   openNew?: boolean;
@@ -58,7 +59,7 @@ const DEFAULT_INVOICE_COLUMNS: InvoiceColumn[] = ["invoice","farmer","village","
 // scrollbar moves across them.
 const INVOICE_COLUMN_WIDTHS: Record<InvoiceColumn, number> = {
   invoice:150, products:150, farmer:165, village:133, phone:95, date:114, payment:143,
-  amount:99, paid:78, balance:108, status:118, saleType:80, items:64, gst:78, actions:194,
+  amount:99, paid:78, balance:108, status:118, saleType:80, items:64, gst:78, actions:214,
 };
 const INVOICE_COLUMNS_KEY = "agriledger-sales-grid-columns";
 const initialsOf = (name:string) => name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase() || "?";
@@ -424,7 +425,7 @@ export function SalesInvoices(props: PageProps) {
   const rowActions = (row:Row) => {
     const customer=customerOf(row), due=dueOf(row);
     const phone=text(customer?.phone).replace(/\D/g,""); const wa=phone.length===10?`91${phone}`:phone;
-    return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>{due>0 && row.status!=="Cancelled" && <button type="button" className="ag-collect-btn" aria-label={`Collect payment ${money(due)}`} title={`Collect payment ${money(due)}`} onClick={()=>go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) })}><HandCoins size={21} /><span>Collect</span></button>}
+    return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>{due>0 && row.status!=="Cancelled" && <button type="button" className="ag-collect-btn" aria-label={`Collect payment ${money(due)}`} title={`Collect payment ${money(due)}`} onClick={()=>go("receipts", true, { customer: text(row.customer), amount: due, invoice: text(row.no) })}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.2" strokeWidth="1.7"/><path d="M8.2 7.3h7.6M8.2 10.2h7.6M9 7.3h2.2c3.9 0 3.9 5.7 0 5.7H8.7l6.2 4.1" strokeWidth="1.8"/></svg><span>Collect</span></button>}
       {wa ? <button type="button" className="ag-wa-only" aria-label="WhatsApp bill" title="WhatsApp bill" onClick={() => { setSelectedId(row.id); setWaBillId(row.id); setWaFormatOpen(true); }}><WhatsAppIcon size={20}/></button> : <span className="ag-wa-only ag-wa-off" aria-hidden="true"><WhatsAppIcon size={20}/></span>}
       <button type="button" aria-label={`Print ${text(row.no)}`} title="Print"
         onClick={()=>{ const doc=buildDoc("sales-invoices", row, api.store); if(doc) ui.print(doc); }}><Printer size={16}/></button>
@@ -441,7 +442,7 @@ export function SalesInvoices(props: PageProps) {
       case "village": return <span className="ag-village"><span className="ag-village-pin"><MapPin size={16} strokeWidth={2.6} fill="currentColor"/></span>{text(customer?.village)||"—"}</span>;
       case "phone": return maskedPhone(customer?.phone)||"—";
       case "date": return <span>{date(row.date)}</span>;
-      case "payment": return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><UpiIcon size={15}/></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)==="Cash"?<CashIcon size={20}/>:text(row.payMode)==="Card"?<CreditCard size={16}/>:text(row.payMode)==="Bank transfer"?<BankIcon size={18}/>:text(row.payMode)==="Credit"?<HandCoins size={16}/>:null}{text(row.payMode)==="Bank transfer"?"Bank":text(row.payMode)||"—"}</span>;
+      case "payment": return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><img className="ag-upi-official-logo" src={officialUpiLogo} alt="UPI" /></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)==="Cash"?<CashIcon size={20}/>:text(row.payMode)==="Card"?<CreditCard size={16}/>:text(row.payMode)==="Bank transfer"?<BankIcon size={18}/>:text(row.payMode)==="Credit"?<HandCoins size={16}/>:null}{text(row.payMode)==="Bank transfer"?"Bank":text(row.payMode)||"—"}</span>;
       case "amount": return row.status==="Cancelled" ? <s className="ag-num ag-amount-cancelled">{money(totals.total)}</s> : <b className="ag-num">{money(totals.total)}</b>;
       case "paid": return <span className="ag-num">{money(row.paid)}</span>;
       case "balance": return row.status==="Cancelled" ? <span className="ag-two ag-cancelled-balance"><s>{money(totals.total - num(row.paid))}</s><small>not due</small></span> : <span className={`ag-num ${due>0?"ag-tone-bad":""}`}>{due>0?money(due):"₹0"}</span>;
