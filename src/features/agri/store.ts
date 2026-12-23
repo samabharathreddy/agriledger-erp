@@ -132,9 +132,9 @@ const settleBill = (store: Store, module: string, no: unknown, amount: number, p
   ...store,
   [module]: (store[module] ?? []).map((row) => {
     if (!no || row.no !== no || row.status === "Cancelled") return row;
-    const total = totalsOf(row).total;
-    const paid = Math.min(total, num(row.paid) + amount);
-    return withHistory({ ...row, paid, status: paid >= total ? "Paid" : "Partial" }, `${paidWord} ₹ ${amount.toLocaleString("en-IN")}`, personOf(store), [`Paid: ${inr(row.paid)} → ${inr(paid)}`, `Balance due: ${inr(Math.max(0, total - paid - num(row.returnedAmount)))}`]);
+    const total = Math.max(0,totalsOf(row).total - num(row.returnedAmount));
+    const paid = Math.max(num(row.paid),Math.min(total, num(row.paid) + amount));
+    return withHistory({ ...row, paid, status: paid >= total ? "Paid" : "Partial" }, `${paidWord} ₹ ${amount.toLocaleString("en-IN")}`, personOf(store), [`Paid: ${inr(row.paid)} → ${inr(paid)}`, `Balance due: ${inr(Math.max(0, total - paid))}`]);
   }),
 });
 
@@ -142,14 +142,14 @@ const settleBill = (store: Store, module: string, no: unknown, amount: number, p
 const allocate = (store: Store, customer: string, amount: number, word: string): Store => {
   let left = amount;
   const order = (store["sales-invoices"] ?? [])
-    .filter((row) => row.customer === customer && row.status !== "Cancelled" && totalsOf(row).total - num(row.paid) > 0)
+    .filter((row) => row.customer === customer && row.status !== "Cancelled" && totalsOf(row).total - num(row.paid) - num(row.returnedAmount) > 0)
     .sort((a, b) => (text(a.date) < text(b.date) ? -1 : 1))
     .map((row) => row.id);
   const share = new Map<string, number>();
   order.forEach((id) => {
     const row = (store["sales-invoices"] ?? []).find((entry) => entry.id === id);
     if (!row || left <= 0) return;
-    const take = Math.min(left, totalsOf(row).total - num(row.paid));
+    const take = Math.min(left, Math.max(0,totalsOf(row).total - num(row.paid) - num(row.returnedAmount)));
     share.set(id, take);
     left -= take;
   });
@@ -159,7 +159,7 @@ const allocate = (store: Store, customer: string, amount: number, word: string):
     "sales-invoices": (store["sales-invoices"] ?? []).map((row) => {
       const take = share.get(row.id);
       if (!take) return row;
-      const total = totalsOf(row).total;
+      const total = Math.max(0,totalsOf(row).total - num(row.returnedAmount));
       const paid = num(row.paid) + take;
       return withHistory({ ...row, paid, status: paid >= total ? "Paid" : "Partial" }, `${word} ₹ ${take.toLocaleString("en-IN")}`, personOf(store), [`Paid: ${inr(row.paid)} → ${inr(paid)}`]);
     }),
@@ -284,6 +284,7 @@ export const applyEffects = (input: Store, moduleId: string, row: Row): Store =>
     case "receipts":
       store = adjustBalance(store, "customers", text(row.customer), -num(row.amount));
       // Money against one invoice settles that invoice; money "on account" clears the oldest bills first.
+      if(row.againstInvoice && row.excessOnAccount===true){const invoice=(store["sales-invoices"]??[]).find(entry=>entry.no===row.againstInvoice&&entry.customer===row.customer&&entry.status!=="Cancelled");const apply=invoice?Math.min(num(row.amount),Math.max(0,totalsOf(invoice).total-num(invoice.paid)-num(invoice.returnedAmount))):0;const first=apply>0?settleBill(store,"sales-invoices",row.againstInvoice,apply,"Payment received"):store;const extra=Math.max(0,Math.round((num(row.amount)-apply)*100)/100);return extra>0?allocate(first,text(row.customer),extra,"Payment received on account"):first;}
       return row.againstInvoice
         ? settleBill(store, "sales-invoices", row.againstInvoice, num(row.amount), "Payment received")
         : allocate(store, text(row.customer), num(row.amount), "Payment received");
