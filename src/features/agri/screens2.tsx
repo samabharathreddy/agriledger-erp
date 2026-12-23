@@ -1,5 +1,5 @@
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, Palette, Ban, Contrast, Table2, Wheat, CloudRain, LayoutDashboard, CheckCheck, Split, Timer, CircleX, Filter, BookOpen, CheckCircle2, Trophy, Target, Users, Columns2, Rows3, History } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappBillText, whatsappLink } from "./format";
 import { NewFarmerEntry, RangeCalendar } from "./new-farmer";
 import { InsideLedger } from "./inside-ledger";
@@ -153,6 +153,27 @@ export function SalesInvoices(props: PageProps) {
   const [gridSettings, setGridSettings] = useState(false);
   const [dragCol, setDragCol] = useState<InvoiceColumn|null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const calendarTrigger = useRef<HTMLButtonElement>(null);
+  const [calendarPlacement, setCalendarPlacement] = useState({ flip: false, offset: 0, maxHeight: 420 });
+  const positionCalendar = useCallback(() => {
+    const trigger = calendarTrigger.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const width = Math.min(352, window.innerWidth - 24);
+    const above = Math.max(0, rect.top - 12);
+    const below = Math.max(0, window.innerHeight - rect.bottom - 12);
+    const flip = below < 410 && above > below;
+    const offset = Math.round(Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)) - rect.left);
+    const maxHeight = Math.max(80, Math.floor(flip ? above : below));
+    setCalendarPlacement(prev => prev.flip === flip && prev.offset === offset && prev.maxHeight === maxHeight ? prev : { flip, offset, maxHeight });
+  }, []);
+  useEffect(() => {
+    if (!calendarOpen) return;
+    positionCalendar();
+    window.addEventListener("resize", positionCalendar);
+    window.addEventListener("scroll", positionCalendar, true);
+    return () => { window.removeEventListener("resize", positionCalendar); window.removeEventListener("scroll", positionCalendar, true); };
+  }, [calendarOpen, positionCalendar]);
   const [printPreview, setPrintPreview] = useState(false);
   const [waFormatOpen, setWaFormatOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("wa") === "1");
   const [waFormat, setWaFormat] = useState(() => { try { const saved=localStorage.getItem("agri-wa-format")||""; return ["Photo Bill","Tax Invoice PDF","Ledger Bill","Compact Receipt","Message Only"].includes(saved)?saved:"Compact Receipt"; } catch { return "Compact Receipt"; } });
@@ -540,11 +561,11 @@ export function SalesInvoices(props: PageProps) {
   };
   const smallCalendar = (
     <span className="ag-small-cal-wrap">
-      <button type="button" className="ag-small-cal-btn" aria-label="Choose dates" title={period === "All time" ? "All seasons" : `${date(from)} – ${date(to)}`} onClick={() => { closeSalesDropdowns("calendar"); if (!calendarOpen) { setRangeAnchor(null); focusCalendar(from,to); } setCalendarOpen(v => !v); }}>
+      <button type="button" ref={calendarTrigger} className="ag-small-cal-btn" aria-label="Choose dates" aria-expanded={calendarOpen} title={period === "All time" ? "All seasons" : `${date(from)} – ${date(to)}`} onClick={() => { closeSalesDropdowns("calendar"); if (!calendarOpen) { setRangeAnchor(null); focusCalendar(from,to); positionCalendar(); } setCalendarOpen(v => !v); }}>
         <CalendarDays size={16} /> {period === "Season" && selectedSeason ? selectedSeason.name.replace("–","-") : period==="All time" ? "All Seasons" : from === to ? date(from) : `${date(from).replace(/ 20(\d{2})$/, " '$1")} – ${date(to).replace(/ 20(\d{2})$/, " '$1")}`} <ChevronDown size={14} />
       </button>
       {calendarOpen && (
-        <div className="ag-small-cal ag-ref-cal" role="dialog" aria-label="Choose dates">
+        <div className={`ag-small-cal ag-ref-cal ag-invoice-cal${calendarPlacement.flip ? " ag-cal-flip" : ""}`} style={{ "--ag-cal-offset": `${calendarPlacement.offset}px`, "--ag-cal-height": `${calendarPlacement.maxHeight}px` } as CSSProperties} role="dialog" aria-label="Choose dates">
           <div className="ag-ref-cal-presets">{["Today","Yesterday","This week","This month","Last month","Last 30 days","This year","All time","Custom"].map(x=><button key={x} type="button" className={period===x?"ag-on":""} onClick={()=>choosePreset(x)}>{x}</button>)}</div>
           <header>
             <button type="button" aria-label="Previous year" onClick={() => shiftMonth(-12)}>«</button>
@@ -558,11 +579,11 @@ export function SalesInvoices(props: PageProps) {
           <div className="ag-small-cal-days">
             {calDays.map((day) => (
               <button key={day} type="button"
-                className={`${day.slice(0,7) !== calMonth ? "ag-dim " : ""}${day >= from && day <= to ? "ag-in-range " : ""}${day === today ? "ag-today" : ""}`}
-                aria-label={date(day)} aria-pressed={day >= from && day <= to} onClick={() => pickDay(day)}>{Number(day.slice(8))}{all.some(r=>text(r.date)===day)?<i/>:null}</button>
+                className={`${day.slice(0,7) !== calMonth ? "ag-dim " : ""}${period !== "All time" && day >= from && day <= to ? "ag-in-range " : ""}${period !== "All time" && (day===from||day===to) ? "ag-range-edge " : ""}${day === today ? "ag-today" : ""}`}
+                aria-label={date(day)} aria-pressed={period !== "All time" && day >= from && day <= to} onClick={() => pickDay(day)}>{Number(day.slice(8))}{all.some(r=>text(r.date)===day)?<i/>:null}</button>
             ))}
           </div>
-          <div className="ag-ref-cal-holidays"><b>Holidays & festivals — {new Date(`${calMonth}-02`).toLocaleDateString("en-IN",{month:"short",year:"numeric"})}</b>{calMonth.endsWith("-12") && <span><em>25 Dec</em> Christmas</span>}<small>{rangeAnchor ? `From ${date(rangeAnchor)} selected. Tap To.` : "Dot = a bill that day. Tap From, then To."}</small></div>
+          <div className="ag-ref-cal-holidays"><b>{rangeAnchor ? `From ${date(rangeAnchor)} selected` : "Select a date or date range"}</b><small>{rangeAnchor ? "Select the end date to apply the range." : "Tap a start date, then an end date. Dot = invoice on that date."}</small>{calMonth.endsWith("-12") && <span><em>25 Dec</em> Christmas</span>}</div>
         </div>
       )}
     </span>
