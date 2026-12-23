@@ -1095,23 +1095,23 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                       </span>
                     </td>
                     {(gInvoice || extra.unit) && <td>
-                      <select aria-label={`Unit of ${item.product}`} value={item.unit} onChange={(event) => patch(index, { unit: event.target.value })}>
+                      {gInvoice?<select aria-label={`Unit of ${item.product}`} value={item.unit} onChange={(event) => patch(index, { unit: event.target.value })}>
                         {[...new Set([item.unit, ...UNITS])].map((unit) => (
                           <option key={unit}>{unit}</option>
                         ))}
-                      </select>
+                      </select>:<MuseSelect label={`Unit of ${item.product}`} value={item.unit} options={[...new Set([item.unit,...UNITS])]} compact onChange={v=>patch(index,{unit:v})}/>}
                     </td>}
                     <td>
                       <input aria-label={`Price of ${item.product}`} className="ag-r" type="number" min="0" step="0.01" value={shownPrice(item)} onChange={(event) => patch(index, { price: typedPrice(item, num(event.target.value)) })} />
                     </td>
                     {(gInvoice || extra.tax) && <><td>
-                      <select aria-label={`Tax rate of ${item.product}`} disabled={!gstEnabled} value={String(effectiveGst(item))} onChange={(event) => patch(index, { gst: num(event.target.value) })}>
+                      {gInvoice?<select aria-label={`Tax rate of ${item.product}`} disabled={!gstEnabled} value={String(effectiveGst(item))} onChange={(event) => patch(index, { gst: num(event.target.value) })}>
                         {[...new Set([String(effectiveGst(item)), ...GST_RATES])].map((rate) => (
                           <option key={rate} value={rate}>
                             {rate}%
                           </option>
                         ))}
-                      </select>
+                      </select>:<MuseSelect label={`Tax rate of ${item.product}`} disabled={!gstEnabled} value={String(effectiveGst(item))} options={[...new Set([String(effectiveGst(item)),...GST_RATES])].map(rate=>({value:rate,label:rate+"%"}))} compact onChange={v=>patch(index,{gst:num(v)})}/>}
                     </td>
                     <td className="ag-r ag-num">{money(round2(netOf(item) - taxableItem(item)))}</td></>}
                     {gInvoice && extra.brand && <td>{text(product?.brand) || "-"}</td>}
