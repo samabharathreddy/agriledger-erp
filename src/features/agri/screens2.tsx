@@ -156,7 +156,7 @@ export function SalesInvoices(props: PageProps) {
   const [viewOpen, setViewOpen] = useState(false);
   const [villageFilter, setVillageFilter] = useState("All");
   const closeSalesDropdowns = (except = "") => { if(except!=="calendar")setCalendarOpen(false); if(except!=="modes")setModesOpen(false); if(except!=="filters")setFiltersOpen(false); if(except!=="settings")setGridSettings(false); if(except!=="season")setSeasonOpen(false); if(except!=="view")setViewOpen(false); };
-  useEffect(()=>{ const down=(e:MouseEvent)=>{ const t=e.target as HTMLElement; if(!t.closest(".ag-small-cal-wrap,.ag-modes-wrap,.ag-filters-wrap,.ag-grid-settings-wrap,.ag-dd-menu,.ag-season-wrap,.ag-view-wrap")) closeSalesDropdowns(); }; document.addEventListener("mousedown",down); return ()=>document.removeEventListener("mousedown",down); },[]);
+  useEffect(()=>{ const down=(e:MouseEvent)=>{ const t=e.target as HTMLElement; if(!t.closest(".ag-small-cal-wrap,.ag-modes-wrap,.ag-filters-wrap,.ag-grid-settings-wrap,.ag-dd-menu,.ag-season-wrap,.ag-view-wrap")) closeSalesDropdowns(); }; const esc=(e:KeyboardEvent)=>{ if(e.key==="Escape") closeSalesDropdowns(); }; document.addEventListener("mousedown",down); document.addEventListener("keydown",esc); return ()=>{document.removeEventListener("mousedown",down);document.removeEventListener("keydown",esc);}; },[]);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(t); }, []);
   useEffect(()=>{ const key=(e:KeyboardEvent)=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){ e.preventDefault(); document.getElementById("ag-sales-search")?.focus(); } }; document.addEventListener("keydown",key); return ()=>document.removeEventListener("keydown",key); },[]);
@@ -200,12 +200,12 @@ export function SalesInvoices(props: PageProps) {
   const customerOfEarly = (row: Row) => (api.store.customers ?? []).find((c) => c.name === row.customer);
   const filter = useCallback(
     (row: Row) =>
-      text(row.date) >= from && text(row.date) <= to && (payMode === "All" || row.payMode === payMode) && (saleType === "All" || row.saleType === saleType) && (villageFilter === "All" || text(customerOfEarly(row)?.village) === villageFilter) && (status==="All" || row.status===status),
+      text(row.date) >= from && text(row.date) <= to && (payMode === "All" || (payMode === "Credit" ? dueOf(row) > 0 : row.payMode === payMode)) && (saleType === "All" || row.saleType === saleType) && (villageFilter === "All" || text(customerOfEarly(row)?.village) === villageFilter) && (status==="All" || row.status===status),
     [from, to, payMode, saleType, villageFilter, status],
   );
 
   const all = api.store["sales-invoices"] ?? [];
-  const rowsBase = all.filter((row)=>text(row.date)>=from && text(row.date)<=to && (payMode==="All"||row.payMode===payMode) && (saleType==="All"||row.saleType===saleType) && (villageFilter==="All" || (villageFilter==="__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village)===villageFilter)));
+  const rowsBase = all.filter((row)=>text(row.date)>=from && text(row.date)<=to && (payMode==="All"||(payMode==="Credit"?dueOf(row)>0:row.payMode===payMode)) && (saleType==="All"||row.saleType===saleType) && (villageFilter==="All" || (villageFilter==="__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village)===villageFilter)));
   const rows = live(rowsBase.filter((row)=>status==="All"||row.status===status));
   const statusCount = (value:string) => value==="All" ? rowsBase.length : rowsBase.filter((r)=>r.status===value).length;
   const total = sum(rows, (r) => totalsOf(r).total);
@@ -317,7 +317,7 @@ export function SalesInvoices(props: PageProps) {
   })() : <section className="ag-receipt"><Empty title="No invoice selected">Change the filters to see bills here.</Empty></section>;
 
   const modeReceived = (mode:string) => sum(rows.filter(r=>r.payMode===mode),(r)=>Math.min(num(r.paid),totalsOf(r).total));
-  const creditRows = rows.filter(r=>r.status==="Credit"||r.payMode==="Credit");
+  const creditRows = rows.filter(r=>dueOf(r)>0);
   const pendingFarmers = new Set(rows.filter(r=>dueOf(r)>0).map(r=>text(r.customer))).size;
   const pct = (v:number) => received ? `${((v/received)*100).toFixed(1)}% of received` : "—";
   const allKpis = [
@@ -327,7 +327,7 @@ export function SalesInvoices(props: PageProps) {
     {label:"CASH COLLECTED",value:modeReceived("Cash"),icon:Banknote,tone:"green",note:pct(modeReceived("Cash")),sub:""},
     {label:"UPI COLLECTED",value:modeReceived("UPI"),icon:null,tone:"violet",note:pct(modeReceived("UPI")),sub:""},
     {label:"BANK TRANSFER",value:modeReceived("Bank transfer"),icon:Landmark,tone:"blue",note:pct(modeReceived("Bank transfer")),sub:""},
-    {label:"CREDIT SALES",value:sum(creditRows,r=>totalsOf(r).total),icon:Building2,tone:"amber",note:`${creditRows.length} invoice${creditRows.length===1?"":"s"} • On credit`,sub:"View all →"},
+    {label:"CREDIT SALES",value:sum(creditRows,dueOf),icon:Building2,tone:"amber",note:`${creditRows.length} invoice${creditRows.length===1?"":"s"} • Balance due`,sub:"View all →"},
   ];
   /* Largest-remainder percents so payment split always sums to 100. */
   const splitPct = (parts: { value: number }[], total: number) => {
@@ -389,7 +389,7 @@ export function SalesInvoices(props: PageProps) {
       </article>
       <article className="ag-ref-kpi">
         <span className="ag-ref-kpi-icon ag-ref-icon-red"><CreditCard size={20} /></span>
-        <span className="ag-ref-kpi-text"><small>CREDIT SALES</small><b>{money(sum(creditRows, r => totalsOf(r).total))}</b><em>{creditRows.length} invoice{creditRows.length===1?"":"s"} · On credit</em></span>
+        <span className="ag-ref-kpi-text"><small>CREDIT SALES</small><b>{money(sum(creditRows, dueOf))}</b><em>{creditRows.length} invoice{creditRows.length===1?"":"s"} · Balance due</em></span>
         <span className="ag-ref-kpi-foot"><button type="button" className="ag-ref-viewall" onClick={() => setStatus("Credit")}>View all →</button></span>
       </article>
     </section>
@@ -507,7 +507,7 @@ export function SalesInvoices(props: PageProps) {
   const smallCalendar = (
     <span className="ag-small-cal-wrap">
       <button type="button" className="ag-small-cal-btn" aria-label="Choose dates" onClick={(e) => { closeSalesDropdowns("calendar"); setCalendarOpen((v) => !v); }}>
-        <CalendarDays size={16} /> {seasonKey && shownSeason ? shownSeason.name : `${date(from)} – ${date(to)}`} <ChevronDown size={14} />
+        <CalendarDays size={16} /> {`${date(from)} – ${date(to)}`} <ChevronDown size={14} />
       </button>
       {calendarOpen && (
         <div className="ag-small-cal ag-ref-cal" role="dialog" aria-label="Choose dates">
@@ -729,7 +729,7 @@ export function SalesInvoices(props: PageProps) {
                 onClick={()=>{setPayMode(mode);setModesOpen(false);}}>
                 <span className="ag-mode-icon">{mode==="UPI"?<UpiIcon size={13}/>:mode==="Cash"?<Banknote size={16}/>:mode==="Card"?<CreditCard size={16}/>:mode==="Bank transfer"?<Landmark size={16}/>:mode==="Cheque"?<ReceiptText size={16}/>:mode==="Credit"?<HandCoins size={16}/>:<LayoutGrid size={16}/>}</span>
                 <span className="ag-mode-main"><b>{mode==="All"?"All Modes":mode}</b><small>{mode==="All"?"Everything together":mode==="Credit"?"Given on credit":`Paid by ${mode.toLowerCase()}`}</small></span>
-                <span className="ag-mode-count"><b>{mode==="All"?rowsBase.length:rowsBase.filter(r=>mode==="Credit"?dueOf(r)>0:r.payMode===mode).length}</b><small>bills · {money(sum(rowsBase.filter(r=>mode==="All"||(mode==="Credit"?dueOf(r)>0:r.payMode===mode)),r=>totalsOf(r).total))}</small></span>{payMode===mode?" ✓":""}
+                <span className="ag-mode-count"><b>{mode==="All"?rowsBase.length:rowsBase.filter(r=>mode==="Credit"?dueOf(r)>0:r.payMode===mode).length}</b><small>bills · {money(mode==="All"?sum(rowsBase,r=>totalsOf(r).total):mode==="Credit"?sum(rowsBase,dueOf):sum(rowsBase.filter(r=>r.payMode===mode),r=>Math.min(num(r.paid),totalsOf(r).total)))}</small></span>{payMode===mode?" ✓":""}
               </button>))}
           </span>}
         </span>

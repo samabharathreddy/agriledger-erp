@@ -613,7 +613,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                   aria-haspopup="listbox"
                   aria-expanded={farmerOpen}
                   className="ag-bl-farmer-btn"
-                  onClick={() => { setFarmerOpen((open) => !open); setFarmerQuery(""); }}
+                  onClick={() => { setPlusOpen(false); setMoreOpen(false); setShareOpen(false); setFinderOpen(false); setFarmerOpen((open) => !open); setFarmerQuery(""); }}
                 >
                   <span className={walkIn ? "ag-bl-farmer-placeholder" : ""}>{walkIn ? (gInvoice ? "Select buyer shop *" : "Select farmer *") : bill.customer}</span>
                   <ChevronDown size={16} />
@@ -887,7 +887,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           <span>Items</span>
           <span className="ag-grow" />
           <div className="ag-bl-pluswrap">
-            <button type="button" className="ag-bl-plus" aria-label="Add columns" aria-expanded={plusOpen} onClick={() => setPlusOpen(!plusOpen)}>
+            <button type="button" className="ag-bl-plus" aria-label="Add columns" aria-expanded={plusOpen} onClick={() => { setFarmerOpen(false); setMoreOpen(false); setShareOpen(false); setPlusOpen(!plusOpen); }}>
               <Plus size={17} />
             </button>
             {plusOpen && (
@@ -909,7 +909,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                     {label}
                   </label>
                 ))}
-                <button type="button" className="ag-bl-moresettings" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
+                <button type="button" className="ag-bl-moresettings" aria-expanded={moreOpen} onClick={() => { setFarmerOpen(false); setPlusOpen(false); setShareOpen(false); setMoreOpen(!moreOpen); }}>
                   <Settings size={15} /> More Settings
                 </button>
                 {moreOpen && ([["brand","Brand"],["packSize","Pack Size"],["hsn","HSN"],["stock","Stock"],["purchaseRate","Purchase Rate"]] as const).map(([key,label]) => (
@@ -1277,6 +1277,13 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         </div>
       </section>
 
+      {bill.date < today && items.length > 0 && !bill.held && (
+        <p className="ag-form-alert" role="alert">
+          Old draft from {date(bill.date)} — check items before saving.{" "}
+          <button type="button" className="ag-link" onClick={() => set({ date: today, time: istTime() })}>Use today {date(today)}</button>{" "}
+          <button type="button" className="ag-link" onClick={() => askClose(bill, "old draft")}>Discard draft</button>
+        </p>
+      )}
       {error && (
         <p className="ag-form-alert" role="alert">
           {error}
@@ -1286,14 +1293,14 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       {/* ---------- Actions ---------- */}
       <footer className="ag-sb-bar ag-bl-bar">
         <span className="ag-bl-will ag-grow">
-          {parts.length === 0 ? "Add items to start the bill." : "Ready to save."}
+          {parts.length === 0 ? "Add items to start the bill." : check() || (walkIn ? "Counter sale — select farmer for credit." : "Ready to save.")}
         </span>
         <button className="ag-btn ag-btn-outline" onClick={holdBill}>Hold bill</button>
-        <button className="ag-btn ag-btn-outline" onClick={() => save(true)}>
+        <button className="ag-btn ag-btn-outline" disabled={!!check()} onClick={() => save(true)}>
           <Printer size={17} /> Save and print
         </button>
         <div className="ag-bl-sharewrap">
-          <button type="button" className="ag-btn ag-btn-outline" aria-expanded={shareOpen} onClick={() => setShareOpen(!shareOpen)}>
+          <button type="button" className="ag-btn ag-btn-outline" aria-expanded={shareOpen} onClick={() => { setFarmerOpen(false); setPlusOpen(false); setMoreOpen(false); setShareOpen(!shareOpen); }}>
             <Share2 size={16} /> Share <ChevronDown size={15} />
           </button>
           {shareOpen && (
@@ -1317,7 +1324,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             </div>
           )}
         </div>
-        <button className="ag-btn ag-btn-primary ag-sb-save" onClick={() => save(false)}>
+        <button className="ag-btn ag-btn-primary ag-sb-save" disabled={!!check()} onClick={() => save(false)}>
           <Save size={17} /> {gInvoice ? "Save G-Invoice" : "Save"} <kbd>F9</kbd>
         </button>
       </footer>

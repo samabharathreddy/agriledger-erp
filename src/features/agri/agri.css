@@ -5974,3 +5974,10 @@ tr:not(.ag-print-cancelled) .ag-print-inv{text-decoration:none!important}
 .ag-season-panel::-webkit-scrollbar{width:6px!important}
 .ag-season-panel::-webkit-scrollbar-thumb{background:#d8c9b8!important;border-radius:999px!important}
 .ag-season-opt{flex:none!important}
+
+/* Fix6 test: row menu divider must not collapse item; dropdowns single anchored no cut */
+.ag-menu-divider{height:auto!important;background:none!important;margin-top:5px!important;padding-top:5px!important;border-top:1px solid #f0e2cb!important}
+.ag-menu{max-height:min(72dvh,560px)!important;overflow-y:auto!important}
+.ag-season-panel,.ag-view-panel,.ag-filters-panel,.ag-modes-menu,.ag-small-cal,.ag-grid-settings-panel,.ag-bl-farmer-menu,.ag-bl-plusmenu,.ag-bl-sharemenu{max-height:min(72dvh,560px)!important;overflow-y:auto!important;overscroll-behavior:contain}
+.ag-bl-sharemenu{bottom:calc(100% + 8px)!important;top:auto!important}
+.ag-btn:disabled{opacity:.45;cursor:not-allowed}
