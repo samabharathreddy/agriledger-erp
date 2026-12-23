@@ -6762,3 +6762,24 @@ header.ag-sales-head-d4 .ag-d4-datetime::after,header.ag-sales-head-d4 .ag-d4-da
     background: center/13px 13px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23075e4b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 3l5 5-3 1-4 4v4l-3 1-6-6 1-3h4l4-4zM9 15l-6 6'/%3E%3C/svg%3E")!important;
   }
 }
+
+/* Historical invoice categories: compact read-only badges under the saved number. */
+.ag-sales-grid-card .ag-invoice-ref-cell {
+  display: flex!important; flex-direction: column!important; align-items: flex-start!important;
+  justify-content: center!important; gap: 3px!important; min-width: 0!important;
+}
+.ag-sales-grid-card .ag-invoice-categories {
+  display: inline-flex!important; flex-wrap: wrap!important; align-items: center!important; gap: 3px!important;
+}
+.ag-sales-grid-card .ag-invoice-category {
+  display: inline-flex!important; align-items: center!important; justify-content: center!important;
+  min-width: 18px!important; height: 16px!important; padding: 0 4px!important;
+  box-sizing: border-box!important; border-radius: 4px!important;
+  border: 1px solid transparent!important; font-size: 10px!important;
+  line-height: 1!important; font-weight: 850!important; white-space: nowrap!important;
+}
+.ag-sales-grid-card .ag-invoice-category-f { background: #e5f2e6!important; color: #26734c!important; border-color: #c3e2cc!important; }
+.ag-sales-grid-card .ag-invoice-category-p { background: #fff1e0!important; color: #aa5b19!important; border-color: #efcfab!important; }
+.ag-sales-grid-card .ag-invoice-category-s { background: #eee8fa!important; color: #6a4ca6!important; border-color: #d9caf1!important; }
+.ag-sales-grid-card .ag-invoice-category-other,
+.ag-sales-grid-card .ag-invoice-category-unknown { background: #f1f3f3!important; color: #657777!important; border-color: #dce4e1!important; }
