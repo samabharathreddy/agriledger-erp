@@ -6049,3 +6049,8 @@ tr:not(.ag-print-cancelled) .ag-print-inv{text-decoration:none!important}
 .ag-sales-grid .ag-village{gap:7px!important}
 .ag-sales-grid .ag-pay-pill{font-size:12px!important}
 .ag-sales-grid .ag-village{font-size:12.5px!important}
+.ag-col-invoice{width:13.5%!important}.ag-col-farmer{width:13%!important}.ag-col-village{width:12.5%!important}.ag-col-date{width:9%!important}.ag-col-payment{width:12%!important}.ag-col-amount{width:8.5%!important}.ag-col-balance{width:7.5%!important}.ag-col-status{width:13%!important}.ag-col-actions{width:11%!important}
+.ag-col-invoice{width:13%!important}.ag-col-farmer{width:14.5%!important}.ag-col-village{width:11.5%!important}.ag-col-date{width:8.5%!important}.ag-col-payment{width:11.5%!important}.ag-col-amount{width:8%!important}.ag-col-balance{width:7%!important}.ag-col-status{width:14%!important}.ag-col-actions{width:11%!important}
+.ag-sales-grid .ag-farmer-cell b{font-size:14.5px!important}
+.ag-sales-grid .ag-row-actions{gap:4px!important}.ag-sales-grid .ag-row-actions button{width:34px!important;height:34px!important}
+.ag-sales-grid .ag-row-actions .ag-wa-only svg{width:27px!important;height:27px!important}
