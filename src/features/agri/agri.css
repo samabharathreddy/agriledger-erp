@@ -6402,3 +6402,14 @@ header.ag-sales-head-d4 .ag-d4-datetime::after,header.ag-sales-head-d4 .ag-d4-da
 .ag-sales-grid-card .ag-sales-grid .ag-village-pin{width:24px!important;height:24px!important;flex:0 0 24px!important;display:grid!important;place-items:center!important;border-radius:50%!important;background:linear-gradient(145deg,#e9faf2,#d9efe8)!important;border:1px solid #badfd2!important;color:#0b786b!important;box-shadow:inset 0 1px 0 #fff9!important;}
 .ag-sales-grid-card .ag-sales-grid .ag-village-pin svg{width:16px!important;height:16px!important;stroke-width:1.8!important;stroke:#0b786b!important;fill:#0b786b!important;}
 .ag-sales-grid-card .ag-sales-grid .ag-village-pin svg circle{fill:#fff!important;stroke:#fff!important;stroke-width:1!important;}
+
+/* Compact action strip — icon-only collect, no empty reserved collect slot. */
+.ag-sales-grid-card .ag-col-actions{width:194px!important;}
+.ag-sales-grid-card .ag-sales-grid thead th.ag-th-actions .ag-sort-btn{justify-content:center!important;padding-right:0!important;}
+.ag-sales-grid-card .ag-sales-grid td.ag-cell-actions{padding:10px 10px!important;text-align:center!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions{width:max-content!important;max-width:100%!important;margin-inline:auto!important;justify-content:center!important;gap:6px!important;flex-wrap:nowrap!important;min-height:41px!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-row-menu{flex:0 0 auto!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-collect-btn{width:38px!important;min-width:38px!important;max-width:38px!important;height:41px!important;padding:0!important;display:grid!important;place-items:center!important;flex:0 0 38px!important;gap:0!important;border-radius:10px!important;background:linear-gradient(145deg,#f8a067,#e87839)!important;color:#fff!important;box-shadow:0 4px 9px #de823748,inset 0 1px 0 #ffddc3!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-collect-btn span{display:none!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-collect-btn svg{width:21px!important;height:21px!important;stroke:#fff!important;stroke-width:2.1!important;fill:none!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-collect-btn:focus-visible{outline:2px solid #075365!important;outline-offset:2px!important;}
