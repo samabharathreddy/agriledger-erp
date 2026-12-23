@@ -1,0 +1,55 @@
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { date, todayIso } from "./format";
+
+interface Option { value: string; label: string; description?: string; icon?: ReactNode }
+const toOptions=(options:(string|Option)[])=>options.map(o=>typeof o==="string"?{value:o,label:o}:o);
+function usePopup(width: number) {
+  const [open,setOpen]=useState(false);
+  const [style,setStyle]=useState<CSSProperties>({});
+  const trigger=useRef<HTMLButtonElement>(null), popup=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!open)return;
+    const locate=()=>{const b=trigger.current?.getBoundingClientRect();if(!b)return;
+      const w=Math.min(window.innerWidth-16,Math.max(width,b.width));
+      const x=Math.min(Math.max(8,b.left),window.innerWidth-w-8);
+      const down=window.innerHeight-b.bottom;const up=b.top;
+      const flip=down<260&&up>down;
+      setStyle({width:w,left:x,top:flip?undefined:b.bottom+6,bottom:flip?window.innerHeight-b.top+6:undefined,maxHeight:Math.max(120,Math.min(430,(flip?up:down)-14))});
+    };
+    locate();window.addEventListener("resize",locate);window.addEventListener("scroll",locate,true);
+    const outside=(e:PointerEvent)=>{const target=e.target as Node;if(!trigger.current?.contains(target)&&!popup.current?.contains(target))setOpen(false);};
+    const key=(e:KeyboardEvent)=>{if(e.key==="Escape"){setOpen(false);trigger.current?.focus();}};
+    document.addEventListener("pointerdown",outside,true);document.addEventListener("keydown",key);
+    return()=>{window.removeEventListener("resize",locate);window.removeEventListener("scroll",locate,true);document.removeEventListener("pointerdown",outside,true);document.removeEventListener("keydown",key);};
+  },[open,width]);
+  return {open,setOpen,style,trigger,popup};
+}
+/** Counter-sale reference dropdown: searchable options, current tick, count and anchored floating panel. */
+export function MuseSelect({label,title,value,options,onChange,disabled=false,width=240,compact=false,icon,className=""}:{label:string;title?:string;value:string;options:(string|Option)[];onChange:(v:string)=>void;disabled?:boolean;width?:number;compact?:boolean;icon?:ReactNode;className?:string}){
+  const {open,setOpen,style,trigger,popup}=usePopup(width);
+  const [query,setQuery]=useState("");
+  const [active,setActive]=useState(0);
+  const opts=toOptions(options);
+  const selected=opts.find(o=>o.value===value);
+  const shown=opts.filter(o=>(o.label+" "+(o.description||"")).toLowerCase().includes(query.trim().toLowerCase()));
+  const choose=(v:string)=>{onChange(v);setOpen(false);trigger.current?.focus();};
+  return <><button ref={trigger} type="button" className={`ag-muse-select-trigger ${compact?"ag-muse-select-compact":""} ${className}`} aria-label={label} aria-haspopup="listbox" aria-expanded={open} disabled={disabled} onClick={()=>{setQuery("");setActive(Math.max(0,opts.findIndex(o=>o.value===value)));setOpen(v=>!v);}}>{icon||selected?.icon}<span>{selected?.label||value||"Select"}</span><span className="ag-muse-chevron"><ChevronDown size={14} className={open?"ag-muse-rotate":""}/></span></button>{open&&typeof document!=="undefined"&&createPortal(<div ref={popup} className="ag-muse-pop ag-muse-select-pop" style={style}>
+    <div className="ag-muse-pop-title">{title||label}</div><label className="ag-muse-pop-search"><Search size={16}/><input autoFocus aria-label={`Search ${label} options`} placeholder="Search..." value={query} onChange={e=>{setQuery(e.target.value);setActive(0)}} onKeyDown={e=>{if(e.key==="ArrowDown"){e.preventDefault();setActive(i=>Math.min(shown.length-1,i+1))}else if(e.key==="ArrowUp"){e.preventDefault();setActive(i=>Math.max(0,i-1))}else if(e.key==="Enter"&&shown[active]){e.preventDefault();choose(shown[active].value)}}}/></label>
+    <div className="ag-muse-pop-options" role="listbox" aria-label={label}>{shown.map((o,i)=><button type="button" key={o.value} role="option" aria-selected={o.value===value} className={`${o.value===value?"ag-on":""} ${i===active?"ag-active":""}`} onClick={()=>choose(o.value)} onMouseEnter={()=>setActive(i)}>{o.icon}<span><b>{o.label}</b>{o.description&&<small>{o.description}</small>}</span>{o.value===value&&<span className="ag-muse-option-check"><Check size={13}/></span>}</button>)}{!shown.length&&<p>No matching options</p>}</div><footer>{shown.length} {shown.length===1?"option":"options"}</footer>
+  </div>,document.body)}</>;
+}
+const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const iso=(d:Date)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+export function MuseDatePicker({label="Bill date",value,onChange,max=todayIso()}:{label?:string;value:string;onChange:(v:string)=>void;max?:string}){
+ const {open,setOpen,style,trigger,popup}=usePopup(292);
+ const [month,setMonth]=useState((value||todayIso()).slice(0,7));
+ const [yr,mo]=month.split("-").map(Number);
+ const first=new Date(yr,mo-1,1);const offset=first.getDay();const cells=Array.from({length:42},(_,i)=>new Date(yr,mo-1,i-offset+1));
+ const select=(v:string)=>{onChange(v);setOpen(false);trigger.current?.focus();};
+ const shift=(d:number)=>setMonth(iso(new Date(yr,mo-1+d,1)).slice(0,7));
+ return <><button type="button" ref={trigger} aria-label={label} aria-haspopup="dialog" aria-expanded={open} className="ag-muse-select-trigger ag-muse-date-trigger" onClick={()=>{setMonth((value||todayIso()).slice(0,7));setOpen(v=>!v)}}><span className="ag-muse-date-icon"><CalendarDays size={16}/></span><span>{value?date(value):"Select date"}</span><span className="ag-muse-chevron"><ChevronDown size={14} className={open?"ag-muse-rotate":""}/></span></button>{open&&typeof document!=="undefined"&&createPortal(<div ref={popup} className="ag-muse-pop ag-muse-date-pop" style={style} role="dialog" aria-label={label}>
+ <header><button type="button" aria-label="Previous month" onClick={()=>shift(-1)}><ChevronLeft size={17}/></button><b>{MONTHS[mo-1]} {yr}</b><button type="button" aria-label="Next month" disabled={month>=max.slice(0,7)} onClick={()=>shift(1)}><ChevronRight size={17}/></button></header><div className="ag-muse-date-week">{["Su","Mo","Tu","We","Th","Fr","Sa"].map(w=><span key={w}>{w}</span>)}</div><div className="ag-muse-date-grid">{cells.map(d=>{const v=iso(d);const outside=d.getMonth()!==mo-1;return <button key={v} type="button" aria-label={date(v)} aria-pressed={v===value} className={`${v===value?"ag-on":""} ${v===todayIso()?"ag-today":""} ${outside?"ag-outside":""}`} disabled={v>max} onClick={()=>select(v)}>{d.getDate()}</button>})}</div><footer><button type="button" onClick={()=>setOpen(false)}>Cancel</button><button type="button" onClick={()=>select(todayIso())}>Today</button></footer>
+ </div>,document.body)}</>;
+}
