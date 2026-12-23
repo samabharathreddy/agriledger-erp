@@ -47,6 +47,7 @@ interface Bill {
   /** Same page, two kinds: normal Sale Bill, or shop-to-shop G-Invoice
    *  (GST e-Invoice) with its extra fields and unwanted fields removed. */
   billKind?: "sale" | "g-invoice";
+  editingInvoiceId?: string;
   buyerGstin?: string;
   buyerAddress?: string;
   buyerPin?: string;
@@ -78,6 +79,7 @@ interface Bill {
   imageName?: string;
   interest?: number;
   interestKind?: string;
+  freight?: number;
   roundOffOn?: boolean;
   extraCols?: { category?: boolean; code?: boolean; description?: boolean; discount?: boolean; brand?: boolean; packSize?: boolean; hsn?: boolean; stock?: boolean; purchaseRate?: boolean; cases?: boolean; lot?: boolean; expiry?: boolean; mfg?: boolean; unit?: boolean; tax?: boolean };
 }
@@ -90,6 +92,8 @@ interface Part {
   items: Item[];
   gross: number;
   discount: number;
+  freight: number;
+  interest: number;
   total: number;
   paid: number;
 }
@@ -157,6 +161,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const [finderOpen, setFinderOpen] = useState(false);
   const [batchPick, setBatchPick] = useState<{ name: string; qtys: Record<string, number> } | null>(null);
   const [error, setError] = useState("");
+  const savingBill = useRef("");
   const [farmerOpen, setFarmerOpen] = useState(false);
   const [farmerQuery, setFarmerQuery] = useState("");
   const [plusOpen, setPlusOpen] = useState(false);
@@ -209,6 +214,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     imageName: "",
     interest: 0,
     interestKind: "NONE",
+    freight: 0,
     roundOffOn: true,
     extraCols: {},
   });
@@ -220,14 +226,20 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     if (started.current) return;
     started.current = true;
     const wanted = text(prefill?.customer);
-    if (prefill?.billKind === "g-invoice") {
+    const editing = invoices.find(row=>row.id===text(prefill?.editInvoiceId)&&row.status!=="Cancelled"&&!num(row.returnedAmount));
+    if (editing) {
+      const existing=bills.find(entry=>entry.editingInvoiceId===editing.id);
+      if(existing){setActiveId(existing.id);return;}
+      const draft:Bill={...blank(text(editing.customer)||undefined),editingInvoiceId:editing.id,date:text(editing.date).slice(0,10)||todayIso(),time:text(editing.time)||istTime(),phone:text(editing.phone),billTo:text(editing.billTo),biller:text(editing.biller),copies:text(editing.copies)||"Original",saleType:text(editing.saleType)||"Retail",place:text(editing.placeOfSupply)||homeState,description:text(editing.notes),gstEnabled:editing.gstEnabled!==false,discountKind:"₹",discountValue:num(editing.discount),freight:num(editing.freight),interest:editing.interestIncluded===true?num(editing.interest):0,interestKind:editing.interestIncluded===true?"₹":"NONE",roundOffOn:editing.roundOffOn!==false,payMode:text(editing.payMode)||"Cash",received:num(editing.paid),items:linesOf(editing).map(line=>({product:line.product,cases:num(line.cases)||"",batch:text(line.batch),lot:text(line.lot),exp:text(line.expiry),mfg:text(line.mfg),company:text(line.company),qty:num(line.qty),unit:text(line.unit)||"Piece",price:num(line.rate)*(1+(editing.gstEnabled===false?0:num(line.gst))/100),gst:num(line.gst)}))};
+      write([...bills,draft]);setActiveId(draft.id);
+    } else if (prefill?.billKind === "g-invoice") {
       // G-Invoice screen comes only when G-Invoice is opened on purpose.
       const g = { ...blank(wanted || undefined), billKind: "g-invoice" as const, gstEnabled: true, saleType: "Wholesale", buyerGstin: text(prefill?.buyerGstin) };
       write([...bills, g]);
       setActiveId(g.id);
-    } else if (bills.length === 0) {
+    } else if (bills.length === 0 || bills.every(entry=>entry.editingInvoiceId)) {
       const first = blank(wanted || undefined);
-      write([first]);
+      write([...bills,first]);
       setActiveId(first.id);
     } else if (wanted) {
       const empty = bills.find((entry) => entry.items.length === 0);
@@ -246,7 +258,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
 
   // New Sale always opens on the old Sale Bill screen. A G-Invoice tab kept
   // open in the background never becomes the default screen.
-  const bill = bills.find((entry) => entry.id === activeId) ?? bills.find((entry) => entry.billKind !== "g-invoice") ?? bills[0];
+  const bill = bills.find((entry) => entry.id === activeId) ?? bills.find((entry) => entry.billKind !== "g-invoice" && !entry.editingInvoiceId) ?? bills[0];
   const set = (change: Partial<Bill>) => {
     if (!bill) return;
     setError("");
@@ -307,6 +319,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   if (!bill) return <p className="ag-loading">Opening a new bill…</p>;
 
   const items = bill.items;
+  const editingRow = bill.editingInvoiceId ? invoices.find(row=>row.id===bill.editingInvoiceId) : undefined;
+  const originalLines = editingRow ? linesOf(editingRow) : [];
   const party = customers.find((c) => c.name === bill.customer);
   const walkIn = bill.customer === "Walk-in customer";
   const gInvoice = bill.billKind === "g-invoice";
@@ -327,43 +341,45 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
    * fertilizer, pesticide and seed lines each go to their own invoice and number
    * series; the bill discount is shared between them in proportion to value.
    */
+  const freightAmt=Math.max(0,num(bill.freight));
   const interestAmt = bill.interestKind === "%" ? round2(((gross - billDiscount) * num(bill.interest)) / 100) : bill.interestKind === "₹" ? num(bill.interest) : 0;
   // Each single-category sale keeps F/P/S. Combined purchases include every
   // purchased category in one number, in a stable F-P-S order. Other lines
   // remain included in the same bill (or the first category when splitting).
   const present = ["Fertilizer", "Pesticide", "Seed"].filter((kind) => items.some((item) => kindOf(item.product) === kind));
-  const groups = items.length === 0 ? [] : split ? (present.length ? present : ["Fertilizer"]) : [present[0] ?? "Fertilizer"];
+  const groups = items.length === 0 ? [] : editingRow ? [present[0]??"Fertilizer"] : split ? (present.length ? present : ["Fertilizer"]) : [present[0] ?? "Fertilizer"];
   // Counter floors: old INV bills already used these numbers, so F/P/S never restart at 1.
   const numbered: Row[] = [...invoices,
     { id: "floor-f", no: `${seasonBaseOf(bill.date)}-F-0058` },
     { id: "floor-p", no: `${seasonBaseOf(bill.date)}-P-0046` },
     { id: "floor-s", no: `${seasonBaseOf(bill.date)}-S-0010` }];
   const partsBase = groups.map((kind, groupIndex) => {
-    const own = !split
+    const own = !split || editingRow
       ? items
       : items.filter((item) => {
           const ownKind = kindOf(item.product);
           return ownKind === kind || (ownKind === "Other" && groupIndex === 0);
         });
-    const mixed = !split && present.length > 1;
+    const mixed = (!split || !!editingRow) && present.length > 1;
     const letterCode = mixed ? present.map(category => SERIES[category]).join("") : SERIES[kind];
     // Compact mixed season identifiers keep tax invoice numbers within 16 characters.
     // e.g. RAB2627-FPS-0001. Each mixed series has its own consecutive counter.
     const season = mixed ? seasonBaseOf(bill.date).replace(/-/g, "") : seasonBaseOf(bill.date);
     const series = `${season}-${letterCode}`;
     const seriesRows = mixed ? numbered.filter(row => text(row.no).trim().toUpperCase().startsWith(`${series}-`)) : numbered;
-    const no = nextNumber(seriesRows, "no", series);
+    const no = editingRow ? text(editingRow.no) : nextNumber(seriesRows, "no", series);
     numbered.push({ id: no, no });
     const partGross = grossOf(own);
     const discount = gross > 0 ? round2((billDiscount * partGross) / gross) : 0;
     const interestShare = gross > 0 ? round2((interestAmt * partGross) / gross) : 0;
-    const raw = Math.max(0, partGross - discount + interestShare);
-    return { category: mixed ? present.join(" + ") : kind, series, no, items: own, gross: partGross, discount, total: bill.roundOffOn === false ? round2(raw) : Math.round(raw) };
+    const freightShare=gross>0?round2(freightAmt*partGross/gross):groupIndex===0?freightAmt:0;
+    const raw = Math.max(0, partGross - discount + interestShare + freightShare);
+    return { category: mixed ? present.join(" + ") : kind, series, no, items: own, gross: partGross, discount, freight:freightShare, interest:interestShare, total: bill.roundOffOn === false ? round2(raw) : Math.round(raw+1e-6) };
   });
   const total = partsBase.reduce((s, part) => s + part.total, 0);
-  const roundOff = round2(total - (gross - billDiscount + interestAmt));
+  const roundOff = round2(total - (gross - billDiscount + interestAmt + freightAmt));
   const splitPay = bill.payCash != null || bill.payUpi != null;
-  const tendered = splitPay ? num(bill.payCash) + num(bill.payUpi) : bill.payMode === "Credit" ? 0 : (bill.received ?? total);
+  const tendered = editingRow ? num(editingRow.paid) : splitPay ? num(bill.payCash) + num(bill.payUpi) : bill.payMode === "Credit" ? 0 : (bill.received ?? total);
   const paid = Math.min(total, tendered);
   const balance = total - paid;
   const change = Math.max(0, tendered - total);
@@ -377,9 +393,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
 
   /* ---------- Checks ---------- */
   const restricted = items.filter((item) => find(item.product)?.restricted);
-  const overStock = items.filter((item) => num(item.qty) > num(find(item.product)?.stock));
+  const overStock = items.filter(item=>items.filter(x=>x.product===item.product).reduce((n,x)=>n+num(x.qty),0)>num(find(item.product)?.stock)+originalLines.filter(l=>l.product===item.product).reduce((n,l)=>n+num(l.qty),0));
   const aboveMrp = items.filter((item) => num(find(item.product)?.mrp) > 0 && round2(num(item.price)) > num(find(item.product)?.mrp));
-  const expiredLine = items.find((item) => item.exp && daysUntil(item.exp) < 0);
+  const expiredLine = items.find(item=>item.exp&&daysUntil(item.exp)<0&&!originalLines.some(line=>line.product===item.product&&line.batch===item.batch&&num(line.qty)>=num(item.qty)&&text(line.expiry)===item.exp));
   const overLimit = balance > 0 && party && num(party.creditLimit) > 0 && num(party.balance) + balance > num(party.creditLimit);
 
   /* ---------- Editing ---------- */
@@ -447,7 +463,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
 
   const check = (): string => {
     if (items.length === 0) return "Add at least one product to the bill.";
-    if (parts.some(part => part.no.length > 16)) return "Invoice numbering series has reached its 16-character limit. Contact the shop administrator before saving.";
+    if (bill.editingInvoiceId&&!editingRow) return "Original invoice is no longer available.";
+    if(editingRow&&editingRow.status==="Cancelled")return "Cancelled invoices cannot be edited.";
+    if(editingRow&&total<num(editingRow.paid))return "The new total is less than the amount already paid. Record a refund or return first.";
+    if(editingRow&&bill.customer!==text(editingRow.customer)&&(num(editingRow.paid)>0||(store.receipts??[]).some(r=>r.againstInvoice===editingRow.no)))return "This bill has payments. Keep the original farmer to preserve payment history.";
+    if (!editingRow && parts.some(part => part.no.length > 16)) return "Invoice numbering series has reached its 16-character limit. Contact the shop administrator before saving.";
     if (items.some((item) => num(item.qty) <= 0)) return "Quantity must be more than zero on every line.";
     const noBatch = items.find((item) => !text(item.batch).trim());
     if (noBatch) return `Batch no. is missing for ${noBatch.product}. Select or type the batch no. in its row.`;
@@ -466,15 +486,20 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const save = (thenPrint: boolean) => {
     const problem = check();
     setError(problem);
-    if (problem) return;
+    if (problem || savingBill.current===bill.id) return;
+    savingBill.current=bill.id;
     const rows: Row[] = parts.map((part) => ({
-      id: uid(),
+      ...(editingRow??{}),
+      id: editingRow?.id??uid(),
       no: part.no,
       date: bill.date,
       time: bill.time || istTime(),
       biller: (bill.biller ?? "").trim(),
       copies: bill.copies || "Original",
-      interest: interestAmt,
+      interest: part.interest,
+      interestIncluded: true,
+      freight: part.freight,
+      roundOffOn: bill.roundOffOn !== false,
       customer: bill.customer,
       billTo: bill.billTo.trim(),
       phone: bill.phone.trim(),
@@ -482,14 +507,14 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       placeOfSupply: bill.place,
       payMode: splitPay ? `Split (Cash ${money(num(bill.payCash))} + UPI ${money(num(bill.payUpi))}${balance > 0 ? ` + Credit ${money(balance)}` : ""})` : part.paid === 0 && part.total > 0 && bill.payMode !== "Credit" && balance > 0 ? "Credit" : bill.payMode,
       payments: splitPay ? { cash: num(bill.payCash), upi: num(bill.payUpi), credit: balance } : undefined,
-      previousBalance: Math.max(0, num(party?.balance)),
+      previousBalance: editingRow ? num(editingRow.previousBalance) : Math.max(0, num(party?.balance)),
       lines: part.items.map((item) => toLine(item, gstEnabled)),
       gstEnabled,
       discount: part.discount,
       paid: part.paid,
       status: part.paid >= part.total ? "Paid" : part.paid === 0 ? "Credit" : "Partial",
       // Invoices saved from one bill share this id, so they can be traced back together.
-      billGroup: bill.id,
+      billGroup: editingRow?.billGroup??bill.id,
       billType: part.category,
       ...(gInvoice ? {
         billKind: "g-invoice",
@@ -505,8 +530,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       } : {}),
       notes: (bill.description ?? "").trim(),
     }));
-    rows.forEach((row) => api.create("sales-invoices", row));
-    if (gInvoice) {
+    if(editingRow){const updated={...rows[0],id:editingRow.id,no:editingRow.no,paid:num(editingRow.paid),payMode:editingRow.payMode,payments:editingRow.payments,previousBalance:editingRow.previousBalance,status:total<=num(editingRow.paid)?"Paid":num(editingRow.paid)>0?"Partial":"Credit"};api.update("sales-invoices",updated,"Invoice edited");rows[0]=updated;}else rows.forEach((row) => api.create("sales-invoices", row));
+    if (gInvoice && !editingRow) {
       // Linked e-Invoice record(s) for the GST portal JSON / IRN, same bill.
       const existing = [...(store["e-invoices"] ?? [])];
       rows.forEach((row) => {
@@ -533,6 +558,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       rows.length === 1
         ? `${gInvoice ? "G-Invoice" : "Bill"} saved successfully · ${text(rows[0].no)} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`
         : `${rows.length} bills saved successfully · ${rows.map((row) => text(row.no)).join(" + ")} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`));
+    if (editingRow) go("sales-invoices",false,{query:text(editingRow.no)});
     if (thenPrint) {
       const docs = rows.map((row) => buildDoc("sales-invoices", row, store)).filter((doc): doc is PrintDoc => Boolean(doc));
       if (docs.length) ui.print(docs);
@@ -543,11 +569,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
 
   const tabTotal = (entry: Bill) => {
     const g = grossOf(entry.items);
-    return Math.round(g - Math.min(g, entry.discountKind === "%" ? (g * num(entry.discountValue)) / 100 : num(entry.discountValue)));
+    const d=Math.min(g,entry.discountKind==="%"?g*num(entry.discountValue)/100:num(entry.discountValue));const interest=entry.interestKind==="%"?((g-d)*num(entry.interest))/100:entry.interestKind==="₹"?num(entry.interest):0;const value=g-d+Math.max(0,num(entry.freight))+interest;return entry.roundOffOn===false?round2(value):Math.round(value+1e-6);
   };
 
   const extra = bill.extraCols ?? {};
-  const selectMode = (mode: string) => mode === "Split" ? set({ payMode: "Cash", payCash: 0, payUpi: 0, received: null }) : set({ payMode: mode, payCash: null, payUpi: null, received: mode === "Credit" ? 0 : null });
+  const selectMode = (mode: string) => editingRow ? notify("Existing payments are preserved. Use Collect Payment for additional receipts.") : mode === "Split" ? set({ payMode: "Cash", payCash: 0, payUpi: 0, received: null }) : set({ payMode: mode, payCash: null, payUpi: null, received: mode === "Credit" ? 0 : null });
   const currentMode = splitPay ? "Split" : bill.payMode;
   const modes = [["Cash","At counter"],["UPI","GPay / PhonePe"],["Credit","Udhar Khata"],["Split","Cash+UPI+Credit"]] as const;
   const modeIcon = (mode: string) => mode === "Cash" ? <Banknote size={17}/> : mode === "UPI" ? <img className="ag-muse-upi" src={upiLogo} alt="UPI"/> : mode === "Credit" ? <NotebookText size={17}/> : <CreditCard size={17}/>;
@@ -623,6 +649,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         </button>
       </div>
 
+      {editingRow && <div className="ag-muse-edit-banner"><span className="ag-muse-icon blue"><NotebookText size={17}/></span><div><b>Editing invoice {text(editingRow.no)}</b><small>Same invoice number and existing payments stay. Every change is saved in View History.</small></div><button type="button" onClick={()=>go("sales-invoices",false,{query:text(editingRow.no)})}>‹ Sales Invoices</button></div>}
       <section className="ag-bl-sheet">
         {/* ---------- Exact fields from the current billing software ---------- */}
         {!gInvoice && <div className="ag-muse-title"><span className="ag-muse-title-icon"><NotebookText size={23}/></span><div><small>Home › Sale Bill</small><h2>New Sale Bill <em>Create fertilizer bill for farmer</em></h2></div><div className="ag-muse-title-tools"><button type="button" onClick={()=>{setGlobalOpen(!globalOpen);setGlobalQuery("")}}><Search size={16}/> Search product, farmer, bill no… <kbd>Ctrl K</kbd></button>{globalOpen && <div className="ag-muse-global"><div><input autoFocus aria-label="Search product, farmer, bill number" placeholder="Search product, farmer, bill no…" value={globalQuery} onChange={e=>setGlobalQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Escape")setGlobalOpen(false)}}/><button type="button" aria-label="Close search" onClick={()=>setGlobalOpen(false)}><X size={16}/></button></div>{globalNeedle && <><h4>Products</h4>{products.filter(p=>searchMatch(p.name,p.brand,p.barcode)).slice(0,6).map(p=><button key={p.id} onClick={()=>{add(text(p.name));setGlobalOpen(false)}}>{text(p.name)}</button>)}<h4>Farmers</h4>{customers.filter(c=>searchMatch(c.name,c.phone,c.village)).slice(0,6).map(c=><button key={c.id} onClick={()=>{set({customer:text(c.name),phone:text(c.phone),billTo:""});setGlobalOpen(false)}}>{text(c.name)} · {text(c.village)}</button>)}<h4>Invoices</h4>{invoices.filter(i=>searchMatch(i.no,i.customer)).slice(0,6).map(i=><button key={i.id} onClick={()=>{setGlobalOpen(false);go("sales-invoices",false,{query:text(i.no)})}}>{text(i.no)} · {text(i.customer)}</button>)}</>}</div>}<button type="button" onClick={()=>go("sales-invoices",false,{today:true})} title="Today’s invoices"><NotebookText size={18}/></button><div className="ag-muse-clock"><CalendarDays size={18}/><span><b>{date(today)}</b><small>{clockLabel} IST</small></span></div></div></div>}
@@ -1152,7 +1179,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
 
         </div>
         {/* ---------- Payment and totals ---------- */}
-        {!gInvoice && <div className="ag-muse-bottom"><section className="ag-muse-notes"><h2><span className="ag-muse-icon amber"><NotebookText size={16}/></span> NOTES / REMARKS <small>Optional</small></h2><textarea maxLength={200} aria-label="Notes or remarks" value={bill.description??""} placeholder="Add note for farmer (optional)..." onChange={e=>set({description:e.target.value})}/><div className="ag-muse-notechips">{["Delivery tomorrow","Balance next visit","Spray advice given"].map(note=><button type="button" key={note} onClick={()=>set({description:[bill.description,note].filter(Boolean).join("\n").slice(0,200)})}>+ {note}</button>)}</div><small>{(bill.description??"").length}/200</small></section><section className="ag-muse-payment"><h2><span className="ag-muse-icon green"><Banknote size={17}/></span> Payment &amp; Discount <small>{currentMode}</small></h2><div className="ag-muse-payment-cards">{modes.map(([mode,sub])=><button type="button" className={currentMode===mode?"ag-on":""} aria-pressed={currentMode===mode} key={mode} onClick={()=>selectMode(mode)}>{modeIcon(mode)}<b>{mode}</b><small>{sub}</small></button>)}</div>{splitPay && <div className="ag-muse-split"><label>Cash<input type="number" min="0" value={bill.payCash??0} onChange={e=>set({payCash:Math.max(0,num(e.target.value))})}/></label><label>UPI<input type="number" min="0" value={bill.payUpi??0} onChange={e=>set({payUpi:Math.max(0,num(e.target.value))})}/></label></div>}<div className="ag-muse-received"><label>AMOUNT RECEIVED (₹)<input type="number" min="0" disabled={splitPay||currentMode==="Credit"} value={splitPay?tendered:currentMode==="Credit"?0:bill.received??total} onChange={e=>set({received:Math.max(0,num(e.target.value))})}/></label><label>BALANCE DUE (₹)<input readOnly value={balance}/></label></div><div className="ag-muse-exact"><button type="button" disabled={splitPay||currentMode==="Credit"} onClick={()=>set({received:null})}>Exact</button><small>{balance>0?"Balance due":change>0?`Return ${money(change)}`:"Paid in full"}</small></div><div className="ag-muse-quick"><small>QUICK:</small>{[["Half",total/2],["₹500",500],["₹1,000",1000],["₹2,000",2000]].map(([label,amount])=><button type="button" key={String(label)} disabled={splitPay||currentMode==="Credit"} onClick={()=>set({received:Number(amount)})}>{label}</button>)}</div><div className="ag-muse-ledger">{[["PREVIOUS AMOUNT",num(party?.balance)],["CURRENT BILL",total],["PAID NOW",paid],["TOTAL PAYABLE",num(party?.balance)+balance]].map(([label,amount])=><div key={String(label)}><small>{label}</small><b>{money(Number(amount))}</b></div>)}</div><p className="ag-muse-ledger-note">✓ Any balance due is added to farmer’s khata.</p>{restricted.length>0 && <label className="ag-notice ag-notice-bad"><input type="checkbox" checked={bill.restrictedOk} onChange={e=>set({restrictedOk:e.target.checked})}/> I checked the buyer is allowed to buy {restricted.map(i=>i.product).join(", ")}.</label>}{overLimit && <label className="ag-notice ag-notice-warn"><input type="checkbox" checked={Boolean(bill.creditOverride)} onChange={e=>set({creditOverride:e.target.checked})}/> Owner approved credit-limit override.</label>}</section><section className="ag-muse-summary"><h2><span className="ag-muse-icon purple"><NotebookText size={17}/></span> Bill Summary <small>{items.length} items</small></h2><dl><div><dt>Sub Total</dt><dd>{money(gross)}</dd></div><div><dt>Discount</dt><dd><input aria-label="Bill discount" type="number" min="0" placeholder="0" value={bill.discountValue||""} onChange={e=>set({discountValue:Math.max(0,num(e.target.value))})}/><select aria-label="Discount type" value={bill.discountKind} onChange={e=>set({discountKind:e.target.value as Bill["discountKind"]})}><option>₹</option><option>%</option></select></dd></div><div><dt>Transport / Delivery</dt><dd>{money(0)}</dd></div><div><dt>Taxable Amount</dt><dd>{money(round2(subtotal))}</dd></div><div><dt>GST {withTax?"(Included)":""} <button type="button" className="ag-bl-gst-small" aria-pressed={gstEnabled} onClick={()=>set({gstEnabled:!gstEnabled,...(gstEnabled?{priceMode:"with" as const}:{})})}>GST {gstEnabled?"ON":"OFF"}</button></dt><dd>{money(round2(gst))}</dd></div>{interestAmt!==0 && <div><dt>Interest</dt><dd>{money(interestAmt)}</dd></div>}{roundOff!==0 && <div><dt>Round Off</dt><dd>{money(roundOff)}</dd></div>}</dl><div className="ag-muse-grand"><span><b>Grand Total</b><small>{items.length} items · {gstEnabled?"incl. GST":"no GST"}</small></span><strong>{money(total)}</strong></div><div className="ag-muse-words"><small>AMOUNT IN WORDS</small><b>{inWords(total)}</b></div><div className="ag-muse-save"><button className="ag-btn ag-btn-primary" type="button" disabled={!!check()} onClick={()=>save(false)}><Save size={17}/> Save Bill <small>(Ctrl+S)</small></button><div><button className="ag-btn ag-btn-outline" disabled={!!check()} onClick={()=>save(true)}><Printer size={17}/> Save &amp; Print</button><button className="ag-btn ag-btn-outline" onClick={()=>askClose(bill,"bill")}><Trash2 size={17}/> Clear</button></div></div></section></div>}
+        {!gInvoice && <div className="ag-muse-bottom"><section className="ag-muse-notes"><h2><span className="ag-muse-icon amber"><NotebookText size={16}/></span> NOTES / REMARKS <small>Optional</small></h2><textarea maxLength={200} aria-label="Notes or remarks" value={bill.description??""} placeholder="Add note for farmer (optional)..." onChange={e=>set({description:e.target.value})}/><div className="ag-muse-notechips">{["Delivery tomorrow","Balance next visit","Spray advice given"].map(note=><button type="button" key={note} onClick={()=>set({description:[bill.description,note].filter(Boolean).join("\n").slice(0,200)})}>+ {note}</button>)}</div><small>{(bill.description??"").length}/200</small></section><section className="ag-muse-payment"><h2><span className="ag-muse-icon green"><Banknote size={17}/></span> Payment &amp; Discount <small>{currentMode}</small></h2><div className="ag-muse-payment-cards">{modes.map(([mode,sub])=><button type="button" className={currentMode===mode?"ag-on":""} aria-pressed={currentMode===mode} key={mode} onClick={()=>selectMode(mode)}>{modeIcon(mode)}<b>{mode}</b><small>{sub}</small></button>)}</div>{splitPay && <div className="ag-muse-split"><label>Cash<input type="number" min="0" value={bill.payCash??0} onChange={e=>set({payCash:Math.max(0,num(e.target.value))})}/></label><label>UPI<input type="number" min="0" value={bill.payUpi??0} onChange={e=>set({payUpi:Math.max(0,num(e.target.value))})}/></label></div>}<div className="ag-muse-received"><label>AMOUNT RECEIVED (₹)<input type="number" min="0" disabled={!!editingRow||splitPay||currentMode==="Credit"} value={editingRow?tendered:splitPay?tendered:currentMode==="Credit"?0:bill.received??total} onChange={e=>set({received:Math.max(0,num(e.target.value))})}/></label><label>BALANCE DUE (₹)<input readOnly value={balance}/></label></div><div className="ag-muse-exact"><button type="button" disabled={!!editingRow||splitPay||currentMode==="Credit"} onClick={()=>set({received:null})}>Exact</button><small>{balance>0?"Balance due":change>0?`Return ${money(change)}`:"Paid in full"}</small></div><div className="ag-muse-quick"><small>QUICK:</small>{[["Half",total/2],["₹500",500],["₹1,000",1000],["₹2,000",2000]].map(([label,amount])=><button type="button" key={String(label)} disabled={!!editingRow||splitPay||currentMode==="Credit"} onClick={()=>set({received:Number(amount)})}>{label}</button>)}</div><div className="ag-muse-ledger">{[["PREVIOUS AMOUNT",num(party?.balance)],["CURRENT BILL",total],["PAID NOW",paid],["TOTAL PAYABLE",num(party?.balance)+balance]].map(([label,amount])=><div key={String(label)}><small>{label}</small><b>{money(Number(amount))}</b></div>)}</div><p className="ag-muse-ledger-note">✓ Any balance due is added to farmer’s khata.</p>{restricted.length>0 && <label className="ag-notice ag-notice-bad"><input type="checkbox" checked={bill.restrictedOk} onChange={e=>set({restrictedOk:e.target.checked})}/> I checked the buyer is allowed to buy {restricted.map(i=>i.product).join(", ")}.</label>}{overLimit && <label className="ag-notice ag-notice-warn"><input type="checkbox" checked={Boolean(bill.creditOverride)} onChange={e=>set({creditOverride:e.target.checked})}/> Owner approved credit-limit override.</label>}</section><section className="ag-muse-summary"><h2><span className="ag-muse-icon purple"><NotebookText size={17}/></span> Bill Summary <small>{items.length} items</small></h2><dl><div><dt>Sub Total</dt><dd>{money(gross)}</dd></div><div><dt>Discount</dt><dd><input aria-label="Bill discount" type="number" min="0" placeholder="0" value={bill.discountValue||""} onChange={e=>set({discountValue:Math.max(0,num(e.target.value))})}/><select aria-label="Discount type" value={bill.discountKind} onChange={e=>set({discountKind:e.target.value as Bill["discountKind"]})}><option>₹</option><option>%</option></select></dd></div><div><dt>Transport / Delivery</dt><dd><input aria-label="Transport / delivery charge" type="number" min="0" step=".01" value={bill.freight||""} placeholder="0" onChange={e=>set({freight:Math.max(0,num(e.target.value))})}/></dd></div><div><dt>Taxable Amount</dt><dd>{money(round2(subtotal))}</dd></div><div><dt>GST {withTax?"(Included)":""} <button type="button" className="ag-bl-gst-small" aria-pressed={gstEnabled} onClick={()=>set({gstEnabled:!gstEnabled,...(gstEnabled?{priceMode:"with" as const}:{})})}>GST {gstEnabled?"ON":"OFF"}</button></dt><dd>{money(round2(gst))}</dd></div>{interestAmt!==0 && <div><dt>Interest</dt><dd>{money(interestAmt)}</dd></div>}{roundOff!==0 && <div><dt>Round Off</dt><dd>{money(roundOff)}</dd></div>}</dl><div className="ag-muse-grand"><span><b>Grand Total</b><small>{items.length} items · {gstEnabled?"incl. GST":"no GST"}</small></span><strong>{money(total)}</strong></div><div className="ag-muse-words"><small>AMOUNT IN WORDS</small><b>{inWords(total)}</b></div><div className="ag-muse-save"><button className="ag-btn ag-btn-primary" type="button" disabled={!!check()} onClick={()=>save(false)}><Save size={17}/> {editingRow?"Update Bill":"Save Bill"} <small>(Ctrl+S)</small></button><div><button className="ag-btn ag-btn-outline" disabled={!!check()} onClick={()=>save(true)}><Printer size={17}/> Save &amp; Print</button><button className="ag-btn ag-btn-outline" onClick={()=>askClose(bill,"bill")}><Trash2 size={17}/> Clear</button></div></div></section></div>}
         <div className="ag-bl-foot">
           <div className="ag-bl-pay">
             <div className="ag-bl-exact-bottom">
@@ -1313,7 +1340,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       {!gInvoice && <section className="ag-muse-details"><button type="button" aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(!detailsOpen)}><span className="ag-muse-icon amber"><Settings size={17}/></span> Bill details &amp; settings <small>Cases · Lot · Mfg · Interest · Copies · Share</small><span className="ag-grow"/><ChevronDown size={16}/></button>{detailsOpen && <div className="ag-muse-settings"><div className="ag-muse-settings-grid"><label>Phone No.<input value={bill.phone??""} placeholder="Phone No." onChange={e=>set({phone:e.target.value})}/></label><label>Biller’s Name<input value={bill.biller??""} placeholder="BILLER’S NAME" onChange={e=>set({biller:e.target.value})}/></label><label>Bill Date<input type="date" value={bill.date} max={today} onChange={e=>set({date:e.target.value})}/></label><label>Time (IST)<span><input type="time" value={/^\d{2}:\d{2}/.test(bill.time??"")?bill.time:istTime()} onChange={e=>set({time:e.target.value})}/><button type="button" onClick={()=>set({time:istTime()})}>Now IST</button></span></label><label>Interest<span><input type="number" min="0" value={bill.interest||""} placeholder="0" onChange={e=>set({interest:Math.max(0,num(e.target.value))})}/><select value={bill.interestKind||"NONE"} onChange={e=>set({interestKind:e.target.value})}><option>NONE</option><option>₹</option><option>%</option></select></span></label><label>No. of copies<select value={bill.copies||"Original"} onChange={e=>set({copies:e.target.value})}><option>Original</option><option>Duplicate</option><option>Triplicate</option><option>Original + Duplicate</option></select></label><label>GST (Optional)<button type="button" className="ag-muse-toggle" aria-pressed={gstEnabled} onClick={()=>set({gstEnabled:!gstEnabled,...(gstEnabled?{priceMode:"with" as const}:{})})}>{gstEnabled?"● On — GST bill":"○ Off — No GST"}</button></label><label>Round Off<button type="button" className="ag-muse-toggle" aria-pressed={bill.roundOffOn!==false} onClick={()=>set({roundOffOn:bill.roundOffOn===false})}>{bill.roundOffOn!==false?`● On (${roundOff.toFixed(2)})`:"○ Off"}</button></label><label>Payment mode<select value={currentMode} onChange={e=>selectMode(e.target.value)}>{[...new Set([...PAY_MODES,"Credit","Split"])].map(mode=><option key={mode}>{mode}</option>)}</select></label><label>Sale type<select value={bill.saleType} onChange={e=>set({saleType:e.target.value})}><option>Retail</option><option>Wholesale</option></select></label><label>Place of supply<select value={bill.place} onChange={e=>set({place:e.target.value})}>{[...new Set([homeState,...STATES])].map(state=><option key={state}>{state}</option>)}</select></label></div><div className="ag-muse-settings-actions"><label className="ag-btn ag-btn-outline"><ImagePlus size={15}/> {bill.imageName||"Add Image"}<input type="file" accept="image/*" hidden onChange={e=>set({imageName:e.target.files?.[0]?.name??""})}/></label><div className="ag-bl-sharewrap"><button className="ag-btn ag-btn-outline" onClick={()=>setShareOpen(!shareOpen)}>WhatsApp bill <ChevronDown size={14}/></button>{shareOpen && <div className="ag-bl-sharemenu"><a href={`https://wa.me/${text(bill.phone||party?.phone).replace(/\D/g,"")}?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer">WhatsApp message</a><button type="button" onClick={()=>{void navigator.clipboard?.writeText(shareText);notify("Bill summary copied");setShareOpen(false)}}>Copy summary</button></div>}</div><span className="ag-grow"/><button className="ag-btn ag-btn-outline" onClick={()=>setMoreOpen(!moreOpen)}>Grid fields (Cases, Lot, Mfg…)</button></div>{moreOpen && <div className="ag-muse-grid-options">{([["cases","Cases"],["lot","Lot"],["expiry","Expiry"],["mfg","Mfg."],["unit","Unit"],["tax","Tax"],["category","Category"],["code","Item code"],["description","Description"],["hsn","HSN"],["stock","Stock"],["purchaseRate","Purchase rate"]] as const).map(([key,label])=><label key={key}><input type="checkbox" checked={Boolean(extra[key])} onChange={e=>set({extraCols:{...extra,[key]:e.target.checked}})}/>{label}</label>)}</div>}</div>}</section>}
       {!gInvoice && <div className="ag-muse-page-foot"><span>{check()||"Ready to save · Stock updates when bill is saved"}</span><b>Items: {items.length} | Farmer: {walkIn?"—":bill.customer} | Total: {money(total)}</b></div>}
 
-      {bill.date < today && items.length > 0 && !bill.held && (
+      {!editingRow && bill.date < today && items.length > 0 && !bill.held && (
         <p className="ag-form-alert" role="alert">
           Old draft from {date(bill.date)} — check items before saving.{" "}
           <button type="button" className="ag-link" onClick={() => set({ date: today, time: istTime() })}>Use today {date(today)}</button>{" "}
