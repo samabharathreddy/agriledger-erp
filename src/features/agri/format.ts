@@ -85,7 +85,10 @@ export const totalsOf = (row: Record<string, unknown>): Totals => {
   const taxable = lines.reduce((sum, line) => sum + lineTaxable(line), 0);
   const tax = lines.reduce((sum, line) => sum + lineTax(line), 0);
   // The tiny nudge stops a total such as 266.4999999 (really 266.50) rounding the wrong way.
-  const total = Math.round(taxable + tax - num(row.discount) + num(row.freight) + 1e-6);
+  const raw = taxable + tax - num(row.discount) + num(row.freight) + (row.interestIncluded === true ? num(row.interest) : 0);
+  // New counter bills explicitly persist their rounding and interest choices.
+  // Preserve historical totals for records created before the flag existed.
+  const total = row.interestIncluded === true && row.roundOffOn === false ? Math.round((raw + 1e-6) * 100) / 100 : Math.round(raw + 1e-6);
   return { taxable, tax, total };
 };
 
