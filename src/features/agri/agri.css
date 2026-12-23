@@ -6432,3 +6432,75 @@ header.ag-sales-head-d4 .ag-d4-datetime::after,header.ag-sales-head-d4 .ag-d4-da
 .ag-sales-grid-card .ag-sales-grid .ag-village-pin svg circle{fill:#fff!important;stroke:#fff!important;}
 .ag-sales-grid-card .ag-sales-grid .ag-pay-pill.ag-pay-upi{background:#fff!important;border:1px solid #deded7!important;padding:5px 10px!important;min-height:38px!important;border-radius:10px!important;}
 .ag-sales-grid-card .ag-sales-grid .ag-upi-official-logo{display:block!important;width:70px!important;height:auto!important;aspect-ratio:537/205!important;object-fit:contain!important;max-width:100%!important;flex:none!important;}
+
+/* Desktop invoice density: more visible bills, with unchanged action hit targets. */
+@media (min-width: 851px) {
+  .ag-sales-overview.ag-sales-filterbar-ref {
+    padding: 9px 12px!important;
+    border-radius: 12px 12px 0 0!important;
+  }
+  .ag-sales-overview.ag-sales-filterbar-ref .ag-status-tabs button {
+    height: 38px!important; min-height: 38px!important;
+  }
+  .ag-sales-overview.ag-sales-filterbar-ref .ag-theme-dropdown {
+    height: 38px!important; min-height: 38px!important;
+  }
+  .ag-sales-overview.ag-sales-filterbar-ref .ag-ref-grid-toolbar {
+    margin-top: 8px!important; gap: 8px!important;
+  }
+  .ag-sales-overview.ag-sales-filterbar-ref .ag-ref-grid-toolbar .ag-grid-search,
+  .ag-sales-overview.ag-sales-filterbar-ref .ag-ref-grid-toolbar .ag-small-cal-btn,
+  .ag-sales-overview.ag-sales-filterbar-ref .ag-ref-grid-toolbar .ag-ref-filters,
+  .ag-sales-overview.ag-sales-filterbar-ref .ag-ref-grid-toolbar .ag-modes-btn,
+  .ag-sales-overview.ag-sales-filterbar-ref .ag-ref-grid-toolbar .ag-apple-settings {
+    height: 42px!important; min-height: 42px!important;
+    border-radius: 11px!important; font-size: 14px!important;
+  }
+  .ag-sales-overview.ag-sales-filterbar-ref .ag-grid-search input { font-size: 14px!important; }
+  .ag-sales-grid-card .ag-sales-grid thead th {
+    height: 46px!important; padding: 7px 7px!important; font-size: 12px!important;
+  }
+  .ag-sales-grid-card .ag-sales-grid tbody tr,
+  .ag-sales-grid-card .ag-sales-grid tbody td { height: 60px!important; }
+  .ag-sales-grid-card .ag-sales-grid tbody td {
+    box-sizing: border-box!important; padding: 5px 7px!important;
+    font-size: 14px!important; line-height: 1.2!important;
+  }
+  .ag-sales-grid-card .ag-sales-grid td.ag-cell-actions { padding: 5px 9px!important; }
+  .ag-sales-grid-card .ag-sales-grid .ag-id { font-size: 15px!important; line-height: 1.25!important; }
+  .ag-sales-grid-card .ag-sales-grid .ag-farmer-avatar {
+    width: 34px!important; height: 34px!important; font-size: 13px!important;
+  }
+  .ag-sales-grid-card .ag-sales-grid .ag-farmer-cell { gap: 7px!important; }
+  .ag-sales-grid-card .ag-sales-grid .ag-farmer-cell b { font-size: 14px!important; line-height: 1.2!important; }
+  .ag-sales-grid-card .ag-sales-grid .ag-farmer-cell small { font-size: 12px!important; }
+  .ag-sales-grid-card .ag-sales-grid .ag-village,
+  .ag-sales-grid-card .ag-sales-grid td.ag-cell-date { font-size: 13px!important; }
+  .ag-sales-grid-card .ag-sales-grid .ag-pay-pill {
+    padding: 5px 8px!important; min-height: 29px!important; font-size: 13px!important;
+  }
+  .ag-sales-grid-card .ag-sales-grid .ag-pay-pill.ag-pay-upi {
+    padding: 3px 8px!important; min-height: 33px!important;
+  }
+  .ag-sales-grid-card .ag-sales-grid .ag-status-pill {
+    min-height: 26px!important; padding: 5px 7px!important; gap: 5px!important; font-size: 12.5px!important;
+  }
+  .ag-sales-grid-card .ag-sales-grid td.ag-cell-amount b,
+  .ag-sales-grid-card .ag-sales-grid td.ag-cell-balance .ag-num { font-size: 14px!important; }
+  .ag-sales-grid-card .ag-sales-grid .ag-invoice-cancelled em {
+    padding: 3px 5px!important; font-size: 10px!important;
+  }
+  .ag-sales-grid-card .ag-grid-foot {
+    min-height: 58px!important; padding: 7px 12px!important;
+    gap: 8px!important; font-size: 13px!important; box-sizing: border-box!important;
+  }
+  .ag-sales-grid-card .ag-grid-pages button {
+    min-width: 34px!important; height: 35px!important; border-radius: 8px!important; font-size: 13px!important;
+  }
+  .ag-sales-grid-card .ag-per-page { font-size: 13px!important; gap: 7px!important; }
+  .ag-sales-grid-card .ag-per-page-segments { padding: 3px!important; border-radius: 9px!important; }
+  .ag-sales-grid-card .ag-per-page-segments button {
+    min-width: 36px!important; height: 32px!important; padding: 0 8px!important;
+    border-radius: 7px!important; font-size: 13px!important;
+  }
+}
