@@ -29,14 +29,15 @@ class Page{
 export function invoicePdf(row:Row,store:Store):Blob|null {
   const shop=(store.shop??[])[0]??{} as Row, buyer=(store.customers??[]).find(c=>c.name===row.customer);
   const items=linesOf(row), product=(name:string)=>(store.products??[]).find(p=>p.name===name);
+  const batchFor=(line:ReturnType<typeof linesOf>[number])=>(store.batches??[]).find(b=>b.product===line.product&&b.batchNo===line.batch);
   const shopName=text(shop.shopName||shop.name)||"Shop";
   const address=[shop.address,shop.town,shop.district,shop.state,shop.pin].map(text).filter(Boolean).join(", ");
   const buyerAddress=[buyer?.village,buyer?.taluka,buyer?.district,buyer?.state].map(text).filter(Boolean).join(", ");
   const licence=(key:string,word:string)=>text(shop[key])||text((store.licences??[]).find(r=>text(r.name).toLowerCase().includes(word.toLowerCase()))?.number);
   const licences=[["FERTILIZER LICENCE No.",licence("fertilizerLicence","fertilizer")],["INSECTICIDE LICENCE No.",licence("insecticideLicence","insecticide")],["SEED LICENCE No.",licence("seedLicence","seed")]];
   const buyerName=text(row.billTo||row.customer);
-  const allText=[shopName,address,shop.phone,shop.email,shop.owner,shop.gstin,shop.terms,shop.bankName,shop.bankBranch,shop.accountNo,shop.ifsc,buyerName,buyerAddress,buyer?.gstin,buyer?.phone,row.phone,row.no,row.saleType,row.placeOfSupply,row.payMode,row.notes,...licences.map(x=>x[1]),...items.flatMap(l=>[l.product,l.company,l.batch,l.unit,product(l.product)?.brand,product(l.product)?.hsn,product(l.product)?.unit])];
-  if(!couldPrint(allText))return null;
+  const allText=[shopName,address,shop.phone,shop.email,shop.owner,shop.gstin,shop.terms,shop.bankName,shop.bankBranch,shop.accountNo,shop.ifsc,buyerName,buyerAddress,buyer?.gstin,buyer?.phone,row.phone,row.no,row.saleType,row.placeOfSupply||row.place||buyer?.state,row.payMode,row.notes,...licences.map(x=>x[1]),...items.flatMap(l=>[l.product,l.company,l.batch,l.unit,product(l.product)?.brand,product(l.product)?.hsn,product(l.product)?.unit])];
+  if(row.billKind==="g-invoice"||!couldPrint(allText))return null;
   const totals=totalsOf(row), unpaid=dueOf(row), cancelled=row.status==="Cancelled";
   const prev=row.previousBalance!=null?num(row.previousBalance):Math.max(0,num(buyer?.balance)-unpaid);
   const colW=[20,118,62,45,44,54,39,27,58,WIDTH-467];
@@ -55,7 +56,7 @@ export function invoicePdf(row:Row,store:Store):Blob|null {
     if(shop.email){p.txt("Email: "+text(shop.email),M+13,yy,9);yy+=12;}
     if(shop.gstin){p.txt("GSTIN: "+text(shop.gstin),M+13,yy,9);yy+=12;}
     licences.filter(x=>x[1]).forEach(([label,value])=>{p.txt(`${label}: ${value}`,M+13,yy,8.3,true);yy+=11;});
-    const data=[["Invoice No.:",text(row.no)],["Date:",isoDate(row.date)],["Time:",clockTime(row.time)||"-"],["Sale type:",text(row.saleType)||"-"],["Place of supply:",text(row.placeOfSupply)||"-"]];
+    const data=[["Invoice No.:",text(row.no)],["Date:",isoDate(row.date)],["Time:",clockTime(row.time)||"-"],["Sale type:",text(row.saleType)||"-"],["Place of supply:",text(row.placeOfSupply||row.place||buyer?.state)||"-"]];
     data.forEach(([label,value],i)=>{p.txt(label,split+11,y+22+i*16,9);p.txt(value,R-11,y+22+i*16,9,i<3,"right");});
     y+=topH;const partyH=81;p.rect(M,y,WIDTH,partyH);p.txt("Bill To:",M+12,y+15,9);p.txt(buyerName.toUpperCase(),M+12,y+30,12,true);
     let py=y+43;py+=p.block(buyerAddress,M+12,py,WIDTH-24,9,false,2);
@@ -63,7 +64,7 @@ export function invoicePdf(row:Row,store:Store):Blob|null {
     return y+partyH+8;
   }
   function tableHead(p:Page,y:number){p.rect(M,y,WIDTH,24,.94);for(let i=1;i<starts.length-1;i++)p.line(starts[i],y,starts[i],y+24);headers.forEach((title,i)=>p.txt(title,starts[i]+3,y+12,i===3||i===4?6.9:7.3,true));return y+24;}
-  function itemRow(p:Page,y:number,l:ReturnType<typeof linesOf>[number],i:number){const prod=product(l.product);const itemLines=wrap(l.product,colW[1]-8,8.8,true);const extra=`HSN ${text(prod?.hsn)||"-"} GST ${num(l.gst)}%`;const brandLines=wrap(l.company||prod?.brand,colW[2]-7,8.3);const batchLines=wrap(l.batch,colW[5]-5,7.7);const ht=Math.max(32,itemLines.length*11+15,brandLines.length*11+8,batchLines.length*11+8);p.rect(M,y,WIDTH,ht);for(let c=1;c<starts.length-1;c++)p.line(starts[c],y,starts[c],y+ht);p.txt(String(i+1),M+4,y+15,8.3);itemLines.forEach((line,j)=>p.txt(line,starts[1]+4,y+14+j*11,8.8,true));p.txt(extra,starts[1]+4,y+14+itemLines.length*11,7,false,"left",.35);brandLines.forEach((line,j)=>p.txt(line,starts[2]+4,y+14+j*11,8.3));p.txt(monthYear(l.mfg),starts[3]+3,y+14,8.1);p.txt(monthYear(l.expiry),starts[4]+3,y+14,8.1);batchLines.forEach((line,j)=>p.txt(line,starts[5]+3,y+14+j*11,7.7));p.txt(String(num(l.qty)),starts[7]-4,y+14,8.3,false,"right");p.txt(l.unit||prod?.unit,starts[7]+3,y+14,8.1);p.txt(rs(num(l.qty)?(lineTaxable(l)+lineTax(l))/num(l.qty):0),starts[9]-3,y+14,8.1,false,"right");p.txt(rs(lineTaxable(l)+lineTax(l)),R-4,y+14,8.2,true,"right");return y+ht;}
+  function itemRow(p:Page,y:number,l:ReturnType<typeof linesOf>[number],i:number){const prod=product(l.product),batch=batchFor(l);const itemLines=wrap(l.product,colW[1]-8,8.8,true);const extra=`HSN ${text((l as unknown as Row).hsn||prod?.hsn)||"-"} GST ${num(l.gst)}%`;const brandLines=wrap(l.company||prod?.brand||batch?.company,colW[2]-7,8.3);const batchLines=wrap(l.batch,colW[5]-5,7.7);const ht=Math.max(32,itemLines.length*11+15,brandLines.length*11+8,batchLines.length*11+8);p.rect(M,y,WIDTH,ht);for(let c=1;c<starts.length-1;c++)p.line(starts[c],y,starts[c],y+ht);p.txt(String(i+1),M+4,y+15,8.3);itemLines.forEach((line,j)=>p.txt(line,starts[1]+4,y+14+j*11,8.8,true));p.txt(extra,starts[1]+4,y+14+itemLines.length*11,7,false,"left",.35);brandLines.forEach((line,j)=>p.txt(line,starts[2]+4,y+14+j*11,8.3));p.txt(monthYear(l.mfg||batch?.mfgDate),starts[3]+3,y+14,8.1);p.txt(monthYear(l.expiry||batch?.expiryDate),starts[4]+3,y+14,8.1);batchLines.forEach((line,j)=>p.txt(line,starts[5]+3,y+14+j*11,7.7));p.txt(String(num(l.qty)),starts[7]-4,y+14,8.3,false,"right");p.txt(l.unit||prod?.unit||batch?.unit,starts[7]+3,y+14,8.1);p.txt(rs(num(l.qty)?(lineTaxable(l)+lineTax(l))/num(l.qty):0),starts[9]-3,y+14,8.1,false,"right");p.txt(rs(lineTaxable(l)+lineTax(l)),R-4,y+14,8.2,true,"right");return y+ht;}
   function summary(p:Page,y:number){const mid=M+WIDTH*.555;const terms=text(shop.terms);const sumFields:[string,string,boolean?][]=[["Sub Total",rs(totals.taxable+totals.tax)],...(num(row.discount)?[["Discount",rs(-num(row.discount))] as [string,string]]:[]),...(num(row.freight)?[["Transport / Delivery",rs(row.freight)] as [string,string]]:[]),...(row.interestIncluded===true&&num(row.interest)?[["Interest",rs(row.interest)] as [string,string]]:[]),["Previous amount",rs(prev)],["Current bill amount (Total)",rs(totals.total),true],["Total amount",rs(prev+totals.total),true]];
     const words=wrap(inWords(totals.total),R-mid-105,8);const wordsH=Math.max(30,words.length*10+10);const ht=sumFields.length*18+wordsH+3*18;
     p.rect(M,y,WIDTH,ht);p.line(mid,y,mid,y+ht);
