@@ -12,6 +12,7 @@ import { Empty, Modal, Pill, RowMenu } from "./ui";
 import { actionsFor } from "./actions";
 import officialUpiLogo from "./upi-official.svg";
 import "./muse-counter.css";
+import { MuseSelect } from "./muse-controls";
 import { invoicePdf, openInvoicePdf } from "./invoice-pdf";
 
 interface PageProps extends ScreenProps {
@@ -155,7 +156,7 @@ export function SalesInvoices(props: PageProps) {
   const [collectNote, setCollectNote] = useState("");
   const [collectRef, setCollectRef] = useState("");
   const savingReceipt = useRef(false);
-  const [artHeader, setArtHeader] = useState(()=>{try{return localStorage.getItem("agri-sales-art-header")==="true"}catch{return false}});
+  const [artHeader, setArtHeader] = useState(()=>{try{return localStorage.getItem("agri-sales-art-header-v2")!=="false"}catch{return true}});
   const [query, setQuery] = useState(text(props.prefill?.query));
   const [columns, setColumns] = useState<InvoiceColumn[]>(() => {
     if (typeof window === "undefined") return DEFAULT_INVOICE_COLUMNS;
@@ -217,7 +218,7 @@ export function SalesInvoices(props: PageProps) {
   const [viewOpen, setViewOpen] = useState(false);
   const [villageFilter, setVillageFilter] = useState("All");
   const closeSalesDropdowns = (except = "") => { if(except!=="calendar")setCalendarOpen(false); if(except!=="modes")setModesOpen(false); if(except!=="filters")setFiltersOpen(false); if(except!=="settings")setGridSettings(false); if(except!=="season")setSeasonOpen(false); if(except!=="view")setViewOpen(false); };
-  useEffect(()=>{ const down=(e:MouseEvent)=>{ const t=e.target as HTMLElement; if(!t.closest(".ag-small-cal-wrap,.ag-modes-wrap,.ag-filters-wrap,.ag-grid-settings-wrap,.ag-dd-menu,.ag-season-wrap,.ag-view-wrap")) closeSalesDropdowns(); }; const esc=(e:KeyboardEvent)=>{ if(e.key==="Escape") closeSalesDropdowns(); }; document.addEventListener("mousedown",down); document.addEventListener("keydown",esc); return ()=>{document.removeEventListener("mousedown",down);document.removeEventListener("keydown",esc);}; },[]);
+  useEffect(()=>{ const down=(e:MouseEvent)=>{ const t=e.target as HTMLElement; if(!t.closest(".ag-small-cal-wrap,.ag-modes-wrap,.ag-filters-wrap,.ag-grid-settings-wrap,.ag-dd-menu,.ag-season-wrap,.ag-view-wrap,.ag-muse-pop")) closeSalesDropdowns(); }; const esc=(e:KeyboardEvent)=>{ if(e.key==="Escape"&&!document.querySelector(".ag-muse-pop")) closeSalesDropdowns(); }; document.addEventListener("mousedown",down); document.addEventListener("keydown",esc); return ()=>{document.removeEventListener("mousedown",down);document.removeEventListener("keydown",esc);}; },[]);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(t); }, []);
   useEffect(()=>{ const key=(e:KeyboardEvent)=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){ e.preventDefault(); document.getElementById("ag-sales-search")?.focus(); } }; document.addEventListener("keydown",key); return ()=>document.removeEventListener("keydown",key); },[]);
@@ -352,7 +353,7 @@ export function SalesInvoices(props: PageProps) {
       {viewOpen && (
         <span className="ag-view-panel" role="listbox" aria-label="Sales view">
           <span className="ag-view-head">SALES VIEW</span>
-          <button type="button" className="ag-view-opt" onClick={()=>{setArtHeader(!artHeader);try{localStorage.setItem("agri-sales-art-header",String(!artHeader))}catch{}setViewOpen(false)}}><span className="ag-view-ic"><Palette size={20}/></span><span className="ag-view-text"><b>{artHeader?"Muse header":"Artwork header"}</b><small>Switch header style</small></span></button>
+          <button type="button" className="ag-view-opt" onClick={()=>{setArtHeader(!artHeader);try{localStorage.setItem("agri-sales-art-header-v2",String(!artHeader))}catch{}setViewOpen(false)}}><span className="ag-view-ic"><Palette size={20}/></span><span className="ag-view-text"><b>{artHeader?"Muse header":"Artwork header"}</b><small>Switch header style</small></span></button>
           {INVOICE_THEMES.map((t) => (
             <button key={t.value} type="button" role="option" aria-selected={theme === t.value}
               className={`ag-view-opt${theme === t.value ? " ag-on" : ""}`}
@@ -655,8 +656,8 @@ export function SalesInvoices(props: PageProps) {
           <header>
             <button type="button" aria-label="Previous year" onClick={() => shiftMonth(-12)}>«</button>
             <button type="button" aria-label="Previous month" onClick={() => shiftMonth(-1)}>‹</button>
-            <select aria-label="Month" value={calMonth.slice(5)} onChange={e=>setCalMonth(`${calMonth.slice(0,4)}-${e.target.value}`)}>{["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"].map((m,i)=><option key={m} value={String(i+1).padStart(2,"0")}>{m}</option>)}</select>
-            <select aria-label="Year" value={calMonth.slice(0,4)} onChange={e=>setCalMonth(`${e.target.value}-${calMonth.slice(5)}`)}>{Array.from({length:Math.max(latestYear,Number(calMonth.slice(0,4))) - Math.min(earliestYear - 1,Number(calMonth.slice(0,4))) + 1},(_,i)=>Math.min(earliestYear - 1,Number(calMonth.slice(0,4)))+i).map(y=><option key={y}>{y}</option>)}</select>
+            <MuseSelect label="Month" title="MONTH" compact value={calMonth.slice(5)} options={["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"].map((m,i)=>({label:m,value:String(i+1).padStart(2,"0")}))} onChange={v=>setCalMonth(`${calMonth.slice(0,4)}-${v}`)} width={180}/>
+            <MuseSelect label="Year" title="YEAR" compact value={calMonth.slice(0,4)} options={Array.from({length:Math.max(latestYear,Number(calMonth.slice(0,4)))-Math.min(earliestYear-1,Number(calMonth.slice(0,4)))+1},(_,i)=>String(Math.min(earliestYear-1,Number(calMonth.slice(0,4)))+i))} onChange={v=>setCalMonth(`${v}-${calMonth.slice(5)}`)} width={180}/>
             <button type="button" aria-label="Next month" onClick={() => shiftMonth(1)}>›</button>
             <button type="button" aria-label="Next year" onClick={() => shiftMonth(12)}>»</button>
           </header>
@@ -859,9 +860,9 @@ export function SalesInvoices(props: PageProps) {
           <button type="button" className="ag-ref-filters" aria-expanded={filtersOpen} onClick={()=>{closeSalesDropdowns("filters");setFiltersOpen(v=>!v);}}><Filter size={17} /> Filters {[saleType,villageFilter].filter(v=>v!=="All").length>0 && <b className="ag-filters-badge">{[saleType,villageFilter].filter(v=>v!=="All").length}</b>} <ChevronDown size={15} /></button>
           {filtersOpen && <span className="ag-filters-panel" role="dialog" aria-label="Filters">
             <span className="ag-filters-cols">
-              <label>SALE TYPE<select aria-label="Sale type" value={saleType} onChange={e=>setSaleType(e.target.value)}><option value="All">Retail and wholesale</option><option>Retail</option><option>Wholesale</option></select></label>
-              <label>VILLAGE<select aria-label="Village" value={villageFilter} onChange={e=>setVillageFilter(e.target.value)}><option value="All">All villages</option>{[...new Set(all.map(r=>text(customerOfEarly(r)?.village)).filter(Boolean))].sort().map(v=><option key={v}>{v}</option>)}<option value="__none">No village</option></select></label>
-              <label>SORT<select aria-label="Sort" value={`${sort.key}:${sort.dir}`} onChange={e=>{const [k,d]=e.target.value.split(":");setSort({key:k as InvoiceColumn,dir:Number(d) as 1|-1});}}><option value="date:-1">Newest first</option><option value="date:1">Oldest first</option><option value="amount:-1">Amount high</option><option value="balance:-1">Balance high</option></select></label>
+              <label>SALE TYPE<MuseSelect label="Sale type" value={saleType} options={[{value:"All",label:"Retail and wholesale"},"Retail","Wholesale"]} onChange={setSaleType}/></label>
+              <label>VILLAGE<MuseSelect label="Village" value={villageFilter} options={[{value:"All",label:"All villages"},...[...new Set(all.map(r=>text(customerOfEarly(r)?.village)).filter(Boolean))].sort(),{value:"__none",label:"No village"}]} onChange={setVillageFilter}/></label>
+              <label>SORT<MuseSelect label="Sort" value={`${sort.key}:${sort.dir}`} options={[{value:"date:-1",label:"Newest first"},{value:"date:1",label:"Oldest first"},{value:"amount:-1",label:"Amount high"},{value:"balance:-1",label:"Balance high"}]} onChange={v=>{const [k,d]=v.split(":");setSort({key:k as InvoiceColumn,dir:Number(d) as 1|-1});}}/></label>
             </span>
             <b className="ag-aging-title">Balance aging <em>tap a bucket to filter</em></b>
             <span className="ag-aging-row">{[[0,7],[8,30],[31,60],[61,9999]].map(([a,b],i)=>{const list=rows.filter(r=>dueOf(r)>0&&daysUntil(today,text(r.date))>=a&&daysUntil(today,text(r.date))<=b);return <button key={i} type="button" className={`ag-aging-${i}`} onClick={()=>setStatus("Credit")}><small>{b>9000?"60+ days":`${a}–${b} days`}</small><b>{money(sum(list,dueOf))}</b><em>{list.length} bills</em></button>})}</span>
