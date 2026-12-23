@@ -626,6 +626,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     <div className={`ag-sb ag-bl ag-bl-theme-${saleTheme} ag-bl-kisan ${gInvoice ? "" : "ag-muse-sale"}`}>
       {/* ---------- Open bills ---------- */}
       <div className="ag-bl-tabs" role="tablist" aria-label="Open bills">
+        <div className={gInvoice?"ag-bl-top-legacy":"ag-muse-tab-left"}>
         {bills.filter(entry => gInvoice || !entry.held).map((entry, index) => (
           <div key={entry.id} className={`ag-bl-tab ${entry.id === bill.id ? "ag-on" : ""}`}>
             <button role="tab" aria-selected={entry.id === bill.id} onClick={() => { write(bills.map((e)=>e.id===entry.id?{...e,held:false}:e)); setActiveId(entry.id); setError(""); }}>
@@ -642,7 +643,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           <Plus size={16} /> New bill {gInvoice && <kbd>F4</kbd>}
         </button>
         {!gInvoice && <><button className="ag-bl-tab-new" onClick={holdBill}><PauseCircle size={15}/> Hold bill</button><div className="ag-muse-held"><button className="ag-bl-tab-new" onClick={() => setHeldOpen(!heldOpen)}><Clock3 size={15}/> Held bills ({bills.filter(e=>e.held).length}) <ChevronDown size={14}/></button>{heldOpen && <div className="ag-muse-held-menu">{bills.filter(e=>e.held).map(e=><button key={e.id} onClick={()=>{write(bills.map(x=>x.id===e.id?{...x,held:false}:x));setActiveId(e.id);setHeldOpen(false)}}>{e.customer} · {money(tabTotal(e))}</button>)}{!bills.some(e=>e.held) && <span>No held bills</span>}</div>}</div></>}
-        <span className="ag-grow" />
+        </div>
+        {gInvoice&&<span className="ag-grow" />}
+        <div className={gInvoice?"ag-bl-top-legacy":"ag-muse-tab-right"}>
         {gInvoice?<label className="ag-bl-theme-pick">Theme<select aria-label="Sale Bill theme" value={saleTheme} onChange={e=>setSaleTheme(e.target.value as SaleTheme)}>{SALE_THEMES.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>:<div className="ag-muse-theme"><MuseSelect label="Sale Bill theme" title="SALE THEME" value={saleTheme} options={SALE_THEMES.map(t=>({value:t.id,label:t.name}))} icon={<Palette size={16} color="#885dcc"/>} onChange={v=>setSaleTheme(v as SaleTheme)} width={250}/></div>}
         <span className="ag-bl-today">
           {!gInvoice&&<i className="ag-muse-live-dot"/>} Today <b>{todays.length}</b> {todays.length === 1 ? "invoice" : "invoices"} <b>{money(todays.reduce((s, row) => s + totalsOf(row).total, 0))}</b>
@@ -650,6 +653,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         <button className="ag-link" onClick={() => go("sales-invoices")}>
           {!gInvoice&&<FileText size={15} className="ag-muse-saved-icon"/>} Saved invoices
         </button>
+        </div>
       </div>
 
       {editingRow && <div className="ag-muse-edit-banner"><span className="ag-muse-icon blue"><NotebookText size={17}/></span><div><b>Editing invoice {text(editingRow.no)}</b><small>Same invoice number and existing payments stay. Every change is saved in View History.</small></div><button type="button" onClick={()=>go("sales-invoices",false,{query:text(editingRow.no)})}>‹ Sales Invoices</button></div>}
@@ -784,7 +788,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             )}
           </div>
 
-          {!gInvoice && <div className="ag-muse-invoice"><h2><span className="ag-muse-icon purple"><NotebookText size={17}/></span> Invoice Details <span className="ag-grow"/><small>{present.length ? present.map(k=>SERIES[k]).join("/")+" · "+present.join(" + ") : "Select product"}</small></h2><label>Invoice number</label><div className="ag-muse-number">{parts.length ? parts.map(part=><b key={part.no}>{part.no}</b>) : <><b>{seasonBaseOf(bill.date)}</b>{["F","P","S"].map(letter=><b key={letter} className={"ag-series-"+letter}>{previewNo(letter)}</b>)}</>}</div><div className="ag-muse-invoice-pair"><label>Bill Date<MuseDatePicker label="Bill date" value={bill.date} max={today} onChange={v=>set({date:v})}/></label><label>Sales Person<input value={bill.biller??""} placeholder="Sales person" onChange={e=>set({biller:e.target.value})}/></label></div><label>Payment Type</label><div className="ag-muse-mode-top">{modes.map(([mode])=><button type="button" key={mode} aria-pressed={currentMode===mode} className={currentMode===mode?"ag-on":""} onClick={()=>selectMode(mode)}>{modeIcon(mode)} {mode==="Credit"?"Credit (Udhar)":mode==="UPI"?"":mode}</button>)}</div></div>}
+          {!gInvoice && <div className="ag-muse-invoice"><h2><span className="ag-muse-icon purple"><NotebookText size={17}/></span> Invoice Details <span className="ag-grow"/><small title={present.length?present.map(k=>SERIES[k]).join(" · "):"Select product"}>{present.length ? present.join(" / ") : "Select product"}</small></h2><label>Invoice number</label><div className="ag-muse-number">{parts.length ? parts.map(part=><b key={part.no}>{part.no}</b>) : <><b>{seasonBaseOf(bill.date)}</b>{["F","P","S"].map(letter=><b key={letter} className={"ag-series-"+letter}>{previewNo(letter)}</b>)}</>}</div><div className="ag-muse-invoice-pair"><label>Bill Date<MuseDatePicker label="Bill date" value={bill.date} max={today} onChange={v=>set({date:v})}/></label><label>Sales Person<input value={bill.biller??""} placeholder="Sales person" onChange={e=>set({biller:e.target.value})}/></label></div><label>Payment Type</label><div className="ag-muse-mode-top">{modes.map(([mode])=><button type="button" key={mode} aria-pressed={currentMode===mode} className={currentMode===mode?"ag-on":""} onClick={()=>selectMode(mode)}>{modeIcon(mode)} {mode==="Credit"?"Credit (Udhar)":mode==="UPI"?"":mode}</button>)}</div></div>}
           <dl className="ag-bl-meta">
             <div>
               <dt>Invoice Number</dt>
@@ -901,7 +905,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 <div className="ag-tabs" role="tablist" aria-label="Filter products by category">
                   {[["All","All"],["Fertilizer","Fertilizers"],["Pesticide","Pesticides"],["Seed","Seeds"],["Other","Others"]].map(([value,label]) => (
                     <button type="button" key={value} role="tab" aria-selected={category === value} className={category === value ? "ag-on" : ""} onClick={() => setCategory(value)}>
-                      {label} <em className="ag-bl-catcount">{value === "All" ? products.length : products.filter((x) => x.category === value || (value === "Other" && !["Fertilizer","Pesticide","Seed"].includes(text(x.category)))).length}</em>
+                      {!gInvoice&&(value==="All"?<LayoutGrid size={15}/>:value==="Fertilizer"?<Sprout size={15}/>:value==="Pesticide"?<FlaskConical size={15}/>:value==="Seed"?<Wheat size={15}/>:<Box size={15}/>)} {label} <em className="ag-bl-catcount">{value === "All" ? products.length : products.filter((x) => x.category === value || (value === "Other" && !["Fertilizer","Pesticide","Seed"].includes(text(x.category)))).length}</em>
                     </button>
                   ))}
                   <button className="ag-link" onClick={() => setFinderOpen(false)}>
