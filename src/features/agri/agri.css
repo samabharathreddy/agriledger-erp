@@ -6115,3 +6115,20 @@ tr:not(.ag-print-cancelled) .ag-print-inv{text-decoration:none!important}
 .ag-sales-grid .ag-row-actions{gap:5px!important}
 .ag-sales-grid .ag-row-actions .ag-collect-btn{min-width:84px!important;padding:0 10px!important}
 .ag-sales-grid .ag-row-actions>button:not(.ag-collect-btn),.ag-sales-grid .ag-row-actions .ag-wa-only{width:38px!important;height:38px!important}
+
+/* Actions exact screenshot sizes: 44px tiles, 96x44 Collect, frozen */
+.ag-col-actions{width:256px!important}
+.ag-sales-grid th.ag-th-actions,.ag-sales-grid td.ag-cell-actions{position:sticky!important;right:0!important;z-index:6!important;background:#f7fbf8!important;box-shadow:-12px 0 16px -10px rgb(6 78 59/.38)!important}
+.ag-sales-grid thead th.ag-th-actions{z-index:7!important;background:#e2f4ea!important;text-align:center!important}
+.ag-sales-grid th.ag-th-actions .ag-sort-btn{justify-content:center!important;gap:6px!important;font-size:14px!important;font-weight:900!important;letter-spacing:.05em!important;color:#075e4b!important}
+.ag-sales-grid th.ag-th-actions .ag-sort-btn::before{content:"⌖";font-size:15px;font-weight:900}
+.ag-sales-grid td.ag-cell-actions{padding:8px 10px!important;vertical-align:middle!important}
+.ag-sales-grid tbody tr.ag-row-cancelled td.ag-cell-actions{background:#fff0f0!important}
+.ag-sales-grid .ag-row-actions{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:7px!important;flex-wrap:nowrap!important;min-height:44px!important}
+.ag-sales-grid .ag-row-actions .ag-collect-btn{width:96px!important;min-width:96px!important;height:44px!important;padding:0 12px!important;gap:7px!important;border-radius:11px!important;font-size:15px!important;font-weight:900!important;box-shadow:0 8px 18px rgb(249 93 4/.34),inset 0 1px 0 rgb(255 255 255/.45)!important}
+.ag-sales-grid .ag-row-actions .ag-collect-btn svg{width:20px!important;height:20px!important}
+.ag-sales-grid .ag-row-actions>button:not(.ag-collect-btn),.ag-sales-grid .ag-row-actions .ag-wa-only,.ag-sales-grid .ag-row-actions .ag-row-menu>button{width:44px!important;height:44px!important;min-width:44px!important;flex:none!important;border-radius:11px!important;display:grid!important;place-items:center!important;background:#fff!important;border:1px solid #e3ebe6!important;box-shadow:0 5px 14px rgb(15 60 50/.10)!important;color:#263238!important;cursor:pointer!important}
+.ag-sales-grid .ag-row-actions .ag-wa-only{background:#eafaf0!important;border:1.5px solid #a9e6bf!important}
+.ag-sales-grid .ag-row-actions .ag-wa-only svg{width:24px!important;height:24px!important}
+.ag-sales-grid .ag-row-actions>button:not(.ag-collect-btn) svg,.ag-sales-grid .ag-row-actions .ag-row-menu>button svg{width:21px!important;height:21px!important}
+.ag-sales-grid .ag-row-actions>button:hover,.ag-sales-grid .ag-row-actions .ag-wa-only:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgb(15 60 50/.16)!important}
