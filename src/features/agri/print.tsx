@@ -103,7 +103,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
         copy: text(row.copy),
         igst: Boolean(row.placeOfSupply) && row.placeOfSupply !== text(shopOf(store)?.state),
         meta: [["Sale type", text(row.saleType)], ["Paid by", text(row.payMode)], ["Place of supply", text(row.placeOfSupply)], ["Copy", text(row.copy) || text(row.copies)], ["Biller", text(row.biller)], ["Time", text(row.time)]],
-        adjustments: discount,
+        adjustments: [...discount, ...(num(row.freight) ? [["Transport / Delivery", num(row.freight)] as [string, number]] : [])],
         paid: num(row.paid),
         previousBalance: row.previousBalance != null ? num(row.previousBalance) : Math.max(0, num((store.customers ?? []).find((c) => c.name === row.customer)?.balance) - Math.max(0, totalsOf(row).total - num(row.paid))),
         note: text(row.notes),
