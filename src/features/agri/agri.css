@@ -6385,3 +6385,14 @@ header.ag-sales-head-d4 .ag-d4-datetime::after{right:0!important;bottom:-2.3cqw!
 .ag-sales-grid-card .ag-per-page-segments button.ag-on{background:#073e48!important;color:#fff!important;box-shadow:0 3px 6px #214c5350!important;}
 @media(max-width:1160px){.ag-sales-overview.ag-sales-filterbar-ref .ag-ref-grid-toolbar{grid-template-columns:minmax(180px,1fr) 180px 120px 145px 48px!important;gap:8px!important;}.ag-sales-grid-card .ag-grid-foot{justify-content:flex-start!important}.ag-sales-grid-card .ag-grid-foot>span:last-child{margin-left:auto!important}}
 @media(max-width:850px){.ag-sales-overview.ag-sales-filterbar-ref .ag-ref-grid-toolbar{grid-template-columns:repeat(2,minmax(0,1fr)) 48px!important;}.ag-sales-overview.ag-sales-filterbar-ref .ag-ref-grid-toolbar .ag-grid-search{grid-column:1/-1!important;}.ag-sales-overview.ag-sales-filterbar-ref .ag-ref-grid-toolbar .ag-modes-wrap{grid-column:1/3!important;}.ag-sales-grid-card .ag-grid-foot{gap:9px!important;padding:10px!important;}.ag-sales-grid-card .ag-grid-pages button{min-width:34px!important;height:38px!important;}.ag-sales-grid-card .ag-per-page-segments button{min-width:38px!important;padding:0 5px!important;height:35px!important}.ag-sales-grid-card .ag-grid-foot>span:last-child{margin-left:0!important;white-space:normal!important}}
+
+/* Original user-supplied artwork — no generated background elements. */
+header.ag-page-head.ag-sales-head.ag-sales-head-d4{
+  background:#032e36 url("./sales-header-reference.svg") center center/100% 100% no-repeat!important;
+  background-origin:border-box!important;background-clip:border-box!important;
+  border:0!important;
+  box-shadow:0 16px 35px rgba(6,45,39,.20),0 2px 7px rgba(190,139,63,.12)!important;
+}
+header.ag-sales-head-d4::before{display:none!important;}
+header.ag-sales-head-d4 .ag-d4-datetime::after,header.ag-sales-head-d4 .ag-d4-datetime::before{display:none!important;content:none!important;}
+@media(max-width:900px){header.ag-page-head.ag-sales-head.ag-sales-head-d4{background-size:cover!important;background-position:70% center!important;}}
