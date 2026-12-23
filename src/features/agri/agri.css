@@ -6504,3 +6504,74 @@ header.ag-sales-head-d4 .ag-d4-datetime::after,header.ag-sales-head-d4 .ag-d4-da
     border-radius: 7px!important; font-size: 13px!important;
   }
 }
+
+/* Full-width invoice list with a single vertical scroll surface.
+   The page remains wheel/keyboard-scrollable; only the horizontal table track is shown. */
+@media screen and (min-width: 851px) {
+  .ag-content:has(.ag-page > .ag-sales-grid-card) {
+    width: 100%!important;
+    max-width: 100%!important;
+    scrollbar-width: none!important;
+    -ms-overflow-style: none!important;
+  }
+  .ag-content:has(.ag-page > .ag-sales-grid-card)::-webkit-scrollbar {
+    display: none!important;
+  }
+  .ag-page:has(> .ag-sales-grid-card) {
+    box-sizing: border-box!important;
+    width: 100%!important;
+    max-width: none!important;
+    min-height: 100%!important;
+    padding-inline: 12px!important;
+    padding-bottom: 2px!important;
+  }
+  .ag-page:has(> .ag-sales-grid-card) > .ag-sales-head-d4,
+  .ag-page:has(> .ag-sales-grid-card) > .ag-sales-kpis-ref,
+  .ag-page:has(> .ag-sales-grid-card) > .ag-sales-overview {
+    width: 100%!important;
+    box-sizing: border-box!important;
+  }
+  .ag-page > .ag-sales-grid-card {
+    width: 100%!important;
+    display: flex!important;
+    flex: 1 0 auto!important;
+    flex-direction: column!important;
+    min-width: 0!important;
+    box-sizing: border-box!important;
+    border-radius: 0 0 12px 12px!important;
+    box-shadow: 0 4px 12px rgba(49,51,36,.05)!important;
+  }
+  .ag-page > .ag-sales-grid-card .ag-grid-scroll {
+    flex: 1 0 auto!important;
+    max-height: none!important;
+    min-height: 0!important;
+    overflow-x: auto!important;
+    overflow-y: hidden!important;
+    overscroll-behavior-x: contain!important;
+    overscroll-behavior-y: auto!important;
+    scrollbar-width: thin!important;
+    scrollbar-color: #659393 #eaf1ed!important;
+  }
+  .ag-page > .ag-sales-grid-card .ag-grid-scroll::-webkit-scrollbar {
+    height: 7px!important;
+    width: 0!important;
+  }
+  .ag-page > .ag-sales-grid-card .ag-grid-scroll::-webkit-scrollbar-track {
+    background: #eaf1ed!important;
+    border-radius: 10px!important;
+  }
+  .ag-page > .ag-sales-grid-card .ag-grid-scroll::-webkit-scrollbar-thumb {
+    background: #659393!important;
+    border: 0!important;
+    border-radius: 10px!important;
+  }
+  .ag-page > .ag-sales-grid-card .ag-grid-scroll::-webkit-scrollbar-thumb:hover {
+    background: #32696e!important;
+  }
+  .ag-page > .ag-sales-grid-card .ag-grid-scroll::-webkit-scrollbar-button {
+    display: none!important; width: 0!important; height: 0!important; background: none!important;
+  }
+  .ag-page > .ag-sales-grid-card .ag-grid-foot {
+    flex: 0 0 auto!important;
+  }
+}
