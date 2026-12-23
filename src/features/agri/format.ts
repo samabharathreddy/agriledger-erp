@@ -195,7 +195,7 @@ export const whatsappBillText = (row: Record<string, unknown>, shopName = "", ev
     prev > 0 ? `Previous amount: ${money(prev)}` : "",
     prev > 0 ? `Total amount: *${money(prev + t.total)}*` : "",
     `Paid: ${money(paid)}${text(row.payMode) ? ` (${text(row.payMode)})` : ""}`,
-    due > 0 ? `Balance due: *${money(due)}*` : "Paid in full ✅",
+    row.status === "Cancelled" ? "Cancelled — no payment due" : due > 0 ? `Balance due: *${money(due)}*` : "Paid in full ✅",
     "Thank you 🙏",
   ].filter(Boolean).join("\n");
 };
