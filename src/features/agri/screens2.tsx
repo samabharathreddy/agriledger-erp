@@ -257,11 +257,39 @@ export function SalesInvoices(props: PageProps) {
   const label = period === "All time" ? "All time" : `${dateScopeLabel}, ${date(from)} to ${date(to)}`;
 
 
+  type InvoiceCategory = "F" | "P" | "S" | "Other" | "Unknown";
+  const categoryLabels: Record<InvoiceCategory,string> = { F: "Fertilizer", P: "Pesticide", S: "Seed", Other: "Other", Unknown: "Category not available" };
+  const normalizeCategory = (value: unknown): InvoiceCategory => {
+    const key = text(value).trim().toLowerCase();
+    if (["f","fertilizer","fertilizers","fertiliser","fertilisers"].includes(key)) return "F";
+    if (["p","pesticide","pesticides"].includes(key)) return "P";
+    if (["s","seed","seeds"].includes(key)) return "S";
+    return key === "other" || key === "others" ? "Other" : "Unknown";
+  };
+  const productCategoryByName = useMemo(() => {
+    const map = new Map<string,InvoiceCategory>();
+    for (const product of api.store.products ?? []) {
+      const category = normalizeCategory(product.category);
+      for (const raw of [product.id, product.name]) {
+        const key = text(raw).trim().toLowerCase();
+        if (!key) continue;
+        map.set(key, map.has(key) && map.get(key) !== category ? "Unknown" : category);
+      }
+    }
+    return map;
+  }, [api.store.products]);
+  const invoiceCategories = (row: Row): InvoiceCategory[] => {
+    const codes = linesOf(row).map(line => {
+      const captured = normalizeCategory((line as typeof line & {category?: unknown}).category);
+      return captured !== "Unknown" ? captured : productCategoryByName.get(text(line.product).trim().toLowerCase()) ?? "Unknown";
+    });
+    return (["F","P","S","Other","Unknown"] as InvoiceCategory[]).filter(code => codes.includes(code) || (!codes.length && code === "Unknown"));
+  };
   const normalizeInvoiceNo = (v: unknown) => text(v).toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^(rab|kha|sum)20(\d{2})/, "$1$2");
   const searchedRows = rowsBase.filter(r => status === "All" || r.status === status).filter((r) => {
     const needle = query.trim().toLowerCase();
     const numberNeedle = normalizeInvoiceNo(needle);
-    return !needle || (numberNeedle.length > 0 && normalizeInvoiceNo(r.no).includes(numberNeedle)) || [r.no, r.customer, r.status, r.payMode, customerOfEarly(r)?.village, customerOfEarly(r)?.phone, itemsSummary(r)].some((v) => text(v).toLowerCase().includes(needle));
+    return !needle || (numberNeedle.length > 0 && normalizeInvoiceNo(r.no).includes(numberNeedle)) || [r.no, r.customer, r.status, r.payMode, customerOfEarly(r)?.village, customerOfEarly(r)?.phone, itemsSummary(r), ...invoiceCategories(r).map(code => categoryLabels[code])].some((v) => text(v).toLowerCase().includes(needle));
   });
   const sortValue = (row:Row,key:InvoiceColumn):string|number => {
     switch(key){ case "amount": return totalsOf(row).total; case "paid": return num(row.paid); case "balance": return dueOf(row);
@@ -471,7 +499,15 @@ export function SalesInvoices(props: PageProps) {
     const customer=customerOf(row), due=dueOf(row), totals=totalsOf(row);
     const phone=text(customer?.phone).replace(/\D/g,""); const wa=phone.length===10?`91${phone}`:phone;
     switch(key){
-      case "invoice": return row.status==="Cancelled" ? <span className="ag-id ag-invoice-cancelled"><s>{text(row.no)}</s><em>⦸ CANCELLED</em></span> : <span className="ag-id">{text(row.no)}</span>;
+      case "invoice": {
+        const categories = invoiceCategories(row);
+        return <div className="ag-invoice-ref-cell">
+          {row.status==="Cancelled" ? <span className="ag-id ag-invoice-cancelled"><s>{text(row.no)}</s><em>⦸ CANCELLED</em></span> : <span className="ag-id">{text(row.no)}</span>}
+          <span className="ag-invoice-categories" aria-label={categories.map(code=>categoryLabels[code]).join(", ")}>
+            {categories.map(code => <span key={code} className={`ag-invoice-category ag-invoice-category-${code.toLowerCase()}`} title={categoryLabels[code]}>{code === "Unknown" ? "?" : code}</span>)}
+          </span>
+        </div>;
+      }
       case "products": return <span className="ag-products-cell">{itemsSummary(row)||"—"}</span>;
       case "farmer": return <span className="ag-farmer-cell"><span className={`ag-farmer-avatar ag-av-${avatarTone(text(row.customer))}`}>{initialsOf(text(row.customer))}</span><span className="ag-two"><b>{text(row.customer)}</b><small>{maskedPhone(customer?.phone)}</small></span></span>;
       case "village": return <span className="ag-village"><span className="ag-village-pin"><MapPin size={16} strokeWidth={2.6} fill="currentColor"/></span>{text(customer?.village)||"—"}</span>;
