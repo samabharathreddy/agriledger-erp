@@ -57,8 +57,8 @@ const DEFAULT_INVOICE_COLUMNS: InvoiceColumn[] = ["invoice","farmer","village","
 // re-aligns existing columns — extra fields extend the table and the side
 // scrollbar moves across them.
 const INVOICE_COLUMN_WIDTHS: Record<InvoiceColumn, number> = {
-  invoice:126, products:150, farmer:130, village:124, phone:95, date:86, payment:122,
-  amount:80, paid:78, balance:80, status:82, saleType:80, items:64, gst:78, actions:214,
+  invoice:150, products:150, farmer:165, village:133, phone:95, date:114, payment:143,
+  amount:99, paid:78, balance:108, status:118, saleType:80, items:64, gst:78, actions:246,
 };
 const INVOICE_COLUMNS_KEY = "agriledger-sales-grid-columns";
 const initialsOf = (name:string) => name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase() || "?";
@@ -461,7 +461,7 @@ export function SalesInvoices(props: PageProps) {
             onChange={e=>setChecked(e.target.checked?[...new Set([...checked,...pageRows.map(r=>r.id)])]:checked.filter(id=>!pageRows.some(r=>r.id===id)))}/></th>
           {columns.map(k=>INVOICE_COLUMNS.find(c=>c.key===k)!).filter(Boolean).map(col=>(
             <th key={col.key} draggable={col.key!=="actions"} title={col.key==="actions"?"Actions frozen":"Drag to move column"} onDragStart={e=>{setDragCol(col.key);e.dataTransfer.effectAllowed="move";}} onDragOver={e=>{if(dragCol&&col.key!=="actions")e.preventDefault();}} onDrop={e=>{e.preventDefault(); if(!dragCol||dragCol===col.key||col.key==="actions")return; setColumns(prev=>{const rest=prev.filter(c=>c!=="actions"&&c!==dragCol); const i=rest.indexOf(col.key); rest.splice(i,0,dragCol); return prev.includes("actions")?[...rest,"actions" as InvoiceColumn]:rest;}); setDragCol(null);}} onDragEnd={()=>setDragCol(null)} className={`${col.right?"ag-r ":""}ag-th-${col.key}${dragCol===col.key?" ag-th-dragging":""}`}><button className="ag-sort-btn" onClick={()=>setSort(prev=>({key:col.key,dir:prev.key===col.key?(prev.dir===1?-1:1):1}))}>
-              {col.label}{sort.key===col.key?(sort.dir===1?" ↑":" ↓"):""}</button></th>))}
+              {col.label}{sort.key===col.key?<i className="ag-sort-arrow" aria-hidden="true">{sort.dir===1?"▲":"▼"}</i>:null}</button></th>))}
         </tr></thead>
         <tbody>
           {pageRows.map(row=>(
@@ -475,13 +475,14 @@ export function SalesInvoices(props: PageProps) {
         </tbody></table></div>
       <footer className="ag-grid-foot">
         <span>Showing {visibleRows.length?((safePage-1)*perPage+1):0} to {Math.min(safePage*perPage,visibleRows.length)} of {visibleRows.length} invoices{checked.length?` • ${checked.length} selected`:""}</span>
-        <label className="ag-per-page">Per page <select aria-label="Invoices per page" value={perPage} onChange={e=>setPerPage(Number(e.target.value))}>{[8,15,25,50].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+        
         <span className="ag-grid-pages">
           <button disabled={safePage<=1} onClick={()=>setPage(safePage-1)} aria-label="Previous page"><ChevronLeft size={16}/></button>
-          {Array.from({length:pageCount},(_,i)=>i+1).filter(n=>n===1||n===pageCount||Math.abs(n-safePage)<=1).map((n,i,arr)=>(
+          {Array.from({length:pageCount},(_,i)=>i+1).filter(n=>n===1||n>=pageCount-1||Math.abs(n-safePage)<=1).map((n,i,arr)=>(
             <span key={n}>{i>0&&n-arr[i-1]>1?"…":""}<button className={n===safePage?"ag-on":""} onClick={()=>setPage(n)}>{n}</button></span>))}
           <button disabled={safePage>=pageCount} onClick={()=>setPage(safePage+1)} aria-label="Next page"><ChevronRight size={16}/></button>
         </span>
+        <div className="ag-per-page"><span>Per page</span><span className="ag-per-page-segments" role="group" aria-label="Invoices per page">{[8,15,25,50].map(n=><button type="button" key={n} className={perPage===n?"ag-on":""} aria-pressed={perPage===n} onClick={()=>setPerPage(n)}>{n}</button>)}</span></div>
         <span>Total in view: <b>{money(sum(visibleRows,r=>totalsOf(r).total))}</b> <b className="ag-tone-bad">{money(sum(visibleRows,dueOf))} outstanding</b></span>
       </footer>
     </section>
@@ -506,7 +507,7 @@ export function SalesInvoices(props: PageProps) {
   const smallCalendar = (
     <span className="ag-small-cal-wrap">
       <button type="button" className="ag-small-cal-btn" aria-label="Choose dates" onClick={(e) => { closeSalesDropdowns("calendar"); setCalendarOpen((v) => !v); }}>
-        <CalendarDays size={16} /> {`${date(from)} – ${date(to)}`} <ChevronDown size={14} />
+        <CalendarDays size={16} /> {selectedSeason ? selectedSeason.name.replace("–","-") : period==="All time" ? "All Seasons" : `${date(from)} – ${date(to)}`} <ChevronDown size={14} />
       </button>
       {calendarOpen && (
         <div className="ag-small-cal ag-ref-cal" role="dialog" aria-label="Choose dates">
@@ -697,12 +698,9 @@ export function SalesInvoices(props: PageProps) {
               {value === "All" ? <LayoutDashboard size={19} /> : value === "Paid" ? <CheckCheck size={20} /> : value === "Partial" ? <Split size={19} /> : value === "Credit" ? <Timer size={19} /> : <CircleX size={20} />}{value} <b>{statusCount(value)}</b></button>))}
         </div>
         {themeToggle}
-        <span className="ag-grid-settings-wrap">
-          <button className="ag-grid-settings-btn ag-apple-settings" aria-label="Grid settings" title="Settings — add / remove fields" onClick={()=>{closeSalesDropdowns("settings");setGridSettings(v=>!v);}}><Settings size={20}/></button>
-          {gridSettingsPanel}
-        </span>
+        
       </div>
-      <div className="ag-ref-filter-row">
+      <div className="ag-ref-filter-row ag-ref-grid-toolbar">
         <label className="ag-grid-search"><Search size={17}/><input id="ag-sales-search" aria-label="Search sales invoices" placeholder="Search farmer, village or invoice no..." value={query} onChange={e=>setQuery(e.target.value)}/><kbd>⌘K</kbd></label>
         {smallCalendar}
         <span className="ag-filters-wrap">
@@ -731,6 +729,10 @@ export function SalesInvoices(props: PageProps) {
                 <span className="ag-mode-count"><b>{mode==="All"?rowsBase.length:rowsBase.filter(r=>mode==="Credit"?dueOf(r)>0:r.payMode===mode).length}</b><small>bills · {money(mode==="All"?sum(rowsBase,r=>totalsOf(r).total):mode==="Credit"?sum(rowsBase,dueOf):sum(rowsBase.filter(r=>r.payMode===mode),r=>Math.min(num(r.paid),totalsOf(r).total)))}</small></span>{payMode===mode?" ✓":""}
               </button>))}
           </span>}
+        </span>
+        <span className="ag-grid-settings-wrap">
+          <button className="ag-grid-settings-btn ag-apple-settings" aria-label="Grid settings" title="Settings — add / remove fields" onClick={()=>{closeSalesDropdowns("settings");setGridSettings(v=>!v);}}><Settings size={20}/></button>
+          {gridSettingsPanel}
         </span>
       </div>
     </div>
