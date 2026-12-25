@@ -92,3 +92,7 @@
 .ag-sales-overview.ag-sales-filterbar-ref .ag-status-tabs.ag-invoice-status-compact>button.ag-tab-returns{color:#684593!important;border-color:#d8c5f0!important;background:#f4ecfc!important}
 .ag-sales-overview.ag-sales-filterbar-ref .ag-status-tabs.ag-invoice-status-compact>button.ag-on{outline-width:1.5px!important;outline-offset:1px!important}
 .ag-invoice-return-mark{display:inline-flex!important;align-items:center!important;gap:3px!important;width:fit-content;font-size:10px!important;color:#704597!important;font-weight:750!important;line-height:1.2!important;background:#f2e9fa!important;border-radius:4px;padding:2px 5px}
+
+/* All five balance figures stay visible without widening the dialog. */
+.ag-wabill-identity{gap:9px}.ag-wabill-summary{flex:1 1 112px;min-width:0;padding:9px 11px}.ag-wabill-summary strong{font-size:16px;white-space:normal;overflow-wrap:anywhere}.ag-wabill-summary span{line-height:1.2;letter-spacing:.015em}.ag-wabill-party{flex:1 1 170px}.ag-wabill-due{flex:1.15 1 125px}
+@media(max-width:760px){.ag-wabill-party{flex-basis:calc(100% - 64px)}.ag-wabill-summary{flex-basis:30%}}

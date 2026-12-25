@@ -19,11 +19,11 @@ test("WA recipient follows the selected invoice snapshot; rejects invalid or amb
 });
 test("All WhatsApp formats use stored invoice totals and return value with no fabricated prior balance",()=>{
  const bill=buildWaBill(row,store);
- assert.equal(bill.total,totalsOf(row).total);assert.equal(bill.due,dueOf(row));assert.equal(bill.previous,350);assert.equal(bill.previousPlusBill,bill.previous+bill.total);
+ assert.equal(bill.total,totalsOf(row).total);assert.equal(bill.due,dueOf(row));assert.equal(bill.previous,350);assert.equal(bill.previousPlusBill,bill.previous+bill.total);assert.equal(bill.totalDue,350+bill.due);
  assert.equal(bill.returns,20);assert.equal(bill.breakdown.find(r=>r.label==="Discount").amount,-12);
  const msg=waMessage(bill,"Ledger Bill");assert.ok(msg.includes("QA/FPS-01"));assert.ok(msg.includes("QA Fertilizer & <Blend>"));assert.ok(msg.includes("*Current invoice balance: " + money(bill.due)+"*"));assert.ok(msg.includes("Previous balance at billing"));
- for(const fmt of ["Photo Bill","Tax Invoice PDF","Ledger Bill","Compact Receipt"]){const caption=waCaption(bill,fmt);assert.ok(caption.includes(row.no));assert.ok(caption.includes(money(bill.due)));}
- const legacy=buildWaBill({...row,previousBalance:undefined},store);assert.equal(legacy.previous,null);assert.match(waMessage(legacy,"Ledger Bill"),/Previous balance: Not recorded/);
+ for(const fmt of ["Photo Bill","Tax Invoice PDF","Ledger Bill","Compact Receipt"]){const caption=waCaption(bill,fmt);assert.ok(caption.includes(row.no));assert.ok(caption.includes(money(bill.due)));assert.ok(caption.includes("Current bill amount"));assert.ok(caption.includes("Previous balance at billing"));assert.ok(caption.includes("Total due: "+money(bill.totalDue)));}
+ const legacy=buildWaBill({...row,previousBalance:undefined},store);assert.equal(legacy.previous,null);assert.equal(legacy.totalDue,null);assert.match(waMessage(legacy,"Ledger Bill"),/Previous balance: Not recorded/);
 });
 test("All three image layouts are distinct, escaped, item complete, include return details and page count",()=>{
  const big={...row,lines:Array.from({length:27},(_,i)=>({...line,product:`QA product <${i+1}>&`}))};const b=buildWaBill(big,store);
@@ -32,7 +32,7 @@ test("All three image layouts are distinct, escaped, item complete, include retu
  for(const pages of all){
   assert.ok(pages.length>1);const joined=pages.map(p=>p.svg).join("");
   for(let i=1;i<=27;i++)assert.ok(joined.includes(`QA product &lt;${i}&gt;&amp;`),i);
-  for(const [i,p] of pages.entries()){assert.ok(p.svg.startsWith("<svg "));assert.ok(p.svg.includes("QA/FPS-01"));assert.ok(p.svg.includes(`Page ${i+1} of ${pages.length}`));assert.match(p.filename,/page-\d+-of-\d+\.png$/);assert.ok(p.height>500);assert.ok(p.svg.includes("Returns / credits"));}
+  for(const [i,p] of pages.entries()){assert.ok(p.svg.startsWith("<svg "));assert.ok(p.svg.includes("QA/FPS-01"));assert.ok(p.svg.includes(`Page ${i+1} of ${pages.length}`));assert.match(p.filename,/page-\d+-of-\d+\.png$/);assert.ok(p.height>500);assert.ok(p.svg.includes("Returns / credits"));assert.ok(p.svg.includes("Current bill amount"));assert.ok(p.svg.includes("Previous balance at billing"));assert.ok(p.svg.includes("TOTAL DUE"));assert.ok(p.svg.includes(money(b.totalDue)));}
   assert.ok(!joined.includes("<Blend>"));
  }
  assert.equal(all[2][0].width,460);assert.match(waBillFilename(b,"Tax Invoice PDF"),/^QA-FPS-01-invoice\.pdf$/);
@@ -43,7 +43,7 @@ test("GST-disabled bill uses non-GST wording; cancelled/settled bill never carri
  assert.ok(!waArtwork(b,"Photo Bill")[0].svg.includes("GSTIN"));assert.ok(!waMessage(b).includes("GST:"));
  const qr="data:image/png;base64,AAAA";
  const c=buildWaBill({...row,status:"Cancelled"},{...store,shop:[{...store.shop[0],bankQr:qr}]});
- assert.equal(c.due,0);assert.equal(c.bankQr,"");assert.equal(c.bank.length,0);
+ assert.equal(c.due,0);assert.equal(c.totalDue,null);assert.equal(c.bankQr,"");assert.equal(c.bank.length,0);
  assert.ok(waMessage(c).includes("no payment due"));assert.ok(waArtwork(c,"Ledger Bill")[0].svg.includes("DO NOT PAY"));assert.ok(!waArtwork(c,"Ledger Bill")[0].svg.includes("BANK DETAILS"));
 });
 test("Returns tab counts distinct original invoices while paid/partial statuses remain intact",()=>{
@@ -59,4 +59,27 @@ test("Returns tab counts distinct original invoices while paid/partial statuses 
  assert.equal(countInvoiceStatus(db["sales-invoices"],"Returns",db),2);
  assert.ok(hasInvoiceReturn(row,db));assert.ok(hasInvoiceReturn(paid,db));assert.ok(!hasInvoiceReturn(credit,db));assert.ok(!hasInvoiceReturn(unrelated,db));
  assert.ok(matchesInvoiceStatus(paid,"Paid",db));assert.ok(matchesInvoiceStatus(paid,"Returns",db));assert.ok(invoiceReturnAmount(paid,db)>0);
+});
+
+test("WA total includes only outstanding of current bill plus previous snapshot, even when bill is paid",()=>{
+ const paid=buildWaBill({...row,paid:totalsOf(row).total,previousBalance:350,returnedAmount:0,status:"Paid"},store);
+ assert.equal(paid.due,0);assert.equal(paid.totalDue,350);assert.equal(paid.status,"SETTLED");
+ const zero=buildWaBill({...row,previousBalance:0},store);assert.equal(zero.totalDue,zero.due);
+ for(const f of ["Photo Bill","Ledger Bill","Compact Receipt","Tax Invoice PDF","Message Only"]){assert.ok(waMessage(paid,f).includes("Total due: "+money(350)));assert.ok(waCaption(paid,f).includes("Total due: "+money(350)));}
+ const legacy=buildWaBill({...row,previousBalance:""},store);assert.equal(legacy.totalDue,null);assert.ok(waMessage(legacy).includes("Total due: Not available"));
+});
+
+test("WhatsApp PDF includes the same known or unknown prior balance and total due on A4 and A5",async()=>{
+ const {invoiceBatchPreview}=await import("../src/features/agri/invoice-pdf.ts");
+ const {PRINT_DESIGNS}=await import("../src/features/agri/invoice-designs.ts");
+ for(const paper of ["A4","A5"]){for(const design of PRINT_DESIGNS){
+  const o=await invoiceBatchPreview([row],store,paper,{design,waBalanceSummary:true,showLedger:true,showReceived:true,showBalance:true});
+  assert.ok(o);const svg=o.pages.join("");const pdf=await o.blob.text();
+  for(const label of ["Current bill amount","Previous at billing","Current bill due","Total due (snapshot)"]){assert.ok(svg.includes(label),paper+" "+design+" "+label);assert.ok(pdf.includes(label.replace(/[()]/g,m=>"\\"+m))||pdf.includes(label),paper+" "+design+" PDF "+label);}
+ }
+ const missing=await invoiceBatchPreview([{...row,previousBalance:undefined}],store,paper,{waBalanceSummary:true,showLedger:true,showReceived:true,showBalance:true});
+ assert.ok(missing.pages.join("").includes("Not available"));assert.ok(missing.pages.join("").includes("Not recorded"));
+ const cancelled=await invoiceBatchPreview([{...row,status:"Cancelled"}],store,paper,{waBalanceSummary:true,showLedger:true,showReceived:true,showBalance:true,showBank:false,showBankQr:false});
+ assert.ok(!cancelled.pages.join("").includes("Total due (snapshot)"));
+ }
 });

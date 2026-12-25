@@ -68,7 +68,7 @@ export function WhatsAppBill({row,store,format,choose,ask,setAsk,onClose,notify}
   const pagesFor=(f:WaImageFormat)=>f==="Photo Bill"?photoPages:f==="Ledger Bill"?ledgerPages:compactPages;
   const normalPdf=pdf!=null?pdf:null;
   const fallbackWidth=paper==="A5"?419.53:595.28,fallbackHeight=paper==="A5"?595.28:841.89;
-  useEffect(()=>{let done=false;invoiceBatchPreview([row],store,paper,{showBank:!bill.cancelled&&bill.due>0,showBankQr:!bill.cancelled&&bill.due>0}).then(value=>{if(!done)setPdfResult({row,store,value})}).catch(()=>{if(!done)setPdfResult({row,store,value:null})});return()=>{done=true}},[row,store,paper,bill.cancelled,bill.due]);
+  useEffect(()=>{let done=false;invoiceBatchPreview([row],store,paper,{waBalanceSummary:true,showLedger:true,showReceived:true,showBalance:true,showBank:!bill.cancelled&&bill.due>0,showBankQr:!bill.cancelled&&bill.due>0}).then(value=>{if(!done)setPdfResult({row,store,value})}).catch(()=>{if(!done)setPdfResult({row,store,value:null})});return()=>{done=true}},[row,store,paper,bill.cancelled,bill.due]);
   useEffect(()=>{
     let cancelled=false;setPrepared(null);setError("");
     async function prepare(){
@@ -134,8 +134,9 @@ export function WhatsAppBill({row,store,format,choose,ask,setAsk,onClose,notify}
       <div className="ag-wabill-identity">
         <div className="ag-wabill-badge"><ReceiptText size={23}/></div>
         <div className="ag-wabill-party"><b>{bill.customer}</b><span>{bill.number} · {bill.date}</span><small className={!bill.phone?"ag-wabill-missing":""}>{destination}{bill.phone?" · recipient":""}</small></div>
-        <div className="ag-wabill-summary"><span>INVOICE TOTAL</span><strong>{money(bill.total)}</strong></div>
-        <div className={`ag-wabill-summary ag-wabill-due ${bill.cancelled?"cancelled":bill.due>0?"due":"settled"}`}><span>{bill.cancelled?"STATUS":"CURRENT BALANCE"}</span><strong>{bill.cancelled?"Cancelled":money(bill.due)}</strong></div>
+        <div className="ag-wabill-summary"><span>CURRENT BILL</span><strong>{money(bill.total)}</strong></div>
+        {!bill.cancelled&&<><div className="ag-wabill-summary"><span>PREVIOUS AT BILLING</span><strong>{bill.previous===null?"Not recorded":money(bill.previous)}</strong></div><div className="ag-wabill-summary"><span>RECEIVED</span><strong>{money(bill.paid)}</strong></div><div className="ag-wabill-summary"><span>CURRENT BILL DUE</span><strong>{money(bill.due)}</strong></div></>}
+        <div className={`ag-wabill-summary ag-wabill-due ${bill.cancelled?"cancelled":(bill.totalDue??bill.due)>0?"due":"settled"}`}><span>{bill.cancelled?"STATUS":"TOTAL DUE"}</span><strong>{bill.cancelled?"Cancelled":bill.totalDue===null?"Not available":money(bill.totalDue)}</strong></div>
       </div>
       <div className="ag-wabill-studio">
         <aside className="ag-wabill-selector">

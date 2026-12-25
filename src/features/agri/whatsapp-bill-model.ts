@@ -61,7 +61,7 @@ export function buildWaBill(row:Row,store:Store){
     shop:text(shop.shopName||shop.name)||"Your shop",shopPhone:config.printShowPhone!==false?text(shop.phone):"",shopGstin:gst&&config.printShowGstin!==false?text(shop.gstin):"",shopAddress:config.printShowAddress===false?"":text(shop.gstAddress||shop.address)||parts([shop.town,shop.district,shop.state,shop.pin]).join(", "),
     logo:config.printShowLogo===false?"":dataImage(shop.logo),bank,bankQr:cancelled||due<=0?"":dataImage(shop.bankQr),showHsn:config.printShowHsn!==false,
     status:cancelled?"CANCELLED":due>0?(paid>0||returns>0?"PARTIAL":"DUE"):"SETTLED",
-    cancelled,gst,details,breakdown,total:t.total,paid,returns,due,previous,previousPlusBill:previous===null?null:round(previous+t.total),
+    cancelled,gst,details,breakdown,total:t.total,paid,returns,due,previous,previousPlusBill:previous===null?null:round(previous+t.total),totalDue:cancelled||previous===null?null:round(previous+due),
     paymentMode:text(row.payMode),note:text(row.notes),terms:config.printShowTerms!==false?text(shop.terms):"",
   };
 }
@@ -71,20 +71,21 @@ export const waBillFilename=(bill:WaBill,format:WaFormat,page?:number,count?:num
   const kind=format==="Photo Bill"?"photo-bill":format==="Tax Invoice PDF"?"invoice":format==="Ledger Bill"?"ledger-bill":format==="Compact Receipt"?"compact-receipt":"bill-message";
   return n+"-"+kind+(bill.cancelled?"-CANCELLED":"")+(page&&count&&count>1?`-page-${page}-of-${count}`:"")+(format==="Tax Invoice PDF"?".pdf":format==="Message Only"?".txt":".png");
 };
-export function waMessage(b:WaBill,format:WaFormat="Message Only"){
+export function waMessage(b:WaBill,_format:WaFormat="Message Only"){
   const detail=b.details.map(l=>`${l.index}. ${l.product} × ${l.quantity}${l.unit?" "+l.unit:""}${l.batch?" · Batch "+l.batch:""} = ${money(l.amount)}`);
   const lines=[`*${b.shop}*`,`Namaste ${b.customerName},`,`${b.type} *${b.number}* · ${b.date}`,b.cancelled?"*CANCELLED — DO NOT PAY*":"",...detail,
     ...b.breakdown.filter(x=>x.label!=="Subtotal"&&x.label!=="Taxable value").map(({label,amount})=>`${label}: ${money(amount)}`),
-    `Invoice total: *${money(b.total)}*`,
-    ...((format==="Ledger Bill"||format==="Message Only"&&b.previous!==null&&b.previous>0)&&!b.cancelled?[b.previous!==null?`Previous balance at billing: ${money(b.previous)}`:"Previous balance: Not recorded",b.previousPlusBill!==null?`Previous + current invoice: ${money(b.previousPlusBill)}`:""]:[]),
+    `Current bill amount: *${money(b.total)}*`,
+    ...(!b.cancelled?[b.previous!==null?`Previous balance at billing: ${money(b.previous)}`:"Previous balance: Not recorded"]:[]),
     `Received: ${money(b.paid)}${b.paymentMode?` (${b.paymentMode})`:""}`,
     b.returns?`Returns / credit notes: ${money(b.returns)}`:"",
-    b.cancelled?"Cancelled invoice — no payment due":b.due>0?`*Current invoice balance: ${money(b.due)}*`:"Current invoice balance: Nil",
+    b.cancelled?"Cancelled invoice — no payment due":`*Current invoice balance: ${money(b.due)}*`,
+    !b.cancelled?(b.totalDue===null?"Total due: Not available (previous balance not recorded)":`*Total due: ${money(b.totalDue)}* (includes previous balance at billing)`):"",
     b.shopPhone?`Shop contact: ${b.shopPhone}`:"","Thank you!"];
   return lines.filter(Boolean).join("\n");
 }
 export function waCaption(b:WaBill,format:WaFormat){
-  return [`*${b.shop}*`,`Namaste ${b.customerName},`,`${format} · ${b.number} · ${b.date}`,b.cancelled?"CANCELLED — DO NOT PAY":`Invoice total: ${money(b.total)} · Balance: ${money(b.due)}`, "Please find your bill attached. Thank you!"].join("\n");
+  return [`*${b.shop}*`,`Namaste ${b.customerName},`,`${format} · ${b.number} · ${b.date}`,`Current bill amount: ${money(b.total)}`,...(b.cancelled?["CANCELLED — DO NOT PAY"]:[`Previous balance at billing: ${b.previous===null?"Not recorded":money(b.previous)}`,`Received: ${money(b.paid)}`,...(b.returns?[`Returns / credit notes: ${money(b.returns)}`]:[]),`Current bill due: ${money(b.due)}`,`*Total due: ${b.totalDue===null?"Not available":money(b.totalDue)}* (includes previous balance at billing)`]),"Please find your bill attached. Thank you!"].join("\n");
 }
 const escape=(s:unknown)=>text(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]??c));
 const WIDE=/[\u0900-\u0dff\u2e80-\u9fff\uff00-\uffef]/u;
@@ -152,7 +153,7 @@ export function waArtwork(b:WaBill,format:WaImageFormat):WaArtworkPage[]{
     y+=customerH+15;
     if(b.cancelled){box(pad,y,inner,38,"#fbe7e7",s.radius);txt("CANCELLED — DO NOT PAY",w/2,y+25,compact?16:20,700,"#a12626","middle");y+=50;}
     if(ledger&&!b.cancelled){
-      const values=[["Previous",b.previous===null?"Not recorded":money(b.previous)],["Current",money(b.total)],["Combined",b.previousPlusBill===null?"Not recorded":money(b.previousPlusBill)]];
+      const values=[["Previous",b.previous===null?"Not recorded":money(b.previous)],["Current bill",money(b.total)],["Total due",b.totalDue===null?"Not available":money(b.totalDue)]];
       let bx=pad;
       for(const [label,v] of values){const bw=(inner-16)/3;box(bx,y,bw,74,"#ffffff",10,"#b9d5dd");txt(label.toUpperCase(),bx+10,y+25,13,700,s.muted);txt(v,bx+10,y+51,19,700,s.ink,"start",bw-20);bx+=bw+8;}
       txt("Balance at time of billing (not today’s running ledger)",pad,y+94,14,400,s.muted);y+=109;
@@ -183,14 +184,17 @@ export function waArtwork(b:WaBill,format:WaImageFormat):WaArtworkPage[]{
       txt(label,pad+12,y+25,size,highlight?700:500,s.ink,"start",inner*.57);txt(value,w-pad-12,y+25,size,700,s.ink,"end",inner*.39);y+=40;
     };
     for(const row of b.breakdown)moneyRow(row.label,money(row.amount));
-    moneyRow("Invoice total",money(b.total),true);
+    moneyRow("Current bill amount",money(b.total),true);
+    if(!b.cancelled)moneyRow("Previous balance at billing",b.previous===null?"Not recorded":money(b.previous));
     moneyRow("Received",money(b.paid));
     if(b.returns)moneyRow("Returns / credits",money(b.returns));
     if(b.paymentMode){const ml=wrap("Payment: "+b.paymentMode,inner-24,compact?13:16);box(pad,y,inner,15+ml.length*22,s.paper,s.radius);list(ml,pad+12,y+21,compact?13:16);y+=17+ml.length*22;}
-    box(pad,y+4,inner,compact?65:78,b.cancelled?"#a52d2d":b.due>0?s.hero:s.accent,s.radius);
-    txt(b.cancelled?"CANCELLED": "CURRENT BALANCE",pad+14,y+26,compact?12:15,700,"#fff");
-    txt(b.cancelled?"DO NOT PAY":b.due>0?money(b.due):"NIL",pad+14,y+(compact?52:63),compact?24:32,700,"#fff","start",inner-28);
-    y+=compact?84:98;
+    if(!b.cancelled)moneyRow("Current bill due",money(b.due));
+    box(pad,y+4,inner,compact?82:96,b.cancelled?"#a52d2d":(b.totalDue??b.due)>0?s.hero:s.accent,s.radius);
+    txt(b.cancelled?"CANCELLED":"TOTAL DUE",pad+14,y+26,compact?12:15,700,"#fff");
+    txt(b.cancelled?"DO NOT PAY":b.totalDue===null?"Not available":money(b.totalDue),pad+14,y+(compact?51:61),compact?23:30,700,"#fff","start",inner-28);
+    if(!b.cancelled)txt(b.totalDue===null?"Previous balance was not recorded":"Includes previous balance at billing",pad+14,y+(compact?72:85),compact?11:13,500,"#fff","start",inner-28);
+    y+=compact?101:116;
     if((b.bank.length||b.bankQr)&&index===groups.length-1){
       const qr=compact?84:104,shift=b.bankQr?qr+13:0;
       const bankLines=b.bank.flatMap(v=>wrap(v,inner-shift-26,compact?12:15));const bh=Math.max(b.bankQr?qr+44:0,46+bankLines.length*21);
