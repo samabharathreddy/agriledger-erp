@@ -1233,7 +1233,7 @@ export const MODULES: ModuleDef[] = [
         title: "Bills",
         description: "Licence numbers are picked up from the Licences screen, so they are not repeated here.",
         fields: [
-          { key: "splitInvoices", label: "Separate invoice for fertilizer, pesticide and seed", type: "toggle", span: 6, hint: "One bill on the billing screen is saved as up to three invoices, numbered F-0001, P-0001 and S-0001. Switch off for one combined invoice." },
+          { key: "splitInvoices", label: "Separate category invoices for G-Invoice", type: "toggle", span: 6, hint: "Counter sales always create individual F, P and S invoices. This option controls whether a shop-to-shop G-Invoice is also separated by category." },
           { key: "invoicePrefix", label: "Invoice number prefix", type: "text", hint: "INV gives INV-0001, INV-0002… Used for combined invoices." },
           { key: "invoiceSize", label: "Print size", type: "segment", options: ["A4", "A5", "Thermal 3 inch"], span: 4 },
           { key: "showBatch", label: "Print batch and expiry on the bill", type: "toggle", span: 3 },

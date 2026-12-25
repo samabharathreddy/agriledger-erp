@@ -27,3 +27,23 @@ test('stock warning does not repeat product and uses remaining projected amount'
  assert.deepEqual(lowStockAfterDraft(p,[{product:'A',qty:7}],[]),[]);
  assert.equal(productSearchMatches('neem IF-U-2609',{id:'u',name:'neem coated urea'},['IF-U-2609']),true);
 });
+
+test('counter sales split F, P & S even when old combined preference is false; saved invoices stay intact',async()=>{
+ const {categoryInvoiceGroups,separateCounterSaleInvoices}=await import('../src/features/agri/sale-workflow.ts');
+ const rows=[{id:'f',kind:'Fertilizer'},{id:'p',kind:'Pesticide'},{id:'s',kind:'Seed'},{id:'f2',kind:'Fertilizer'},{id:'o',kind:'Other'}];
+ const groups=categoryInvoiceGroups(rows,r=>r.kind,separateCounterSaleInvoices(false,false),false).groups;
+ assert.deepEqual(groups.map(g=>[g.kind,g.items.map(r=>r.id)]),[['Fertilizer',['f','f2','o']],['Pesticide',['p']],['Seed',['s']]]);
+ assert.equal(categoryInvoiceGroups(rows,r=>r.kind,false,true).groups.length,1);
+ assert.equal(separateCounterSaleInvoices(true,false),false);
+});
+test('split amounts preserve every paisa and payments are allocated once across F/P/S',async()=>{
+ const {allocateCategoryAmount,allocateCategoryPayments}=await import('../src/features/agri/sale-workflow.ts');
+ assert.deepEqual(allocateCategoryAmount(10,[1,1,1]),[3.34,3.33,3.33]);
+ assert.deepEqual(allocateCategoryAmount(12,[1350,360,1850]).reduce((s,n)=>Math.round((s+n)*100)/100,0),12);
+ const payments=allocateCategoryPayments([1350,360,1850],1750,1000,750,500);
+ assert.deepEqual(payments.map(r=>r.paid),[1350,360,40]);
+ assert.deepEqual(payments.map(r=>r.payments),[{cash:1000,upi:350,credit:0},{cash:0,upi:360,credit:0},{cash:0,upi:40,credit:1810}]);
+ assert.equal(payments.reduce((s,r)=>s+r.paid,0),1750);
+ assert.deepEqual(allocateCategoryPayments([1350,360,1850],400,null,null,500).map(r=>r.previousBalance),[500,1450,1810]);
+ assert.deepEqual(allocateCategoryPayments([10,20],50,40,10,0).map(r=>r.payments),[{cash:10,upi:0,credit:0},{cash:20,upi:0,credit:0}]);
+});

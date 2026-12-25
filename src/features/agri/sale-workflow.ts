@@ -42,3 +42,43 @@ export function lowStockAfterDraft(products: Row[], draft: QtyLine[], original: 
  const used=new Set(draft.map(line=>line.product));
  return products.filter(p=>used.has(String(p.name))&&qty(p.reorder)>0).map(p=>({name:String(p.name),remaining:remainingSaleStock(p.stock,String(p.name),draft,original),reorder:qty(p.reorder),unit:String(p.unit||'units')})).filter(p=>p.remaining<=p.reorder);
 }
+
+/** Separate F/P/S on ordinary counter sales. A legacy shop setting only controls
+ * optional G-Invoice consolidation. Opening a saved invoice never repartitions it. */
+export function categoryInvoiceGroups<T>(items: readonly T[], categoryOf:(item:T)=>string, separate:boolean, editing:boolean) {
+ const present = ["Fertilizer","Pesticide","Seed"].filter(kind=>items.some(item=>categoryOf(item)===kind));
+ if(!items.length)return {present,groups:[] as {kind:string,items:T[]}[]};
+ const kinds=editing||!separate?[present[0]??"Fertilizer"]:(present.length?present:["Fertilizer"]);
+ return {present,groups:kinds.map((kind,index)=>({kind,items:editing||!separate?[...items]:items.filter(item=>categoryOf(item)===kind||(categoryOf(item)==="Other"&&index===0))}))};
+}
+export const separateCounterSaleInvoices=(isGInvoice:boolean,shopSplit:unknown)=>!isGInvoice||shopSplit!==false;
+const cents=(amount:number)=>Math.max(0,Math.round((Number.isFinite(amount)?amount:0)*100));
+/** Allocate the exact amount in paise without losing or duplicating a cent. */
+export function allocateCategoryAmount(amount:number, weights:readonly number[]):number[]{
+ if(!weights.length)return [];
+ const total=cents(amount), safe=weights.map(w=>Math.max(0,Number.isFinite(w)?w:0)), sum=safe.reduce((a,b)=>a+b,0);
+ if(sum===0)return safe.map((_,i)=>i===0?total/100:0);
+ const shares=safe.map(w=>total*w/sum), result=shares.map(Math.floor);
+ let remainder=total-result.reduce((a,b)=>a+b,0);
+ const order=shares.map((n,i)=>({i,remainder:n-result[i]})).sort((a,b)=>b.remainder-a.remainder||a.i-b.i);
+ for(const entry of order){if(remainder<=0)break;result[entry.i]++;remainder--;}
+ return result.map(n=>n/100);
+}
+/** Apply one actual tender across each generated invoice, not the full tender
+ * repeated on each bill. Rolling prior balance includes earlier posted dues. */
+export function allocateCategoryPayments(totals:readonly number[], received:number, cash:number|null, upi:number|null, previous:number) {
+ let left=cents(received), cashLeft=cash===null?0:cents(cash), upiLeft=upi===null?0:cents(upi), prior=cents(previous);
+ const mixed=cash!==null||upi!==null;
+ return totals.map(amount=>{
+  const total=cents(amount);
+  let paid=Math.min(total,left);
+  const partCash=mixed?Math.min(paid,cashLeft):0;
+  const partUpi=mixed?Math.min(paid-partCash,upiLeft):0;
+  if(mixed)paid=partCash+partUpi;
+  cashLeft-=partCash;upiLeft-=partUpi;left-=paid;
+  const credit=total-paid;
+  const result={paid:paid/100,credit:credit/100,previousBalance:prior/100,payments:mixed?{cash:partCash/100,upi:partUpi/100,credit:credit/100}:undefined};
+  prior+=credit;
+  return result;
+ });
+}

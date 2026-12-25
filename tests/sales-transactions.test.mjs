@@ -26,3 +26,24 @@ test("Split collections allocate billing cash and UPI, plus subsequent cash",()=
 test("Grid print follows checked rows, current page, or full filtered list and column order",()=>{const rows=[sale,{...sale,id:"b"},{...sale,id:"c"},{...sale,id:"d"}];assert.deepEqual(scopedPrintRows(rows,["d","hidden","b"],1,2,"selected").map(r=>r.id),["b","d"]);assert.deepEqual(scopedPrintRows(rows,[],2,2,"page").map(r=>r.id),["c","d"]);assert.deepEqual(scopedPrintRows(rows,[],1,2,"filtered"),rows);assert.deepEqual(printableGridColumns(["village","invoice","actions","payment"],"invoice"),["village","invoice","payment"]);assert.deepEqual(printableGridColumns(["actions"],"invoice"),["invoice"]);});
 
 test("Back from sale restores grid query, date range, sort, page, selection and scroll, not the opened invoice number",()=>{const snapshot={query:"Farm",period:"Custom",seasonKey:null,custom:["2026-11-01","2026-12-25"],payMode:"Split",saleType:"All",status:"Partial",villageFilter:"QA Village",ageBucket:null,sort:{key:"amount",dir:-1},page:3,perPage:15,checked:["a","b"],selectedId:"invoice-1",mainScroll:250,gridScroll:160,gridScrollLeft:280};const next=invoiceReturnPrefill({editInvoiceId:"invoice-1",invoiceGridReturn:snapshot});assert.equal(next.query,undefined);assert.deepEqual(readInvoiceGridReturn(next.invoiceGridRestore),snapshot);assert.equal(invoiceReturnPrefill({editInvoiceId:"invoice-1"}),undefined);assert.equal(readInvoiceGridReturn({...snapshot,page:0}),undefined);});
+
+test("F/P/S counter sale creates three distinct ledger invoices, receipts and exact stock changes",async()=>{
+ const {categoryInvoiceGroups,allocateCategoryPayments}=await import("../src/features/agri/sale-workflow.ts");
+ const {nextCounterInvoiceNumber,DEMO_COUNTER_OPENINGS}=await import("../src/features/agri/sale-search.ts");
+ const items=[{product:"QA F",qty:2,rate:500,gst:0,batch:"F1",kind:"Fertilizer"},{product:"QA P",qty:1,rate:300,gst:0,batch:"P1",kind:"Pesticide"},{product:"QA S",qty:1,rate:500,gst:0,batch:"S1",kind:"Seed"}];
+ const groups=categoryInvoiceGroups(items,i=>i.kind,true,false).groups;
+ const amounts=groups.map(g=>g.items.reduce((s,i)=>s+i.qty*i.rate,0));
+ const paid=allocateCategoryPayments(amounts,1200,700,500,250);
+ let st={products:items.map((i,n)=>({id:"p"+n,name:i.product,stock:10})),batches:items.map((i,n)=>({id:"b"+n,product:i.product,batchNo:i.batch,qty:10})),customers:[{id:"qa",name:"QA farmer",balance:250}],"sales-invoices":[],receipts:[]};
+ for(let k=0;k<groups.length;k++){
+  const g=groups[k], code=g.kind[0], number=nextCounterInvoiceNumber([...DEMO_COUNTER_OPENINGS,...st["sales-invoices"]],"RAB-26-27",code);
+  const row={id:"qa"+k,no:number,customer:"QA farmer",date:"2026-12-25",lines:g.items,paid:paid[k].paid,payments:paid[k].payments,payMode:"Split",status:paid[k].credit?"Partial":"Paid",billGroup:"one-checkout",billType:g.kind,previousBalance:paid[k].previousBalance};
+  st=applyEffects({...st,"sales-invoices":[...st["sales-invoices"],row]},"sales-invoices",row);
+ }
+ assert.deepEqual(st["sales-invoices"].map(r=>r.no),["RAB-26-27-F-0059","RAB-26-27-P-0047","RAB-26-27-S-0011"]);
+ assert.deepEqual(st.products.map(p=>p.stock),[8,9,9]);
+ assert.deepEqual(st.batches.map(p=>p.qty),[8,9,9]);
+ assert.equal(st.receipts.reduce((sum,r)=>sum+r.amount,0),1200);
+ assert.equal(st.customers[0].balance,850);
+ assert.equal(st["sales-invoices"].reduce((sum,r)=>sum+dueOf(r),0),600);
+});
