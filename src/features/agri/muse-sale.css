@@ -458,3 +458,5 @@
 .ag-sb.ag-bl.ag-muse-sale .ag-muse-bottom{gap:4px!important;margin:0 0 3px!important;}
 .ag-sb.ag-bl.ag-muse-sale .ag-muse-details{margin:0!important;border-radius:10px!important;}
 @media(max-width:850px){.ag-sb.ag-bl.ag-muse-sale .ag-sale-grid-toolbar .ag-sale-category-cards button.ag-sale-category-card{gap:4px!important;padding:4px 6px!important;min-height:30px!important;height:30px!important;}.ag-sb.ag-bl.ag-muse-sale .ag-bl-productsbar{flex-wrap:wrap;}}
+/* Remove the surrounding page's default gutters for Counter Sale only. */
+.ag-content .ag-page:has(> .ag-muse-sale){padding:0!important;margin:0!important;}
