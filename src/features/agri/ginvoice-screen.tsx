@@ -5,7 +5,7 @@ import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
 import { date, lineTax, lineTaxable, money, num, text } from "./format";
 import { buildDoc } from "./print";
-import { eligibleGSales, findGLinked, G_MODULE, G_STATES, G_STATUS, G_SUPPLY_TYPES, gBuildReviewPayload, gHasReference, gIsArchived, gLines, gReferenceSyntax, gReviewIssues, gSourceChanged, gSourceProblem, gTaxBreakdown, makeGInvoice, resolveGSource } from "./ginvoice";
+import { eligibleGSales, findGLinked, G_MODULE, G_STATES, G_STATUS, G_SUPPLY_TYPES, gBuildReviewPayload, gLinkedSaleSummary, gReviewNumberProblem, gHasReference, gIsArchived, gLines, gReferenceSyntax, gReviewIssues, gSourceChanged, gSourceProblem, gTaxBreakdown, makeGInvoice, resolveGSource } from "./ginvoice";
 import "./ginvoice-quality.css";
 
 type Props = ScreenProps & {openNew?:boolean;onOpened?:()=>void};
@@ -59,7 +59,8 @@ export function GInvoiceScreen({api,go,notify,ui,prefill,openNew,onOpened}:Props
   const archived=gIsArchived(saved||draft||undefined);
   const sourceError=draft?gSourceProblem(source):"";
   const stale=!!draft&&gSourceChanged(source,draft);
-  const issues=useMemo(()=>draft?gReviewIssues(draft,source):[],[draft,source]);
+  const issues=useMemo(()=>draft?gReviewIssues(draft,source,api.store):[],[draft,source,api.store]);
+  const linkedSale=draft?gLinkedSaleSummary(api.store,draft):null;
   const breakdown=draft?gTaxBreakdown(draft):null;
   const sourceLinked=source?findGLinked(api.store,source):[];
   const legacyReference=!!saved&&gHasReference(saved)&&!locked;
@@ -98,13 +99,14 @@ export function GInvoiceScreen({api,go,notify,ui,prefill,openNew,onOpened}:Props
   function saveRecord(record:Row,reference=false){
     if(working.current||pending)return;
     if(!source||sourceError||archived||locked){notify(sourceError||"This saved reference is locked. No sale was changed.");return;}
-    if(stale){setMessage("Refresh from the original sale before saving this review.");return;}
+    if(stale){setMessage("Refresh from the original sale before saving this review.");notify("Review not saved. Refresh from the original sale.");return;}
+    const refProblem=gReviewNumberProblem(api.store,record);if(refProblem){setMessage(refProblem);notify(refProblem);return;}
     const duplicate=findGLinked(api.store,source).find(row=>row.id!==record.id);
     if(!saved&&duplicate){openRecord(duplicate);notify("Existing G-Invoice opened. A duplicate was not created.");return;}
     if(reference&&!gReferenceSyntax(record)){setMessage("Enter the externally issued 64-character IRN, numeric acknowledgement number and valid acknowledgement date.");return;}
     if(!reference&&!legacyReference&&(record.irn||record.ackNo||record.ackDate)){setMessage("Use Record external reference to store the external IRN/Ack, or clear those fields before saving the local draft.");return;}
     working.current=true;
-    const row={...record, sourceInvoiceId:source.id, verifiedOnPortal:false, status:reference?G_STATUS.reference:record.status===G_STATUS.review?G_STATUS.review:G_STATUS.draft,
+    const row={...record,no:toText(record.no), sourceInvoiceId:source.id, verifiedOnPortal:false, status:reference?G_STATUS.reference:record.status===G_STATUS.review?G_STATUS.review:G_STATUS.draft,
       // Ordinary saves must not accidentally turn incomplete typed values into an official reference.
       ...(!reference?{irn:"",ackNo:"",ackDate:"",...(legacyReference?{legacyPortalFields:{irn:saved?.irn,ackNo:saved?.ackNo,ackDate:saved?.ackDate,previousStatus:saved?.status}}:{})}:{irn:toText(record.irn).toUpperCase(),ackNo:toText(record.ackNo),ackDate:toText(record.ackDate)})};
     if(saved){api.update(G_MODULE,row,reference?"External reference entered by user (not portal-verified)":"Local G-Invoice review saved");working.current=false;}
@@ -131,8 +133,8 @@ export function GInvoiceScreen({api,go,notify,ui,prefill,openNew,onOpened}:Props
   }
   function exportIRP(){
     if(!draft||locked||archived)return;
-    const result=gBuildReviewPayload(draft,source);
-    if(!result.payload){setMessage(result.issues[0]?.message||"Complete required review checks first.");return;}
+    const result=gBuildReviewPayload(draft,source,api.store);
+    if(!result.payload){const warning=result.issues[0]?.message||"Complete required review checks first.";setMessage(warning);notify(warning);return;}
     download(`G-Invoice-${safeFilename(draft.invoiceNo)}-IRP-DRAFT.json`,result.payload);
     setDraft(p=>p?{...p,status:G_STATUS.review}:p);setDirty(true);
     notify("B2B draft JSON downloaded for manual IRP validation. Not submitted.");
@@ -174,7 +176,7 @@ export function GInvoiceScreen({api,go,notify,ui,prefill,openNew,onOpened}:Props
       <div className="ag-gi-listtools"><label className="ag-gi-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search invoice, buyer, GSTIN or review"/></label><button type="button" className="ag-gi-btn ag-gi-primary" onClick={()=>{setPicker(!picker);setSaleQuery("")}}><FileText size={17}/> Choose sale invoice</button></div>
       <nav className="ag-gi-tabs" aria-label="Review status">{["All","Drafts","References","Archived"].map(t=><button key={t} type="button" aria-pressed={t===filter} onClick={()=>setFilter(t)}>{t}</button>)}</nav>
       {picker&&<div className="ag-gi-picker"><h3>Link to an existing GST sale</h3><label className="ag-gi-search"><Search size={16}/><input autoFocus value={saleQuery} onChange={e=>setSaleQuery(e.target.value)} placeholder="Invoice number, date or customer"/></label><div className="ag-gi-pickrows">{pickRows.slice(0,50).map(r=><button type="button" key={r.id} onClick={()=>openSource(r)}><span><b>{text(r.no)}</b><small>{text(r.customer)} · {date(r.date)}</small></span><span><b>{money(gTaxBreakdown(r).total)}</b><small>{findGLinked(api.store,r).length?"Open existing":"New review"}</small></span></button>)}{!pickRows.length&&<p>No matching active GST invoice.</p>}</div></div>}
-      {records.length?<div className="ag-gi-tablewrap"><table><thead><tr><th>Review no.</th><th>Sale invoice</th><th>Buyer</th><th>Bill date</th><th>Value</th><th>Status</th><th>Action</th></tr></thead><tbody>{records.map(r=><tr key={r.id}><td><b>{text(r.no)}</b></td><td>{text(r.invoiceNo)}</td><td>{text(r.buyerName||r.customer)}<small>{text(r.buyerGstin)||"GSTIN not entered"}</small></td><td>{date(r.date)}</td><td><b>{money(gTaxBreakdown(r).total)}</b></td><td><Tag record={r}/></td><td><button type="button" className="ag-gi-btn ag-gi-outline ag-gi-small" onClick={()=>openRecord(r)}>Open</button></td></tr>)}</tbody></table></div>:<div className="ag-gi-empty"><FileCheck size={37}/><b>No saved reviews found</b><p>Choose a saved GST sales invoice to start a review.</p></div>}
+      {records.length?<div className="ag-gi-tablewrap"><table><thead><tr><th>Review no.</th><th>Sale invoice</th><th>Buyer</th><th>Bill date</th><th>Original value</th><th>Returns</th><th>Net sale</th><th>Due now</th><th>Status</th><th>Action</th></tr></thead><tbody>{records.map(r=>{const live=gLinkedSaleSummary(api.store,r);return <tr key={r.id}><td><b>{text(r.no)}</b></td><td>{text(r.invoiceNo)}</td><td>{text(r.buyerName||r.customer)}<small>{text(r.buyerGstin)||"GSTIN not entered"}</small></td><td>{date(r.date)}</td><td><b>{money(gTaxBreakdown(r).total)}</b></td><td>{live?<><b>{money(live.returned)}</b><small>{live.returns.length} credit note{live.returns.length===1?"":"s"}</small></>:"—"}</td><td>{live?money(live.net):"—"}</td><td>{live?money(live.due):"—"}</td><td><Tag record={r}/></td><td><button type="button" className="ag-gi-btn ag-gi-outline ag-gi-small" onClick={()=>openRecord(r)}>Open</button></td></tr>})}</tbody></table></div>:<div className="ag-gi-empty"><FileCheck size={37}/><b>No saved reviews found</b><p>Choose a saved GST sales invoice to start a review.</p></div>}
     </Block></>:<>
       <div className="ag-gi-detailhead"><button className="ag-gi-btn ag-gi-outline" type="button" onClick={leaveForm}><ArrowLeft size={16}/> Reviews</button><div><b>{text(draft.invoiceNo)||"Original invoice"}</b><small>Internal ref. {text(draft.no)} · {date(draft.date)} · {text(draft.customer)}</small></div><Tag record={saved||draft}/><span className="ag-gi-grow"/><button className="ag-gi-btn ag-gi-outline" type="button" onClick={printReview}><Printer size={17}/> Preview / print</button></div>
       {(sourceError||stale||legacyReference||sourceLinked.length>1)&&<div className="ag-gi-notice ag-gi-warning"><TriangleAlert size={19}/><div>{sourceError||""}{stale&&<p>Saved source amounts or identity differ from the current sale. No amounts are silently changed.</p>}{legacyReference&&<p>This older record has an incomplete or legacy IRN. It is not a verified tax document. Enter only a real externally-issued reference.</p>}{sourceLinked.length>1&&<p>More than one older review links to this sale; no new one will be created.</p>}</div>{stale&&!disabled&&!sourceError&&<button type="button" className="ag-gi-btn ag-gi-outline" onClick={refreshSource}><RefreshCw size={15}/> Refresh source</button>}</div>}
@@ -183,6 +185,8 @@ export function GInvoiceScreen({api,go,notify,ui,prefill,openNew,onOpened}:Props
         <Block title="Seller / supplier" subtitle="From shop profile. Review the legal address." icon={<BadgeCheck size={20}/>}>{sideForm("seller")}</Block>
         <Block title="Buyer / recipient" subtitle="From original sale and customer master." icon={<BadgeCheck size={20}/>}>{sideForm("buyer")}</Block>
       </div>
+      <Block title="Invoice identity" subtitle="Internal references can be customized; the original tax document number is preserved." icon={<ReceiptText size={20}/>}><div className="ag-gi-fields"><label><span>Original invoice number (locked)</span><input readOnly value={text(draft.invoiceNo)}/></label>{field("no","Internal G-Invoice review reference",{required:true})}</div></Block>
+      {linkedSale&&<Block title="Linked sale & returns" subtitle="Live sale balances are separate from this saved GST review snapshot." icon={<ReceiptText size={20}/>}><div className="ag-gi-live-summary"><MoneyCell label="Original sale" value={linkedSale.original}/><MoneyCell label="Posted return amount" value={linkedSale.returned}/><MoneyCell label="Net sale value" value={linkedSale.net}/><MoneyCell label="Current invoice due" value={linkedSale.due}/></div>{linkedSale.needsReconciliation&&<p className="ag-gi-notice ag-gi-warning">Linked credit notes differ from the posted sale return balance. Review historical settlement before changing GST records.</p>}{linkedSale.returns.length>0&&<div className="ag-gi-tablewrap"><table><thead><tr><th>Credit note</th><th>Date</th><th>Reason</th><th>Amount</th><th>Status</th></tr></thead><tbody>{linkedSale.returns.map(r=><tr key={r.id}><td><b>{text(r.no)}</b></td><td>{date(r.date)}</td><td>{text(r.reason)||"—"}</td><td>{money(gTaxBreakdown(r).total)}</td><td>{text(r.status)}</td></tr>)}</tbody></table></div>}<div className="ag-gi-live-buttons"><button type="button" className="ag-gi-btn ag-gi-outline" onClick={()=>{const next=()=>go("sales-invoices",false,{query:text(linkedSale.source.no)});if(dirty)ui.confirm({title:"Discard unsaved review changes?",body:"The original sale remains unchanged.",action:"Open sale",onConfirm:next});else next();}}>Find original sale</button>{linkedSale.returns.length>0&&<button type="button" className="ag-gi-btn ag-gi-outline" onClick={()=>{const next=()=>go("sales-returns",false,{returnInvoiceQuery:text(linkedSale.source.no)});if(dirty)ui.confirm({title:"Discard unsaved review changes?",body:"The original sale and credit notes remain unchanged.",action:"Open returns",onConfirm:next});else next();}}>View linked returns</button>}</div></Block>}
       <Block title="Supply details" subtitle="Review jurisdiction. The source sale itself remains unchanged." icon={<FileText size={20}/>}>
         <div className="ag-gi-fields ag-gi-supplyfields"><label><span>Supply type <em>*</em></span><select aria-label="Supply type" value={text(draft.supplyType)} disabled={disabled} onChange={e=>patch("supplyType",e.target.value)}>{G_SUPPLY_TYPES.map(v=><option key={v}>{v}</option>)}</select></label>{stateField("placeOfSupplyCode","Place of supply") }<label><span>Original supply location</span><input readOnly value={text(draft.placeOfSupply)||"Not entered"} /></label><label className="ag-gi-reverse"><input type="checkbox" checked={draft.reverseCharge===true} disabled={disabled} onChange={e=>patch("reverseCharge",e.target.checked)}/> Reverse charge (review)</label></div>
       </Block>

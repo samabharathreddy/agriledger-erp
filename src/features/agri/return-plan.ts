@@ -129,6 +129,8 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
   }
   const sold=linesOf(invoice);
   const availability=returnAvailability(store,invoice,text(draft.id)||undefined);
+  const priorAllocation=allocateReturned(sold,linkedReturns(store,invoice,text(draft.id)||undefined).flatMap(linesOf));
+  if(priorAllocation.excess)errors.lines="Earlier returns exceed or do not match the original sold items. Reconcile the existing credit notes before posting a new return.";
   const requested=linesOf(draft);
   const allocation=allocateReturned(sold,requested,availability.map(a=>a.remaining),true);
   if(allocation.excess)errors.lines="Return quantities must be from the original invoice and cannot exceed its remaining quantity.";
@@ -171,4 +173,12 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
     refundMode:mode,...settlement,status:settlement.refundAmount>0?"Refunded":"Adjusted"};
   if(lines.length && validateStock){const error=returnStockErrors(store,normalized,previous);if(error)errors.restock=error;}
   return {errors,invoice,row:normalized,availability,gross:roundMoney(grossThis),total:totalsOf(normalized).total,discount,dueBefore,priorCredit,...settlement};
+}
+
+/** Do not display successful posting until the actual persisted note matches the validated plan. */
+export function returnCommitMatches(saved:Row|undefined,expected:Row):boolean{
+ if(!saved)return false;
+ const keys=["id","invoiceId","invoiceNo","customer","no","date","reason","refundMode","refundReference","notes","status"];
+ const moneyKeys=["dueReduction","creditAmount","refundAmount","ledgerAmount","dueAfter"];
+ return keys.every(key=>text(saved[key])===text(expected[key]))&&returnFirmKey(saved)===returnFirmKey(expected)&&Boolean(saved.restock)===Boolean(expected.restock)&&JSON.stringify(linesOf(saved))===JSON.stringify(linesOf(expected))&&moneyKeys.every(key=>Math.abs(num(saved[key])-num(expected[key]))<.005)&&Math.abs(totalsOf(saved).total-totalsOf(expected).total)<.005;
 }

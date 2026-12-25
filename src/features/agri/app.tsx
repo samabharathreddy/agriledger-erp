@@ -1,6 +1,9 @@
 import { invoiceReturnPrefill } from "./invoice-grid-utils";
 import { ArrowLeftRight, BadgeCheck, Banknote, BookOpenText, Building2, Calculator, ClipboardList, FileCheck, FileSpreadsheet, HandCoins, MessageCircle, PackageCheck, PackageMinus, PackagePlus, Percent, ReceiptIndianRupee, ReceiptText, SlidersHorizontal, Tags, Undo2, UserCog, Wallet, Ban, ChartColumn, Check, ChevronDown, Clock, Home, Info, Lock, MapPin, Menu, Package, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, Settings as SettingsIcon, ShoppingCart, Sprout, Store, Trash2, TriangleAlert, Truck, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { notificationKind,notificationDuration } from "./notifications";
+import "./notification-and-calendar.css";
 import { daysUntil, num, stampText, text } from "./format";
 import { moduleById } from "./modules";
 import { PrintSheet } from "./print";
@@ -81,12 +84,14 @@ interface Confirm {
 export function AgriApp() {
   const api = useAgriStore();
   const [activeId, setActiveId] = useState("dashboard");
-  useEffect(() => { try { const q = new URLSearchParams(window.location.search).get("screen"); if (q && CUSTOM[q]) setActiveId(q); } catch {} }, []);
+  useEffect(() => { try { const q = new URLSearchParams(window.location.search).get("screen"); if (q && moduleById(q).id===q) setActiveId(q); } catch {} }, []);
   const [visit, setVisit] = useState(0);
   const [openNew, setOpenNew] = useState(false);
   const [prefill, setPrefill] = useState<Record<string, unknown> | undefined>();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [toast, setToast] = useState("");
+  const [notices,setNotices]=useState<{id:number;message:string}[]>([]);
+  const noticeId=useRef(0);
+  const toast=notices[0];
   const [theme, setTheme] = useState("classic");
   const [collapsed,setCollapsed]=useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
@@ -131,12 +136,9 @@ export function AgriApp() {
     mainRef.current?.scrollTo({ top: 0 });
   }, []);
 
-  const notify = useCallback((message: string) => setToast(message), []);
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(""), /saved successfully/i.test(toast) ? 6000 : 3200);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
+  const notify=useCallback((message:string)=>{const value=message.trim();if(value)setNotices(items=>[...items,{id:++noticeId.current,message:value}]);},[]);
+  const dismissNotice=useCallback((id:number)=>setNotices(items=>items.filter(n=>n.id!==id)),[]);
+  useEffect(()=>{if(!toast)return;const timer=window.setTimeout(()=>dismissNotice(toast.id),notificationDuration(toast.message));return()=>window.clearTimeout(timer);},[toast,dismissNotice]);
 
   // The theme is remembered per browser and applied on the page root, so
   // pop-ups drawn outside the app frame (print sheet, menus) follow it too.
@@ -495,17 +497,17 @@ export function AgriApp() {
         </Modal>
       )}
 
-      {toast && (() => {
-        const kind = /cancel/i.test(toast) ? "cancelled" : /delet|removed/i.test(toast) ? "deleted" : /updat|edit|changed/i.test(toast) ? "edited" : /low stock|valid|blocked|not |failed|error/i.test(toast) ? "warning" : /saved|added|restored|downloaded|copied|switched/i.test(toast) ? "saved" : "info";
+      {toast && typeof document!=="undefined" && (() => {
+        const kind=notificationKind(toast.message);
         const Icon = kind === "cancelled" ? Ban : kind === "deleted" ? Trash2 : kind === "edited" ? Pencil : kind === "warning" ? TriangleAlert : kind === "saved" ? Check : Info;
         const title = kind === "cancelled" ? "Cancelled" : kind === "deleted" ? "Deleted" : kind === "edited" ? "Updated" : kind === "warning" ? "Check this" : kind === "saved" ? "Saved" : "Done";
-        return (
-          <div className={`ag-toast ag-toast-${kind}`} role="status" aria-live="polite">
+        return createPortal(
+          <div key={toast.id} className={`ag-toast ag-notice-portal ag-toast-${kind}`} role={kind==="warning"?"alert":"status"} aria-live={kind==="warning"?"assertive":"polite"} aria-atomic="true">
             <span className="ag-toast-icon"><Icon size={18} /></span>
-            <span className="ag-toast-text"><b>{title}</b><small>{toast}</small></span>
-            <button type="button" className="ag-toast-close" aria-label="Close notification" onClick={() => setToast("")}><X size={15} /></button>
-            <i className="ag-toast-bar" />
-          </div>
+            <span className="ag-toast-text"><b>{title}</b><small>{toast.message}</small>{notices.length>1&&<small className="ag-toast-queue">{notices.length-1} more notification{notices.length===2?"":"s"}</small>}</span>
+            <button type="button" className="ag-toast-close" aria-label="Close notification" onClick={() => dismissNotice(toast.id)}><X size={15} /></button>
+            <i className="ag-toast-bar" style={{animationDuration:notificationDuration(toast.message)+"ms"}}/>
+          </div>,document.body
         );
       })()}
     </div>

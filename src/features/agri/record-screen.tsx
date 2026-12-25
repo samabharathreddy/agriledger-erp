@@ -1,6 +1,6 @@
 import { CheckCircle2, ClipboardList, Coins, Minus, PackageCheck, Plus, Printer, Search, Trash2, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { date as fmtDate, daysUntil, lineTax, lineTaxable, linesOf, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
 import { actionsFor } from "./actions";
 import { buildDoc, listDoc } from "./print";
@@ -8,7 +8,7 @@ import type { ScreenProps } from "./shell";
 import type { AgriStore } from "./store";
 import type { Field, Line, ModuleDef, Row, Section } from "./types";
 import { Cell, Drawer, Empty, FieldControl, RowMenu, Stats } from "./ui";
-import { prepareSalesReturn, returnAvailability, returnDraftLines, returnInvoice, returnStockErrors, roundMoney, RETURN_REASONS, RETURN_SETTLEMENTS, type ReturnLine } from "./return-plan";
+import { prepareSalesReturn, returnAvailability, returnDraftLines, returnInvoice, returnStockErrors, returnCommitMatches, roundMoney, RETURN_REASONS, RETURN_SETTLEMENTS, type ReturnLine } from "./return-plan";
 import "./return-quality.css";
 
 type Values = Record<string, unknown>;
@@ -197,7 +197,7 @@ function ReturnForm({values,errors,onChange,api,isNew,onSave,onClose}:{
         <div className="ag-return-lines">
           {lines.map((line,index)=>{
             const avail=availability.find(a=>a.index===line.sourceLineIndex),max=avail?.remaining??0;
-            const amount=roundMoney(num(line.qty)*num(line.rate)*(1+num(line.gst)/100));
+            const amount=roundMoney(lineTaxable(line)+lineTax(line));
             return <article className={`ag-return-line ${num(line.qty)>0?"ag-rq-line-active":""}`} key={line.sourceLineIndex??index}>
               <div className="ag-return-product"><b>{line.product}</b><small>{line.batch?`Batch ${line.batch}`:"No batch"}{line.expiry?` · Exp ${fmtDate(line.expiry)}`:""}{line.unit?` · ${line.unit}`:""}</small>
                 <div className="ag-rq-quantity-meta"><span>Sold <b>{avail?.sold??0}</b></span><span>Returned <b>{avail?.returned??0}</b></span><span>Available <b>{max}</b></span></div>
@@ -230,7 +230,7 @@ function ReturnForm({values,errors,onChange,api,isNew,onSave,onClose}:{
           <div className="ag-rq-summary-heading"><span className="ag-rq-summary-icon"><Coins size={21}/></span><div><small>LIVE CALCULATION</small><h3>Return summary</h3></div><span className="ag-rq-reference">{text(values.no)||"New return"}</span></div>
           <dl className="ag-return-summary">
           <div><dt>Items returning</dt><dd>{selectedLines} {selectedLines===1?"item":"items"} · {returnQty} qty</dd></div><div><dt>Taxable value (before adjustments)</dt><dd>{money(grossTaxable)}</dd></div><div><dt>GST (before adjustments)</dt><dd>{money(grossTax)}</dd></div><div><dt>Gross returned value</dt><dd>{money(gross)}</dd></div>
-          {Math.abs(discount)>0.001&&<div><dt>Original discount / rounding share</dt><dd>{discount>=0?"− ":"+ "}{money(Math.abs(discount))}</dd></div>}
+          {Math.abs(roundMoney(discount))>0&&<div><dt>Original discount / rounding share</dt><dd>{discount>=0?"− ":"+ "}{money(Math.abs(discount))}</dd></div>}
           <div className="ag-rq-total"><dt>NET CREDIT NOTE <small>{selectedLines?"Ready to review":"Select return quantity"}</small></dt><dd>{money(total)}</dd></div>
           {historical?<div><dt>Historical settlement allocation</dt><dd>Not recorded</dd></div>:<>
             <div><dt>Invoice due reduced</dt><dd>− {money(dueReduction)}</dd></div>
@@ -305,11 +305,13 @@ export function RecordsScreen(props: RecordsScreenProps) {
   // Group duplicate product names in the catalogue without deleting or merging source records.
   const rows = module.id === "products" ? uniqueProductRows(savedRows) : savedRows;
   const columns = module.columns ?? [];
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(()=>module.id==="sales-returns"?text(prefill?.returnInvoiceQuery):"");
   const [tab, setTab] = useState("All");
   const [editing, setEditing] = useState<{ values: Values; isNew: boolean } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [pendingReturn,setPendingReturn]=useState<{row:Row;isNew:boolean;print:boolean}|null>(null);
+  const returnLock=useRef(false);
   /** Click a column heading to sort by it; click again to reverse. */
   const [sort, setSort] = useState<{ key: string; down: boolean } | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Row | null>(null);
@@ -344,7 +346,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openEditId]);
 
-  const searchKeys = module.searchKeys ?? columns.map((column) => column.key);
+  const searchKeys = module.searchKeys ?? [...columns.map((column) => column.key),...(module.id==="sales-returns"?["invoiceNo"]:[])];
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const list = rows.filter((row) => {
@@ -393,7 +395,20 @@ export function RecordsScreen(props: RecordsScreenProps) {
     }
     setEditing({values,isNew:false});
   };
-  const close = () => setEditing(null);
+  const close = () => {setEditing(null);if(module.id==="sales-returns"&&prefill?.returnToSales===true)go("sales-invoices",false,prefill.invoiceGridReturn?{invoiceGridRestore:prefill.invoiceGridReturn}:undefined);};
+  useEffect(()=>{
+    if(!pendingReturn)return;
+    const saved=(api.store["sales-returns"]??[]).find(r=>r.id===pendingReturn.row.id);
+    const expected=pendingReturn.row;
+    const matched=returnCommitMatches(saved,expected);
+    returnLock.current=false;setPendingReturn(null);
+    if(!saved||!matched){notify("Return not saved. The invoice or stock may have changed; review and try again.");return;}
+    notify(pendingReturn.isNew?`Return ${text(saved.no)} saved successfully · ${money(totalsOf(saved).total)} credit note posted`:`Return ${text(saved.no)} updated successfully`);
+    close();
+    if(pendingReturn.print){const doc=buildDoc(module.id,saved,api.store);if(doc)ui.print(doc);else notify("Return saved, but print preview is unavailable.");}
+  // The pending snapshot is compared after the same React state update that posts the return.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[pendingReturn,api.store]);
 
   const save = (printAfter=false) => {
     if (!editing) return;
@@ -401,11 +416,11 @@ export function RecordsScreen(props: RecordsScreenProps) {
       const id=editing.isNew?uid():text(editing.values.id);
       const plan=prepareSalesReturn(api.store,{...editing.values,id},{isNew:editing.isNew});
       setErrors(plan.errors);
-      if(!plan.row||Object.keys(plan.errors).length)return;
+      if(!plan.row||Object.keys(plan.errors).length){notify(Object.values(plan.errors)[0]||"Return validation failed.");requestAnimationFrame(()=>document.querySelector(".ag-return-quality .ag-field-error")?.scrollIntoView({block:"center",behavior:"smooth"}));return;}
+      if(returnLock.current)return;
+      returnLock.current=true;
+      setPendingReturn({row:plan.row,isNew:editing.isNew,print:printAfter});
       if(editing.isNew)api.create(module.id,plan.row);else api.update(module.id,plan.row);
-      notify(editing.isNew?"Return saved — stock and credit note posted":"Return updated");
-      close();
-      if(printAfter){const doc=buildDoc(module.id,plan.row,api.store);if(doc)ui.print(doc);}
       return;
     }
     const found = validate(module, editing.values);
@@ -504,7 +519,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
           <div><b>{module.id==="purchase-bills"?"Purchase & Suppliers":module.id==="e-invoices"?"G-Invoice · Shop to Shop":module.id==="shop"?"Shop Profile":"WhatsApp Queue"}</b>
           <small>{module.id==="purchase-bills"?"Product search, batch, expiry and GST on every purchase line.":module.id==="e-invoices"?"Generate IRN, save Ack and e-Way details.":module.id==="shop"?"Logo, bank QR and print preview for every bill.":"Templates and queue ready. API connects later — messages stay queued."}</small></div>
           {["purchase-bills","e-invoices"].includes(module.id) && <label>Season <select aria-label="Season" value={seasonSel} onChange={(e)=>setSeasonSel(e.target.value)}><option>Rabi 2026-27</option><option>Kharif 2026</option><option>All seasons</option></select></label>}
-          {module.id==="e-invoices" && <button className="ag-btn ag-btn-primary" onClick={()=>{const r=filtered[0]; if(!r){notify("Add a G-Invoice first");return;} api.update("e-invoices",{...r,irn:text(r.irn)||`IRN-${Date.now().toString(36).toUpperCase()}`,status:"IRN generated"},"IRN generated"); notify("IRN generated and saved");}}>Generate IRN</button>}
+          {module.id==="e-invoices" && <button className="ag-btn ag-btn-primary" onClick={()=>go("e-invoices")}>Open G-Invoice review</button>}
           {module.id==="whatsapp-queue" && <><button className="ag-btn ag-btn-primary" onClick={()=>notify("WhatsApp API not connected yet — messages stay in queue")}>Send queued</button><button className="ag-btn ag-btn-soft" onClick={()=>notify("Retry queued — API connects later")}>Retry failed</button></>}
           {module.id==="shop" && <button className="ag-btn ag-btn-soft" onClick={()=>notify("Print preview is in any bill Print — 4 designs there")}>Print preview</button>}
         </section>)}
@@ -586,7 +601,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
                   <tr key={row.id} className={row.status === "Cancelled" ? "ag-row-void" : ""} onClick={() => (module.id === "products" ? (setSelectedProduct(row), setProductTab("Overview")) : onRowOpen ? onRowOpen(row) : startEdit(row))}>
                     {columns.map((column) => (
                       <td key={column.key} className={isRight(column.kind) ? "ag-r" : ""}>
-                        <Cell column={column} row={row} store={api.store} />
+                        {module.id==="sales-returns"&&row.ledgerAmount===undefined&&["dueReduction","creditAmount","refundAmount"].includes(column.key)?<span title="Historical settlement not recorded">—</span>:<Cell column={column} row={row} store={api.store} />}
                       </td>
                     ))}
                     <td className="ag-row-action">

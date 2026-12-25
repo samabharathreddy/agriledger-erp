@@ -1,0 +1,9 @@
+
+/* Notifications live outside drawer/modal stacking contexts. */
+.ag-toast.ag-notice-portal{z-index:100000!important;top:18px!important;right:18px!important;font-family:var(--ag-font,Inter,Arial,sans-serif);background:#102f3a!important;box-shadow:0 12px 32px #09283950;border:1px solid #43616b!important;max-width:min(480px,calc(100vw - 30px));}
+.ag-toast .ag-toast-text b{color:#fff!important;font-weight:800;font-size:15px}.ag-toast .ag-toast-text small{color:#f3f9fb!important;font-size:13px;font-weight:600}.ag-toast .ag-toast-queue{opacity:.82;font-size:11px!important}.ag-toast .ag-toast-close svg{background:none;color:#fff;width:17px;height:17px;padding:0}.ag-toast .ag-toast-close:focus-visible{outline:2px solid #fff;outline-offset:2px}.ag-toast-warning{border-color:#e7a341!important}.ag-toast-warning .ag-toast-icon{background:#b85b0a}.ag-toast-info .ag-toast-icon{background:#116b9d}
+@media(max-width:760px){.ag-toast{top:12px!important;right:12px!important;left:12px!important;max-width:none!important}}
+
+/* The invoice date popup must not sit in the header's stacking/overflow context. */
+.ag-small-cal.ag-ref-cal.ag-invoice-cal.ag-invoice-cal-portal{position:fixed!important;top:var(--ag-cal-top,12px)!important;left:var(--ag-cal-left,12px)!important;right:auto!important;bottom:auto!important;width:var(--ag-cal-width,352px)!important;max-width:var(--ag-cal-width,352px)!important;max-height:var(--ag-cal-height,420px)!important;z-index:11000!important;overflow:auto!important;font-family:var(--ag-font,Inter,Arial,sans-serif);box-shadow:0 16px 38px #163f4c3b!important}
+.ag-invoice-cal-portal .ag-ref-cal-holidays small{color:#264b4a!important;font-weight:650!important}.ag-invoice-cal-portal .ag-small-cal-days button.ag-dim{opacity:.65!important}

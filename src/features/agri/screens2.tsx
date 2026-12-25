@@ -1,5 +1,6 @@
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, Palette, Ban, Contrast, Table2, Wheat, CloudRain, LayoutDashboard, CheckCheck, Split, Timer, CircleX, Filter, BookOpen, CheckCircle2, Trophy, Target, Users, Columns2, Rows3, History, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappLink } from "./format";
 import { NewFarmerEntry, RangeCalendar } from "./new-farmer";
 import { InsideLedger } from "./inside-ledger";
@@ -16,7 +17,7 @@ import { MuseSelect, MuseDatePicker } from "./muse-controls";
 import { WhatsAppBill } from "./whatsapp-bill";
 import { readWaFormat, waRecipient, type WaFormat } from "./whatsapp-bill-model";
 import { hasInvoiceReturn, invoiceReturnAmount, matchesInvoiceStatus, countInvoiceStatus } from "./invoice-return-status";
-import { matchesInvoiceMode, isSplitPayment, summarizeSelection, receivedByMode, scopedPrintRows, printableGridColumns, readInvoiceGridReturn } from "./invoice-grid-utils";
+import { matchesInvoiceMode, isSplitPayment, summarizeSelection, receivedByMode, scopedPrintRows, printableGridColumns, readInvoiceGridReturn, invoiceCalendarPlacement } from "./invoice-grid-utils";
 
 interface PageProps extends ScreenProps {
   openNew?: boolean;
@@ -196,19 +197,15 @@ export function SalesInvoices(props: PageProps) {
   const [dragCol, setDragCol] = useState<InvoiceColumn|null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const calendarTrigger = useRef<HTMLButtonElement>(null);
-  const [calendarPlacement, setCalendarPlacement] = useState({ flip: false, offset: 0, maxHeight: 420 });
-  const positionCalendar = useCallback(() => {
-    const trigger = calendarTrigger.current;
-    if (!trigger) return;
-    const rect = trigger.getBoundingClientRect();
-    const width = Math.min(352, window.innerWidth - 24);
-    const above = Math.max(0, rect.top - 12);
-    const below = Math.max(0, window.innerHeight - rect.bottom - 12);
-    const flip = below < 410 && above > below;
-    const offset = Math.round(Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)) - rect.left);
-    const maxHeight = Math.max(80, Math.floor(flip ? above : below));
-    setCalendarPlacement(prev => prev.flip === flip && prev.offset === offset && prev.maxHeight === maxHeight ? prev : { flip, offset, maxHeight });
-  }, []);
+  const [calendarPlacement,setCalendarPlacement]=useState({left:12,top:12,maxHeight:420,width:352});
+  const positionCalendar=useCallback(()=>{
+    const trigger=calendarTrigger.current;if(!trigger)return;
+    const rect=trigger.getBoundingClientRect();
+    const rawZoom=getComputedStyle(document.documentElement).zoom||"1";
+    const zoom=(Number.parseFloat(rawZoom)||1)/(rawZoom.endsWith("%")?100:1);
+    const next=invoiceCalendarPlacement(rect,window.innerWidth,window.innerHeight,zoom);
+    setCalendarPlacement(prev=>Object.keys(next).every(k=>prev[k as keyof typeof prev]===next[k as keyof typeof next])?prev:next);
+  },[]);
   useEffect(() => {
     if (!calendarOpen) return;
     positionCalendar();
@@ -228,7 +225,7 @@ export function SalesInvoices(props: PageProps) {
   const [viewOpen, setViewOpen] = useState(false);
   const [villageFilter, setVillageFilter] = useState(restore?.villageFilter??"All");
   const closeSalesDropdowns = (except = "") => { if(except!=="calendar")setCalendarOpen(false); if(except!=="modes")setModesOpen(false); if(except!=="filters")setFiltersOpen(false); if(except!=="settings")setGridSettings(false); if(except!=="season")setSeasonOpen(false); if(except!=="view")setViewOpen(false); };
-  useEffect(()=>{ const down=(e:MouseEvent)=>{ const t=e.target as HTMLElement; if(!t.closest(".ag-small-cal-wrap,.ag-modes-wrap,.ag-filters-wrap,.ag-grid-settings-wrap,.ag-dd-menu,.ag-season-wrap,.ag-view-wrap,.ag-muse-pop")) closeSalesDropdowns(); }; const esc=(e:KeyboardEvent)=>{ if(e.key==="Escape"&&!document.querySelector(".ag-muse-pop")) closeSalesDropdowns(); }; document.addEventListener("mousedown",down); document.addEventListener("keydown",esc); return ()=>{document.removeEventListener("mousedown",down);document.removeEventListener("keydown",esc);}; },[]);
+  useEffect(()=>{ const down=(e:MouseEvent)=>{ const t=e.target as HTMLElement; if(!t.closest(".ag-small-cal-wrap,.ag-invoice-cal,.ag-modes-wrap,.ag-filters-wrap,.ag-grid-settings-wrap,.ag-dd-menu,.ag-season-wrap,.ag-view-wrap,.ag-muse-pop")) closeSalesDropdowns(); }; const esc=(e:KeyboardEvent)=>{ if(e.key==="Escape"&&!document.querySelector(".ag-muse-pop")) closeSalesDropdowns(); }; document.addEventListener("mousedown",down); document.addEventListener("keydown",esc); return ()=>{document.removeEventListener("mousedown",down);document.removeEventListener("keydown",esc);}; },[]);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(t); }, []);
   useEffect(()=>{ const key=(e:KeyboardEvent)=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){ e.preventDefault(); document.getElementById("ag-sales-search")?.focus(); } }; document.addEventListener("keydown",key); return ()=>document.removeEventListener("keydown",key); },[]);
@@ -372,7 +369,12 @@ export function SalesInvoices(props: PageProps) {
   const openWhatsapp=(row:Row)=>{setSelectedId(row.id);setWaBillId(row.id);setWaFormatOpen(true);};
   const openEdit=(row:Row)=>{if(row.status!=="Cancelled"&&!hasInvoiceReturn(row,api.store)&&row.billKind!=="g-invoice"&&!(num(row.interest)>0&&row.interestIncluded!==true)){const main=document.querySelector(".ag-content"),grid=document.querySelector(".ag-grid-scroll");go("new-sale",false,{editInvoiceId:row.id,invoiceGridReturn:{query,period,seasonKey,custom,payMode,saleType,status,villageFilter,ageBucket,sort,page:safePage,perPage,checked,selectedId:row.id,mainScroll:main?.scrollTop??0,gridScroll:grid?.scrollTop??0,gridScrollLeft:grid?.scrollLeft??0}});return;}setSelectedId(row.id);setEditId(row.id);if(theme==="D"||theme==="AD")setTheme("A");};
   const openInvoiceRow=(row:Row)=>{if(row.status==="Cancelled"||hasInvoiceReturn(row,api.store)){setPreviewId(row.id);return;}openEdit(row);};
-  const invoiceActions=(row:Row)=>actionsFor("sales-invoices",row,{...props,edit:()=>openEdit(row),previewInvoice:()=>setPreviewId(row.id),whatsappInvoice:()=>openWhatsapp(row)});
+  const invoiceActions=(row:Row)=>actionsFor("sales-invoices",row,{...props,go:(id,startNew,values)=>{
+    if(id==="sales-returns"||id==="e-invoices"){
+      const main=document.querySelector(".ag-content"),grid=document.querySelector(".ag-grid-scroll");
+      go(id,startNew,{...values,invoiceGridReturn:{query,period,seasonKey,custom,payMode,saleType,status,villageFilter,ageBucket,sort,page:safePage,perPage,checked,selectedId:row.id,mainScroll:main?.scrollTop??0,gridScroll:grid?.scrollTop??0,gridScrollLeft:grid?.scrollLeft??0}});
+    }else go(id,startNew,values);
+  },edit:()=>openEdit(row),previewInvoice:()=>setPreviewId(row.id),whatsappInvoice:()=>openWhatsapp(row)});
   const themeToggle = (
     <span className="ag-theme-dropdown ag-view-wrap">
       <button type="button" className="ag-view-btn" aria-haspopup="listbox" aria-expanded={viewOpen} aria-label="Sales invoice theme"
@@ -684,8 +686,8 @@ export function SalesInvoices(props: PageProps) {
       <button type="button" ref={calendarTrigger} className="ag-small-cal-btn" aria-label="Choose dates" aria-expanded={calendarOpen} title={period === "All time" ? "All seasons" : `${date(from)} – ${date(to)}`} onClick={() => { closeSalesDropdowns("calendar"); if (!calendarOpen) { setRangeAnchor(null); focusCalendar(from,to); positionCalendar(); } setCalendarOpen(v => !v); }}>
         <CalendarDays size={16} /> {period === "Season" && selectedSeason ? selectedSeason.name.replace("–","-") : period==="All time" ? "All Seasons" : from === to ? date(from) : `${date(from).replace(/ 20(\d{2})$/, " '$1")} – ${date(to).replace(/ 20(\d{2})$/, " '$1")}`} <ChevronDown size={14} />
       </button>
-      {calendarOpen && (
-        <div className={`ag-small-cal ag-ref-cal ag-invoice-cal${calendarPlacement.flip ? " ag-cal-flip" : ""}`} style={{ "--ag-cal-offset": `${calendarPlacement.offset}px`, "--ag-cal-height": `${calendarPlacement.maxHeight}px` } as CSSProperties} role="dialog" aria-label="Choose dates">
+      {calendarOpen && typeof document!=="undefined" && createPortal(
+        <div className="ag-small-cal ag-ref-cal ag-invoice-cal ag-invoice-cal-portal" style={{"--ag-cal-left":`${calendarPlacement.left}px`,"--ag-cal-top":`${calendarPlacement.top}px`,"--ag-cal-height":`${calendarPlacement.maxHeight}px`,"--ag-cal-width":`${calendarPlacement.width}px`} as CSSProperties} role="dialog" aria-label="Choose dates">
           <div className="ag-ref-cal-presets">{["Today","Yesterday","This week","This month","Last month","Last 30 days","This year","All time","Custom"].map(x=><button key={x} type="button" className={period===x?"ag-on":""} onClick={()=>choosePreset(x)}>{x}</button>)}</div>
           <header>
             <button type="button" aria-label="Previous year" onClick={() => shiftMonth(-12)}>«</button>
@@ -704,7 +706,7 @@ export function SalesInvoices(props: PageProps) {
             ))}
           </div>
           <div className="ag-ref-cal-holidays"><b>{rangeAnchor ? `From ${date(rangeAnchor)} selected` : "Select a date or date range"}</b><small>{rangeAnchor ? "Select the end date to apply the range." : "Tap a start date, then an end date. Dot = invoice on that date."}</small>{calMonth.endsWith("-12") && <span><em>25 Dec</em> Christmas</span>}</div>
-        </div>
+        </div>,document.body
       )}
     </span>
   );

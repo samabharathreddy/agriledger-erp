@@ -1,5 +1,6 @@
-import { lineTax, lineTaxable, linesOf, nextNumber, num, text, totalsOf, uid } from "./format";
+import { dueOf, lineTax, lineTaxable, linesOf, nextNumber, num, text, totalsOf, uid } from "./format";
 import type { Line, Row, Store } from "./types";
+import { linkedReturns } from "./return-plan";
 
 /** G-Invoice is a local document workspace, never a second sale nor an IRP API. */
 export const G_MODULE = "e-invoices";
@@ -19,7 +20,7 @@ export const gstinSyntax = (v:unknown) => /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z
 const isDate = (v:unknown) => { const s=clean(v); if (!/^\d{4}-\d{2}-\d{2}$/.test(s))return false; const d = new Date(s + "T00:00:00Z"); return !Number.isNaN(d.valueOf())&&d.toISOString().slice(0,10)===s; };
 const dmy = (v:unknown) => clean(v).split("-").reverse().join("/");
 export const gLines = (row:Row):GLine[] => linesOf(row) as GLine[];
-export const gSourceProblem = (source?: Row):string => !source ? "Choose an original sale invoice first." : source.status === "Cancelled" ? "The original sale is cancelled. A G-Invoice cannot be prepared." : source.gstEnabled === false ? "The original sale is No GST. G-Invoice is not applicable." : !clean(source.no) || !gLines(source).length ? "The original sale has no invoice number or item rows." : "";
+export const gSourceProblem = (source?: Row):string => !source ? "Choose an original sale invoice first." : source.status === "Cancelled" ? "The original sale is cancelled. A G-Invoice cannot be prepared." : source.status==="Draft" ? "Post the original sale before preparing its G-Invoice." : source.gstEnabled === false ? "The original sale is No GST. G-Invoice is not applicable." : !clean(source.no) || !gLines(source).length ? "The original sale has no invoice number or item rows." : "";
 export const eligibleGSales = (store:Store) => (store["sales-invoices"]??[]).filter(row=>!gSourceProblem(row));
 export function resolveGSource(store:Store, input?: Record<string,unknown>):Row|undefined {
   const list = store["sales-invoices"]??[];
@@ -53,7 +54,8 @@ export const gSourceChanged = (source:Row|undefined, record:Row):boolean => !!so
 /** Snapshot exact quantities/rates/taxes/discounts from the saved sale; do not
  * recalculate using today's price, stock or discount settings. HSN/UQC metadata may be reviewed. */
 export function makeGInvoice(store:Store, source:Row, previous?:Row):Row {
-  const seller=(store.shop??[])[0], buyer=(store.customers??[]).find(row=>row.name===source.customer);
+  const firm=text(source.firmId)||"main", seller=(store.shop??[]).find(row=>(text(row.firmId)||"main")===firm)??(firm==="main"?(store.shop??[])[0]:undefined);
+  const buyers=(store.customers??[]).filter(r=>(text(r.firmId)||"main")===firm&&(source.customerId?r.id===source.customerId:r.name===source.customer));const buyer=buyers.length===1?buyers[0]:undefined;
   const linked=findGLinked(store,source);
   if (!previous && linked.length) return linked[0];
   const buyerGstin = upper(source.buyerGstin || buyer?.gstin), sellerGstin = upper(source.sellerGstin || seller?.gstin);
@@ -69,7 +71,7 @@ export function makeGInvoice(store:Store, source:Row, previous?:Row):Row {
   });
   const base:Row = {
     id:previous?.id||uid(),no:previous?.no||nextNumber(store[G_MODULE]??[],"no","EI"),
-    sourceInvoiceId:source.id,invoiceNo:clean(source.no),date:clean(source.date), customer:source.customer, billTo:source.billTo,
+    sourceInvoiceId:source.id,firmId:firm,invoiceNo:clean(source.no),date:clean(source.date), customer:source.customer, billTo:source.billTo,
     sellerName:clean(seller?.gstLegalName||seller?.legalName||seller?.shopName||seller?.name),
     sellerGstin, sellerAddress:clean(seller?.gstAddress||seller?.address), sellerCity:clean(seller?.town||seller?.city),sellerPin:clean(seller?.pin),sellerStateCode:sellerCode,
     buyerName:clean(source.billTo||buyer?.gstLegalName||buyer?.legalName||source.customer), buyerGstin,
@@ -97,7 +99,7 @@ export const gHasReference = (record?:Row) => record?.status===G_STATUS.referenc
 export const gReferenceSyntax = (row:Row):boolean => /^[0-9a-f]{64}$/i.test(clean(row.irn)) && /^\d{1,15}$/.test(clean(row.ackNo)) && isDate(row.ackDate);
 
 /** Local preparation checks only: real IRP eligibility and validation cannot be inferred by this app. */
-export function gReviewIssues(row:Row, source?:Row):GIssue[] {
+export function gReviewIssues(row:Row, source?:Row, store?:Store):GIssue[] {
   const errors:GIssue[]=[];
   const add=(field:string,message:string)=>errors.push({field,message});
   const problem=gSourceProblem(source);
@@ -131,7 +133,7 @@ export function gReviewIssues(row:Row, source?:Row):GIssue[] {
     if (!/^[A-Z]{3}$/.test(upper(line.uqc))) add("lines","Item "+(i+1)+": review the UQC.");
   });
   if (totalsOf(row).total<0) add("lines","Invoice total is negative.");
-  if (num(row.returnedAmount)>0||num(source?.returnedAmount)>0) add("source","A return is linked to the original invoice. Reconcile the credit note externally before preparing JSON.");
+  if (num(row.returnedAmount)>0||num(source?.returnedAmount)>0||(source&&store&&linkedReturns(store,source).length>0)) add("source","A return is linked to the original invoice. Reconcile the credit note externally before preparing JSON.");
   return errors;
 }
 export function gTaxBreakdown(row:Row) {
@@ -148,8 +150,8 @@ export function gTaxBreakdown(row:Row) {
 
 /** Export a B2B schema-shaped *draft* for user review only. No IRN, Ack or
  * signed QR fields are sent/generated. The portal must validate independently. */
-export function gBuildReviewPayload(row:Row, source?:Row) {
-  const issues=gReviewIssues(row,source);
+export function gBuildReviewPayload(row:Row, source?:Row,store?:Store) {
+  const issues=gReviewIssues(row,source,store);
   if (issues.length) return {issues,payload:null};
   const taxes=gTaxBreakdown(row);
   const items=gLines(row).map((line,i)=>{
@@ -168,4 +170,20 @@ export function gBuildReviewPayload(row:Row, source?:Row) {
     ItemList:items,
     ValDtls:{AssVal:ass,CgstVal:cgst,SgstVal:sgst,IgstVal:igst,Discount:taxes.discount,OthChrg:taxes.charges,RndOffAmt:rounding,TotInvVal:taxes.total}};
   return {issues:[],payload};
+}
+
+/** Current sale/credit-note facts are shown alongside a saved, immutable review snapshot. */
+export function gLinkedSaleSummary(store:Store,review:Row){
+ const source=resolveGSource(store,review);if(!source)return null;
+ const returns=linkedReturns(store,source);
+ const original=round(totalsOf(source).total);
+ const posted=round(Math.max(0,num(source.returnedAmount))),linkedValue=round(returns.reduce((s,r)=>s+Math.max(0,totalsOf(r).total),0));
+ const returned=posted;
+ const net=round(Math.max(0,original-returned));
+ return {source,returns,original,returned,net,paid:round(num(source.paid)),due:round(dueOf(source)),needsReconciliation:Math.abs(posted-linkedValue)>0.005&&returns.length>0};
+}
+export function gReviewNumberProblem(store:Store,row:Row):string{
+ const no=clean(row.no);if(!no||no.length>40||!/^[A-Za-z0-9][A-Za-z0-9/_-]*$/.test(no))return "Enter an internal review reference (letters, digits, slash, underscore or hyphen; maximum 40 characters).";
+ if((store[G_MODULE]??[]).some(r=>r.id!==row.id&&clean(r.no).toUpperCase()===no.toUpperCase()&&(text(r.firmId)||"main")===(text(row.firmId)||"main")))return "This G-Invoice review reference already exists.";
+ return "";
 }

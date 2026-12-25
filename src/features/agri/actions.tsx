@@ -164,7 +164,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
       return [
         { label: "View/Edit", icon: Pencil, onSelect: ctx.edit },
         { label: "G-Invoice", icon: FileText, onSelect: generateEInvoice },
-        { label: "Convert To Return", icon: Undo2, onSelect: () => cancelled ? notify(`Invoice ${name} is cancelled — return cannot be created`) : !returnAvailability(api.store,row).some(l=>l.remaining>0) ? notify(`All goods on ${name} have already been returned`) : go("sales-returns", true, { customer: row.customer, invoiceNo: row.no, invoiceId: row.id }) },
+        { label: "Convert To Return", icon: Undo2, onSelect: () => cancelled ? notify(`Invoice ${name} is cancelled — return cannot be created`) : !returnAvailability(api.store,row).some(l=>l.remaining>0) ? notify(`All goods on ${name} have already been returned`) : go("sales-returns", true, { customer: row.customer, invoiceNo: row.no, invoiceId: row.id, returnToSales:true }) },
         { label: "Preview Delivery Challan", icon: Truck, onSelect: () => cancelled ? notify(`Invoice ${name} is cancelled — dispatch is not allowed`) : challan ? ui.print(challan) : notify("Delivery challan is not available") },
         { label: "Payment History", icon: HandCoins, onSelect: paymentHistory },
         {

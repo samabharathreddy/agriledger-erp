@@ -72,3 +72,15 @@ export function invoiceReturnPrefill(prefill?:Record<string,unknown>):Record<str
   const state=readInvoiceGridReturn(prefill?.invoiceGridReturn);
   return state?{invoiceGridRestore:state}:undefined;
 }
+
+/** Keep an invoice calendar wholly inside the viewport, regardless of sticky header or scroll. */
+export function invoiceCalendarPlacement(rect:{left:number;top:number;bottom:number},viewportWidth:number,viewportHeight:number,zoom=1){
+ const scale=Number.isFinite(zoom)&&zoom>0?zoom:1;
+ const vw=Math.max(48,viewportWidth),vh=Math.max(48,viewportHeight);
+ const width=Math.min(352*scale,vw-24),height=Math.min(420*scale,vh-24);
+ const below=vh-rect.bottom-12,above=rect.top-12;
+ const desiredTop=below>=height||below>=above?rect.bottom+8:rect.top-height-8;
+ const top=Math.max(12,Math.min(desiredTop,vh-height-12));
+ const left=Math.max(12,Math.min(rect.left,vw-width-12));
+ return {left:left/scale,top:top/scale,maxHeight:height/scale,width:width/scale};
+}
