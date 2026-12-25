@@ -4,7 +4,6 @@ import { createPortal } from "react-dom";
 import { date, dueOf, inWords, lineTax, lineTaxable, linesOf, maskAadhaar, money, num, text, todayIso, totalsOf } from "./format";
 import type { Column, Line, ModuleDef, Row, Store } from "./types";
 import { cellText } from "./ui";
-import "./print-quality.css";
 
 /**
  * Everything that can be printed is described as one PrintDoc. The same sheet
