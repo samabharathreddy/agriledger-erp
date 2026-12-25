@@ -619,13 +619,13 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const gridFieldCount=gridFields.filter(([key])=>key==="batch"?showBatchColumn:Boolean(extra[key])).length;
   const selectMode = (mode: string) => editingRow ? notify("Existing payments are preserved. Use Collect Payment for additional receipts.") : mode === "Split" ? set({ payMode: "Cash", payCash: 0, payUpi: 0, received: null }) : set({ payMode: mode, payCash: null, payUpi: null, received: mode === "Credit" ? 0 : null });
   const currentMode = splitPay ? "Split" : bill.payMode;
-  const modes = [["Cash","At counter"],["UPI","GPay / PhonePe"],["Credit","Udhar Khata"],["Split","Cash+UPI+Credit"]] as const;
+  const modes = [["Cash","At counter"],["UPI","GPay / PhonePe"],["Credit","Udhar Khata"],["Split","Cash + UPI"]] as const;
   const modeIcon = (mode: string) => mode === "Cash" ? <Banknote size={17}/> : mode === "UPI" ? <img className="ag-muse-upi" src={upiLogo} alt=""/> : mode === "Credit" ? <BookOpen size={17} className="ag-muse-credit-symbol"/> : <Layers size={17}/>;
   const extraPaymentModes=PAY_MODES.filter(mode=>!modes.some(([known])=>known===mode));
   const isOtherMode=extraPaymentModes.includes(currentMode);
   const renderPaymentModes=(compact:boolean)=>modes.map(([mode,sub])=>{
     const selected=currentMode===mode;
-    return <button key={mode} type="button" aria-pressed={selected} disabled={!!editingRow} className={`ag-payment-choice ag-payment-${mode.toLowerCase()} ${selected?"ag-on":""}`} onClick={()=>selectMode(mode)}><span className="ag-pay-choice-icon">{modeIcon(mode)}</span><span className="ag-pay-choice-text"><b>{mode==="Credit"?"Credit / Udhar":mode}</b><small>{compact?(mode==="Split"?"Mixed payment":mode==="UPI"?"Digital":mode==="Credit"?"Khata / due":"At counter"):sub}</small></span><span className="ag-pay-choice-check" aria-hidden="true">{selected?"✓":""}</span></button>;
+    return <button key={mode} type="button" aria-pressed={selected} disabled={!!editingRow} className={`ag-payment-choice ag-payment-${mode.toLowerCase()} ${selected?"ag-on":""}`} onClick={()=>selectMode(mode)}><span className="ag-pay-choice-icon">{modeIcon(mode)}</span><span className="ag-pay-choice-text"><b>{mode==="Credit"&&compact?"Credit / Udhar":mode}</b><small>{compact?(mode==="Split"?"Mixed payment":mode==="UPI"?"Digital":mode==="Credit"?"Khata / due":"At counter"):sub}</small></span><span className="ag-pay-choice-check" aria-hidden="true">{selected?"✓":""}</span></button>;
   });
   const previewNo = (letter: string) => nextNumber([...invoices, {id:"floor", no: `${seasonSeries}-${letter}-${letter === "F" ? "0058" : letter === "P" ? "0046" : "0010"}`}], "no", `${seasonSeries}-${letter}`).split("-").slice(-2).join("-");
   const clockLabel = clock.toLocaleTimeString("en-IN", {timeZone:"Asia/Kolkata", hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:true});
