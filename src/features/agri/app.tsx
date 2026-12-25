@@ -358,6 +358,7 @@ export function AgriApp() {
             <X size={18} />
           </button>
         </div>
+        <button type="button" className="ag-active-firm-badge" title={`Active firm: ${text(shop?.shopName)||"Your firm"}. Open Farmers Ledger to manage firms.`} aria-label={`Active firm: ${text(shop?.shopName)||"Your firm"}`} disabled={!can("customers")} onClick={()=>go("customers")}><Building2 size={17}/><span><small>ACTIVE FIRM</small><b>{text(shop?.shopName)||"Your firm"}</b></span><ChevronDown size={13}/></button>
         <nav ref={navRef} aria-label="Screens">
           {SIDE_GROUPS.map((group) => (
             <div className="ag-nav-group" key={group.label}>
@@ -510,9 +511,10 @@ export function AgriApp() {
         <div className="ag-toast-stack" aria-label="Recent notifications">
           {notices.slice(-4).reverse().map(toast=>{
             const kind=notificationKind(toast.message);
+            const isError=kind==="warning"&&/\b(?:failed|error|unable|not saved)\b/i.test(toast.message);
             const Icon=kind==="cancelled"?Ban:kind==="deleted"?Trash2:kind==="edited"?Pencil:kind==="warning"?TriangleAlert:kind==="saved"?Check:Info;
-            const title=kind==="cancelled"?"Cancelled":kind==="deleted"?(/removed/i.test(toast.message)?"Removed":"Deleted"):kind==="edited"?"Updated":kind==="warning"?"Check this":kind==="saved"?(/\badded\b/i.test(toast.message)?"Added":/\bsaved\b/i.test(toast.message)?"Saved":"Done"):"Done";
-            return <div key={toast.id} className={`ag-toast ag-notice-portal ag-toast-${kind}`} role={kind==="warning"?"alert":"status"} aria-live={kind==="warning"?"assertive":"polite"} aria-atomic="true">
+            const title=kind==="cancelled"?"Cancelled":kind==="deleted"?(/removed/i.test(toast.message)?"Removed":"Deleted"):kind==="edited"?"Updated":kind==="warning"?(isError?"Action failed":"Attention needed"):kind==="saved"?(/\badded\b/i.test(toast.message)?"Added":/\bsaved\b/i.test(toast.message)?"Saved":"Done"):"Information";
+            return <div key={toast.id} className={`ag-toast ag-notice-portal ag-toast-${kind}${isError?" ag-toast-error":""}`} role={kind==="warning"?"alert":"status"} aria-live={kind==="warning"?"assertive":"polite"} aria-atomic="true">
               <span className="ag-toast-icon"><Icon size={18}/></span>
               <span className="ag-toast-text"><b>{title}</b><small>{toast.message}</small></span>
               <button type="button" className="ag-toast-close" aria-label="Close notification" onClick={()=>dismissNotice(toast.id)}><X size={15}/></button>

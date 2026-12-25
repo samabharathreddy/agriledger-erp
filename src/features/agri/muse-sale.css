@@ -572,7 +572,7 @@
 .ag-sb.ag-bl.ag-muse-sale :is(.ag-sale-card-label,.ag-pay-choice-text b,.ag-pay-split-title b,.ag-muse-ledger small,.ag-sale-usual-products>span){font-weight:900!important;}
 .ag-sb.ag-bl .ag-bl-productlist-head span,.ag-sb.ag-bl .ag-bl-productdrop .ag-sale-product-heading b,.ag-sale-season-pop .ag-muse-pop-title,.ag-sale-season-pop .ag-muse-pop-options button b{font-weight:900!important;}
 
-/* One clear adjacent grid-fields control; the old oversized plus/menu is replaced by a compact two-column dialog. */
+/* Keep product filters on their own row; field configuration belongs in the grid header. */
 .ag-sb.ag-bl.ag-muse-sale .ag-sale-grid-toolbar .ag-muse-categories.ag-sale-category-cards{flex:0 1 auto!important;}
 .ag-sb.ag-bl.ag-muse-sale .ag-sale-grid-toolbar .ag-bl-plusbar{margin:0!important;min-width:0!important;}
 .ag-sb.ag-bl .ag-sale-grid-settings-btn{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:5px 9px;border-radius:9px;border:1px solid #cfe0f4;background:#edf4ff;color:#255b91;font:850 12px/1.15 "Hanken Grotesk","Segoe UI",sans-serif;white-space:nowrap;cursor:pointer;}
@@ -595,3 +595,25 @@
 .ag-sale-field-options b{font:800 12px/1.2 "Hanken Grotesk",sans-serif!important;color:#263e59!important;}
 .ag-sale-field-options small{background:#f1f3f7!important;color:#627388!important;white-space:nowrap!important;padding:3px 5px!important;}
 .ag-sale-field-options label.ag-on small{background:#d7e7fb!important;color:#245c9c!important;}
+
+.ag-sb.ag-bl .ag-sale-grid-header-settings{display:flex;align-items:center;flex:0 0 auto;margin-left:4px;padding-left:8px;border-left:1px solid #dce5ed;align-self:stretch;justify-content:flex-end;}
+.ag-sb.ag-bl .ag-sale-grid-header-settings .ag-sale-grid-settings-btn{min-height:35px;}
+@media(max-width:900px){.ag-sb.ag-bl.ag-muse-sale .ag-bl-productsbar>.ag-sale-grid-header-settings{margin-left:auto;align-self:center;}.ag-sb.ag-bl.ag-muse-sale .ag-bl-productsbar>.ag-grow{flex:1 1 0;}}
+@media(max-width:520px){.ag-sb.ag-bl .ag-sale-grid-header-settings{padding-left:5px;margin-left:auto;border-left:0;}}
+
+/* Billing identity is visible above the farmer and invoice details. */
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-firm-picker{display:grid;gap:3px;flex:0 1 225px;min-width:148px;margin-left:12px;}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-firm-picker>small{font:850 10px/1.1 "Hanken Grotesk","Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.06em;color:#375b83;}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-firm-picker .ag-muse-select-trigger{height:34px;min-height:34px;background:#edf4ff!important;color:#245585!important;border-color:#cddff4!important;font-weight:850!important;}
+.ag-sale-firm-picker .ag-muse-select-trigger>svg{color:#306cab;flex:none;}
+.ag-sale-firm-pop .ag-muse-pop-options>button>svg{color:#306cab;flex:none;}
+@media(max-width:1150px){.ag-sb.ag-bl.ag-muse-sale .ag-muse-title{flex-wrap:wrap;gap:8px;}.ag-sb.ag-bl.ag-muse-sale .ag-sale-firm-picker{margin-left:auto;flex:0 1 215px;}.ag-sb.ag-bl.ag-muse-sale .ag-muse-title-tools{flex-wrap:wrap;}}
+@media(max-width:600px){.ag-sb.ag-bl.ag-muse-sale .ag-sale-firm-picker{flex:1 1 100%;margin-left:0;}}
+
+.ag-sale-new-firm{display:grid;gap:14px;padding:2px 0;color:#29435d;}
+.ag-sale-new-firm>div{display:flex;align-items:center;gap:12px;padding:12px;background:#edf4ff;border:1px solid #d0e1f5;border-radius:12px}
+.ag-sale-new-firm>div>span{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:10px;background:#dbe9fc;color:#2f63a5}
+.ag-sale-new-firm section,.ag-sale-new-firm label{display:grid;gap:5px;font-weight:800}
+.ag-sale-new-firm small{font-weight:650;color:#52677e;line-height:1.4}
+.ag-sale-new-firm input{min-height:42px;border:1px solid #d3dfed;border-radius:9px;padding:8px 11px;background:white;color:#20384f;font-weight:700}
+.ag-sale-new-firm p{color:#b6293f;margin:0;font-weight:750}
