@@ -514,3 +514,60 @@
 .ag-sb.ag-bl.ag-muse-sale .ag-bl-sharemenu a[aria-disabled=true]{opacity:.45;pointer-events:none;}
 @media(max-width:1150px){.ag-sale-insight-cards{grid-template-columns:repeat(2,minmax(0,1fr));}.ag-sale-insight-terms{grid-column:1/-1;}}
 @media(max-width:600px){.ag-sb.ag-bl.ag-muse-sale .ag-bl-party{grid-template-rows:auto!important;}.ag-sale-insight-cards{grid-template-columns:1fr;}.ag-sale-insight-terms{grid-column:auto;}}
+
+/* Balanced customer workspace: white/slate surfaces, purposeful semantic color
+   only in contact icons and account metrics (not an all-green wash). */
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-party{background:#fff!important;border-color:#e0e5ed!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-party h2{color:#172b40!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-party label{color:#3c4e65!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-party .ag-bl-farmer-btn,.ag-sb.ag-bl.ag-muse-sale .ag-muse-farmer-data input{background:#f7f9fc!important;border-color:#dce4ee!important;color:#202f40!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-party .ag-bl-farmer-btn{background:#f2f7ff!important;border-color:#bfd5ef!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-party .ag-bl-farmer-btn b,.ag-sb.ag-bl.ag-muse-sale .ag-muse-farmer-data input{color:#1d3145!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-party .ag-bl-farmer-btn small{color:#64768b!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-party .ag-sale-selected-avatar{background:#e1ecff!important;border-color:#94b7ec!important;color:#265b9a!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-party .ag-muse-chevron{background:#e9f0fb!important;color:#4771a3!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-insights{background:#f5f7fb!important;border-color:#dfe5ef!important;}
+.ag-sale-insights-head>span{color:#354d70!important;}
+.ag-sale-insights-head>small{color:#687a91!important;}
+.ag-sale-insight{border-color:#dfe6ef!important;background:#fff!important;}
+.ag-sale-insight>div>small{color:#536780!important;}
+.ag-sale-insight>div>b{color:#1b2d44!important;}
+.ag-sale-insight>div>span{color:#65778b!important;}
+.ag-sale-insight-contact>div>b{color:#137342!important;}
+.ag-sale-insight-credit>div>b{color:#215b9e!important;}
+.ag-sale-insight-terms>div>b{color:#8c5816!important;}
+.ag-sale-usual-products>span{color:#3c587c!important;}
+.ag-sale-usual-products button{border-color:#d9e3f2!important;background:#fff!important;color:#315c94!important;}
+.ag-sale-usual-products button:hover{background:#eaf2ff!important;border-color:#91b5e9!important;}
+
+/* Compact but distinct account summary tabs, each with an explicit semantic identity. */
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-facts.ag-sale-farmer-stats{gap:7px!important;grid-template-columns:repeat(4,minmax(0,1fr));}
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-facts.ag-sale-farmer-stats>div.ag-sale-stat{--stat-bg:#f0f6ff;--stat-ink:#225b9c;--stat-line:#c9dbf2;--stat-icon:#dbeaff;display:grid!important;grid-template-columns:31px minmax(0,1fr);align-items:center;gap:7px!important;min-width:0;min-height:64px!important;padding:8px!important;border-radius:13px!important;border:1px solid var(--stat-line)!important;background:linear-gradient(125deg,var(--stat-bg),#fff 140%)!important;box-shadow:0 2px 4px #34486608!important;text-align:left!important;position:relative;}
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-facts.ag-sale-farmer-stats>div.ag-sale-stat-balance{--stat-bg:#f9f2ff;--stat-ink:#7645ae;--stat-line:#e6d7f5;--stat-icon:#eee0ff;}
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-facts.ag-sale-farmer-stats>div.ag-stat-has-due{--stat-bg:#fff0f1;--stat-ink:#bf273e;--stat-line:#f2c7ce;--stat-icon:#fbdce1;}
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-facts.ag-sale-farmer-stats>div.ag-sale-stat-purchases{--stat-bg:#edf5ff;--stat-ink:#205eae;--stat-line:#c9dcf4;--stat-icon:#dceaff;}
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-facts.ag-sale-farmer-stats>div.ag-sale-stat-last{--stat-bg:#f5efff;--stat-ink:#7145b1;--stat-line:#e0d4f5;--stat-icon:#e9ddfc;}
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-facts.ag-sale-farmer-stats>div.ag-sale-stat-verify{--stat-bg:#fff6e5;--stat-ink:#98620d;--stat-line:#f2ddaa;--stat-icon:#ffedbf;}
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-facts.ag-sale-farmer-stats>div.ag-sale-stat-verify.ag-sale-kyc-ok{--stat-bg:#edf8f0;--stat-ink:#18753d;--stat-line:#c3e5cc;--stat-icon:#d9f1e1;}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats .ag-sale-stat-icon{display:grid!important;place-items:center;width:31px;height:31px;border-radius:9px;background:var(--stat-icon);color:var(--stat-ink);flex:none;}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats .ag-sale-stat-icon svg{width:19px;height:19px;color:var(--stat-ink)!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats .ag-sale-stat-content{display:grid;gap:4px;min-width:0;align-content:center;}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats .ag-sale-stat-content small{font:800 10px/1.2 "Hanken Grotesk","Segoe UI",sans-serif!important;color:var(--stat-ink)!important;text-transform:uppercase;letter-spacing:.035em;display:block!important;white-space:normal!important;overflow-wrap:normal;}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats .ag-sale-stat-value{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap;min-width:0;}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats .ag-sale-stat-value b{margin:0!important;font:900 16px/1.15 "Hanken Grotesk","Segoe UI",sans-serif!important;color:var(--stat-ink)!important;white-space:normal!important;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats .ag-sale-stat-value em{font:800 10px/1.2 "Hanken Grotesk",sans-serif;color:var(--stat-ink);font-style:normal;white-space:nowrap;}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats .ag-stat-has-due .ag-sale-stat-value em{border-radius:6px;background:#fbdce1;padding:2px 4px;}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats .ag-sale-stat-verify:has(button){display:flex!important;justify-content:center!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats .ag-sale-stat-verify button{color:#85540e!important;font:850 12px/1.2 "Hanken Grotesk",sans-serif!important;}
+@media(max-width:1150px){.ag-sb.ag-bl.ag-muse-sale .ag-muse-facts.ag-sale-farmer-stats{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:520px){.ag-sb.ag-bl.ag-muse-sale .ag-muse-facts.ag-sale-farmer-stats>div.ag-sale-stat{grid-template-columns:25px minmax(0,1fr);padding:6px!important;}.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats .ag-sale-stat-icon{width:25px;height:25px;}.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats .ag-sale-stat-value b{font-size:14px!important;}}
+
+/* Consistent strong heading hierarchy throughout Counter Sale. */
+.ag-sb.ag-bl.ag-muse-sale :is(.ag-muse-title h2,.ag-bl-party h2,.ag-muse-invoice h2,.ag-bl-productsbar>b,.ag-muse-bottom h2,.ag-muse-details>button){font-weight:900!important;letter-spacing:-.018em!important;-webkit-text-stroke:.15px currentColor;}
+.ag-sb.ag-bl.ag-muse-sale :is(.ag-bl-party label,.ag-muse-invoice label,.ag-muse-farmer-data label,.ag-muse-settings-grid label,.ag-muse-received label,.ag-muse-split label,.ag-pay-type-head label,.ag-muse-summary dl dt,.ag-sale-insights-head>span){font-family:"Hanken Grotesk","Segoe UI",sans-serif!important;font-weight:850!important;color:#2b4053!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-grid thead th{font-family:"Hanken Grotesk","Segoe UI",sans-serif!important;font-weight:900!important;color:#243e47!important;letter-spacing:.005em!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-grid thead th.ag-bl-amount-head{color:#a35a18!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-insight>div>small{font-weight:850!important;color:#455a73!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats .ag-sale-stat-content small{font-weight:900!important;letter-spacing:.015em!important;}
+.ag-sb.ag-bl.ag-muse-sale :is(.ag-sale-card-label,.ag-pay-choice-text b,.ag-pay-split-title b,.ag-muse-ledger small,.ag-sale-usual-products>span){font-weight:900!important;}
+.ag-sb.ag-bl .ag-bl-productlist-head span,.ag-sb.ag-bl .ag-bl-productdrop .ag-sale-product-heading b,.ag-sale-season-pop .ag-muse-pop-title,.ag-sale-season-pop .ag-muse-pop-options button b{font-weight:900!important;}

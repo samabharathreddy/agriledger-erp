@@ -844,11 +844,17 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               </div>
               {!walkIn&&usual.length>0&&<div className="ag-sale-usual-products"><span><Package size={14}/> Usually buys</span>{usual.slice(0,2).map(name=><button type="button" key={name} title={`Add ${name} to bill`} onClick={()=>add(name)}><Plus size={13}/>{name}</button>)}</div>}
             </section>}
-            {!gInvoice && <div className="ag-muse-facts">
-              <div><small><Wallet size={13}/> PREVIOUS BALANCE</small><b className={num(party?.balance)>0?"ag-tone-bad":""}>{walkIn?"—":money(party?.balance)}{!walkIn&&num(party?.balance)>0?" (Credit)":""}</b></div>
-              <div><small><ReceiptText size={13}/> TOTAL PURCHASES</small><b>{walkIn?"—":`${history.length} Bills`}</b></div>
-              <div><small><CalendarDays size={13}/> LAST PURCHASE</small><b>{walkIn?"—":history[0]?date(history[0].date):"—"}</b></div>
-              <div className={`ag-muse-farmer-status ${kycVerified?"ag-sale-kyc-ok":"ag-sale-kyc-pending"}`}>{walkIn?<button type="button" onClick={()=>{setFarmerOpen(true);setFarmerQuery("")}}><UserPlus size={15}/> Select farmer</button>:<><BadgeCheck size={16}/><b>{kycVerified?"KYC Verified":party?.aadhaarVerified===true?"ID verified":text(party?.aadhaarNo)?"ID on file":"Not verified"}</b></>}</div>
+            {!gInvoice && <div className="ag-muse-facts ag-sale-farmer-stats" aria-label="Farmer account summary">
+              <div className={`ag-sale-stat ag-sale-stat-balance ${!walkIn&&num(party?.balance)>0?"ag-stat-has-due":""}`}>
+                <span className="ag-sale-stat-icon"><Wallet size={19}/></span><div className="ag-sale-stat-content"><small>Previous balance</small><span className="ag-sale-stat-value"><b>{walkIn?"—":money(party?.balance)}</b>{!walkIn&&num(party?.balance)>0&&<em>Credit</em>}</span></div>
+              </div>
+              <div className="ag-sale-stat ag-sale-stat-purchases">
+                <span className="ag-sale-stat-icon"><ReceiptText size={19}/></span><div className="ag-sale-stat-content"><small>Total purchases</small><span className="ag-sale-stat-value"><b>{walkIn?"—":history.length}</b>{!walkIn&&<em>{history.length===1?"Bill":"Bills"}</em>}</span></div>
+              </div>
+              <div className="ag-sale-stat ag-sale-stat-last">
+                <span className="ag-sale-stat-icon"><CalendarDays size={19}/></span><div className="ag-sale-stat-content"><small>Last purchase</small><span className="ag-sale-stat-value"><b>{walkIn?"—":history[0]?date(history[0].date):"—"}</b></span></div>
+              </div>
+              <div className={`ag-sale-stat ag-sale-stat-verify ag-muse-farmer-status ${kycVerified?"ag-sale-kyc-ok":"ag-sale-kyc-pending"}`}>{walkIn?<button type="button" onClick={()=>{setFarmerOpen(true);setFarmerQuery("")}}><UserPlus size={16}/> Select farmer</button>:<><span className="ag-sale-stat-icon"><BadgeCheck size={19}/></span><div className="ag-sale-stat-content"><small>KYC status</small><span className="ag-sale-stat-value"><b>{kycVerified?"Verified":party?.aadhaarVerified===true?"ID verified":text(party?.aadhaarNo)?"ID on file":"Not verified"}</b></span></div></>}</div>
             </div>}
             {walkIn || gInvoice ? null : (
               <>
