@@ -14,7 +14,7 @@ import officialUpiLogo from "./upi-official.svg";
 import "./muse-counter.css";
 import { MuseSelect, MuseDatePicker } from "./muse-controls";
 import { invoicePdfWithLogo, openInvoicePdf } from "./invoice-pdf";
-import { matchesInvoiceMode, isSplitPayment, summarizeSelection, receivedByMode, scopedPrintRows, printableGridColumns } from "./invoice-grid-utils";
+import { matchesInvoiceMode, isSplitPayment, summarizeSelection, receivedByMode, scopedPrintRows, printableGridColumns, readInvoiceGridReturn } from "./invoice-grid-utils";
 
 interface PageProps extends ScreenProps {
   openNew?: boolean;
@@ -147,12 +147,13 @@ const INVOICE_THEME_KEY = "agriledger-sales-invoice-theme";
 
 export function SalesInvoices(props: PageProps) {
   const { api, go, ui } = props;
+  const [restore] = useState(()=>readInvoiceGridReturn(props.prefill?.invoiceGridRestore));
   const [theme, setTheme] = useState<InvoiceTheme>(() => {
     if (typeof window === "undefined") return "A";
     const saved = window.localStorage.getItem(INVOICE_THEME_KEY);
     return INVOICE_THEMES.some((t) => t.value === saved) ? (saved as InvoiceTheme) : "A";
   });
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useState(restore?.selectedId??"");
   const [editId, setEditId] = useState("");
   const [previewId, setPreviewId] = useState("");
   const [collectId, setCollectId] = useState("");
@@ -163,7 +164,7 @@ export function SalesInvoices(props: PageProps) {
   const [collectRef, setCollectRef] = useState("");
   const savingReceipt = useRef(false);
   const [artHeader, setArtHeader] = useState(()=>{try{return localStorage.getItem("agri-sales-art-header-v2")!=="false"}catch{return true}});
-  const [query, setQuery] = useState(text(props.prefill?.query));
+  const [query, setQuery] = useState(restore?.query??text(props.prefill?.query));
   const [columns, setColumns] = useState<InvoiceColumn[]>(() => {
     if (typeof window === "undefined") return DEFAULT_INVOICE_COLUMNS;
     try { const saved = JSON.parse(window.localStorage.getItem(INVOICE_COLUMNS_KEY) ?? "[]") as string[];
@@ -223,16 +224,16 @@ export function SalesInvoices(props: PageProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [seasonOpen, setSeasonOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
-  const [villageFilter, setVillageFilter] = useState("All");
+  const [villageFilter, setVillageFilter] = useState(restore?.villageFilter??"All");
   const closeSalesDropdowns = (except = "") => { if(except!=="calendar")setCalendarOpen(false); if(except!=="modes")setModesOpen(false); if(except!=="filters")setFiltersOpen(false); if(except!=="settings")setGridSettings(false); if(except!=="season")setSeasonOpen(false); if(except!=="view")setViewOpen(false); };
   useEffect(()=>{ const down=(e:MouseEvent)=>{ const t=e.target as HTMLElement; if(!t.closest(".ag-small-cal-wrap,.ag-modes-wrap,.ag-filters-wrap,.ag-grid-settings-wrap,.ag-dd-menu,.ag-season-wrap,.ag-view-wrap,.ag-muse-pop")) closeSalesDropdowns(); }; const esc=(e:KeyboardEvent)=>{ if(e.key==="Escape"&&!document.querySelector(".ag-muse-pop")) closeSalesDropdowns(); }; document.addEventListener("mousedown",down); document.addEventListener("keydown",esc); return ()=>{document.removeEventListener("mousedown",down);document.removeEventListener("keydown",esc);}; },[]);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(t); }, []);
   useEffect(()=>{ const key=(e:KeyboardEvent)=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){ e.preventDefault(); document.getElementById("ag-sales-search")?.focus(); } }; document.addEventListener("keydown",key); return ()=>document.removeEventListener("keydown",key); },[]);
-  const [sort, setSort] = useState<{key:InvoiceColumn;dir:1|-1}>({key:"date",dir:-1});
-  const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(8);
-  const [checked, setChecked] = useState<string[]>([]);
+  const [sort, setSort] = useState<{key:InvoiceColumn;dir:1|-1}>(()=>restore&&INVOICE_COLUMNS.some(c=>c.key===restore.sort.key)?{key:restore.sort.key as InvoiceColumn,dir:restore.sort.dir}:{key:"date",dir:-1});
+  const [page, setPage] = useState(restore?.page??1);
+  const [perPage, setPerPage] = useState(restore?.perPage??8);
+  const [checked, setChecked] = useState<string[]>(restore?.checked??[]);
   const [remindersOpen, setRemindersOpen] = useState(false);
   useEffect(()=>{ window.localStorage.setItem(INVOICE_COLUMNS_KEY, JSON.stringify(columns)); },[columns]);
   useEffect(() => {
@@ -244,15 +245,19 @@ export function SalesInvoices(props: PageProps) {
     return () => window.clearTimeout(timer);
   }, [editId]);
   const today = todayIso();
-  const [period, setPeriod] = useState(props.prefill?.query ? "All time" : props.prefill?.today ? "Today" : "Season");
-  const [seasonKey, setSeasonKey] = useState<string | null>(() => { if (props.prefill?.query) return null; const [yy, mm] = todayIso().split("-").map(Number); return mm >= 11 ? `rabi-${yy}` : mm >= 6 ? `kharif-${yy}` : mm >= 4 ? `summer-${yy}` : `rabi-${yy - 1}`; });
-  const [custom, setCustom] = useState<[string, string]>([addDays(today, -30), today]);
-  const [payMode, setPayMode] = useState("All");
-  const [saleType, setSaleType] = useState("All"); const [status,setStatus]=useState("All");
-  const [ageBucket,setAgeBucket]=useState<number|null>(null);
+  const [period, setPeriod] = useState(restore?.period??(props.prefill?.query ? "All time" : props.prefill?.today ? "Today" : "Season"));
+  const [seasonKey, setSeasonKey] = useState<string | null>(() => { if(restore)return restore.seasonKey; if (props.prefill?.query) return null; const [yy, mm] = todayIso().split("-").map(Number); return mm >= 11 ? `rabi-${yy}` : mm >= 6 ? `kharif-${yy}` : mm >= 4 ? `summer-${yy}` : `rabi-${yy - 1}`; });
+  const [custom, setCustom] = useState<[string, string]>(restore?.custom??[addDays(today, -30), today]);
+  const [payMode, setPayMode] = useState(restore?.payMode??"All");
+  const [saleType, setSaleType] = useState(restore?.saleType??"All"); const [status,setStatus]=useState(restore?.status??"All");
+  const [ageBucket,setAgeBucket]=useState<number|null>(restore?.ageBucket??null);
   const ageRanges:[[number,number],[number,number],[number,number],[number,number]]=[[0,7],[8,30],[31,60],[61,9999]];
   const matchesAge=(row:Row)=>{if(ageBucket===null)return true;const [a,b]=ageRanges[ageBucket];const age=daysUntil(today,text(row.date));return row.status!=="Cancelled"&&dueOf(row)>0&&age>=a&&age<=b};
-  useEffect(()=>{ setPage(1); },[query,period,seasonKey,custom[0],custom[1],payMode,saleType,villageFilter,status,ageBucket,theme,perPage]);
+  const filterSignature=JSON.stringify([query,period,seasonKey,custom,payMode,saleType,villageFilter,status,ageBucket,theme]);
+  const pageSignature=JSON.stringify([filterSignature,perPage]);
+  const lastPageSignature=useRef(pageSignature);
+  useEffect(()=>{if(lastPageSignature.current!==pageSignature){lastPageSignature.current=pageSignature;setPage(1);}},[pageSignature]);
+  useEffect(()=>{if(!restore)return;const frame=requestAnimationFrame(()=>{const main=document.querySelector(".ag-content");const grid=document.querySelector(".ag-grid-scroll");main?.scrollTo({top:restore.mainScroll});grid?.scrollTo({top:restore.gridScroll,left:restore.gridScrollLeft});});return()=>cancelAnimationFrame(frame);},[restore]);
 
   // Crop seasons replace FY: Kharif Jun–Oct, Rabi Nov–Mar, Summer Apr–May
   // (same ranges as seasonOf in format.ts). Current season first, then previous.
@@ -357,12 +362,13 @@ export function SalesInvoices(props: PageProps) {
   const printCancelled=printRows.length-printActive.length;
   const pageAllSelected = pageRows.length>0 && pageRows.every(row=>checked.includes(row.id));
   const pageSomeSelected = pageRows.some(row=>checked.includes(row.id)) && !pageAllSelected;
-  useEffect(()=>{setChecked([]);setRemindersOpen(false);},[query,period,seasonKey,custom[0],custom[1],payMode,saleType,villageFilter,status,ageBucket,theme]);
+  const lastFilterSignature=useRef(filterSignature);
+  useEffect(()=>{if(lastFilterSignature.current!==filterSignature){lastFilterSignature.current=filterSignature;setChecked([]);setRemindersOpen(false);}},[filterSignature]);
   const selected = visibleRows.find((r) => r.id === selectedId) ?? visibleRows[0];
   const customerOf = (row: Row) => (api.store.customers ?? []).find((c) => c.name === row.customer);
   const openCollect=(row:Row)=>{savingReceipt.current=false;setCollectId(row.id);setCollectAmount(String(dueOf(row)));setCollectDate(todayIso());setCollectMode("Cash");setCollectNote("");setCollectRef("");};
   const openWhatsapp=(row:Row)=>{setSelectedId(row.id);setWaBillId(row.id);if(waAsk)setWaFormatOpen(true);else void sendWhatsApp(row);};
-  const openEdit=(row:Row)=>{if(row.status!=="Cancelled"&&!num(row.returnedAmount)&&row.billKind!=="g-invoice"&&!(num(row.interest)>0&&row.interestIncluded!==true)){go("new-sale",false,{editInvoiceId:row.id});return;}setSelectedId(row.id);setEditId(row.id);if(theme==="D"||theme==="AD")setTheme("A");};
+  const openEdit=(row:Row)=>{if(row.status!=="Cancelled"&&!num(row.returnedAmount)&&row.billKind!=="g-invoice"&&!(num(row.interest)>0&&row.interestIncluded!==true)){const main=document.querySelector(".ag-content"),grid=document.querySelector(".ag-grid-scroll");go("new-sale",false,{editInvoiceId:row.id,invoiceGridReturn:{query,period,seasonKey,custom,payMode,saleType,status,villageFilter,ageBucket,sort,page:safePage,perPage,checked,selectedId:row.id,mainScroll:main?.scrollTop??0,gridScroll:grid?.scrollTop??0,gridScrollLeft:grid?.scrollLeft??0}});return;}setSelectedId(row.id);setEditId(row.id);if(theme==="D"||theme==="AD")setTheme("A");};
   const openInvoiceRow=(row:Row)=>{if(row.status==="Cancelled"||num(row.returnedAmount)){setPreviewId(row.id);return;}openEdit(row);};
   const invoiceActions=(row:Row)=>actionsFor("sales-invoices",row,{...props,edit:()=>openEdit(row),previewInvoice:()=>setPreviewId(row.id),whatsappInvoice:()=>openWhatsapp(row)});
   const themeToggle = (

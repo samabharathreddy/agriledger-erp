@@ -1,3 +1,4 @@
+import { invoiceReturnPrefill } from "./invoice-grid-utils";
 import { Banknote, CalendarDays, ChevronDown, Clock3, CreditCard, Minus, ImagePlus, Landmark, NotebookText, Plus, Printer, Save, Search, Settings, Share2, Smartphone, Trash2, UserPlus, X, Bell, BookOpen, Box, Building2, FileText, FlaskConical, IdCard, Layers, LayoutGrid, MapPin, Package, PackagePlus, Palette, PauseCircle, Phone, ScanBarcode, Sprout, UserRound, Wheat } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { date, daysUntil, inWords, istTime, linesOf, live, maskAadhaar, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
@@ -149,6 +150,7 @@ const toLine = (item: Item, gstEnabled = true): Line => ({
 });
 
 export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
+  const returnToInvoices=()=>go("sales-invoices",false,invoiceReturnPrefill(prefill));
   const { store } = api;
   const shop = (store.shop ?? [])[0];
   const homeState = text(shop?.state) || "Telangana";
@@ -563,7 +565,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       rows.length === 1
         ? `${gInvoice ? "G-Invoice" : "Bill"} saved successfully · ${text(rows[0].no)} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`
         : `${rows.length} bills saved successfully · ${rows.map((row) => text(row.no)).join(" + ")} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`));
-    if (editingRow) go("sales-invoices",false,{query:text(editingRow.no)});
+    if (editingRow) returnToInvoices();
     if (thenPrint) {
       if(!gInvoice&&rows.length===1&&openInvoicePdf(rows[0],store,false,true))return;
       const docs = rows.map((row) => buildDoc("sales-invoices", row, store)).filter((doc): doc is PrintDoc => Boolean(doc));
@@ -650,13 +652,13 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         <span className="ag-bl-today">
           {!gInvoice&&<i className="ag-muse-live-dot"/>} Today <b>{todays.length}</b> {todays.length === 1 ? "invoice" : "invoices"} <b>{money(todays.reduce((s, row) => s + totalsOf(row).total, 0))}</b>
         </span>
-        <button className="ag-link" onClick={() => go("sales-invoices")}>
+        <button className="ag-link" onClick={returnToInvoices}>
           {!gInvoice&&<FileText size={15} className="ag-muse-saved-icon"/>} Saved invoices
         </button>
         </div>
       </div>
 
-      {editingRow && <div className="ag-muse-edit-banner"><span className="ag-muse-icon blue"><NotebookText size={17}/></span><div><b>Editing invoice {text(editingRow.no)}</b><small>Same invoice number and existing payments stay. Every change is saved in View History.</small></div><button type="button" onClick={()=>go("sales-invoices",false,{query:text(editingRow.no)})}>‹ Sales Invoices</button></div>}
+      {editingRow && <div className="ag-muse-edit-banner"><span className="ag-muse-icon blue"><NotebookText size={17}/></span><div><b>Editing invoice {text(editingRow.no)}</b><small>Same invoice number and existing payments stay. Every change is saved in View History.</small></div><button type="button" onClick={returnToInvoices}>‹ Sales Invoices</button></div>}
       <section className="ag-bl-sheet">
         {/* ---------- Exact fields from the current billing software ---------- */}
         {!gInvoice && <div className="ag-muse-title"><span className="ag-muse-title-icon"><NotebookText size={23}/></span><div><small>Home › Sale Bill</small><h2>New Sale Bill <em>Create fertilizer bill for farmer</em></h2></div><div className="ag-muse-title-tools"><button type="button" onClick={()=>{setGlobalOpen(!globalOpen);setGlobalQuery("")}}><Search size={16}/> Search product, farmer, bill no… <kbd>Ctrl K</kbd></button>{globalOpen && <div className="ag-muse-global"><div><input autoFocus aria-label="Search product, farmer, bill number" placeholder="Search product, farmer, bill no…" value={globalQuery} onChange={e=>setGlobalQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Escape")setGlobalOpen(false)}}/><button type="button" aria-label="Close search" onClick={()=>setGlobalOpen(false)}><X size={16}/></button></div>{globalNeedle && <><h4>Products</h4>{products.filter(p=>searchMatch(p.name,p.brand,p.barcode)).slice(0,6).map(p=><button key={p.id} onClick={()=>{add(text(p.name));setGlobalOpen(false)}}>{text(p.name)}</button>)}<h4>Farmers</h4>{customers.filter(c=>searchMatch(c.name,c.phone,c.village)).slice(0,6).map(c=><button key={c.id} onClick={()=>{set({customer:text(c.name),phone:text(c.phone),billTo:""});setGlobalOpen(false)}}>{text(c.name)} · {text(c.village)}</button>)}<h4>Invoices</h4>{invoices.filter(i=>searchMatch(i.no,i.customer)).slice(0,6).map(i=><button key={i.id} onClick={()=>{setGlobalOpen(false);go("sales-invoices",false,{query:text(i.no)})}}>{text(i.no)} · {text(i.customer)}</button>)}</>}</div>}<button type="button" onClick={()=>go("sales-invoices",false,{today:true})} title="Today’s invoices"><Bell size={18}/></button><div className="ag-muse-clock"><CalendarDays size={18}/><span><b>{date(today)}</b><small>{clockLabel} IST</small></span></div></div></div>}

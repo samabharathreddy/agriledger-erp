@@ -1,3 +1,4 @@
+import { invoiceReturnPrefill } from "./invoice-grid-utils";
 import { ArrowLeftRight, BadgeCheck, Banknote, BookOpenText, Building2, Calculator, ClipboardList, FileCheck, FileSpreadsheet, HandCoins, MessageCircle, PackageCheck, PackageMinus, PackagePlus, Percent, ReceiptIndianRupee, ReceiptText, SlidersHorizontal, Tags, Undo2, UserCog, Wallet, Ban, ChartColumn, Check, ChevronDown, Clock, Home, Info, Lock, MapPin, Menu, Package, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, Settings as SettingsIcon, ShoppingCart, Sprout, Store, Trash2, TriangleAlert, Truck, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { daysUntil, num, stampText, text } from "./format";
@@ -120,7 +121,7 @@ export function AgriApp() {
   const go = useCallback<Go>((moduleId, startNew = false, values) => {
     setActiveId(moduleId);
     setOpenNew(startNew);
-    setPrefill(values);
+    setPrefill(previous=>values??(moduleId==="sales-invoices"?invoiceReturnPrefill(previous):undefined));
     // A new visit number remounts the screen, so a prefilled form always opens fresh.
     setVisit((count) => count + 1);
     setMenuOpen(false);

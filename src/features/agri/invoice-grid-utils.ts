@@ -50,3 +50,25 @@ export function scopedPrintRows(rows:Row[],selectedIds:string[],page:number,perP
   return rows;
 }
 export function printableGridColumns<T extends string>(columns:T[],invoice:T):T[]{const withoutActions=columns.filter(key=>key!=="actions");return withoutActions.length?withoutActions:[invoice];}
+
+/** Snapshot only the invoice grid's navigation context, never its business data. */
+export interface InvoiceGridReturnState {
+  query:string; period:string; seasonKey:string|null; custom:[string,string];
+  payMode:string; saleType:string; status:string; villageFilter:string; ageBucket:number|null;
+  sort:{key:string;dir:1|-1}; page:number; perPage:number; checked:string[]; selectedId:string;
+  mainScroll:number; gridScroll:number; gridScrollLeft:number;
+}
+export function readInvoiceGridReturn(value:unknown):InvoiceGridReturnState|undefined {
+  if(!value||typeof value!=="object")return undefined;
+  const v=value as Record<string,unknown>, sort=v.sort as Record<string,unknown>|undefined;
+  const fields=["query","period","payMode","saleType","status","villageFilter","selectedId"];
+  if(fields.some(k=>typeof v[k]!=="string")||!(typeof v.seasonKey==="string"||v.seasonKey===null)||!Array.isArray(v.custom)||v.custom.length!==2||v.custom.some(x=>typeof x!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(x))||!sort||typeof sort.key!=="string"||![1,-1].includes(Number(sort.dir)))return undefined;
+  const periods=["Season","Today","Yesterday","This week","This month","Last month","Last 30 days","This year","All time","Custom"];
+  if(!periods.includes(String(v.period))||![8,15,25,50].includes(Number(v.perPage))||!Number.isInteger(v.page)||Number(v.page)<1||!(v.ageBucket===null||[0,1,2,3].includes(Number(v.ageBucket))))return undefined;
+  if(!Array.isArray(v.checked)||v.checked.some(x=>typeof x!=="string"))return undefined;
+  return {...v,sort:{key:sort.key,dir:Number(sort.dir) as 1|-1},mainScroll:Math.max(0,Number(v.mainScroll)||0),gridScroll:Math.max(0,Number(v.gridScroll)||0),gridScrollLeft:Math.max(0,Number(v.gridScrollLeft)||0)} as unknown as InvoiceGridReturnState;
+}
+export function invoiceReturnPrefill(prefill?:Record<string,unknown>):Record<string,unknown>|undefined {
+  const state=readInvoiceGridReturn(prefill?.invoiceGridReturn);
+  return state?{invoiceGridRestore:state}:undefined;
+}
