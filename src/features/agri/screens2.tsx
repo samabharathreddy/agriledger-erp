@@ -3,6 +3,7 @@ import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, Cal
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappLink } from "./format";
+import { FirmSetupDialog } from "./firm-setup";
 import { NewFarmerEntry, RangeCalendar } from "./new-farmer";
 import { InsideLedger } from "./inside-ledger";
 import { PAY_MODES, moduleById } from "./modules";
@@ -787,7 +788,7 @@ export function SalesInvoices(props: PageProps) {
           <div className="ag-sales-head-main">
             <h1>Sales <span>Invoices</span></h1>
             <p>Home <i /> Sales <i /> Invoices</p>
-            <button type="button" className="ag-invoice-today-summary" onClick={()=>go("sales-invoices",false,{today:true})}><CalendarDays size={15}/><strong>Today's sales</strong><span>{todaySales.count} invoices</span><b>{money(todaySales.amount)}</b></button>
+            <button type="button" className="ag-invoice-today-summary" onClick={()=>go("sales-invoices",false,{today:true})}><CalendarDays size={15}/><strong>Today · {date(today).slice(0,6)}</strong><span>{todaySales.count} invoices</span><b>{money(todaySales.amount)}</b></button>
           </div>
         </div>
         <div className="ag-d4-actions">
@@ -1013,7 +1014,7 @@ export function Customers(props: PageProps) {
   const firmId=api.firmId||"main";
   const setFirmId=(id:string)=>api.selectFirm?.(id);
   const [firmMenu, setFirmMenu] = useState(false);
-  const [newFirmName, setNewFirmName] = useState("");
+  const [addFirmOpen,setAddFirmOpen]=useState(false);
   const [villageMore, setVillageMore] = useState(false);
   const [villageMoreUp, setVillageMoreUp] = useState(false);
   const villageMoreRef = useRef<HTMLSpanElement>(null);
@@ -1050,7 +1051,7 @@ export function Customers(props: PageProps) {
   // Multiple firms: rows without a firmId belong to the main firm, so existing
   // data stays put; a new firm starts empty with its own farmers/bills/dues.
   const shopRow = ((api.allFirmsStore??api.store).shop??[]).find(r=>(text(r.firmId)||"main")==="main") ?? ({} as Row);
-  const firms: Row[] = [{ id: "main", shopName: text(shopRow.shopName) || "Sri Venkateswara Agro", logo: text(shopRow.logo) }, ...(api.store.firms ?? [])];
+  const firms: Row[] = [{ id: "main", shopName: text(shopRow.shopName) || "Main firm", logo: text(shopRow.logo) }, ...(api.store.firms ?? [])].map(f=>{const profile=((api.allFirmsStore??api.store).shop??[]).find(r=>(text(r.firmId)||"main")===f.id);return {...f,shopName:text(profile?.shopName)||text(f.shopName),logo:text(profile?.logo)||text(f.logo)}});
   const activeFirm = firms.find((f) => f.id === firmId) ?? firms[0];
   const inFirm = (row: Row) => (text(row.firmId) || "main") === activeFirm.id;
   const firmCounts = (id: string) => {
@@ -1282,19 +1283,12 @@ export function Customers(props: PageProps) {
                       <small>{counts.farmers} farmers · {counts.bills} bills · {counts.products} products · {money(counts.due)} due</small></span>
                     {f.id === activeFirm.id ? <Check size={16} /> : <small>Use</small>}
                   </button>); })}
-                <div className="ag-fl-firmadd">
-                  <input value={newFirmName} onChange={(e) => setNewFirmName(e.target.value)} placeholder="New firm name" aria-label="New firm name" />
-                  <button type="button" onClick={() => {
-                    const name = newFirmName.trim() || "New Firm";
-                    const id = uid();
-                    api.create("firms", { id, shopName: name, logo: "" });
-                    setFirmId(id); setNewFirmName(""); setFirmMenu(false); setLedgerVillage("All villages");props.notify(`${name} firm added successfully`);
-                  }}><Plus size={15} /> Add new firm</button>
-                </div>
+                <div className="ag-fl-firmadd"><button type="button" onClick={()=>{setFirmMenu(false);setAddFirmOpen(true);}}><Plus size={15}/> Add new firm</button></div>
                 <button type="button" className="ag-fl-firmlink" onClick={() => { setFirmMenu(false); go("shop"); }}>Add logo photo in Shop Profile</button>
               </div>
             )}
           </div>
+          {addFirmOpen&&<FirmSetupDialog existingNames={firms.map(f=>text(f.shopName))} onClose={()=>setAddFirmOpen(false)} onSave={profile=>{const id=uid();api.create("firms",{...profile,id});setAddFirmOpen(false);setFirmId(id);props.notify(`${text(profile.shopName)} firm added successfully · Shop profile saved`);}}/>}
           <nav className="ag-fl-nav" aria-label="Ledger sections">
             <button type="button" onClick={() => go("dashboard")}>Dashboard</button>
             <button type="button" className="ag-fl-nav-on">Ledger</button>

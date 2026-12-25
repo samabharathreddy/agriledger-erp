@@ -634,3 +634,33 @@
 .ag-sale-select-farmer-icon svg{width:17px;height:17px;max-width:100%;flex:none;margin:0!important;position:static!important}
 .ag-sale-select-farmer-label{min-width:0;white-space:normal;overflow-wrap:normal;font-weight:850;line-height:1.2}
 @media(max-width:540px){.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats .ag-sale-stat-verify>button{grid-template-columns:22px minmax(0,1fr);gap:4px!important;padding:2px!important;}.ag-sale-select-farmer-icon{width:22px;height:22px;}}
+
+/* Firm belongs to invoice identity, not wedged into the title/search tools. */
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-invoice .ag-sale-firm-picker{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;gap:7px;margin:0 0 8px!important;padding:5px 7px;border:1px solid #d5e0ed;border-radius:9px;background:#f6f9fd;min-width:0;flex:none;}
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-invoice .ag-sale-firm-picker>small{font-size:10.5px;letter-spacing:.02em;color:#355779}
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-invoice .ag-sale-firm-picker .ag-muse-select-trigger{min-width:0;width:100%;height:32px;min-height:32px;background:#fff!important;border-radius:7px!important;color:#254e76!important;font-size:12.5px!important;}
+
+.ag-billing-firm-icon{display:grid!important;place-items:center;flex:none!important;width:25px;height:25px;min-width:25px!important;border-radius:7px;background:#dceafa;color:#2e65a8!important;overflow:hidden;}
+.ag-billing-firm-icon img{width:100%;height:100%;object-fit:contain;background:white;}
+.ag-billing-firm-tone-1{background:#dcf3e6;color:#23804a!important}.ag-billing-firm-tone-2{background:#f0e6fc;color:#7c4fb8!important}.ag-billing-firm-tone-3{background:#ffeccc;color:#a66b14!important}
+.ag-sale-firm-pop .ag-muse-pop-options>button>.ag-billing-firm-icon,.ag-sb.ag-bl.ag-muse-sale .ag-sale-firm-picker .ag-muse-select-trigger>.ag-billing-firm-icon{flex:0 0 25px!important;min-width:25px!important;width:25px;max-width:25px;}
+
+/* Theme menu with miniature palette previews, clear titles and an actual selection tick. */
+.ag-sale-theme-swatch{position:relative;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:7px 9px 7px;gap:3px;padding:4px!important;border:1px solid color-mix(in srgb,var(--theme-bar) 35%,white);border-radius:8px;background:var(--theme-paper);flex:0 0 45px!important;width:45px;height:34px;min-width:45px;box-sizing:border-box}
+.ag-sale-theme-swatch i{display:block;border-radius:2px;background:var(--theme-ink);opacity:.8}
+.ag-sale-theme-swatch i:first-child{grid-column:1/-1;background:var(--theme-bar);opacity:1}
+.ag-sale-theme-swatch i:nth-child(2){grid-column:1/2;grid-row:2/4;background:var(--theme-bar);opacity:.62}
+.ag-sale-theme-swatch i:nth-child(3){grid-column:2/-1;grid-row:2;background:#fff;opacity:1}
+.ag-sale-theme-swatch i:nth-child(4){grid-column:2/-1;grid-row:3}
+.ag-sale-theme-pop{padding:0!important;border:1px solid #d1dbea!important;border-radius:14px!important;overflow:hidden!important;box-shadow:0 14px 32px #243a5d30!important}
+.ag-sale-theme-pop .ag-muse-pop-title{padding:12px 13px!important;background:linear-gradient(120deg,#263e66,#6550a2);color:#fff!important;font:850 12px/1.2 "Hanken Grotesk",sans-serif!important;letter-spacing:.05em}
+.ag-sale-theme-pop .ag-muse-pop-search{margin:9px 10px 7px!important;border:1px solid #d6deed!important;box-shadow:none!important;min-height:34px}
+.ag-sale-theme-pop .ag-muse-pop-options{padding:0 9px 9px;gap:5px;overflow:auto}
+.ag-sale-theme-pop .ag-muse-pop-options button{min-height:52px;background:#fafbfe;border:1px solid #e3e8f2;border-radius:10px;padding:6px 8px;gap:9px}
+.ag-sale-theme-pop .ag-muse-pop-options button.ag-on{background:#edf3ff!important;border-color:#a9c3f0!important;box-shadow:inset 3px 0 #4778bc;color:#204d8a!important}
+.ag-sale-theme-pop .ag-muse-pop-options button.ag-active:not(.ag-on),.ag-sale-theme-pop .ag-muse-pop-options button:hover{background:#f2f5fb!important;border-color:#d2deee!important}
+.ag-sale-theme-pop .ag-muse-pop-options b{font-size:13px;font-weight:900;color:#2b4161}
+.ag-sale-theme-pop .ag-muse-pop-options small{font-size:11px;color:#61748e}
+.ag-sale-theme-pop .ag-muse-pop-options .ag-muse-option-check{background:#3469b0!important;color:#fff!important}
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-theme .ag-muse-select-trigger{background:#f1f4ff!important;border-color:#d3ddf4!important;color:#385483!important;min-width:0;gap:5px;}
+.ag-muse-theme .ag-muse-select-trigger>.ag-sale-theme-swatch{width:24px;height:21px;min-width:24px!important;max-width:24px;flex:0 0 24px!important;padding:2px!important;gap:1px;grid-template-rows:5px 5px 5px;border-radius:5px}

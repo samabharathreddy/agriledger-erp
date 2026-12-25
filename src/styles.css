@@ -27,6 +27,7 @@
 @import "./features/agri/sales-grid-alignment.css";
 @import "./features/agri/print-quality.css";
 @import "./features/agri/notification-and-calendar.css";
+@import "./features/agri/firm-setup.css";
 
 @import "tw-animate-css";
 /* shadcn v4 base (scrollbar/scroll-fade utilities, toast base) for src/components/ui */

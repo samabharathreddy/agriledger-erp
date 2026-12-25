@@ -3,7 +3,7 @@ import { ArrowLeftRight, BadgeCheck, Banknote, BookOpenText, Building2, Calculat
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { notificationKind,notificationDuration } from "./notifications";
-import { daysUntil, money, num, stampText, text, todayIso } from "./format";
+import { date, daysUntil, money, num, stampText, text, todayIso } from "./format";
 import { moduleById } from "./modules";
 import { PrintSheet } from "./print";
 import type { PrintDoc } from "./print";
@@ -369,9 +369,9 @@ export function AgriApp() {
             <div className="ag-nav-group" key={group.label}>
               <h2>{group.label}</h2>
               {group.modules.filter(can).map((id) => { const module=moduleById(id); const Icon=NAV_ICONS[id]||module.icon; return (
-                  <button key={id} data-id={id} title={id==="sales-invoices"?`Counter Sales · ${badges[id]??0} sales today · ${money(todaySales.amount)}`:SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${id==="sales-invoices"?`, ${badges[id]??0} sales today · ${money(todaySales.amount)}`:badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
+                  <button key={id} data-id={id} title={id==="sales-invoices"?`Counter Sales · ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${id==="sales-invoices"?`, ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                     <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                    <span>{SIDE_LABELS[id] || module.title}</span>{id==="sales-invoices"?<em className="ag-sale-today-count" title={`Today: ${todaySales.count} invoices · ${money(todaySales.amount)}`}>{badges[id]??0}</em>:badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
+                    <span>{SIDE_LABELS[id] || module.title}</span>{id==="sales-invoices"?<em className="ag-sale-today-count" title={`Today (${date(todayKey).slice(0,6)}): ${todaySales.count} invoices · ${money(todaySales.amount)}`}>{badges[id]??0}</em>:badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                   </button>);})}
             </div>))}
           <button className="ag-all-modules" aria-label="All modules" aria-expanded={allOpen} onClick={()=>setAllOpen(v=>!v)}>
@@ -382,9 +382,9 @@ export function AgriApp() {
             <div className="ag-nav-group ag-nav-children" key={group.label}>
               <h2>{group.label}</h2>
               {group.modules.filter(can).map((id)=>{const module=moduleById(id);const Icon=NAV_ICONS[id]||module.icon;return(
-                <button key={id} data-id={id} title={id==="sales-invoices"?`Counter Sales · ${badges[id]??0} sales today · ${money(todaySales.amount)}`:SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${id==="sales-invoices"?`, ${badges[id]??0} sales today · ${money(todaySales.amount)}`:badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
+                <button key={id} data-id={id} title={id==="sales-invoices"?`Counter Sales · ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${id==="sales-invoices"?`, ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                   <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                  <span>{SIDE_LABELS[id]||module.title}</span>{id==="sales-invoices"?<em className="ag-sale-today-count" title={`Today: ${todaySales.count} invoices · ${money(todaySales.amount)}`}>{badges[id]??0}</em>:badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
+                  <span>{SIDE_LABELS[id]||module.title}</span>{id==="sales-invoices"?<em className="ag-sale-today-count" title={`Today (${date(todayKey).slice(0,6)}): ${todaySales.count} invoices · ${money(todaySales.amount)}`}>{badges[id]??0}</em>:badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                 </button>);})}
             </div>))}
         </nav>

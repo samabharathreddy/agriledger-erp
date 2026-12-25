@@ -1,0 +1,23 @@
+
+.ag-modal:has(.ag-firm-setup){width:min(810px,calc(100vw - 28px))!important;max-height:92vh!important;border-radius:16px!important;overflow:hidden}
+.ag-modal:has(.ag-firm-setup)>header{background:#edf4fc!important;border-bottom:1px solid #d6e2f0;padding:15px 18px!important}
+.ag-modal:has(.ag-firm-setup)>header h2{font-weight:900;color:#244c75}
+.ag-modal:has(.ag-firm-setup) .ag-modal-body{padding:12px 18px!important;overflow-y:auto}
+.ag-firm-setup{font-family:"Hanken Grotesk","Segoe UI",sans-serif;color:#263e56;display:grid;gap:10px}
+.ag-firm-intro{display:flex;align-items:center;gap:10px;background:#eaf4fe;border:1px solid #cfe1f7;padding:11px;border-radius:10px;}
+.ag-firm-intro>span{display:grid;place-items:center;flex:none;width:44px;height:44px;color:#245da4;background:#d7e7fb;border-radius:10px}
+.ag-firm-intro>div{flex:1}.ag-firm-intro strong{font-size:16px;font-weight:900;color:#234f84}.ag-firm-intro p{font-size:12px;color:#526c89}.ag-firm-intro em{font-style:normal;font-size:10px;font-weight:850;color:#2861a2;border:1px solid #c9dcf5;background:white;border-radius:6px;padding:4px 6px;white-space:nowrap}
+.ag-firm-setup section{border:1px solid #dce5ee;border-radius:11px;padding:10px 12px;background:#fff}
+.ag-firm-setup h3{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:900;margin:0 0 8px;color:#28496a;line-height:1.3}
+.ag-firm-setup h3 svg{color:#387abd;flex:none}.ag-firm-setup h3 small{margin-left:auto;font-size:10px;color:#647b93;font-weight:750}
+.ag-firm-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 11px;}
+.ag-firm-form-grid label{display:grid;gap:3px;min-width:0;color:#354a62;font-size:12px;font-weight:800}
+.ag-firm-form-grid label b{color:#b83b48}.ag-firm-form-grid .ag-firm-wide{grid-column:1/-1}
+.ag-firm-form-grid input:not([type=file]),.ag-firm-form-grid select,.ag-firm-form-grid textarea{width:100%;min-width:0;min-height:36px;padding:7px 9px;border:1px solid #d8e1ec;border-radius:8px;background:#f8fafc;color:#243e58;font:650 13px/1.25 "Hanken Grotesk",sans-serif;box-sizing:border-box}
+.ag-firm-form-grid input:focus,.ag-firm-form-grid select:focus,.ag-firm-form-grid textarea:focus{outline:2px solid #76a8e4;outline-offset:1px}
+.ag-firm-help{font-size:11px;color:#5c7087;margin-top:7px!important}
+.ag-firm-upload>span:last-child{position:relative;display:flex;align-items:center;gap:7px;min-height:42px;border:1px dashed #b8cce5;background:#f0f6ff;padding:6px 9px;border-radius:8px;color:#3867a0}
+.ag-firm-upload>span:last-child b{color:#3867a0;font-size:11px}.ag-firm-upload img{width:34px;height:34px;object-fit:contain}.ag-firm-upload input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.ag-firm-error{color:#b3243b!important;font-weight:800;background:#fff0f2;border:1px solid #f3c6cd;padding:9px;border-radius:8px}
+.ag-firm-footer-note{margin-right:auto;color:#5e7288;font-size:12px;font-weight:750;align-self:center}
+@media(max-width:560px){.ag-firm-form-grid{grid-template-columns:1fr}.ag-firm-intro em,.ag-firm-footer-note{display:none}.ag-modal:has(.ag-firm-setup) .ag-modal-body{padding:9px!important}}

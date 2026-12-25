@@ -23,6 +23,17 @@ export function ensureFirmProfiles(store:Store):Store{
  return additions.length?{...store,shop:[...existing,...additions]}:store;
 }
 
+/** Provision the firm and its own profile in one store update; no copied bank/GST or existing firm changes. */
+export function createLocalFirm(store:Store,input:Row):Store{
+ const id=text(input.id),shopName=text(input.shopName).trim();
+ if(!id||id==="main"||!shopName||(store.firms??[]).some(f=>f.id===id)||(store.shop??[]).some(r=>text(r.shopName).trim().toLowerCase()===shopName.toLowerCase()))return store;
+ const firm={id,shopName,logo:text(input.logo)};
+ const next=ensureFirmProfiles({...store,firms:[firm,...(store.firms??[])]});
+ const allowed=["owner","phone","email","address","town","district","state","pin","gstin","gstLegalName","gstAddress","fertilizerLicence","insecticideLicence","seedLicence","bankName","bankBranch","accountName","accountNo","ifsc","upiId","bankQr","logo","signature","invoiceSize","invoicePrefix"];
+ const profile=Object.fromEntries(allowed.filter(key=>typeof input[key]==="string"&&text(input[key]).trim()).map(key=>[key,text(input[key]).trim()]));
+ return {...next,shop:(next.shop??[]).map(r=>r.firmId===id?{...r,...profile}:r)};
+}
+
 export interface HistoryEntry {
   at: string;
   what: string;
@@ -492,7 +503,7 @@ export function useAgriStore(): AgriStore {
       ...(linesOf(input).length ? [`Items: ${linesOf(input).map((l) => `${l.product} × ${num(l.qty)}`).join(", ")}`, `Amount: ${inr(totalsOf(input).total)}`] : []),
     ]);
     setStore((current) => {
-      if(moduleId==="firms")return ensureFirmProfiles({...current,firms:[row,...(current.firms??[])]});
+      if(moduleId==="firms")return createLocalFirm(current,input);
       if(moduleId==="sales-returns"){
         const plan=prepareSalesReturn(current,row,{isNew:true});
         if(!plan.row || Object.keys(plan.errors).length)return current;
