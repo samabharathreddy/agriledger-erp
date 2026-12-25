@@ -918,3 +918,20 @@
   background:#ffffff16!important;color:#fff!important
 }
 .ag-sb.ag-bl.ag-muse-sale:is(.ag-bl-theme-kisanstore,.ag-bl-theme-combined) .ag-bl-tab .ag-bl-tab-close:hover{background:#fce4e4!important;color:#b72d35!important}
+
+/* EXP / MFG grid cells use the same floating calendar as Bill Date. */
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-grid td .ag-sale-grid-calendar{
+  min-width:116px!important;width:100%;height:32px!important;min-height:32px!important;
+  padding:3px 5px!important;gap:4px!important;border-radius:7px!important;font-size:11.5px!important;
+  justify-content:space-between;white-space:nowrap;
+}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-grid td .ag-sale-grid-calendar .ag-muse-date-icon{flex:none;width:19px;height:19px;display:grid;place-items:center}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-grid td .ag-sale-grid-calendar .ag-muse-date-icon svg{width:14px;height:14px}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-grid td .ag-sale-grid-calendar .ag-muse-chevron{flex:none}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-grid td.ag-bl-cell-bad .ag-sale-grid-calendar{color:#a72323!important;border-color:#f3c3c3!important;background:#fff1f0!important}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-grid td.ag-bl-cell-warn .ag-sale-grid-calendar{color:#946015!important;border-color:#efd1a0!important;background:#fff7e5!important}
+/* Keep the native receipt surface dark; match its foreground contrast. */
+.ag-sb.ag-bl.ag-muse-sale.ag-bl-theme-kisanstore .ag-muse-bottom>.ag-muse-summary{background:#183649!important;border-color:#183649!important}
+.ag-sb.ag-bl.ag-muse-sale.ag-bl-theme-kisanstore .ag-muse-bottom>.ag-muse-notes{padding:9px 12px!important}
+.ag-sb.ag-bl.ag-muse-sale.ag-bl-theme-kisanstore .ag-muse-notes textarea{height:45px!important;min-height:45px!important}
+.ag-sb.ag-bl.ag-muse-sale.ag-bl-theme-kisanstore .ag-muse-notes .ag-muse-notechips{margin-top:4px!important}

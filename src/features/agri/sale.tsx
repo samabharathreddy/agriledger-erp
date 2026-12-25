@@ -1251,10 +1251,10 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                     </td>
                     )}
                     {(gInvoice || extra.expiry) && <td className={item.exp && daysUntil(item.exp) < 0 ? "ag-bl-cell-bad" : item.exp && daysUntil(item.exp) <= 60 ? "ag-bl-cell-warn" : ""}>
-                      <input className="ag-bl-date" aria-label={`Expiry date of ${item.product}`} type="date" value={item.exp} onChange={(event) => patch(index, { exp: event.target.value })} />
+                      {gInvoice ? <input className="ag-bl-date" aria-label={`Expiry date of ${item.product}`} type="date" value={item.exp} onChange={(event) => patch(index, { exp: event.target.value })} /> : <MuseDatePicker label={`Expiry date of ${item.product}`} value={item.exp||""} max={null} allowClear className="ag-sale-grid-calendar" onChange={v=>patch(index,{exp:v})}/>}
                     </td>}
                     {(gInvoice || extra.mfg) && <td>
-                      <input className="ag-bl-date" aria-label={`Manufacturing date of ${item.product}`} type="date" max={today} value={item.mfg} onChange={(event) => patch(index, { mfg: event.target.value })} />
+                      {gInvoice ? <input className="ag-bl-date" aria-label={`Manufacturing date of ${item.product}`} type="date" max={today} value={item.mfg} onChange={(event) => patch(index, { mfg: event.target.value })} /> : <MuseDatePicker label={`Manufacturing date of ${item.product}`} value={item.mfg||""} max={today} allowClear className="ag-sale-grid-calendar" onChange={v=>patch(index,{mfg:v})}/>}
                     </td>}
                     {gInvoice && <td>
                       <input aria-label={`Company of ${item.product}`} value={item.company} placeholder="Company" onChange={(event) => patch(index, { company: event.target.value })} />
