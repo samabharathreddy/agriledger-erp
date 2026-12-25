@@ -14,6 +14,7 @@ import officialUpiLogo from "./upi-official.svg";
 import "./muse-counter.css";
 import { MuseSelect, MuseDatePicker } from "./muse-controls";
 import { invoicePdf, openInvoicePdf } from "./invoice-pdf";
+import { matchesInvoiceMode, isSplitPayment, summarizeSelection } from "./invoice-grid-utils";
 
 interface PageProps extends ScreenProps {
   openNew?: boolean;
@@ -231,6 +232,7 @@ export function SalesInvoices(props: PageProps) {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(8);
   const [checked, setChecked] = useState<string[]>([]);
+  const [remindersOpen, setRemindersOpen] = useState(false);
   useEffect(()=>{ window.localStorage.setItem(INVOICE_COLUMNS_KEY, JSON.stringify(columns)); },[columns]);
   useEffect(() => {
     window.localStorage.setItem(INVOICE_THEME_KEY, theme);
@@ -277,11 +279,13 @@ export function SalesInvoices(props: PageProps) {
   const customerOfEarly = (row: Row) => (api.store.customers ?? []).find((c) => c.name === row.customer);
   const filter = useCallback(
     (row: Row) =>
-      text(row.date) >= from && text(row.date) <= to && (payMode === "All" || (payMode === "Credit" ? dueOf(row) > 0 : row.payMode === payMode)) && (saleType === "All" || row.saleType === saleType) && (villageFilter === "All" || (villageFilter === "__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village) === villageFilter)) && (status==="All" || row.status===status) && matchesAge(row),
+      text(row.date) >= from && text(row.date) <= to && (payMode === "All" || (payMode === "Credit" ? dueOf(row) > 0 : payMode === "Split" ? isSplitPayment(row.payMode) : row.payMode === payMode)) && (saleType === "All" || row.saleType === saleType) && (villageFilter === "All" || (villageFilter === "__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village) === villageFilter)) && (status==="All" || row.status===status) && matchesAge(row),
     [from, to, payMode, saleType, villageFilter, status, ageBucket, today, api.store.customers],
   );
 
-  const rowsBase = all.filter((row)=>text(row.date)>=from && text(row.date)<=to && (payMode==="All"||(payMode==="Credit"?dueOf(row)>0:row.payMode===payMode)) && (saleType==="All"||row.saleType===saleType) && (villageFilter==="All" || (villageFilter==="__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village)===villageFilter)));
+  const modeBase = all.filter((row)=>text(row.date)>=from && text(row.date)<=to && (saleType==="All"||row.saleType===saleType) && (villageFilter==="All" || (villageFilter==="__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village)===villageFilter)));
+  const matchesMode = matchesInvoiceMode;
+  const rowsBase = modeBase.filter(row=>matchesMode(row,payMode));
   const agedRows=rowsBase.filter(matchesAge);
   const rows = live(agedRows.filter((row)=>status==="All"||row.status===status));
   const statusCount = (value:string) => value==="All" ? agedRows.length : agedRows.filter((r)=>r.status===value).length;
@@ -345,6 +349,10 @@ export function SalesInvoices(props: PageProps) {
   const pageCount = Math.max(1, Math.ceil(visibleRows.length/perPage));
   const safePage = Math.min(page,pageCount);
   const pageRows = visibleRows.slice((safePage-1)*perPage, safePage*perPage);
+  const {bills:selectedBills,active:selectedLive,total:selectedTotal,balance:selectedBalance}=summarizeSelection(visibleRows,checked);
+  const pageAllSelected = pageRows.length>0 && pageRows.every(row=>checked.includes(row.id));
+  const pageSomeSelected = pageRows.some(row=>checked.includes(row.id)) && !pageAllSelected;
+  useEffect(()=>{setChecked([]);setRemindersOpen(false);},[query,period,seasonKey,custom[0],custom[1],payMode,saleType,villageFilter,status,ageBucket,theme]);
   const selected = visibleRows.find((r) => r.id === selectedId) ?? visibleRows[0];
   const customerOf = (row: Row) => (api.store.customers ?? []).find((c) => c.name === row.customer);
   const openCollect=(row:Row)=>{savingReceipt.current=false;setCollectId(row.id);setCollectAmount(String(dueOf(row)));setCollectDate(todayIso());setCollectMode("Cash");setCollectNote("");setCollectRef("");};
@@ -508,8 +516,13 @@ export function SalesInvoices(props: PageProps) {
     </section>
   );
 
-  const exportCsv = () => { const csv=["Invoice,Farmer,Village,Date,Payment,Amount,Paid,Balance,Status",...visibleRows.map(r=>[r.no,r.customer,customerOf(r)?.village??"",r.date,r.payMode,totalsOf(r).total,r.paid,dueOf(r),r.status].map(v=>`"${text(v).replace(/"/g,'""')}"`).join(","))].join("\n");
-    const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"})); a.download="sales-invoices.csv"; a.click(); URL.revokeObjectURL(a.href); };
+  const exportCsv = (bills:Row[]=visibleRows, filename="sales-invoices.csv") => { const csv=["Invoice,Farmer,Village,Date,Payment,Amount,Paid,Balance,Status",...bills.map(r=>[r.no,r.customer,customerOf(r)?.village??"",r.date,r.payMode,totalsOf(r).total,r.paid,dueOf(r),r.status].map(v=>`"${text(v).replace(/"/g,'""')}"`).join(","))].join("\n");
+    const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"})); a.download=filename; a.click(); URL.revokeObjectURL(a.href); };
+  const reminderPhone=(row:Row)=>{const digits=text(customerOf(row)?.phone||row.phone).replace(/\D/g,"");return digits.length===10?`91${digits}`:digits.length>=11&&digits.length<=15?digits:"";};
+  const reminderRows=selectedLive.filter(row=>dueOf(row)>0&&reminderPhone(row));
+  const printSelected=()=>{const docs=selectedBills.map(row=>buildDoc("sales-invoices",row,api.store)).filter((doc):doc is NonNullable<typeof doc>=>!!doc);if(docs.length)ui.print(docs);};
+  const selectionBar=selectedBills.length>0&&<div className="ag-grid-selection-bar" role="region" aria-label="Selected invoice actions"><div className="ag-grid-selection-summary"><b>{selectedBills.length} selected</b><span>Total <strong>{money(selectedTotal)}</strong></span><span>Balance <strong>{money(selectedBalance)}</strong></span></div><div className="ag-grid-selection-actions"><button type="button" onClick={()=>exportCsv(selectedBills,"selected-sales-invoices.csv")}><Download size={15}/> Export CSV</button><button type="button" onClick={printSelected}><Printer size={15}/> Print bills</button><button type="button" disabled={!reminderRows.length} onClick={()=>setRemindersOpen(true)}><WhatsAppIcon size={16}/> WhatsApp reminders</button><button type="button" className="ag-selection-clear" onClick={()=>setChecked([])}>Clear</button></div></div>;
+  const reminderModal=remindersOpen&&<Modal title="WhatsApp payment reminders" onClose={()=>setRemindersOpen(false)} footer={<button type="button" className="ag-btn ag-btn-outline" onClick={()=>setRemindersOpen(false)}>Close</button>}><div className="ag-grid-reminder-list"><p>Review each outstanding invoice. Open WhatsApp to send its individual reminder.</p>{reminderRows.map(row=><article key={row.id}><div><b>{text(row.customer)}</b><small>{text(row.no)} · {money(dueOf(row))} due</small></div><a className="ag-btn ag-btn-primary" href={whatsappLink(reminderPhone(row),`Namaste ${text(row.customer)}, payment of ${money(dueOf(row))} is pending for invoice ${text(row.no)}. Please pay when possible. Thank you.`)} target="_blank" rel="noreferrer"><WhatsAppIcon size={16}/> Open WhatsApp</a></article>)}</div></Modal>;
   const toggleColumn = (key:InvoiceColumn) => setColumns(prev=>prev.includes(key) ? (prev.length>1?prev.filter(c=>c!==key):prev) : key==="actions"?[...prev,"actions"]:[...prev.filter(c=>c!=="actions"),key,...(prev.includes("actions")?["actions" as InvoiceColumn]:[])]);
   const moveColumn = (key: InvoiceColumn, dir: -1 | 1) => setColumns((prev) => {
     if (key === "actions" || !prev.includes(key)) return prev;
@@ -550,7 +563,7 @@ export function SalesInvoices(props: PageProps) {
       case "invoice": {
         const categories = invoiceCategories(row);
         return <div className="ag-invoice-ref-cell">
-          {row.status==="Cancelled" ? <span className="ag-id ag-invoice-cancelled"><s>{text(row.no)}</s><em>⦸ Cancelled</em></span> : <span className="ag-id">{text(row.no)}</span>}
+          {row.status==="Cancelled" ? <span className="ag-id ag-invoice-cancelled"><s>{text(row.no)}</s><em>⦸ Cancelled</em></span> : <button type="button" className="ag-id ag-grid-invoice-link" title="View / edit invoice" onClick={e=>{e.stopPropagation();openEdit(row);}}>{text(row.no)}</button>}
           <span className="ag-invoice-categories" aria-label={categories.map(code=>categoryLabels[code]).join(", ")}>
             {categories.map(code => <span key={code} className={`ag-invoice-category ag-invoice-category-${code.toLowerCase()}`} title={categoryLabels[code]}>{code === "Unknown" ? "?" : code}</span>)}
           </span>
@@ -561,7 +574,7 @@ export function SalesInvoices(props: PageProps) {
       case "village": return <span className="ag-village"><span className="ag-village-pin"><MapPin size={16} strokeWidth={2.6} fill="currentColor"/></span><span className="ag-village-name" title={text(customer?.village)||"—"}>{text(customer?.village)||"—"}</span></span>;
       case "phone": return <span className="ag-masked-phone" title={maskedPhone(customer?.phone)||"—"}>{maskedPhone(customer?.phone)||"—"}</span>;
       case "date": return <span>{date(row.date)}</span>;
-      case "payment": return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><img className="ag-upi-official-logo" src={officialUpiLogo} alt="UPI" /></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)==="Cash"?<CashIcon size={20}/>:text(row.payMode)==="Card"?<CreditCard size={16}/>:text(row.payMode)==="Bank transfer"?<BankIcon size={18}/>:text(row.payMode)==="Credit"?<HandCoins size={16}/>:null}{text(row.payMode)==="Bank transfer"?"Bank":text(row.payMode)||"—"}</span>;
+      case "payment": return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : /^split(?:\s|\(|$)/i.test(text(row.payMode)) ? <span title={text(row.payMode)} className="ag-pay-pill ag-pay-split"><Split size={16}/>Split</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><img className="ag-upi-official-logo" src={officialUpiLogo} alt="UPI" /></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)==="Cash"?<CashIcon size={20}/>:text(row.payMode)==="Card"?<CreditCard size={16}/>:text(row.payMode)==="Bank transfer"?<BankIcon size={18}/>:text(row.payMode)==="Credit"?<HandCoins size={16}/>:null}{text(row.payMode)==="Bank transfer"?"Bank":text(row.payMode)||"—"}</span>;
       case "amount": return row.status==="Cancelled" ? <s className="ag-num ag-amount-cancelled">{money(totals.total)}</s> : <b className="ag-num">{money(totals.total)}</b>;
       case "paid": return <span className="ag-num">{money(row.paid)}</span>;
       case "balance": return row.status==="Cancelled" ? <span className="ag-two ag-cancelled-balance"><s>{money(totals.total - num(row.paid))}</s><small>not due</small></span> : <span className={`ag-num ${due>0?"ag-tone-bad":""}`}>{due>0?money(due):"₹0"}</span>;
@@ -577,7 +590,7 @@ export function SalesInvoices(props: PageProps) {
       <div className="ag-grid-scroll"><table className="ag-sales-grid" style={{width:"100%",minWidth:30+columns.reduce((a,c)=>a+widthOfColumn(c),0)}}>
         <colgroup><col className="ag-col-check" style={{width:30}}/>{columns.map(k=>INVOICE_COLUMNS.find(c=>c.key===k)!).filter(Boolean).map(c=><col key={c.key} className={`ag-col-${c.key}`} style={{width:widthOfColumn(c.key),"--ag-invoice-col-width":`${widthOfColumn(c.key)}px`} as CSSProperties}/>)}</colgroup>
         <thead><tr>
-          <th className="ag-check-col"><input type="checkbox" aria-label="Select all on page" checked={pageRows.length>0&&pageRows.every(r=>checked.includes(r.id))}
+          <th className="ag-check-col"><input type="checkbox" aria-label="Select all on page" checked={pageAllSelected} ref={el=>{if(el)el.indeterminate=pageSomeSelected;}}
             onChange={e=>setChecked(e.target.checked?[...new Set([...checked,...pageRows.map(r=>r.id)])]:checked.filter(id=>!pageRows.some(r=>r.id===id)))}/></th>
           {columns.map(k=>INVOICE_COLUMNS.find(c=>c.key===k)!).filter(Boolean).map(col=>(
             <th key={col.key} draggable={col.key!=="actions"} title={col.key==="actions"?"Actions frozen at the right":"Drag to reorder column · drag right edge to resize"} onDragStart={e=>{if(col.key==="actions"||resizeColumn.current){e.preventDefault();return;}setDragCol(col.key);e.dataTransfer.effectAllowed="move";}} onDragOver={e=>{if(dragCol&&col.key!=="actions")e.preventDefault();}} onDrop={e=>{e.preventDefault(); if(!dragCol||dragCol===col.key||col.key==="actions")return; setColumns(prev=>{const rest=prev.filter(c=>c!=="actions"&&c!==dragCol); const i=rest.indexOf(col.key); rest.splice(i,0,dragCol); return prev.includes("actions")?[...rest,"actions" as InvoiceColumn]:rest;}); setDragCol(null);}} onDragEnd={()=>setDragCol(null)} className={`${col.right?"ag-r ":""}ag-th-${col.key}${dragCol===col.key?" ag-th-dragging":""}`}><button className="ag-sort-btn" onClick={()=>setSort(prev=>({key:col.key,dir:prev.key===col.key?(prev.dir===1?-1:1):1}))}>
@@ -596,7 +609,7 @@ export function SalesInvoices(props: PageProps) {
         </tr></thead>
         <tbody>
           {pageRows.map(row=>(
-            <tr key={row.id} className={`${selected?.id===row.id?"ag-row-on":""} ${row.status==="Cancelled"?"ag-row-cancelled":""}`} onClick={()=>setSelectedId(row.id)}>
+            <tr key={row.id} className={`${selected?.id===row.id?"ag-row-on":""} ${checked.includes(row.id)?"ag-row-checked":""} ${row.status==="Cancelled"?"ag-row-cancelled":""}`} onClick={()=>setSelectedId(row.id)}>
               <td className="ag-check-col" onClick={e=>e.stopPropagation()}><input type="checkbox" aria-label={`Select ${text(row.no)}`} checked={checked.includes(row.id)}
                 onChange={e=>setChecked(e.target.checked?[...checked,row.id]:checked.filter(id=>id!==row.id))}/></td>
               {columns.map(k=>INVOICE_COLUMNS.find(c=>c.key===k)!).filter(Boolean).map(col=>(
@@ -605,7 +618,7 @@ export function SalesInvoices(props: PageProps) {
           {pageRows.length===0 && <tr><td colSpan={columns.length+1}><Empty title="No invoices">No bills match these filters.</Empty></td></tr>}
         </tbody></table></div>
       <footer className="ag-grid-foot">
-        <span>Showing {visibleRows.length?((safePage-1)*perPage+1):0} to {Math.min(safePage*perPage,visibleRows.length)} of {visibleRows.length} invoices{checked.length?` • ${checked.length} selected`:""}</span>
+        <span>Showing {visibleRows.length?((safePage-1)*perPage+1):0} to {Math.min(safePage*perPage,visibleRows.length)} of {visibleRows.length} invoices{selectedBills.length?` • ${selectedBills.length} selected`:""}</span>
         
         <span className="ag-grid-pages">
           <button disabled={safePage<=1} onClick={()=>setPage(safePage-1)} aria-label="Previous page"><ChevronLeft size={16}/></button>
@@ -616,6 +629,7 @@ export function SalesInvoices(props: PageProps) {
         <div className="ag-per-page"><span>Per page</span><span className="ag-per-page-segments" role="group" aria-label="Invoices per page">{[8,15,25,50].map(n=><button type="button" key={n} className={perPage===n?"ag-on":""} aria-pressed={perPage===n} onClick={()=>setPerPage(n)}>{n}</button>)}</span></div>
         <span>Total in view: <b>{money(sum(live(visibleRows),r=>totalsOf(r).total))}</b> <b className="ag-tone-bad">{money(sum(visibleRows,dueOf))} outstanding</b></span>
       </footer>
+      {selectionBar}{reminderModal}
     </section>
   );
   const [calMonth, setCalMonth] = useState(() => today.slice(0, 7));
@@ -686,7 +700,7 @@ export function SalesInvoices(props: PageProps) {
   const printListPreview = printPreview && (
     <Modal title="Print list — preview" onClose={() => setPrintPreview(false)}
       footer={<>
-        <button className="ag-btn ag-btn-soft" onClick={() => { const csv = ["Invoice,Date,Farmer,Payment,Amount,Paid,Balance,Status", ...printRows.map((r) => [text(r.no), text(r.date), text(r.customer), text(r.payMode), totalsOf(r).total, totalsOf(r).paid, totalsOf(r).due, text(r.status)].join(","))].join("\n"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "sales-invoices.csv"; a.click(); }}>Export CSV</button>
+        <button className="ag-btn ag-btn-soft" onClick={()=>exportCsv(printRows)}>Export CSV</button>
         <button className="ag-btn ag-btn-soft" onClick={() => setPrintPreview(false)}>Close</button>
         <button className="ag-btn ag-btn-primary" onClick={() => { setPrintPreview(false); const liveRows = printRows.filter((r) => r.status !== "Cancelled"); const cancelledCount = printRows.length - liveRows.length; const amt = sum(liveRows, (r) => totalsOf(r).total); const paidSum = sum(liveRows, (r) => Math.min(num(r.paid), totalsOf(r).total)); const balSum = sum(liveRows, dueOf); ui.print({
           title: "Sales Invoices", date: today,
@@ -839,7 +853,7 @@ export function SalesInvoices(props: PageProps) {
           </span>
           <button className="ag-btn ag-wa-format-btn" onClick={() => setWaFormatOpen(true)}><WhatsAppIcon size={17} /> WhatsApp format</button>
           <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={() => setPrintPreview(true)}><Printer size={17} /> Print</button>
-          <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={exportCsv}><Download size={17}/> Export</button>
+          <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={()=>exportCsv()}><Download size={17}/> Export</button>
           <button className="ag-btn ag-btn-primary ag-new-sale-top ag-d4-btn" onClick={() => go("new-sale")}><span className="ag-d4-plus"><Plus size={15} /></span> New Sale</button>
         </div>
       </div>
@@ -883,12 +897,12 @@ export function SalesInvoices(props: PageProps) {
           <button type="button" className="ag-filter ag-modes-btn" aria-haspopup="listbox" aria-expanded={modesOpen} onClick={()=>{closeSalesDropdowns("modes");setModesOpen(v=>!v);}}>
             <LayoutGrid size={16} /> {payMode==="All" ? "All Modes" : payMode} <ChevronDown size={14} /></button>
           {modesOpen && <span className="ag-modes-menu ag-modes-rich" role="listbox" aria-label="Payment mode"><span className="ag-modes-head">PAID BY — PAYMENT MODE</span>
-            {["All",...PAY_MODES,"Credit"].map(mode=>(
+            {["All",...PAY_MODES,"Credit","Split"].map(mode=>(
               <button key={mode} type="button" role="option" aria-selected={payMode===mode} className={payMode===mode?"ag-on":""}
                 onClick={()=>{setPayMode(mode);setModesOpen(false);}}>
-                <span className="ag-mode-icon">{mode==="UPI"?<UpiIcon size={13}/>:mode==="Cash"?<Banknote size={16}/>:mode==="Card"?<CreditCard size={16}/>:mode==="Bank transfer"?<Landmark size={16}/>:mode==="Cheque"?<ReceiptText size={16}/>:mode==="Credit"?<HandCoins size={16}/>:<LayoutGrid size={16}/>}</span>
+                <span className="ag-mode-icon">{mode==="UPI"?<UpiIcon size={13}/>:mode==="Cash"?<Banknote size={16}/>:mode==="Card"?<CreditCard size={16}/>:mode==="Bank transfer"?<Landmark size={16}/>:mode==="Cheque"?<ReceiptText size={16}/>:mode==="Credit"?<HandCoins size={16}/>:mode==="Split"?<Split size={16}/>:<LayoutGrid size={16}/>}</span>
                 <span className="ag-mode-main"><b>{mode==="All"?"All Modes":mode}</b><small>{mode==="All"?"Everything together":mode==="Credit"?"Given on credit":`Paid by ${mode.toLowerCase()}`}</small></span>
-                <span className="ag-mode-count"><b>{mode==="All"?rowsBase.length:rowsBase.filter(r=>mode==="Credit"?dueOf(r)>0:r.payMode===mode).length}</b><small>bills · {money(mode==="All"?sum(rowsBase,r=>totalsOf(r).total):mode==="Credit"?sum(rowsBase,dueOf):sum(rowsBase.filter(r=>r.payMode===mode),r=>Math.min(num(r.paid),totalsOf(r).total)))}</small></span>{payMode===mode?" ✓":""}
+                <span className="ag-mode-count"><b>{live(modeBase).filter(r=>matchesMode(r,mode)).length}</b><small>bills · {money(mode==="All"?sum(live(modeBase),r=>totalsOf(r).total):mode==="Credit"?sum(live(modeBase),dueOf):sum(live(modeBase).filter(r=>matchesMode(r,mode)),r=>Math.min(num(r.paid),totalsOf(r).total)))}</small></span>{payMode===mode?" ✓":""}
               </button>))}
           </span>}
         </span>

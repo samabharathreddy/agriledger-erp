@@ -102,3 +102,13 @@
 .ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-collect-btn svg{width:21px!important;height:21px!important;}
 .ag-sales-grid-card .ag-sales-grid .ag-check-col{padding-inline:3px!important;text-align:center!important}
 .ag-sales-grid-card .ag-sales-grid .ag-check-col input{width:15px!important;height:15px!important;vertical-align:middle}
+
+/* Muse selection interactions, scoped to Sales Invoices. */
+.ag-sales-grid-card .ag-grid-invoice-link{display:inline-block;text-align:left;background:none;border:0;padding:0;cursor:pointer;color:inherit;max-width:100%;text-decoration:none}
+.ag-sales-grid-card .ag-grid-invoice-link:hover{text-decoration:underline;color:#087f66}
+.ag-sales-grid-card .ag-grid-invoice-link:focus-visible{outline:2px solid #0c937a;outline-offset:2px;border-radius:2px}
+.ag-sales-grid-card .ag-sales-grid tr.ag-row-checked:not(.ag-row-cancelled)>td{background:#e4f5ec!important}
+.ag-sales-grid-card .ag-grid-selection-bar{position:sticky;bottom:0;z-index:12;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 10px 10px;padding:10px 14px;border-radius:12px;background:#0b4149;color:#f1fffb;box-shadow:0 4px 14px #163e4933;font-size:12px;line-height:1.35}
+.ag-grid-selection-summary,.ag-grid-selection-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}.ag-grid-selection-summary>b{font-size:13px}.ag-grid-selection-summary span{white-space:nowrap;color:#d1eae8}.ag-grid-selection-summary strong{color:white}.ag-grid-selection-actions button{display:inline-flex;justify-content:center;align-items:center;gap:6px;background:#ffffff16;border:1px solid #ffffff35;color:#fff;border-radius:7px;padding:7px 10px;min-height:32px;font-size:12px;font-weight:650;white-space:nowrap;cursor:pointer}.ag-grid-selection-actions button:hover:not(:disabled){background:#ffffff30}.ag-grid-selection-actions button:disabled{opacity:.4;cursor:not-allowed}.ag-grid-selection-actions .ag-selection-clear{background:none;border-color:transparent}.ag-grid-reminder-list{display:grid;gap:10px}.ag-grid-reminder-list p{margin:0 0 8px;color:var(--ag-muted,#53666b)}.ag-grid-reminder-list article{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;border:1px solid #dce9e3;border-radius:9px;flex-wrap:wrap}.ag-grid-reminder-list article>div{display:grid;gap:4px}.ag-grid-reminder-list small{color:#64807c}.ag-grid-reminder-list a{text-decoration:none}.ag-grid-settings.ag-columns-panel{max-height:min(540px,65vh);overflow:auto;overscroll-behavior:contain}
+
+.ag-sales-grid-card:has(.ag-grid-selection-bar){overflow:visible!important}.ag-sales-grid-card .ag-pay-split{background:#ede9fe;color:#5b3b99}
