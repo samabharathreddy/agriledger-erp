@@ -25,6 +25,7 @@ import { date, dueOf, linesOf, money, num, text, todayIso, totalsOf } from "./fo
 import { moduleById } from "./modules";
 import { buildDoc, detailDoc, statementDoc } from "./print";
 import { openInvoicePdf } from "./invoice-pdf";
+import { chronologicalReceipts } from "./invoice-grid-utils";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
 import type { Action } from "./ui";
@@ -126,8 +127,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
         notify(customer?.gstin ? `e-Invoice for ${name} — check fields and save` : `e-Invoice for ${name} — add buyer GSTIN for B2B`);
       };
       const paymentHistory = () => {
-        const receipts = (api.store.receipts ?? []).filter((r) => text(r.againstInvoice) === text(row.no))
-          .sort((a, b) => text(a.date).localeCompare(text(b.date)));
+        const receipts = chronologicalReceipts((api.store.receipts ?? []).filter((r) => text(r.againstInvoice) === text(row.no) && text(r.customer) === text(row.customer)));
         const amounts = receipts.map(r=>num(r.appliedAmount??r.amount));
         const atBilling = Math.max(0,num(row.paid)-amounts.reduce((a,b)=>a+b,0));
         const entries: [string,string,string,number,string][] = [

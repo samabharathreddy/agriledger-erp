@@ -112,3 +112,8 @@
 .ag-grid-selection-summary,.ag-grid-selection-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}.ag-grid-selection-summary>b{font-size:13px}.ag-grid-selection-summary span{white-space:nowrap;color:#d1eae8}.ag-grid-selection-summary strong{color:white}.ag-grid-selection-actions button{display:inline-flex;justify-content:center;align-items:center;gap:6px;background:#ffffff16;border:1px solid #ffffff35;color:#fff;border-radius:7px;padding:7px 10px;min-height:32px;font-size:12px;font-weight:650;white-space:nowrap;cursor:pointer}.ag-grid-selection-actions button:hover:not(:disabled){background:#ffffff30}.ag-grid-selection-actions button:disabled{opacity:.4;cursor:not-allowed}.ag-grid-selection-actions .ag-selection-clear{background:none;border-color:transparent}.ag-grid-reminder-list{display:grid;gap:10px}.ag-grid-reminder-list p{margin:0 0 8px;color:var(--ag-muted,#53666b)}.ag-grid-reminder-list article{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;border:1px solid #dce9e3;border-radius:9px;flex-wrap:wrap}.ag-grid-reminder-list article>div{display:grid;gap:4px}.ag-grid-reminder-list small{color:#64807c}.ag-grid-reminder-list a{text-decoration:none}.ag-grid-settings.ag-columns-panel{max-height:min(540px,65vh);overflow:auto;overscroll-behavior:contain}
 
 .ag-sales-grid-card:has(.ag-grid-selection-bar){overflow:visible!important}.ag-sales-grid-card .ag-pay-split{background:#ede9fe;color:#5b3b99}
+
+/* Keep portal actions above the decorative Sales Invoices header. */
+body:has(.ag-sales-grid-card) .ag-menu-layer{z-index:110!important}
+body:has(.ag-sales-grid-card) .ag-modal-layer{z-index:120!important}
+body:has(.ag-sales-grid-card) .ag-sheet-layer{z-index:130!important}

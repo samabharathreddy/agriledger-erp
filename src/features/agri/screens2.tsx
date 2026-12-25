@@ -14,7 +14,7 @@ import officialUpiLogo from "./upi-official.svg";
 import "./muse-counter.css";
 import { MuseSelect, MuseDatePicker } from "./muse-controls";
 import { invoicePdf, openInvoicePdf } from "./invoice-pdf";
-import { matchesInvoiceMode, isSplitPayment, summarizeSelection } from "./invoice-grid-utils";
+import { matchesInvoiceMode, isSplitPayment, summarizeSelection, receivedByMode } from "./invoice-grid-utils";
 
 interface PageProps extends ScreenProps {
   openNew?: boolean;
@@ -436,8 +436,7 @@ export function SalesInvoices(props: PageProps) {
     );
   })() : <section className="ag-receipt"><Empty title="No invoice selected">Change the filters to see bills here.</Empty></section>;
 
-  const modeMatches=(actual:string,target:string)=>target==="Bank transfer"?["Bank transfer","Bank","Card","Cheque"].includes(actual):actual===target;
-  const modeReceived=(mode:string)=>sum(rows,row=>{const paid=Math.max(0,Math.min(num(row.paid),totalsOf(row).total));const receipts=(api.store.receipts??[]).filter(r=>r.againstInvoice===row.no&&r.customer===row.customer);let available=paid,collected=0;for(const receipt of receipts){const applied=Math.min(available,Math.max(0,num(receipt.appliedAmount??receipt.amount)));if(modeMatches(text(receipt.mode),mode))collected+=applied;available-=applied;}const payments=row.payments&&typeof row.payments==="object"?row.payments as Record<string,unknown>:null;if(payments){const cash=Math.min(available,Math.max(0,num(payments.cash))),upi=Math.min(Math.max(0,available-cash),Math.max(0,num(payments.upi)));if(mode==="Cash")collected+=cash;if(mode==="UPI")collected+=upi;}else if(modeMatches(text(row.payMode),mode))collected+=available;return collected;});
+  const modeReceived=(mode:string)=>sum(rows,row=>receivedByMode(row,api.store.receipts??[],mode));
   const creditRows = rows.filter(r=>r.status==="Credit"&&dueOf(r)>0);
   const pendingFarmers = new Set(rows.filter(r=>dueOf(r)>0).map(r=>text(r.customer))).size;
   const pct = (v:number) => received ? `${((v/received)*100).toFixed(1)}% of received` : "—";
