@@ -1036,3 +1036,17 @@
 .ag-sb.ag-bl.ag-muse-sale .ag-bl-tabs .ag-sale-new-action:hover{background:#dbeaff!important}
 .ag-sb.ag-bl.ag-muse-sale .ag-bl-tabs .ag-sale-hold-action:hover{background:#ffebc3!important}
 .ag-sb.ag-bl.ag-muse-sale .ag-bl-tabs .ag-sale-held-action:hover,.ag-sb.ag-bl.ag-muse-sale .ag-bl-tabs .ag-sale-held-action[aria-expanded=true]{background:#e8defd!important}
+
+/* Classic product grid: restore the original cream / deep teal / orange
+   header selected by the shop owner; only the Classic grid is affected. */
+.ag-sb.ag-bl.ag-muse-sale.ag-bl-theme-kisansale .ag-bl-grid thead th{
+  background:#fbf5e6!important;color:#005568!important;
+  border-color:#eee1c5!important;border-bottom:2px solid #edb273!important;
+}
+.ag-sb.ag-bl.ag-muse-sale.ag-bl-theme-kisansale .ag-bl-grid thead th.ag-bl-amount-head{
+  background:#fbf5e6!important;color:#b64410!important;
+}
+.ag-sb.ag-bl.ag-muse-sale.ag-bl-theme-kisansale .ag-bl-grid thead .ag-muse-select-trigger{
+  background:#fff!important;color:#005568!important;border:1px solid #1984a1!important;
+}
+.ag-sb.ag-bl.ag-muse-sale.ag-bl-theme-kisansale .ag-bl-grid thead .ag-sale-required{color:#c91924!important}
