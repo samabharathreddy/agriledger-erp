@@ -64,7 +64,7 @@ test("All 15 designs generate A4 PDFs with unchanged item and invoice numbers",a
 test("Non-GST farmer bill prints as bill of supply without GST breakdown",async()=>{
  const nonGst={...row,gstEnabled:false,lines:[{...item,gst:0}]};
  const pdf=await invoicePdf(nonGst,{...store,settings:[{gstEnabled:false,printShowGstin:false}]}).text();
- assert.ok(pdf.includes("BILL OF SUPPLY"));assert.ok(!pdf.includes("GST BREAKDOWN"));assert.ok(!pdf.includes("GSTIN: 36QA12345678901"));assert.ok(pdf.includes(row.no));
+ assert.ok(pdf.includes("BILL OF SUPPLY"));assert.ok(!pdf.includes("GST BREAKDOWN"));assert.ok(!pdf.includes("PRODUCT / BATCH / GST"));assert.ok(!pdf.includes("GSTIN: 36QA12345678901"));assert.ok(pdf.includes(row.no));
 });
 
 test("Native PDF preview and download share page data and dimensions without a browser PDF plugin",async()=>{
@@ -75,4 +75,25 @@ test("Native PDF preview and download share page data and dimensions without a b
  for(const svg of rendered.pages){assert.match(svg,/^<svg /);assert.ok(svg.includes(row.no));assert.ok(svg.includes(item.product));assert.ok(svg.includes("QA Agro Legal"));}
  const direct=await invoiceBatchPdf([row],a5Store,"A5",options);
  assert.deepEqual(new Uint8Array(await direct.arrayBuffer()),new Uint8Array(await rendered.blob.arrayBuffer()));
+});
+
+test("All fifteen designs render non-payable demo bank details and QR on both A4 and A5",async()=>{
+ const {PRINT_DESIGNS}=await import("../src/features/agri/invoice-designs.ts");
+ const sample={...row,lines:[item,{...item,product:"QA Seed"},{...item,product:"QA Pesticide"}]};
+ for(const paper of ["A4","A5"]){for(const design of PRINT_DESIGNS){
+  const blob=invoicePdf(sample,a5Store,undefined,paper,{}, {design,demoBank:true});
+  assert.ok(blob);const pdf=await blob.text();
+  assert.ok(pdf.includes("DEMO PAYMENT DETAILS - DO NOT PAY"),design);assert.ok(pdf.includes("Demo Bank"),design);assert.ok(pdf.includes("000000000000"),design);
+  assert.ok(pdf.includes("/QR Do"),design);assert.ok(pdf.includes(row.no));assert.ok(pdf.includes("QA Seed"));
+ }}
+});
+test("Demo bank is preview-only, does not expose real details or QR when cancelled",async()=>{
+ const {invoiceBatchPreview}=await import("../src/features/agri/invoice-pdf.ts");
+ const actualStore={...store,shop:[{...shop,bankName:"Real bank name",accountNo:"REAL ACCOUNT"}]};
+ const shown=await invoiceBatchPreview([row],actualStore,"A5",{demoBank:true});
+ assert.ok(shown);const pdf=await shown.blob.text();
+ assert.ok(pdf.includes("DEMO PAYMENT DETAILS - DO NOT PAY"));assert.ok(!pdf.includes("REAL ACCOUNT"));assert.ok(shown.pages[0].includes("data:image/jpeg;base64,"));
+ const normal=await invoiceBatchPreview([row],actualStore,"A5",{});assert.ok(normal);assert.ok((await normal.blob.text()).includes("REAL ACCOUNT"));assert.ok(!(await normal.blob.text()).includes("DEMO PAYMENT DETAILS"));
+ const cancelled=await invoiceBatchPreview([{...row,status:"Cancelled"}],actualStore,"A5",{demoBank:true});assert.ok(cancelled);assert.ok(!(await cancelled.blob.text()).includes("/QR Do"));
+ assert.equal(actualStore.shop[0].accountNo,"REAL ACCOUNT");
 });

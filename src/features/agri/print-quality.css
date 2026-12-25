@@ -162,3 +162,5 @@
 .ag-settings-print .ag-settings-card h2{font-size:14px;font-weight:750;color:#24463a;margin-bottom:10px}
 @media(max-width:1050px){.ag-settings-print{grid-template-columns:repeat(2,minmax(0,1fr))!important}.ag-settings-print .ag-print-settings-identity .ag-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @media(max-width:650px){.ag-settings-print,.ag-settings-print .ag-print-settings-identity .ag-settings-grid{grid-template-columns:minmax(0,1fr)!important}.ag-print-setting-title{display:block}.ag-print-setting-title>span{display:inline-block;margin-bottom:5px}}
+
+.ag-demo-bank-toggle{font-size:12px;white-space:nowrap}.ag-demo-bank-on,.ag-demo-bank-warning{background:#fff3db!important;border:1px solid #deb575!important;color:#794405!important;font-weight:750!important}.ag-demo-bank-warning{font-size:11px;padding:8px;border-radius:5px;text-align:center;margin:8px 0}
