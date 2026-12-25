@@ -382,7 +382,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
             </div>
           )}
           <dl>
-            {(doc.meta ?? []).filter(([, value]) => value && value !== "—").map(([label, value]) => (
+            {(doc.meta ?? []).filter(([label, value]) => value && value !== "—" && !(size.startsWith("A5") && label==="Copy" && doc.copy)).map(([label, value]) => (
               <div key={label}>
                 <dt>{label}</dt>
                 <dd>{value}</dd>
@@ -516,7 +516,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
                   <dt>Balance due</dt>
                   <dd>{cancelled?"Not due":money(balance)}</dd>
                 </div>
-                {doc.previousBalance !== undefined && options?.showLedger !== false && cfg.printCurrentPartyBalance !== false && (<>
+                {doc.previousBalance !== undefined && (!size.startsWith("A5")||doc.previousBalance!==0) && options?.showLedger !== false && cfg.printCurrentPartyBalance !== false && (<>
                 <div><dt>Previous amount</dt><dd>{money(doc.previousBalance)}</dd></div>
                 <div><dt>Current bill amount</dt><dd>{money(doc.total)}</dd></div>
                 <div className="ag-sheet-grand"><dt>Total amount</dt><dd>{money((doc.previousBalance ?? 0) + (doc.total ?? 0))}</dd></div>
@@ -646,7 +646,7 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
 
   return createPortal(
     <div className="ag-sheet-layer">
-      <style>{`@media print { @page { size: ${size.startsWith("A4")?"A4":size.startsWith("A5")?"A5":"80mm 297mm"}; margin: ${size.startsWith("Thermal")?"4mm":"10mm"}; } }`}</style>
+      <style>{`@media print { @page { size: ${size.startsWith("A4")?"A4":size.startsWith("A5")?"A5":"80mm 297mm"}; margin: ${size.startsWith("Thermal")?"4mm":size.startsWith("A5")?"6mm":"10mm"}; } }`}</style>
       <div className="ag-sheet-bar">
         <b>{docs.length > 1 ? `${docs.length} documents: ${docs.map((entry) => entry.number).filter(Boolean).join(", ")}` : `${doc.title}${doc.number ? ` ${doc.number}` : ""}`}</b>
         <button className="ag-btn ag-btn-primary ag-sheet-edit-btn" onClick={() => setEditOpen((v) => !v)}>✎ Edit Print <small>Logo · QR · Bank · Phone</small></button>

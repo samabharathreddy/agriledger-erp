@@ -358,6 +358,7 @@ export function SalesInvoices(props: PageProps) {
   const openCollect=(row:Row)=>{savingReceipt.current=false;setCollectId(row.id);setCollectAmount(String(dueOf(row)));setCollectDate(todayIso());setCollectMode("Cash");setCollectNote("");setCollectRef("");};
   const openWhatsapp=(row:Row)=>{setSelectedId(row.id);setWaBillId(row.id);if(waAsk)setWaFormatOpen(true);else void sendWhatsApp(row);};
   const openEdit=(row:Row)=>{if(row.status!=="Cancelled"&&!num(row.returnedAmount)&&row.billKind!=="g-invoice"&&!(num(row.interest)>0&&row.interestIncluded!==true)){go("new-sale",false,{editInvoiceId:row.id});return;}setSelectedId(row.id);setEditId(row.id);if(theme==="D"||theme==="AD")setTheme("A");};
+  const openInvoiceRow=(row:Row)=>{if(row.status==="Cancelled"||num(row.returnedAmount)){setPreviewId(row.id);return;}openEdit(row);};
   const invoiceActions=(row:Row)=>actionsFor("sales-invoices",row,{...props,edit:()=>openEdit(row),previewInvoice:()=>setPreviewId(row.id),whatsappInvoice:()=>openWhatsapp(row)});
   const themeToggle = (
     <span className="ag-theme-dropdown ag-view-wrap">
@@ -562,7 +563,7 @@ export function SalesInvoices(props: PageProps) {
       case "invoice": {
         const categories = invoiceCategories(row);
         return <div className="ag-invoice-ref-cell">
-          {row.status==="Cancelled" ? <span className="ag-id ag-invoice-cancelled"><s>{text(row.no)}</s><em>⦸ Cancelled</em></span> : <button type="button" className="ag-id ag-grid-invoice-link" title="View / edit invoice" onClick={e=>{e.stopPropagation();openEdit(row);}}>{text(row.no)}</button>}
+          {row.status==="Cancelled" ? <span className="ag-id ag-invoice-cancelled"><s>{text(row.no)}</s><em>⦸ Cancelled</em></span> : <button type="button" className="ag-id ag-grid-invoice-link" title="View / edit invoice" onClick={e=>{e.stopPropagation();openInvoiceRow(row);}}>{text(row.no)}</button>}
           <span className="ag-invoice-categories" aria-label={categories.map(code=>categoryLabels[code]).join(", ")}>
             {categories.map(code => <span key={code} className={`ag-invoice-category ag-invoice-category-${code.toLowerCase()}`} title={categoryLabels[code]}>{code === "Unknown" ? "?" : code}</span>)}
           </span>
@@ -608,7 +609,7 @@ export function SalesInvoices(props: PageProps) {
         </tr></thead>
         <tbody>
           {pageRows.map(row=>(
-            <tr key={row.id} className={`${selected?.id===row.id?"ag-row-on":""} ${checked.includes(row.id)?"ag-row-checked":""} ${row.status==="Cancelled"?"ag-row-cancelled":""}`} onClick={()=>setSelectedId(row.id)}>
+            <tr key={row.id} className={`${selected?.id===row.id?"ag-row-on":""} ${checked.includes(row.id)?"ag-row-checked":""} ${row.status==="Cancelled"?"ag-row-cancelled":""}`} onClick={e=>{if((e.target as HTMLElement).closest("button,a,input,select,textarea,label,[role=menuitem],.ag-cell-actions"))return;openInvoiceRow(row);}} title={row.status==="Cancelled"||num(row.returnedAmount)?"View invoice":"Open existing sale bill"}>
               <td className="ag-check-col" onClick={e=>e.stopPropagation()}><input type="checkbox" aria-label={`Select ${text(row.no)}`} checked={checked.includes(row.id)}
                 onChange={e=>setChecked(e.target.checked?[...checked,row.id]:checked.filter(id=>id!==row.id))}/></td>
               {columns.map(k=>INVOICE_COLUMNS.find(c=>c.key===k)!).filter(Boolean).map(col=>(

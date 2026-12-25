@@ -20,16 +20,33 @@ const HELVETICA_BOLD=[278,333,474,556,556,889,722,238,333,333,389,584,278,333,27
 function measure(v:string,size:number,bold=false){const widths=bold?HELVETICA_BOLD:HELVETICA;return [...v].reduce((acc,c)=>acc+(widths[c.charCodeAt(0)-32]??556)*size/1000,0);}
 function wrap(v:unknown,max:number,size:number,bold=false){let line="",out:string[]=[];for(let word of ascii(v).split(" ").filter(Boolean)){if(measure(word,size,bold)>max*.92){let rest=word;while(measure(rest,size,bold)>max*.92){let i=1;while(i<rest.length&&measure(rest.slice(0,i+1),size,bold)<=max*.92)i++;if(line){out.push(line);line=""}out.push(rest.slice(0,i));rest=rest.slice(i)}word=rest;}let next=line?line+" "+word:word;if(line&&measure(next,size,bold)>max*.92){out.push(line);line=word;}else line=next;}if(line)out.push(line);return out.length?out:[""];}
 type LogoImage={width:number;height:number;hex:string};
+type InvoiceArtwork={qr?:LogoImage;signature?:LogoImage};
 class Page{
-  ops:string[]=["0 G 0 g 0.65 w"];
-  rect(x:number,y:number,w:number,h:number,grey?:number){if(grey!==undefined)this.ops.push(`${grey} g ${n(x)} ${n(H-y-h)} ${n(w)} ${n(h)} re f 0 g`);this.ops.push(`${n(x)} ${n(H-y-h)} ${n(w)} ${n(h)} re S`);}
-  fill(x:number,y:number,w:number,h:number,r=.92,g=.96,b=.94){this.ops.push(`${r} ${g} ${b} rg ${n(x)} ${n(H-y-h)} ${n(w)} ${n(h)} re f 0 g`);}
-  image(x:number,y:number,w:number,h:number){this.ops.push(`q ${n(w)} 0 0 ${n(h)} ${n(x)} ${n(H-y-h)} cm /Logo Do Q`);}
-  line(x:number,y:number,x2:number,y2:number){this.ops.push(`${n(x)} ${n(H-y)} m ${n(x2)} ${n(H-y2)} l S`);}
-  txt(v:unknown,x:number,y:number,size=9,bold=false,align:"left"|"right"|"center"="left",grey=0){const value=ascii(v);const width=measure(value,size,bold)*1.04;const left=align==="right"?x-width:align==="center"?x-width/2:x;this.ops.push(`${grey} g BT /F${bold?2:1} ${size} Tf 1 0 0 1 ${n(left)} ${n(H-y)} Tm (${safe(value)}) Tj ET 0 g`);}
+  ops:string[]=["0 G 0 g 0.55 w"];
+  readonly height:number;
+  constructor(height=H){this.height=height;}
+  rect(x:number,y:number,w:number,h:number,grey?:number){if(grey!==undefined)this.ops.push(`${grey} g ${n(x)} ${n(this.height-y-h)} ${n(w)} ${n(h)} re f 0 g`);this.ops.push(`${n(x)} ${n(this.height-y-h)} ${n(w)} ${n(h)} re S`);}
+  fill(x:number,y:number,w:number,h:number,r=.92,g=.96,b=.94){this.ops.push(`${r} ${g} ${b} rg ${n(x)} ${n(this.height-y-h)} ${n(w)} ${n(h)} re f 0 g`);}
+  image(x:number,y:number,w:number,h:number,name:"Logo"|"QR"|"Signature"="Logo"){this.ops.push(`q ${n(w)} 0 0 ${n(h)} ${n(x)} ${n(this.height-y-h)} cm /${name} Do Q`);}
+  line(x:number,y:number,x2:number,y2:number){this.ops.push(`${n(x)} ${n(this.height-y)} m ${n(x2)} ${n(this.height-y2)} l S`);}
+  txt(v:unknown,x:number,y:number,size=9,bold=false,align:"left"|"right"|"center"="left",grey=0){const value=ascii(v);const width=measure(value,size,bold)*1.04;const left=align==="right"?x-width:align==="center"?x-width/2:x;this.ops.push(`${grey} g BT /F${bold?2:1} ${size} Tf 1 0 0 1 ${n(left)} ${n(this.height-y)} Tm (${safe(value)}) Tj ET 0 g`);}
   block(v:unknown,x:number,y:number,w:number,size=9,bold=false,maxLines=8,grey=0){const arr=wrap(v,w,size,bold);arr.slice(0,maxLines).forEach((line,i)=>this.txt(line,x,y+i*(size+3),size,bold,"left",grey));return Math.min(arr.length,maxLines)*(size+3);}
 }
-export function invoicePdf(row:Row,store:Store,logo?:LogoImage):Blob|null {
+function serializePdf(pages:Page[],width:number,height:number,logo?:LogoImage,art:InvoiceArtwork={}):Blob {
+  const obj:string[]=["","<< /Type /Catalog /Pages 2 0 R >>","", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>","<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"];
+  const resources:string[]=[];
+  for(const [name,image] of [["Logo",logo],["QR",art.qr],["Signature",art.signature]] as const){if(!image)continue;const id=obj.length,data=image.hex+">";obj.push(`<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${data.length} >>\nstream\n${data}\nendstream`);resources.push(`/${name} ${id} 0 R`);}
+
+  const kids:number[]=[];pages.forEach(page=>{const id=obj.length,k=id+1;const content=page.ops.join("\n")+"\n";kids.push(id);obj.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> ${resources.length?`/XObject << ${resources.join(" ")} >>`:""} >> /Contents ${k} 0 R >>`,`<< /Length ${content.length} >>\nstream\n${content}endstream`);});
+  obj[2]=`<< /Type /Pages /Kids [${kids.map(i=>i+" 0 R").join(" ")}] /Count ${pages.length} >>`;
+  let pdf="%PDF-1.4\n% AgriLedger\n";const offsets=[0];for(let i=1;i<obj.length;i++){offsets.push(pdf.length);pdf+=`${i} 0 obj\n${obj[i]}\nendobj\n`;}
+  const xref=pdf.length;pdf+=`xref\n0 ${obj.length}\n0000000000 65535 f \n`+offsets.slice(1).map(o=>String(o).padStart(10,"0")+" 00000 n \n").join("")+`trailer\n<< /Size ${obj.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new Blob([pdf],{type:"application/pdf"});
+}
+
+export type InvoicePaper="A4"|"A5";
+export function invoicePaper(store:Store):InvoicePaper {const settings=(store.settings??[])[0],shop=(store.shop??[])[0];return text(settings?.printPaperSize||shop?.invoiceSize).startsWith("A5")?"A5":"A4";}
+export function invoicePdf(row:Row,store:Store,logo?:LogoImage,paper:InvoicePaper=invoicePaper(store),art:InvoiceArtwork={}):Blob|null {
   const shop=(store.shop??[])[0]??{} as Row, buyer=(store.customers??[]).find(c=>c.name===row.customer);
   const items=linesOf(row), product=(name:string)=>(store.products??[]).find(p=>p.name===name);
   const batchFor=(l:ReturnType<typeof linesOf>[number])=>(store.batches??[]).find(b=>b.product===l.product&&b.batchNo===l.batch);
@@ -43,6 +60,103 @@ export function invoicePdf(row:Row,store:Store,logo?:LogoImage):Blob|null {
   const docTitle=gst?"TAX INVOICE":"BILL OF SUPPLY";
   const allText=[shopName,shop.gstLegalName,address,shop.phone,shop.email,shop.owner,shop.gstin,shop.terms,shop.bankName,shop.bankBranch,shop.accountNo,shop.ifsc,shop.upiId,name,buyerAddress,buyer?.gstin,buyer?.phone,row.phone,row.no,row.saleType,row.placeOfSupply,row.payMode,row.notes,row.biller,...licences.map(x=>x[1]),...items.flatMap(l=>[l.product,l.company,l.batch,l.unit,product(l.product)?.brand,product(l.product)?.hsn,product(l.product)?.unit,batchFor(l)?.company])];
   if(row.billKind==="g-invoice"||!couldPrint(allText))return null;
+  if(cancelled)art={...art,qr:undefined};
+  const drawArt=(page:Page,image:LogoImage|undefined,x:number,y:number,maxW:number,maxH:number,name:"Logo"|"QR"|"Signature")=>{if(!image)return;const scale=Math.min(maxW/image.width,maxH/image.height);page.image(x+(maxW-image.width*scale)/2,y+(maxH-image.height*scale)/2,image.width*scale,image.height*scale,name);};
+  if(paper==="A5"){
+    // Native ISO A5: compact 148 x 210 mm, not A4 scaled to half size.
+    const width=419.53,height=595.28,m=19,r=width-m,w=width-m*2,limit=height-36;
+    const pages:Page[]=[];
+    const copies=text(row.copies||row.copy);
+    const labels=copies==="Original + Duplicate"?["ORIGINAL FOR RECIPIENT","DUPLICATE FOR TRANSPORTER"]:copies==="Triplicate"?["ORIGINAL FOR RECIPIENT","DUPLICATE FOR TRANSPORTER","TRIPLICATE FOR SUPPLIER"]:copies==="Duplicate"?["DUPLICATE FOR TRANSPORTER"]:["ORIGINAL FOR RECIPIENT"];
+    const write=(page:Page,value:unknown,xx:number,yy:number,ww:number,size=8,bold=false,grey=0)=>{
+      const values=wrap(value,ww,size,bold);values.forEach((v,i)=>page.txt(v,xx,yy+i*(size+1.5),size,bold,"left",grey));return yy+values.length*(size+1.5);
+    };
+    const fit=(page:Page,value:unknown,xx:number,yy:number,ww:number,size=8,bold=false,align:"left"|"right"|"center"="left")=>page.txt(value,xx,yy,Math.max(6.5,Math.min(size,ww/Math.max(1,measure(ascii(value),1,bold))*0.97)),bold,align);
+    const header=(page:Page,copyLabel:string,continued=false)=>{
+      let y=m;page.fill(m,y,w,3.5,.13,.36,.31);y+=11;
+      if(continued){fit(page,shopName,m,y+10,w*.58,11,true);fit(page,docTitle,r,y+10,w*.4,9.5,true,"right");fit(page,text(row.no)+" | "+copyLabel,m,y+23,w*.78,7.6);page.txt(cancelled?"CANCELLED":"CONTINUED",r,y+23,7.6,true,"right");page.line(m,y+28,r,y+28);return y+34;}
+      const mark=37, sellerWidth=w*.68, nx=logo?m+mark+6:m, nw=m+sellerWidth-nx-5;
+      if(logo){const f=Math.min(mark/logo.width,mark/logo.height);page.image(m+(mark-logo.width*f)/2,y+1+(mark-logo.height*f)/2,logo.width*f,logo.height*f);}
+      let left=write(page,shopName,nx,y+12,nw,12.2,true);
+      if(shop.gstLegalName&&shop.gstLegalName!==shop.shopName)left=write(page,"Registered: "+text(shop.gstLegalName),nx,left,nw,7.6,true);
+      left=write(page,address,nx,left,nw,7.6,false,.22);
+      if(shop.gstin)left=write(page,"GSTIN: "+text(shop.gstin),nx,left,nw,8,true);
+      const contact=[shop.phone?"Tel "+text(shop.phone):"",text(shop.email)].filter(Boolean).join(" | ");
+      if(contact)left=write(page,contact,nx,left,nw,7.3,false,.25);
+      for(const [key,value] of licences)left=write(page,key+": "+value,nx,left,nw,7.2,false,.25);
+      const rx=m+sellerWidth+4,rw=r-rx;
+      page.fill(rx,y,rw,17);fit(page,docTitle,r-5,y+11.5,rw-10,10,true,"right");
+      let right=write(page,text(row.no),rx+4,y+27,rw-8,9,true);
+      fit(page,copyLabel,rx+4,right,rw-8,6.8);right+=9;
+      right=write(page,[isoDate(row.date),clockTime(row.time)].filter(Boolean).join(" | "),rx+4,right+1,rw-8,7.6);
+      right=write(page,[text(row.saleType),text(row.placeOfSupply||row.place||buyer?.state)].filter(Boolean).join(" | "),rx+4,right,rw-8,7.4);
+      right=write(page,cancelled?"CANCELLED - NOT DUE":text(row.status),rx+4,right,rw-8,8,true);
+      y=Math.max(left,right,y+mark)+5;page.line(m,y,r,y);y+=6;
+      // Compact two-column customer block: name, address, GSTIN and phone.
+      const buyerName=wrap(name||"Walk-in customer",w*.58-12,9.5,true), details=wrap([buyerAddress,row.phone||buyer?.phone?"Phone "+text(row.phone||buyer?.phone):""].filter(Boolean).join(" | "),w*.58-12,7.6);
+      const buyerGst=buyer?.gstin?wrap("GSTIN: "+text(buyer.gstin),w*.4-12,7.6,true):[];
+      const h=Math.max(32,13+buyerName.length*11+details.length*9,13+buyerGst.length*9);
+      page.fill(m,y,w,h,.96,.98,.97);page.rect(m,y,w,h);
+      page.txt("BILL TO",m+6,y+10,7,true,"left",.35);
+      let yy=y+20;buyerName.forEach(v=>{page.txt(v,m+6,yy,9.5,true);yy+=11;});details.forEach(v=>{page.txt(v,m+6,yy,7.6);yy+=9;});
+      buyerGst.forEach((v,i)=>page.txt(v,m+w*.59,y+16+i*9,7.6,true));
+      return y+h+6;
+    };
+    const col=[17,185,43,65,w-310],xs=[m];col.forEach(v=>xs.push(xs[xs.length-1]+v));
+    const tableHead=(page:Page,y:number)=>{page.fill(m,y,w,18);page.rect(m,y,w,18);for(let i=1;i<xs.length-1;i++)page.line(xs[i],y,xs[i],y+18);
+      ["#","PRODUCT / BATCH / GST","QTY","UNIT PRICE","AMOUNT"].forEach((v,i)=>fit(page,v,xs[i]+3,y+12,col[i]-6,7.3,true));return y+18;};
+    const itemData=(item:ReturnType<typeof linesOf>[number])=>{
+      const pr=product(item.product),b=batchFor(item),hsn=text((item as unknown as Row).hsn||pr?.hsn),title=wrap(item.product,col[1]-8,8.5,true);
+      const d1=[text(item.company||pr?.brand||b?.company),hsn?"HSN "+hsn:"",gst?"GST "+num(item.gst)+"%":""].filter(Boolean).join(" | ");
+      const d2=[item.batch?"Batch "+item.batch:"",item.lot?"Lot "+item.lot:"",item.mfg||b?.mfgDate?"M "+monthYear(item.mfg||b?.mfgDate):"",item.expiry||b?.expiryDate?"E "+monthYear(item.expiry||b?.expiryDate):""].filter(Boolean).join(" | ");
+      const details=[d1,d2].filter(Boolean).flatMap(v=>wrap(v,col[1]-8,7.2));const qty=wrap(num(item.qty)+" "+text(item.unit||pr?.unit),col[2]-6,7.5);
+      const ht=Math.max(25,8+title.length*10+details.length*8.5,8+qty.length*9);return {title,details,qty,ht};
+    };
+    const itemRow=(page:Page,y:number,item:ReturnType<typeof linesOf>[number],i:number,d:ReturnType<typeof itemData>)=>{
+      if(i%2)page.fill(m,y,w,d.ht,.976,.985,.98);page.rect(m,y,w,d.ht);for(let c=1;c<xs.length-1;c++)page.line(xs[c],y,xs[c],y+d.ht);
+      page.txt(i+1,m+3,y+11,8);let iy=y+11;d.title.forEach(v=>{page.txt(v,xs[1]+4,iy,8.5,true);iy+=10;});d.details.forEach(v=>{page.txt(v,xs[1]+4,iy,7.2,false,"left",.27);iy+=8.5;});
+      d.qty.forEach((v,x)=>page.txt(v,xs[2]+3,y+11+x*9,7.5));
+      const amount=lineTaxable(item)+lineTax(item);fit(page,rs(num(item.qty)?amount/num(item.qty):0),xs[4]-4,y+11,col[3]-8,8,false,"right");fit(page,rs(amount),r-4,y+11,col[4]-8,8.3,true,"right");return y+d.ht;
+    };
+    for(const copyLabel of labels){
+      let p=new Page(height),y=header(p,copyLabel),index=0;
+      const next=()=>{pages.push(p);p=new Page(height);y=header(p,copyLabel,true);};
+      const ensure=(h:number)=>{if(y+h>limit)next();};
+      y=tableHead(p,y);
+      for(const item of items){const d=itemData(item);if(y+d.ht>limit){next();y=tableHead(p,y);}y=itemRow(p,y,item,index++,d);}
+      y+=6;
+      const igst=!!row.placeOfSupply&&!!shop.state&&row.placeOfSupply!==shop.state;
+      const slabs=[...new Set(items.map(l=>num(l.gst)))].sort((a,b)=>a-b).map(rate=>({rate,taxable:items.filter(l=>num(l.gst)===rate).reduce((s,l)=>s+lineTaxable(l),0),tax:items.filter(l=>num(l.gst)===rate).reduce((s,l)=>s+lineTax(l),0)}));
+      const ro=Math.round((totals.total-totals.taxable-totals.tax+num(row.discount)-num(row.freight)-(row.interestIncluded===true?num(row.interest):0))*100)/100;
+      const sums:[string,string,boolean?][]=[["Taxable",rs(totals.taxable)],...(gst?[["GST",rs(totals.tax)] as [string,string]]:[]),...(num(row.discount)?[["Discount",rs(-num(row.discount))] as [string,string]]:[]),...(num(row.freight)?[["Delivery",rs(row.freight)] as [string,string]]:[]),...(row.interestIncluded===true&&num(row.interest)?[["Interest",rs(row.interest)] as [string,string]]:[]),...(ro?[["Round off",rs(ro)] as [string,string]]:[]),["Invoice total",rs(totals.total),true],...(num(row.returnedAmount)?[["Credit note",rs(row.returnedAmount)] as [string,string]]:[]),["Received",rs(row.paid)],["Balance due",cancelled?"NOT DUE":rs(unpaid),true],...(prev?[["Previous balance",rs(prev)] as [string,string],["Total incl. previous",rs(prev+totals.total)] as [string,string],["Total outstanding",cancelled?"NOT DUE":rs(prev+unpaid),true] as [string,string,boolean]]:[])];
+      const mid=m+w*.495,lw=mid-m,rw=r-mid;
+      const modeLines=wrap(row.payMode||"-",lw-12,7.5),words=wrap(inWords(totals.total),lw-12,7.5);
+      const leftH=(gst?28+slabs.length*12:0)+23+modeLines.length*9+words.length*9;
+      const h=Math.max(sums.length*12.5,leftH)+5;ensure(h);p.rect(m,y,w,h);p.line(mid,y,mid,y+h);
+      let a=y+10;
+      if(gst){p.txt("GST BREAKDOWN",m+5,a,7.8,true);a+=12;
+        p.txt("Rate",m+5,a,6.9,true);p.txt("Taxable",m+lw*.50,a,6.9,true,"right");p.txt(igst?"IGST":"CGST",m+lw*.75,a,6.9,true,"right");if(!igst)p.txt("SGST",mid-5,a,6.9,true,"right");a+=11;
+        for(const v of slabs){p.txt(v.rate+"%",m+5,a,7.2);fit(p,rs(v.taxable),m+lw*.50,a,lw*.34,7.2,false,"right");fit(p,rs(igst?v.tax:v.tax/2),m+lw*.75,a,lw*.25-4,7.1,false,"right");if(!igst)fit(p,rs(v.tax/2),mid-5,a,lw*.25-4,7.1,false,"right");a+=12;}a+=3;}
+      p.txt("PAYMENT AT BILLING",m+5,a,7.2,true,"left",.35);a+=10;modeLines.forEach(v=>{p.txt(v,m+5,a,7.5);a+=9;});
+      p.txt("AMOUNT IN WORDS",m+5,a,7.2,true,"left",.35);a+=10;words.forEach(v=>{p.txt(v,m+5,a,7.5);a+=9;});
+      let sy=y;for(const [k,v,bold] of sums){if(bold)p.fill(mid,sy,rw,12.5);p.line(mid,sy+12.5,r,sy+12.5);fit(p,k,mid+5,sy+9,rw*.52,7.6,!!bold);fit(p,v,r-5,sy+9,rw*.45,7.9,!!bold,"right");sy+=12.5;}
+      y+=h+5;
+      for(const [title,value] of [["REMARKS",text(row.notes)],["TERMS",text(shop.terms)]]){
+        if(!value)continue;const wrapped=wrap(title+": "+value,w-12,7.4);
+        if(wrapped.length<=4)ensure(8+wrapped.length*9);
+        while(wrapped.length){ensure(25);const chunk=wrapped.splice(0,Math.max(1,Math.floor((limit-y-7)/9)));const hh=7+chunk.length*9;p.fill(m,y,w,hh,.97,.98,.97);chunk.forEach((v,i)=>p.txt(v,m+5,y+10+i*9,7.4,false,"left",.24));y+=hh+4;}
+      }
+      const qrSpace=art.qr?48:0;const banking=[[shop.bankName,shop.bankBranch].map(text).filter(Boolean).join(", "),shop.accountNo?"A/c "+text(shop.accountNo):"",shop.ifsc?"IFSC "+text(shop.ifsc):"",shop.upiId?"UPI "+text(shop.upiId):""].filter(Boolean).flatMap(v=>wrap(v,w*.48-10-qrSpace,7.3));
+      const signH=Math.max(34,18+banking.length*9,art.qr?65:0,art.signature?49:0);ensure(signH);p.rect(m,y,w,signH);p.line(m+w*.5,y,m+w*.5,y+signH);
+      if(banking.length||art.qr){p.txt("BANK / UPI",m+5,y+10,7.2,true);drawArt(p,art.qr,m+5,y+14,43,43,"QR");banking.forEach((v,i)=>p.txt(v,m+5+qrSpace,y+20+i*9,7.3,false,"left",.25));}
+      else{p.txt("CUSTOMER SIGNATURE",m+5,y+10,7.2,true);p.txt("____________________",m+5,y+signH-7,7.4);}
+      fit(p,"For "+shopName,r-5,y+10,w*.48-8,8,true,"right");drawArt(p,art.signature,m+w*.5+8,y+14,w*.5-16,Math.max(0,signH-27),"Signature");p.txt("Authorised signatory",r-5,y+signH-7,7.5,true,"right");y+=signH;
+      // Keep the bank/authorised-signature footer together; no orphan signature-only page on A5.
+      pages.push(p);
+    }
+    pages.forEach((p,i)=>{p.line(m,height-28,r,height-28);fit(p,shopName,m,height-18,w*.48,7.3);fit(p,text(row.no)+" | "+(cancelled?"CANCELLED":"Page "+(i+1)+" of "+pages.length),r,height-18,w*.52,7.3,false,"right");});
+    return serializePdf(pages,width,height,logo,art);
+  }
   const colW=[20,155,68,65,48,77,WIDTH-433], labels=["#","PRODUCT / HSN / GST","BATCH / LOT","MFG / EXP","QTY / UNIT","UNIT PRICE","AMOUNT"];
   const x=[M];colW.forEach(w=>x.push(x[x.length-1]+w));
   const pages:Page[]=[]; const limit=H-63, lineH=11;
@@ -130,42 +244,39 @@ export function invoicePdf(row:Row,store:Store,logo?:LogoImage):Blob|null {
       if(paragraphs.length<=5)ensure(24+paragraphs.length*12);
       while(paragraphs.length){ensure(40);const capacity=Math.max(1,Math.floor((limit-y-27)/12));const chunk=paragraphs.splice(0,capacity);const h=24+chunk.length*12;p.fill(M,y,WIDTH,h,.97,.98,.97);p.txt(title,M+8,y+13,8.5,true);writeLines(p,chunk,M+8,y+26,8.6,false,.25);y+=h+6;}
     }
-    const banking=[[shop.bankName,shop.bankBranch].map(text).filter(Boolean).join(", "),shop.accountNo?"Account no. "+text(shop.accountNo):"",shop.ifsc?"IFSC "+text(shop.ifsc):"",shop.upiId?"UPI "+text(shop.upiId):""].filter(Boolean).flatMap(v=>lines(v,WIDTH*.47-20,8.5));
-    const signatureH=Math.max(56,28+banking.length*11);
+    const qrSpace=art.qr?65:0;const banking=[[shop.bankName,shop.bankBranch].map(text).filter(Boolean).join(", "),shop.accountNo?"Account no. "+text(shop.accountNo):"",shop.ifsc?"IFSC "+text(shop.ifsc):"",shop.upiId?"UPI "+text(shop.upiId):""].filter(Boolean).flatMap(v=>lines(v,WIDTH*.47-20-qrSpace,8.5));
+    const signatureH=Math.max(56,28+banking.length*11,art.qr?86:0,art.signature?68:0);
     ensure(signatureH);p.rect(M,y,WIDTH,signatureH);p.line(M+WIDTH*.5,y,M+WIDTH*.5,y+signatureH);
-    if(banking.length){p.txt("BANK DETAILS",M+9,y+14,8.6,true);writeLines(p,banking,M+9,y+29,8.5,false,.25);}else{p.txt("CUSTOMER ACKNOWLEDGEMENT",M+9,y+14,8.6,true);p.txt("Signature: __________________",M+9,y+signatureH-11,8.5);}
+    if(banking.length||art.qr){p.txt("BANK DETAILS",M+9,y+14,8.6,true);drawArt(p,art.qr,M+9,y+22,60,60,"QR");writeLines(p,banking,M+9+qrSpace,y+29,8.5,false,.25);}else{p.txt("CUSTOMER ACKNOWLEDGEMENT",M+9,y+14,8.6,true);p.txt("Signature: __________________",M+9,y+signatureH-11,8.5);}
     p.txt("For "+shopName,R-9,y+15,Math.min(9,(WIDTH*.5-18)/Math.max(1,measure("For "+shopName,1,true))),true,"right");
-    p.txt("Authorised signatory",R-9,y+signatureH-11,8.5,true,"right");y+=signatureH;
-    if(banking.length){ensure(20);p.txt("Customer signature: __________________",M,y+15,8.5);}pages.push(p);
+    drawArt(p,art.signature,M+WIDTH*.5+10,y+18,WIDTH*.5-20,Math.max(0,signatureH-34),"Signature");p.txt("Authorised signatory",R-9,y+signatureH-11,8.5,true,"right");y+=signatureH;
+    if(banking.length||art.qr){ensure(20);p.txt("Customer signature: __________________",M,y+15,8.5);}pages.push(p);
   }
   pages.forEach((p,i)=>{p.line(M,H-47,R,H-47);p.txt(shopName,M,H-33,8,false,"left",.35);p.txt(text(row.no)+" | "+(cancelled?"CANCELLED":"Thank you"),R,H-33,8,false,"right",.35);p.txt("Page "+(i+1)+" of "+pages.length,R,H-21,8,false,"right",.35);});
-  const obj:string[]=["","<< /Type /Catalog /Pages 2 0 R >>","", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>","<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"];
-  const logoId=logo?obj.length:0;if(logo){const data=logo.hex+">";obj.push(`<< /Type /XObject /Subtype /Image /Width ${logo.width} /Height ${logo.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${data.length} >>\nstream\n${data}\nendstream`);}
-  const kids:number[]=[];pages.forEach(page=>{const id=obj.length,k=id+1;const content=page.ops.join("\n")+"\n";kids.push(id);obj.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> ${logoId?`/XObject << /Logo ${logoId} 0 R >>`:""} >> /Contents ${k} 0 R >>`,`<< /Length ${content.length} >>\nstream\n${content}endstream`);});
-  obj[2]=`<< /Type /Pages /Kids [${kids.map(i=>i+" 0 R").join(" ")}] /Count ${pages.length} >>`;
-  let pdf="%PDF-1.4\n% AgriLedger\n";const offsets=[0];for(let i=1;i<obj.length;i++){offsets.push(pdf.length);pdf+=`${i} 0 obj\n${obj[i]}\nendobj\n`;}
-  const xref=pdf.length;pdf+=`xref\n0 ${obj.length}\n0000000000 65535 f \n`+offsets.slice(1).map(o=>String(o).padStart(10,"0")+" 00000 n \n").join("")+`trailer\n<< /Size ${obj.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return new Blob([pdf],{type:"application/pdf"});
+  return serializePdf(pages,W,H,logo,art);
 }
 
 /** Read the locally stored shop photo, preserve its aspect ratio and embed it in the PDF. */
 export async function invoicePdfWithLogo(row:Row,store:Store):Promise<Blob|null>{
-  const source=text((store.shop??[])[0]?.logo);
-  if(!source||!source.startsWith("data:image/")||typeof document==="undefined")return invoicePdf(row,store);
-  try {
-    const image=new Image();image.src=source;await image.decode();const scale=Math.min(1,500/Math.max(image.naturalWidth,image.naturalHeight));
-    const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));const ctx=canvas.getContext("2d");if(!ctx)return invoicePdf(row,store);
-    ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
-    const jpeg=atob(canvas.toDataURL("image/jpeg",.92).split(",")[1]);const hex=Array.from(jpeg,b=>b.charCodeAt(0).toString(16).padStart(2,"0")).join("");
-    return invoicePdf(row,store,{width:canvas.width,height:canvas.height,hex});
-  }catch{return invoicePdf(row,store);}
+  const shop=(store.shop??[])[0];
+  if(typeof document==="undefined")return invoicePdf(row,store);
+  const encode=async(value:unknown):Promise<LogoImage|undefined>=>{
+    const source=text(value);if(!source.startsWith("data:image/"))return;
+    try{const image=new Image();image.src=source;await image.decode();const scale=Math.min(1,500/Math.max(image.naturalWidth,image.naturalHeight));
+      const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));const ctx=canvas.getContext("2d");if(!ctx)return;
+      ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+      const jpeg=atob(canvas.toDataURL("image/jpeg",.98).split(",")[1]);const hex=Array.from(jpeg,b=>b.charCodeAt(0).toString(16).padStart(2,"0")).join("");
+      return {width:canvas.width,height:canvas.height,hex};}catch{return undefined;}
+  };
+  const [logo,qr,signature]=await Promise.all([encode(shop?.logo),encode(row.status==="Cancelled"?undefined:shop?.bankQr),encode(shop?.signature)]);
+  return invoicePdf(row,store,logo,invoicePaper(store),{qr,signature});
 }
 export function openInvoicePdf(row:Row,store:Store,download=true,open=true):boolean{
   const base=invoicePdf(row,store);if(!base)return false;
   const filename=`${text(row.no).replace(/[^\w-]+/g,"-")||"invoice"}.pdf`;
-  const logo=text((store.shop??[])[0]?.logo);
+  const shop=(store.shop??[])[0];const hasImages=[shop?.logo,shop?.bankQr,shop?.signature].some(v=>text(v).startsWith("data:image/"));
   const deliver=(blob:Blob,tab?:Window|null)=>{const url=URL.createObjectURL(blob);if(download){const a=document.createElement("a");a.href=url;a.download=filename;a.click();}if(open){if(tab){tab.location.href=url;}else window.open(url,"_blank","noopener");}window.setTimeout(()=>URL.revokeObjectURL(url),60000);};
-  if(logo.startsWith("data:image/")){const tab=open?window.open("about:blank","_blank"):null;if(tab)tab.opener=null;void invoicePdfWithLogo(row,store).then(blob=>deliver(blob??base,tab));}
+  if(hasImages){const tab=open?window.open("about:blank","_blank"):null;if(tab)tab.opener=null;void invoicePdfWithLogo(row,store).then(blob=>deliver(blob??base,tab));}
   else deliver(base);
   return true;
 }
