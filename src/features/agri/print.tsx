@@ -1,4 +1,5 @@
-import { invoiceCashReceived, invoiceAccountAfter } from "./farmer-ledger-model";
+import { returnLedgerCredit } from "./return-plan";
+import { invoiceCashReceived, invoiceAccountAfter, ledgerChronologicalCompare } from "./farmer-ledger-model";
 import { Printer, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -265,6 +266,7 @@ export interface StatementEntry {
   what: string;
   added: number;
   settled: number;
+  row?:Row;
 }
 
 /** Entries for one customer or supplier, oldest first. */
@@ -273,21 +275,21 @@ export const statementEntries = (store: Store, side: "customer" | "supplier", na
   const entries: StatementEntry[] =
     side === "customer"
       ? [
-          ...rows("sales-invoices").filter((r) => r.customer === name && r.status !== "Cancelled").map((r) => ({ date: text(r.date), what: `Invoice ${text(r.no)}`, added: totalsOf(r).total, settled: 0 })),
-          ...rows("receipts").filter((r) => r.customer === name).map((r) => ({ date: text(r.date), what: `Receipt ${text(r.no)}, ${text(r.mode)}`, added: 0, settled: num(r.amount) })),
-          ...rows("sales-returns").filter((r) => r.customer === name && r.refundMode === "Adjust in ledger").map((r) => ({ date: text(r.date), what: `Return ${text(r.no)}`, added: 0, settled: totalsOf(r).total })),
-          ...rows("cash-advances").filter((r) => r.customer === name).map((r) => ({ date: text(r.date), what: `Cash lent ${text(r.no)}${r.reason ? `, ${text(r.reason).toLowerCase()}` : ""}`, added: num(r.amount), settled: 0 })),
+          ...rows("sales-invoices").filter((r) => r.customer === name && r.status !== "Cancelled").map((r) => ({ row:r,date: text(r.date), what: `Invoice ${text(r.no)}`, added: totalsOf(r).total, settled: 0 })),
+          ...rows("receipts").filter((r) => r.customer === name).map((r) => ({ row:r,date: text(r.date), what: `Receipt ${text(r.no)}, ${text(r.mode)}`, added: 0, settled: num(r.amount) })),
+          ...rows("sales-returns").filter((r) => r.customer === name && r.status!=="Cancelled"&&returnLedgerCredit(r)>0).map((r) => ({ row:r,date: text(r.date), what: `Return ${text(r.no)}`, added: 0, settled: returnLedgerCredit(r) })),
+          ...rows("cash-advances").filter((r) => r.customer === name).map((r) => ({ row:r,date: text(r.date), what: `Cash lent ${text(r.no)}${r.reason ? `, ${text(r.reason).toLowerCase()}` : ""}`, added: num(r.amount), settled: 0 })),
           // A settlement's cash is already listed as its receipt; only interest, discount and write-off are extra.
-          ...rows("settlements").filter((r) => r.customer === name && num(r.interest) > 0).map((r) => ({ date: text(r.date), what: `Interest, settlement ${text(r.no)}`, added: num(r.interest), settled: 0 })),
-          ...rows("settlements").filter((r) => r.customer === name && num(r.discount) + num(r.writtenOff) > 0).map((r) => ({ date: text(r.date), what: `${num(r.writtenOff) > 0 ? "Written off" : "Discount"}, settlement ${text(r.no)}`, added: 0, settled: num(r.discount) + num(r.writtenOff) })),
+          ...rows("settlements").filter((r) => r.customer === name && num(r.interest) > 0).map((r) => ({ row:r,date: text(r.date), what: `Interest, settlement ${text(r.no)}`, added: num(r.interest), settled: 0 })),
+          ...rows("settlements").filter((r) => r.customer === name && num(r.discount) + num(r.writtenOff) > 0).map((r) => ({ row:r,date: text(r.date), what: `${num(r.writtenOff) > 0 ? "Written off" : "Discount"}, settlement ${text(r.no)}`, added: 0, settled: num(r.discount) + num(r.writtenOff) })),
         ]
       : [
-          ...rows("purchase-bills").filter((r) => r.supplier === name).map((r) => ({ date: text(r.date), what: `Bill ${text(r.billNo)}`, added: totalsOf(r).total, settled: 0 })),
-          ...rows("supplier-payments").filter((r) => r.supplier === name).map((r) => ({ date: text(r.date), what: `Payment ${text(r.no)}, ${text(r.mode)}`, added: 0, settled: num(r.amount) })),
-          ...rows("purchase-returns").filter((r) => r.supplier === name).map((r) => ({ date: text(r.date), what: `Return ${text(r.no)}`, added: 0, settled: totalsOf(r).total })),
+          ...rows("purchase-bills").filter((r) => r.supplier === name).map((r) => ({ row:r,date: text(r.date), what: `Bill ${text(r.billNo)}`, added: totalsOf(r).total, settled: 0 })),
+          ...rows("supplier-payments").filter((r) => r.supplier === name).map((r) => ({ row:r,date: text(r.date), what: `Payment ${text(r.no)}, ${text(r.mode)}`, added: 0, settled: num(r.amount) })),
+          ...rows("purchase-returns").filter((r) => r.supplier === name).map((r) => ({ row:r,date: text(r.date), what: `Return ${text(r.no)}`, added: 0, settled: returnLedgerCredit(r) })),
         ];
   // Same-day entries keep bills ahead of the money that settles them.
-  return entries.sort((a, b) => (a.date === b.date ? b.added - a.added : a.date < b.date ? -1 : 1));
+  return entries.sort((a,b)=>ledgerChronologicalCompare({...a,debit:a.added,id:a.row?.id},{...b,debit:b.added,id:b.row?.id}));
 };
 
 export const statementDoc = (store: Store, side: "customer" | "supplier", name: string): PrintDoc => {

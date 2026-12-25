@@ -85,3 +85,24 @@ export function receiptPostingProblem(store:import("./types").Store,r:Row):strin
   }
   return "";
 }
+/** Use captured posting time first. Historical date-only entries keep a deterministic fallback. */
+export function ledgerPostingTime(r?:Row):number|null{
+  if(!r)return null;
+  const h=Array.isArray(r.history)?r.history as {at?:string;what?:string}[]:[];
+  const first=h.find(x=>x.what==="Created")??h[0];
+  const raw=text(r.postedAt)||text(first?.at);
+  const ms=Date.parse(raw);
+  if(Number.isFinite(ms))return ms;
+  const id=text(r.id);
+  const generated=id.match(/^r([0-9a-z]{8})[0-9a-z]{1,5}$/i);
+  if(generated){const n=parseInt(generated[1],36);if(n>1577836800000&&n<4102444800000)return n;}
+  return null;
+}
+export function ledgerChronologicalCompare(a:{date:string;row?:Row;debit:number;id?:string},b:{date:string;row?:Row;debit:number;id?:string}){
+  if(a.date!==b.date)return a.date.localeCompare(b.date);
+  const at=ledgerPostingTime(a.row),bt=ledgerPostingTime(b.row);
+  if(at!==null&&bt!==null&&at!==bt)return at-bt;
+  // Unknown legacy timestamps cannot be mixed as if exact. Keep them first.
+  if(at!==null&&bt===null)return 1;if(at===null&&bt!==null)return -1;
+  return b.debit-a.debit||text(a.id).localeCompare(text(b.id));
+}

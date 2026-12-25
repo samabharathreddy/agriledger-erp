@@ -252,7 +252,7 @@ export function applySeasonSettlement(current:Store,input:SettlementInput):Store
         next = {
           ...next,
           receipts: [
-            { id: receiptId, firmId:firm, no: nextNumber([...receipts,...(next["receipt-reversals"]??[])].filter(r=>returnFirmKey(r)===firm),"no","RC"), date: input.date, customer: name, amount: received, mode: input.mode, reference: "", againstInvoice: "", notes: `Season settlement ${input.no}, ${input.season}` },
+            { id: receiptId, postedAt:stamp(), firmId:firm, no: nextNumber([...receipts,...(next["receipt-reversals"]??[])].filter(r=>returnFirmKey(r)===firm),"no","RC"), date: input.date, customer: name, amount: received, mode: input.mode, reference: "", againstInvoice: "", notes: `Season settlement ${input.no}, ${input.season}` },
             ...receipts,
           ],
         };
@@ -275,7 +275,7 @@ export function applySeasonSettlement(current:Store,input:SettlementInput):Store
             : row,
         ),
         settlements: [
-          { id: uid(), firmId:firm, no: input.no, date: input.date, season: input.season, customer: name, receiptId,postedAllocations,priorPromiseDate:text(priorCustomer.promiseDate),priorLastSettled:text(priorCustomer.lastSettled),dueBefore, interest: input.interest, received, mode: input.mode, discount, writtenOff, carried, promiseDate: carried > 0 ? input.promiseDate : "", notes: input.notes },
+          { id: uid(),postedAt:stamp(), firmId:firm, no: input.no, date: input.date, season: input.season, customer: name, receiptId,postedAllocations,priorPromiseDate:text(priorCustomer.promiseDate),priorLastSettled:text(priorCustomer.lastSettled),dueBefore, interest: input.interest, received, mode: input.mode, discount, writtenOff, carried, promiseDate: carried > 0 ? input.promiseDate : "", notes: input.notes },
           ...(next.settlements ?? []),
         ],
       }, "settlements", "Season settlement", settled);
@@ -333,7 +333,7 @@ export const applyEffects = (input: Store, moduleId: string, row: Row): Store =>
             {
               id: uid(), firmId:firm,
               no: nextNumber([...receipts,...(store["receipt-reversals"]??[])].filter(r=>returnFirmKey(r)===firm), "no", "RC"),
-              postedAllocations:[{invoiceId:row.id,no:text(row.no),amount:paid}],unappliedAdvance:0,ledgerAllocation:[{no:text(row.no),amount:paid}],
+              postedAt:stamp(),postedAllocations:[{invoiceId:row.id,no:text(row.no),amount:paid}],unappliedAdvance:0,ledgerAllocation:[{no:text(row.no),amount:paid}],
               date: text(row.date) || todayIso(),
               customer: row.customer,
               amount: paid,
@@ -602,7 +602,7 @@ export function useAgriStore(): AgriStore {
   }, [store, ready]);
 
   const create = useCallback((moduleId: string, input: Row) => {
-    const row = withHistory(input, "Created", personOf(), [
+    const row = withHistory({...input,postedAt:stamp()}, "Created", personOf(), [
       ...(input.customer ? [`Farmer: ${text(input.customer)}`] : []),
       ...(linesOf(input).length ? [`Items: ${linesOf(input).map((l) => `${l.product} × ${num(l.qty)}`).join(", ")}`, `Amount: ${inr(totalsOf(input).total)}`] : []),
     ]);

@@ -1,11 +1,11 @@
 import { ArrowLeft, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, Ellipsis, HandCoins, Landmark, MapPin, Pencil, Phone, Plus, Printer, Scale, Search, Settings2, Sprout, Tractor, Wallet, X } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
-import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, sum, text, todayIso, totalsOf, uid } from "./format";
+import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, stampText, sum, text, todayIso, totalsOf, uid } from "./format";
 import { buildDoc, statementDoc, type PrintDoc } from "./print";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
 import { Empty, Modal } from "./ui";
-import { collectionPlan, ledgerBill, printAccountAdjustment } from "./farmer-ledger-model";
+import { collectionPlan, ledgerBill, printAccountAdjustment, ledgerChronologicalCompare, ledgerPostingTime, receiptReversalProblem } from "./farmer-ledger-model";
 import { MuseDatePicker, MuseSelect } from "./muse-controls";
 import { returnLedgerCredit, roundMoney } from "./return-plan";
 
@@ -128,7 +128,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       qty: "—", rate: 0, credit: num(r.amount), debit: 0, status: "Paid", statusTone: "paid",
       row: r, season: seasonOf(text(r.date)),
     }));
-    reversedReceipts.forEach(r=>list.push({id:`reversed-${r.id}`,date:text(r.date),kind:"payment",title:"Receipt reversed",sub:`${text(r.no)} · ${money(r.amount)} originally received · reversed ${date(text(r.reversedAt).slice(0,10))}`,category:"Reversal",item:"Archived, not counted",qty:"—",rate:0,credit:0,debit:0,status:"Reversed",statusTone:"pending",row:r,season:seasonOf(text(r.date)),cancelled:true}));
+    reversedReceipts.forEach(r=>list.push({id:`reversed-${r.id}`,date:text(r.date),kind:"payment",title:"Receipt reversed",sub:`${text(r.no)} · ${money(r.amount)} originally received · reversed ${stampText(r.reversedAt)}`,category:"Reversal",item:"Archived, not counted",qty:"—",rate:0,credit:0,debit:0,status:"Reversed",statusTone:"pending",row:r,season:seasonOf(text(r.date)),cancelled:true}));
     returns.forEach((r) => list.push({
       id: `ret-${r.id}`, date: text(r.date), kind: "return", title: "Sales return",
       sub: `Return ${text(r.no)} · against ${text(r.invoiceNo)}${num(r.refundAmount)>0?` · refund ${money(r.refundAmount)} (${text(r.refundMode)})`:""}${num(r.creditAmount)>0?` · credit ${money(r.creditAmount)}`:""}`, category: "Return",
@@ -148,7 +148,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       if (num(r.interest) > 0) list.push({ id: `int-${r.id}`, date: text(r.date), kind: "interest", title: "Interest", sub: `Settlement ${text(r.no)} · ${text(r.season)}`, category: "Interest", item: "—", qty: "—", rate: 0, credit: 0, debit: num(r.interest), status: "Pending", statusTone: "pending", row: r, season: seasonOf(text(r.date)) });
       if (num(r.discount) + num(r.writtenOff) > 0) list.push({ id: `dis-${r.id}`, date: text(r.date), kind: "discount", title: num(r.writtenOff) > 0 ? "Written off" : "Discount", sub: `Settlement ${text(r.no)} · ${text(r.season)}`, category: "Discount", item: "—", qty: "—", rate: 0, credit: num(r.discount) + num(r.writtenOff), debit: 0, status: "Adjusted", statusTone: "pending", row: r, season: seasonOf(text(r.date)) });
     });
-    list.sort((a, b) => a.date.localeCompare(b.date) || b.debit - a.debit);
+    list.sort(ledgerChronologicalCompare);
     const net = list.reduce((s, e) => s + e.debit - e.credit, 0);
     return { entries: list, opening: roundMoney(balance - net) };
   }, [invoices, receipts, reversedReceipts, returns, lent, settlements, allocById, receiptSplit, balance]);
@@ -183,14 +183,14 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
 
   const visible = withBalance.filter((e) => season === "All seasons" || e.season === season)
     .filter((e) => tab !== "bills" || e.kind === "bill")
-    .filter(e=>entryType==="all" || (entryType==="settlement"?e.kind==="interest"||e.kind==="discount":e.kind===entryType))
+    .filter(e=>entryType==="all" || (entryType==="settlement"?e.kind==="interest"||e.kind==="discount"||e.kind==="payment"&&text(e.row?.notes).startsWith("Season settlement "):e.kind===entryType))
     .filter((e) => !logicFilter || (logicFilter === "overdue" ? (e.overdueDays ?? 0) > 0 : logicFilter === "cancelled" ? e.cancelled : logicFilter === "advance" ? e.kind === "payment" && (receiptSplit.get(e.row?.id ?? "") ?? []).some((s) => s.no.startsWith("Advance")) : logicFilter === "billwise" ? e.kind === "payment" : true))
     .filter((e) => !query.trim() || `${e.title} ${e.sub} ${e.item} ${e.category} ${e.status}`.toLowerCase().includes(query.trim().toLowerCase()));
   const sortValue = (e: (typeof visible)[number], key: ColKey): string | number =>
     key === "credit" ? e.credit : key === "debit" ? e.debit : key === "balance" ? e.balance : key === "rate" ? e.rate
     : key === "entry" ? e.title : key === "item" ? e.item : key === "category" ? e.category : key === "status" ? e.status
     : key === "season" ? e.season : key === "qty" ? num(e.qty) : e.date;
-  const sortedVisible = [...visible].sort((a, b) => { const x = sortValue(a, sort.key), y = sortValue(b, sort.key); return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y))) * sort.dir; });
+  const sortedVisible = [...visible].sort((a, b) => { if(sort.key==="date")return ledgerChronologicalCompare(a,b)*sort.dir; const x = sortValue(a, sort.key), y = sortValue(b, sort.key); return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y))) * sort.dir; });
   const pageCount = Math.max(1, Math.ceil(sortedVisible.length / perPage));
   const safePage = Math.min(page, pageCount);
   const pageRows = sortedVisible.slice((safePage - 1) * perPage, safePage * perPage);
@@ -242,7 +242,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
 
   const cell = (e: (typeof pageRows)[number], key: ColKey) => {
     switch (key) {
-      case "date": return <span className="ag-il-date"><b>{date(e.date)}</b><small>{new Date(`${e.date}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short" })}</small></span>;
+      case "date": return <span className="ag-il-date"><b>{date(e.date)}</b><small>{ledgerPostingTime(e.row)!=null?stampText(new Date(ledgerPostingTime(e.row)!).toISOString()).split(", ").slice(-1)[0]:new Date(`${e.date}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short" })}</small></span>;
       case "entry": return <span className="ag-il-entry"><i className={`ag-il-dot ag-il-dot-${e.kind}`}>{e.kind === "bill" ? "🧾" : e.kind === "payment" ? "₹" : e.kind === "return" ? "↩" : "•"}</i><span><b>{e.title}</b><small>{e.sub}</small></span></span>;
       case "category": return <span className={`ag-il-cat ag-il-cat-${e.kind}`}>{e.category}</span>;
       case "item": return e.kind === "bill" && e.row ? (
@@ -437,6 +437,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
                             <button type="button" onClick={() => setExpanded(e.id)}>View items</button>
                             {e.kind === "bill" && e.row && <button type="button" onClick={() => { const doc = buildDoc("sales-invoices", e.row!, store); if (doc) ui.print(doc); }}>Print bill</button>}
                             <button type="button" onClick={() => setCollectOpen(true)}>Collect</button>
+                            {e.kind==="payment"&&e.row&&!e.cancelled&&<button type="button" onClick={()=>{const r=e.row!;const error=receiptReversalProblem(store,r);if(error){notify(error);return;}ui.confirm({title:`Reverse receipt ${text(r.no)}?`,body:"Restore the original bill allocations and account balance; retain the receipt in history. No cash refund is posted.",action:"Reverse receipt",danger:true,onConfirm:()=>{api.remove("receipts",r.id);setExpanded("");notify("Receipt reversed");}});}}>Reverse receipt</button>}
                             {waPhone && <a target="_blank" rel="noreferrer" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${name}, ${e.sub} — balance due ${money(Math.max(0, balance))}.`)}`}>WhatsApp</a>}
                           </span>)}
                       </span>
