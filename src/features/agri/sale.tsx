@@ -1,5 +1,5 @@
 import { invoiceReturnPrefill } from "./invoice-grid-utils";
-import { Banknote, CalendarDays, ChevronDown, Clock3, CreditCard, Minus, ImagePlus, Landmark, NotebookText, Plus, Printer, Save, Search, Settings, Share2, Smartphone, Trash2, UserPlus, X, Bell, BookOpen, Box, Building2, FileText, FlaskConical, IdCard, Layers, LayoutGrid, MapPin, Package, PackagePlus, Palette, PauseCircle, Phone, BadgeCheck, ScanBarcode, Sprout, UserRound, Wheat } from "lucide-react";
+import { Banknote, CalendarDays, Check, ChevronDown, Clock3, CreditCard, Minus, ImagePlus, Landmark, NotebookText, Plus, Printer, Save, Search, Settings, Share2, Smartphone, Trash2, UserPlus, X, Bell, BookOpen, Box, Building2, FileText, FlaskConical, IdCard, Layers, LayoutGrid, MapPin, Package, PackagePlus, Palette, PauseCircle, Phone, BadgeCheck, ScanBarcode, Sprout, UserRound, Wheat } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { counterSeasonOptions, effectiveCounterSeason, nextCounterInvoiceNumber, farmerInitials, farmerPopupPlacement, farmerSearchMatches, productSearchMatches, invoiceSearchMatches, saleProductCategory } from "./sale-search";
 import { date, daysUntil, inWords, istTime, linesOf, live, maskAadhaar, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
@@ -632,7 +632,13 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     const selected=currentMode===mode;
     return <button key={mode} type="button" aria-pressed={selected} disabled={!!editingRow} className={`ag-payment-choice ag-payment-${mode.toLowerCase()} ${selected?"ag-on":""}`} onClick={()=>selectMode(mode)}><span className="ag-pay-choice-icon">{modeIcon(mode)}</span><span className="ag-pay-choice-text"><b>{mode==="Credit"&&compact?"Credit / Udhar":mode}</b><small>{compact?(mode==="Split"?"Mixed payment":mode==="UPI"?"Digital":mode==="Credit"?"Khata / due":"At counter"):sub}</small></span><span className="ag-pay-choice-check" aria-hidden="true">{selected?"✓":""}</span></button>;
   });
-  const previewNo = (letter: string) => nextCounterInvoiceNumber(numberSource, seasonSeries, letter).split("-").slice(-2).join("-");
+  const seriesChips = ["F","P","S"].map(letter=>{
+    const part=parts.find(p=>p.series.split("-").at(-1)===letter);
+    const full=part?.no??nextCounterInvoiceNumber(numberSource,seasonSeries,letter);
+    return {letter,short:full.split("-").slice(-2).join("-"),full,active:!!part,amount:part?.total};
+  });
+  const seriesCaption=editingRow?"Saved invoice":present.length===1?`${SERIES[present[0]]} · ${present[0]} series`:present.length>1?`${present.map(k=>SERIES[k]).join(" / ")} · ${parts.length} invoices`:"Select product";
+  const seasonOptions=counterSeasonOptions(bill.date,bill.seasonSeries).map(option=>({value:option.value,label:option.value==="auto"?effectiveCounterSeason(bill.date):option.value,description:option.label}));
   const clockLabel = clock.toLocaleTimeString("en-IN", {timeZone:"Asia/Kolkata", hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:true});
   const totalQty = items.reduce((sum, i) => sum + num(i.qty), 0);
   const attachImage=(file?:File)=>{if(!file)return;if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type)||file.size>2*1024*1024){notify("Choose a PNG, JPEG, WebP or GIF image under 2 MB.");return;}const reader=new FileReader();reader.onload=()=>{if(typeof reader.result!=="string")return;const img=new Image();img.onload=()=>{const scale=Math.min(1,1100/Math.max(img.width,img.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const ctx=canvas.getContext("2d");if(!ctx)return;ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);set({imageName:file.name,imageData:canvas.toDataURL("image/jpeg",.78)});};img.onerror=()=>notify("Unable to decode the image");img.src=reader.result;};reader.onerror=()=>notify("Unable to read the image");reader.readAsDataURL(file);};
@@ -835,7 +841,17 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             )}
           </div>
 
-          {!gInvoice && <div className="ag-muse-invoice"><h2><span className="ag-muse-icon purple"><NotebookText size={17}/></span> Invoice Details <span className="ag-grow"/><small title={present.length?present.join(" · "):"Select product"}>{present.length ? present.map(k=>SERIES[k]).join(" / ") : "Select product"}</small></h2><label>Invoice series / number</label>{!editingRow && <div className="ag-sale-season-select"><MuseSelect label="Invoice season" title="Invoice numbering season" value={bill.seasonSeries||"auto"} options={counterSeasonOptions(bill.date,bill.seasonSeries)} onChange={v=>set({seasonSeries:v==="auto"?undefined:v})} width={288}/></div>}<div className="ag-muse-number">{parts.length ? parts.map(part=><b key={part.no} className={`ag-series-${part.series.split("-").at(-1)}`}><span>{part.no}</span>{parts.length>1&&<small>{money(part.total)}</small>}</b>) : <>{["F","P","S"].map(letter=><b key={letter} className={"ag-series-"+letter}>{previewNo(letter)}</b>)}</>}</div>{parts.length>1&&<div className="ag-sale-split-hint"><Layers size={15}/><span><b>{parts.length} separate invoices</b> · One sale, individual category bills</span></div>}<div className="ag-muse-invoice-pair"><label>Bill Date<MuseDatePicker label="Bill date" value={bill.date} max={today} onChange={v=>set({date:v})}/></label><label>Sales Person<input value={bill.biller??""} placeholder="Sales person" onChange={e=>set({biller:e.target.value})}/></label></div><div className="ag-pay-type-head"><label>Payment Type</label><span className="ag-pay-status">{currentMode==="Split"?"Split payment":currentMode}</span></div><div className="ag-muse-mode-top" role="group" aria-label="Payment type">{renderPaymentModes(true)}</div><div className="ag-pay-other"><span>Other payment</span><MuseSelect label="Other payment methods" title="Other payment methods" value={isOtherMode?currentMode:"other"} disabled={!!editingRow} options={[{value:"other",label:"Choose method"},...extraPaymentModes.map(value=>({value,label:value}))]} onChange={v=>{if(v!=="other")selectMode(v)}} compact width={210}/></div></div>}
+          {!gInvoice && <div className="ag-muse-invoice">
+            <h2><span className="ag-muse-icon purple"><NotebookText size={17}/></span> Invoice Details <span className="ag-grow"/><small title={seriesCaption}>{seriesCaption}</small></h2>
+            <label>Invoice number</label>
+            {editingRow?<div className="ag-muse-number ag-sale-saved-number"><b title="Existing saved invoice number">{text(editingRow.no)}</b></div>:<div className="ag-muse-number ag-sale-invoice-chip-row" role="group" aria-label="Invoice series and category numbers">
+              <div className="ag-sale-season-select"><MuseSelect label="Invoice season" title="Invoice numbering season" value={bill.seasonSeries||"auto"} options={seasonOptions} onChange={v=>set({seasonSeries:v==="auto"?undefined:v})} width={248}/></div>
+              {seriesChips.map(chip=><b key={chip.letter} className={`ag-sale-series-chip ag-series-${chip.letter} ${chip.active?"ag-series-active":""}`} aria-label={`${chip.full}${chip.active?", selected for this sale":", next invoice number"}`} title={`${chip.full}${chip.active&&chip.amount!==undefined?" · "+money(chip.amount):" · Next available number"}`}>
+                {chip.active&&<Check size={14} strokeWidth={2.8}/>}<span>{chip.short}</span>
+              </b>)}
+            </div>}
+            {parts.length>1&&<div className="ag-sale-split-hint"><Layers size={15}/><span><b>{parts.length} separate invoices</b> · One sale, individual category bills</span></div>}
+            <div className="ag-muse-invoice-pair"><label>Bill Date<MuseDatePicker label="Bill date" value={bill.date} max={today} onChange={v=>set({date:v})}/></label><label>Sales Person<input value={bill.biller??""} placeholder="Sales person" onChange={e=>set({biller:e.target.value})}/></label></div><div className="ag-pay-type-head"><label>Payment Type</label><span className="ag-pay-status">{currentMode==="Split"?"Split payment":currentMode}</span></div><div className="ag-muse-mode-top" role="group" aria-label="Payment type">{renderPaymentModes(true)}</div><div className="ag-pay-other"><span>Other payment</span><MuseSelect label="Other payment methods" title="Other payment methods" value={isOtherMode?currentMode:"other"} disabled={!!editingRow} options={[{value:"other",label:"Choose method"},...extraPaymentModes.map(value=>({value,label:value}))]} onChange={v=>{if(v!=="other")selectMode(v)}} compact width={210}/></div></div>}
           <dl className="ag-bl-meta">
             <div>
               <dt>Invoice Number</dt>
@@ -982,12 +998,13 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         </div>
 
         {/* ---------- The grid ---------- */}
+        <div className={gInvoice?"":"ag-sale-grid-toolbar"}>
         {!gInvoice && <div className="ag-muse-categories ag-sale-category-cards" aria-label="Product categories">{categoryCards(false)}</div>}
         <div className="ag-bl-plusbar">
           <span>Grid fields</span>
           <span className="ag-grow" />
           <div className="ag-bl-pluswrap">
-            <button type="button" className="ag-bl-plus" aria-label="Add columns" aria-expanded={plusOpen} onClick={() => { setFarmerOpen(false); setMoreOpen(false); setShareOpen(false); setPlusOpen(!plusOpen); }}>
+            <button type="button" className="ag-bl-plus" title="Grid fields" aria-label="Add columns" aria-expanded={plusOpen} onClick={() => { setFarmerOpen(false); setMoreOpen(false); setShareOpen(false); setPlusOpen(!plusOpen); }}>
               <Plus size={17} />
             </button>
             {plusOpen && (
@@ -997,6 +1014,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               </div>
             )}
           </div>
+        </div>
         </div>
         <div className="ag-table-scroll ag-bl-scroll">
           <table className={`ag-bl-grid ${!gInvoice && !gridExtras ? "ag-muse-basic-grid" : ""}`}>
