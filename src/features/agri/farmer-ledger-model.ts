@@ -24,3 +24,64 @@ export function collectionPlan(rows:Row[],balance:number,amount:number){
 export function printAccountAdjustment(balance:number,allBillDue:number,allSeasons:boolean,scope:string){
   return allSeasons&&scope!=="paid"?round(balance-allBillDue):0;
 }
+
+/** Paid is total bill settlement for backward compatibility, not necessarily money received. */
+export const invoiceNonCashSettled=(r:Row)=>round(Math.max(0,num(r.advanceApplied))+Math.max(0,num(r.settlementDiscount))+Math.max(0,num(r.settlementWriteOff)));
+export const invoiceCashReceived=(r:Row)=>round(Math.max(0,num(r.paid)-invoiceNonCashSettled(r)));
+export const usableAdvance=(balance:number,total:number,tender:number)=>round(Math.min(Math.max(0,-balance),Math.max(0,total-tender)));
+/** With a signed prior balance, remove advance applied from bill-settled to avoid counting it twice. */
+export function invoiceAccountAfter(row:Row):number|null{
+  if(row.previousBalance==null||text(row.previousBalance).trim()==="")return null;
+  return round(num(row.previousBalance)+dueOf(row)+Math.max(0,num(row.advanceApplied)));
+}
+export function settlementRecovery(store:import("./types").Store):import("./types").Store{
+  let changed=false;
+  const settlements=(store.settlements??[]).map(s=>{
+    if(s.firmId||num(s.received)<=0)return s;
+    const matches=(store.receipts??[]).filter(r=>text(r.notes)===`Season settlement ${text(s.no)}, ${text(s.season)}`&&r.customer===s.customer&&r.date===s.date&&num(r.amount)===num(s.received));
+    if(matches.length!==1)return s;
+    const firm=text(matches[0].firmId)||"main";
+    if(firm==="main"||!(store.firms??[]).some(f=>f.id===firm)||!(store.customers??[]).some(c=>c.name===s.customer&&(text(c.firmId)||"main")===firm))return s;
+    changed=true;return {...s,firmId:firm,firmRecoveredFromReceipt:matches[0].id};
+  });
+  return changed?{...store,settlements}:store;
+}
+export type PostedReceiptAllocation={invoiceId:string;no:string;amount:number};
+export function receiptReversalProblem(store:import("./types").Store,receipt:Row):string{
+  if(!Array.isArray(receipt.postedAllocations))return "Historical receipt has no verified allocation snapshot. Reconcile it before reversal.";
+  if(text(receipt.notes).startsWith("Season settlement "))return "Reverse the linked season settlement as a whole, not its receipt.";
+  const firm=text(receipt.firmId)||"main";
+  const customer=(store.customers??[]).find(c=>c.name===receipt.customer&&(text(c.firmId)||"main")===firm);
+  if(!customer)return "The farmer account was not found.";
+  if(num(receipt.unappliedAdvance)>Math.max(0,-num(customer.balance))+0.005)return "This receipt's advance has been used. Reverse the dependent bill first.";
+  for(const a of receipt.postedAllocations as PostedReceiptAllocation[]){
+    const bill=(store["sales-invoices"]??[]).find(r=>r.id===a.invoiceId&&(text(r.firmId)||"main")===firm);
+    if(!bill||bill.customer!==receipt.customer||(text(bill.firmId)||"main")!==firm||bill.status==="Cancelled"||num(bill.returnedAmount)>0||num(bill.settlementDiscount)+num(bill.settlementWriteOff)>0||invoiceCashReceived(bill)+0.005<a.amount)return "A linked bill was cancelled, adjusted or no longer has enough payment. Reconcile it first.";
+  }
+  return "";
+}
+export type SettlementAllocation={invoiceId:string;cash:number;discount:number;writeOff:number};
+export function settlementReversalProblem(store:import("./types").Store,row:Row):string{
+  if(!Array.isArray(row.postedAllocations))return "Historical settlement has no verified posting snapshot. Reconcile it before reversal.";
+  const firm=text(row.firmId)||"main";
+  const latest=(store.settlements??[]).find(r=>r.customer===row.customer&&(text(r.firmId)||"main")===firm);
+  if(latest?.id!==row.id)return "Reverse the latest settlement first.";
+  if(num(row.received)>0&&!(store.receipts??[]).some(r=>r.id===row.receiptId&&(text(r.firmId)||"main")===firm))return "Linked receipt is missing. Reconcile before reversal.";
+  if(!(store.customers??[]).some(c=>c.name===row.customer&&(text(c.firmId)||"main")===firm))return "Farmer account missing.";
+  for(const a of row.postedAllocations as SettlementAllocation[]){
+    const b=(store["sales-invoices"]??[]).find(r=>r.id===a.invoiceId&&(text(r.firmId)||"main")===firm);
+    if(!b||b.status==="Cancelled"||num(b.returnedAmount)>0||invoiceCashReceived(b)+.005<a.cash||num(b.settlementDiscount)+.005<a.discount||num(b.settlementWriteOff)+.005<a.writeOff)return "A linked bill was changed or returned. Reconcile before reversing the settlement.";
+  }
+  return "";
+}
+
+export function receiptPostingProblem(store:import("./types").Store,r:Row):string{
+  if(!Number.isFinite(Number(r.amount))||num(r.amount)<=0)return "Enter a positive receipt amount.";
+  if(r.againstInvoice){
+    const firm=text(r.firmId)||"main";
+    const invoice=(store["sales-invoices"]??[]).find(b=>b.no===r.againstInvoice&&b.customer===r.customer&&(text(b.firmId)||"main")===firm&&b.status!=="Cancelled");
+    if(!invoice)return "Select an active invoice for this farmer.";
+    if(num(r.amount)>dueOf(invoice)+.005&&r.excessOnAccount!==true)return "Amount exceeds this bill's due. Use Collect Payment with excess-on-account or create an on-account receipt.";
+  }
+  return "";
+}

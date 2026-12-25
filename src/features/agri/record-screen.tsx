@@ -1,3 +1,4 @@
+import { receiptReversalProblem, receiptPostingProblem } from "./farmer-ledger-model";
 import { CheckCircle2, ClipboardList, Coins, Minus, PackageCheck, Plus, Printer, Search, Trash2, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -424,6 +425,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
       return;
     }
     if(module.id==="receipts"&&!editing.isNew){const before=(api.store.receipts??[]).find(r=>r.id===editing.values.id);if(before&&["customer","amount","againstInvoice","firmId","no","date"].some(k=>text(before[k])!==text(editing.values[k]))){notify("Posted receipt amount, date and allocation are locked. A reversals workflow is required for financial corrections.");return;}}
+    if(module.id==="receipts"&&editing.isNew){const issue=receiptPostingProblem(api.store,{...editing.values,id:"new",firmId:api.firmId||"main"} as Row);if(issue){notify(issue);return;}}
     const found = validate(module, editing.values);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
@@ -446,7 +448,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
 
   const remove = () => {
     if (!editing || editing.isNew) return;
-    if(module.id==="receipts"){notify("Posted receipts cannot be deleted without reversing the ledger allocation.");return;}
+    if(module.id==="receipts"){const before=(api.store.receipts??[]).find(r=>r.id===editing.values.id);if(!before)return;const error=receiptReversalProblem(api.store,before);if(error){notify(error);return;}ui.confirm({title:`Reverse receipt ${text(before.no)}?`,body:"The original is archived and the farmer balance and bill allocation restored. No physical refund occurs.",action:"Reverse receipt",danger:true,onConfirm:()=>{api.remove(module.id,before.id);notify("Receipt reversed");close();}});return;}
     if(module.id==="sales-returns"){
       const old=(api.store["sales-returns"]??[]).find(r=>r.id===editing.values.id);
       if(!old || old.ledgerAmount===undefined){notify("Historical return: reconcile posting details before deletion.");return;}

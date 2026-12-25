@@ -1,3 +1,4 @@
+import { invoiceCashReceived } from "./farmer-ledger-model";
 import { dueOf, live, num, sum, text, totalsOf } from "./format";
 import type { Row } from "./types";
 
@@ -21,7 +22,7 @@ export function chronologicalReceipts(receipts: Row[]) {
 
 /** Split billing receipts consume the recorded cash/UPI parts rather than being counted as Other. */
 export function receivedByMode(row: Row, receipts: Row[], mode: string): number {
-  let available=Math.max(0,Math.min(num(row.paid),totalsOf(row).total)), received=0;
+  let available=Math.max(0,Math.min(invoiceCashReceived(row),totalsOf(row).total)), received=0;
   const parts=row.payments&&typeof row.payments==="object"?row.payments as Record<string,unknown>:null;
   let cashLeft=Math.max(0,num(parts?.cash)), upiLeft=Math.max(0,num(parts?.upi));
   const matches=(actual:string)=>mode==="Bank transfer"?["Bank transfer","Bank","Card","Cheque"].includes(actual):actual===mode;
@@ -31,8 +32,8 @@ export function receivedByMode(row: Row, receipts: Row[], mode: string): number 
     if(mode==="Cash") received+=cash;
     if(mode==="UPI") received+=upi;
   };
-  for (const receipt of chronologicalReceipts(receipts.filter(r=>r.againstInvoice===row.no&&r.customer===row.customer))) {
-    const amount=Math.min(available,Math.max(0,num(receipt.appliedAmount??receipt.amount)));
+  for (const receipt of chronologicalReceipts(receipts.filter(r=>r.customer===row.customer&&(r.againstInvoice===row.no||Array.isArray(r.postedAllocations)&&(r.postedAllocations as {invoiceId:string;amount:number}[]).some(a=>a.invoiceId===row.id))))) {
+    const amount=Math.min(available,Math.max(0,num(Array.isArray(receipt.postedAllocations)?(receipt.postedAllocations as {invoiceId:string;amount:number}[]).find(a=>a.invoiceId===row.id)?.amount:receipt.appliedAmount??receipt.amount)));
     if(parts&&isSplitPayment(receipt.mode)) allocateSplit(amount);
     else if(matches(text(receipt.mode))) received+=amount;
     available-=amount;
@@ -95,7 +96,7 @@ export function postedSalesRows(rows:Row[]):Row[]{
  */
 export function dailySalesSummary(rows:Row[],isoDay:string,firmId="main"){
  const active=postedSalesRows(rows.filter(r=>text(r.date).slice(0,10)===isoDay&&(text(r.firmId)||"main")===firmId));
- return {rows:active,count:active.length,amount:sum(active,r=>totalsOf(r).total),received:sum(active,r=>Math.min(num(r.paid),totalsOf(r).total)),due:sum(active,dueOf)};
+ return {rows:active,count:active.length,amount:sum(active,r=>totalsOf(r).total),received:sum(active,r=>Math.min(invoiceCashReceived(r),totalsOf(r).total)),due:sum(active,dueOf)};
 }
 export function todayActiveInvoiceCount(rows:Row[],isoDay:string,firmId="main"):number{
  return dailySalesSummary(rows,isoDay,firmId).count;

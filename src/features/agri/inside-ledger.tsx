@@ -87,6 +87,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
 
   const invoices = useMemo(() => (store["sales-invoices"] ?? []).filter((r) => r.customer === name), [store, name]);
   const receipts = useMemo(() => (store.receipts ?? []).filter((r) => r.customer === name), [store, name]);
+  const reversedReceipts=useMemo(()=>(store["receipt-reversals"]??[]).filter(r=>r.customer===name),[store,name]);
   const returns = useMemo(() => (store["sales-returns"] ?? []).filter((r) => r.customer === name), [store, name]);
   const lent = useMemo(() => (store["cash-advances"] ?? []).filter((r) => r.customer === name), [store, name]);
   const settlements = useMemo(() => (store.settlements ?? []).filter((r) => r.customer === name), [store, name]);
@@ -127,6 +128,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       qty: "—", rate: 0, credit: num(r.amount), debit: 0, status: "Paid", statusTone: "paid",
       row: r, season: seasonOf(text(r.date)),
     }));
+    reversedReceipts.forEach(r=>list.push({id:`reversed-${r.id}`,date:text(r.date),kind:"payment",title:"Receipt reversed",sub:`${text(r.no)} · ${money(r.amount)} originally received · reversed ${date(text(r.reversedAt).slice(0,10))}`,category:"Reversal",item:"Archived, not counted",qty:"—",rate:0,credit:0,debit:0,status:"Reversed",statusTone:"pending",row:r,season:seasonOf(text(r.date)),cancelled:true}));
     returns.forEach((r) => list.push({
       id: `ret-${r.id}`, date: text(r.date), kind: "return", title: "Sales return",
       sub: `Return ${text(r.no)} · against ${text(r.invoiceNo)}${num(r.refundAmount)>0?` · refund ${money(r.refundAmount)} (${text(r.refundMode)})`:""}${num(r.creditAmount)>0?` · credit ${money(r.creditAmount)}`:""}`, category: "Return",
@@ -149,7 +151,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     list.sort((a, b) => a.date.localeCompare(b.date) || b.debit - a.debit);
     const net = list.reduce((s, e) => s + e.debit - e.credit, 0);
     return { entries: list, opening: roundMoney(balance - net) };
-  }, [invoices, receipts, returns, lent, settlements, allocById, receiptSplit, balance]);
+  }, [invoices, receipts, reversedReceipts, returns, lent, settlements, allocById, receiptSplit, balance]);
 
   const seasons = useMemo(() => [...new Set([presentSeason(), ...entries.map((e) => e.season)])].sort().reverse(), [entries]);
   const [season, setSeason] = useState(presentSeason());
@@ -500,7 +502,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
     setSaved(true);
     setShareSummary({amount:value,after:plan.after});
     const ledgerAllocation=[...plan.split.map(p=>({no:p.no,amount:p.amount})),...(plan.other>0?[{no:"Opening / other due",amount:plan.other}]:[]),...(plan.advance>0?[{no:"Advance (Cr)",amount:plan.advance}]:[])];
-    api.create("receipts",{id:uid(),no:nextNumber(api.store.receipts??[],"no","RC"),date:receiptDate,customer:customer.name,amount:value,mode,reference,againstInvoice:"",ledgerAllocation,notes:note||"Oldest outstanding bills first"});
+    api.create("receipts",{id:uid(),no:nextNumber([...(api.store.receipts??[]),...(api.store["receipt-reversals"]??[])],"no","RC"),date:receiptDate,customer:customer.name,amount:value,mode,reference,againstInvoice:"",ledgerAllocation,notes:note||"Oldest outstanding bills first"});
     notify(`Collected ${money(value)} · ${plan.after>=0?`${money(plan.after)} due`:`${money(-plan.after)} account credit`}`);
     if(whatsapp){setShare(true);}else onClose();
   };

@@ -115,6 +115,7 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
   const invoice=returnInvoice(store,draft);
   const previous=isNew?undefined:(store["sales-returns"]??[]).find(r=>r.id===draft.id);
   if(!invoice){errors.invoiceNo="Select a valid original invoice.";return {errors};}
+  if(num(invoice.settlementDiscount)+num(invoice.settlementWriteOff)>0){errors.invoiceNo="Reverse the linked settlement adjustment before returning this bill.";return {errors};}
   if(invoice.status==="Cancelled" || invoice.status==="Draft"){errors.invoiceNo="This invoice cannot be returned.";return {errors};}
   if(invoice.billKind && invoice.billKind!=="sale") {errors.invoiceNo="Select the original posted sales invoice, not a copy or draft.";return {errors};}
   if(previous && previous.ledgerAmount===undefined)errors.invoiceNo="This historical return has not been reconciled. Review its ledger and stock before editing.";

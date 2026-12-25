@@ -67,7 +67,7 @@ export function allocateCategoryAmount(amount:number, weights:readonly number[])
 /** Apply one actual tender across each generated invoice, not the full tender
  * repeated on each bill. Rolling prior balance includes earlier posted dues. */
 export function allocateCategoryPayments(totals:readonly number[], received:number, cash:number|null, upi:number|null, previous:number) {
- let left=Math.min(cents(received),totals.reduce((n,value)=>n+cents(value),0)), cashLeft=cash===null?0:cents(cash), upiLeft=upi===null?0:cents(upi), prior=cents(previous);
+ let left=Math.min(cents(received),totals.reduce((n,value)=>n+cents(value),0)), cashLeft=cash===null?0:cents(cash), upiLeft=upi===null?0:cents(upi), prior=Math.round((Number.isFinite(previous)?previous:0)*100);
  const mixed=cash!==null||upi!==null;
  // If cash plus UPI exceeds the invoice, the change is taken from physical cash,
  // never silently deducted from an already-received UPI payment.
@@ -79,9 +79,10 @@ export function allocateCategoryPayments(totals:readonly number[], received:numb
   const partUpi=mixed?Math.min(paid-partCash,upiLeft):0;
   if(mixed)paid=partCash+partUpi;
   cashLeft-=partCash;upiLeft-=partUpi;left-=paid;
-  const credit=total-paid;
-  const result={paid:paid/100,credit:credit/100,previousBalance:prior/100,payments:mixed?{cash:partCash/100,upi:partUpi/100,credit:credit/100}:undefined};
-  prior+=credit;
+  const advanceApplied=Math.min(Math.max(0,-prior),total-paid);
+  const credit=total-paid-advanceApplied;
+  const result={paid:paid/100,advanceApplied:advanceApplied/100,credit:credit/100,previousBalance:prior/100,payments:mixed?{cash:partCash/100,upi:partUpi/100,credit:credit/100}:undefined};
+  prior+=total-paid;
   return result;
  });
 }

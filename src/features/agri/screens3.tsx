@@ -1,5 +1,5 @@
-import { ledgerBillTotals } from "./farmer-ledger-model";
-import { Printer, Sprout } from "lucide-react";
+import { ledgerBillTotals, settlementReversalProblem } from "./farmer-ledger-model";
+import { Printer, Sprout, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, live, money, moneyShort, nextNumber, num, seasonOf, sum, text, todayIso, totalsOf } from "./format";
 import { PAY_MODES } from "./modules";
@@ -80,7 +80,7 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
 
   const save = (thenPrint: boolean) => {
     if (!form||!party||due<=0||!Number.isFinite(received)||received<0||discount<0||form.rate<0){notify("Enter valid settlement amounts.");return;}
-    const no = nextNumber(settlements, "no", "ST");
+    const no = nextNumber([...settlements,...(store["settlement-reversals"]??[])], "no", "ST");
     const input = { no, date: today, season, customer: form.customer, interest, received, mode: form.mode, discount, writeOff: form.writeOff, promiseDate: form.promiseDate, notes: form.notes.trim() };
     api.settleSeason(input);
     notify(`Settlement ${no} saved`);
@@ -240,6 +240,7 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
                         <Pill value={num(row.carried) > 0 ? "Carried forward" : num(row.writtenOff) > 0 ? "Written off" : "Settled in full"} tone={num(row.carried) > 0 ? "warn" : num(row.writtenOff) > 0 ? "bad" : "good"} />
                       </td>
                       <td className="ag-row-action">
+                        <button className="ag-icon-btn ag-icon-btn-quiet" title="Reverse settlement" aria-label={`Reverse settlement ${text(row.no)}`} onClick={e=>{e.stopPropagation();const error=settlementReversalProblem(store,row);if(error){notify(error);return;}ui.confirm({title:`Reverse settlement ${text(row.no)}?`,body:"The settlement and linked receipt will be archived, charges and bill adjustments reversed, and outstanding restored. This does not issue a cash refund.",action:"Reverse settlement",danger:true,onConfirm:()=>{api.remove("settlements",row.id);notify("Settlement reversed");}});}}><Undo2 size={16}/></button>
                         <button className="ag-icon-btn ag-icon-btn-quiet" aria-label={`Print settlement ${text(row.no)}`}>
                           <Printer size={16} />
                         </button>
@@ -252,6 +253,7 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
           </div>
         )}
       </section>
+      {(store["settlement-reversals"]??[]).length>0&&<section className="ag-card"><header className="ag-card-head"><h2>Reversed settlements (audit history)</h2></header><ul className="ag-mini">{(store["settlement-reversals"]??[]).map(r=><li key={r.id}><span className="ag-grow"><b>{text(r.no)} · {text(r.customer)}</b><small>Reversed {date(text(r.reversedAt).slice(0,10))} · not counted</small></span><Pill value="Reversed" tone="warn"/></li>)}</ul></section>}
 
       {form && party && (
         <Modal

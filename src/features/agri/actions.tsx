@@ -1,3 +1,4 @@
+import { receiptReversalProblem } from "./farmer-ledger-model";
 import {
   ArrowLeftRight,
   Ban,
@@ -65,6 +66,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
   const name = text(row[module.numberKey ?? (module.columns ?? [])[0]?.key ?? "id"]);
   const doc = buildDoc(moduleId, row, api.store);
   const cancelled = row.status === "Cancelled";
+  const hasSettlementAdjustment=moduleId==="sales-invoices"&&num(row.settlementDiscount)+num(row.settlementWriteOff)>0;
   const hasReturns=moduleId==="sales-invoices"&&(num(row.returnedAmount)>0||linkedReturns(api.store,row).length>0);
   const returnRemovalProblem=moduleId==="sales-returns"?(row.ledgerAmount===undefined?"Historical return must be reconciled before it can be deleted.":returnStockErrors(api.store,{},row)):undefined;
 
@@ -78,12 +80,12 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
   const duplicate: Action = { label: "Duplicate", icon: Copy, onSelect: () => go(moduleId, true, moduleId==="receipts"?{...duplicateOf(row), ledgerAllocation:undefined, againstInvoice:""}:duplicateOf(row)) };
   const history: Action = { label: "View history", icon: History, onSelect: () => ui.history(row, `${module.singular} ${name}`) };
   const remove: Action = {
-    label: "Delete",
+    label: moduleId==="receipts"?"Reverse receipt":"Delete",
     icon: Trash2,
     danger: true,
     divider: true,
     onSelect: () =>
-      moduleId==="receipts"?notify("Posted receipts cannot be deleted without reversing the ledger allocation."):hasReturns?notify("Invoice has linked returns — reverse the credit notes before deleting."):returnRemovalProblem?notify(returnRemovalProblem):ui.confirm({
+      moduleId==="receipts"?(receiptReversalProblem(api.store,row)?notify(receiptReversalProblem(api.store,row)):ui.confirm({title:`Reverse receipt ${name}?`,body:"The receipt will be archived, its applied amounts reversed, and the farmer balance restored. No stock changes or cash refund is made.",action:"Reverse receipt",danger:true,onConfirm:()=>{api.remove(moduleId,row.id);notify(`${name} reversed`);}})):hasSettlementAdjustment?notify("Reverse the linked settlement before deleting this invoice."):hasReturns?notify("Invoice has linked returns — reverse the credit notes before deleting."):returnRemovalProblem?notify(returnRemovalProblem):ui.confirm({
         title: `Delete ${module.singular} ${name}?`,
         body:
           moduleId === "sales-invoices" && !cancelled
@@ -169,7 +171,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
         { label: "Payment History", icon: HandCoins, onSelect: paymentHistory },
         {
           label: "Cancel Invoice", icon: Ban, danger: true, divider: true,
-          onSelect: () => cancelled ? notify(`Invoice ${name} is already cancelled`) : hasReturns ? notify("Invoice has linked returns — reverse the credit notes before cancellation.") : ui.confirm({
+          onSelect: () => cancelled ? notify(`Invoice ${name} is already cancelled`) : hasSettlementAdjustment ? notify("Reverse the linked settlement before cancelling this invoice.") : hasReturns ? notify("Invoice has linked returns — reverse the credit notes before cancellation.") : ui.confirm({
             title: `Cancel invoice ${name}?`,
             body: `The invoice stays on the list clearly marked CANCELLED. Its stock goes back on the shelf and ${money(due)} leaves the customer's due.${num(row.paid) > 0 ? ` ${money(row.paid)} already received stays in the cash book, so refund it or keep it as an advance.` : ""}`,
             action: "Cancel invoice", danger: true,

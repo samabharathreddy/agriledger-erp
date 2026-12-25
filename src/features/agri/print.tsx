@@ -1,3 +1,4 @@
+import { invoiceCashReceived, invoiceAccountAfter } from "./farmer-ledger-model";
 import { Printer, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -35,6 +36,10 @@ export interface PrintDoc {
   outstanding?: number;
   returnedAmount?: number;
   previousBalance?: number;
+  advanceApplied?: number;
+  settlementDiscount?: number;
+  settlementWriteOff?: number;
+  accountAfter?:number;
   /** For receipts and vouchers: one sentence, the amount, and a few facts. */
   voucher?: { sentence: string; amount: number; rows: [string, string][] };
   /** For statements and lists: a ready-made table. `right` lists right-aligned column numbers. */
@@ -114,7 +119,8 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
         igst: Boolean(row.placeOfSupply) && row.placeOfSupply !== text(shopOf(store)?.state),
         meta: [["Sale type", text(row.saleType)], ["Payment at billing", text(row.payMode)], ["Place of supply", text(row.placeOfSupply)], ["Copy", text(row.copy) || text(row.copies)], ["Biller", text(row.biller)], ["Time", text(row.time)]],
         adjustments: [...discount, ...(num(row.freight) ? [["Transport / Delivery", num(row.freight)] as [string, number]] : [])],
-        paid: num(row.paid),
+        paid: invoiceCashReceived(row),
+        advanceApplied:num(row.advanceApplied),settlementDiscount:num(row.settlementDiscount),settlementWriteOff:num(row.settlementWriteOff),accountAfter:invoiceAccountAfter(row)??undefined,
         outstanding: dueOf(row),
         returnedAmount: num(row.returnedAmount),
         previousBalance: row.previousBalance != null ? num(row.previousBalance) : Math.max(0, num((store.customers ?? []).find((c) => c.name === row.customer)?.balance) - dueOf(row)),
@@ -519,9 +525,12 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
             {!doc.documentKind&&doc.paid !== undefined && (
               <>
                 <div>
-                  <dt>Paid</dt>
+                  <dt>Received</dt>
                   <dd>{money(doc.paid)}</dd>
                 </div>
+                {!!doc.advanceApplied&&<div><dt>Advance applied</dt><dd>{money(doc.advanceApplied)}</dd></div>}
+                {!!doc.settlementDiscount&&<div><dt>Settlement discount</dt><dd>{money(doc.settlementDiscount)}</dd></div>}
+                {!!doc.settlementWriteOff&&<div><dt>Written off</dt><dd>{money(doc.settlementWriteOff)}</dd></div>}
                 {!!doc.returnedAmount && <div><dt>Credit note / returns</dt><dd>{money(doc.returnedAmount)}</dd></div>}
                 <div className="ag-print-balance-due">
                   <dt>Balance due</dt>
@@ -530,7 +539,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
                 {doc.previousBalance !== undefined && (!size.startsWith("A5")||doc.previousBalance!==0) && options?.showLedger !== false && cfg.printCurrentPartyBalance !== false && (<>
                 <div><dt>Previous amount</dt><dd>{money(doc.previousBalance)}</dd></div>
                 <div><dt>Current bill amount</dt><dd>{money(doc.total)}</dd></div>
-                <div className="ag-sheet-grand"><dt>Total amount</dt><dd>{money((doc.previousBalance ?? 0) + (doc.total ?? 0))}</dd></div>
+                <div className="ag-sheet-grand"><dt>{(doc.accountAfter??(doc.previousBalance??0)+(balance??0))<0?"Account credit":"Account due"} (bill snapshot)</dt><dd>{cancelled?"Not due":money(Math.abs(doc.accountAfter??((doc.previousBalance??0)+(balance??0))))}</dd></div>
                 </>)}
               </>
             )}

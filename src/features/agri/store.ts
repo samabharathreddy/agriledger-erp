@@ -1,4 +1,4 @@
-import { oldestLedgerBills } from "./farmer-ledger-model";
+import { oldestLedgerBills, usableAdvance, settlementRecovery, receiptReversalProblem, receiptPostingProblem, settlementReversalProblem, invoiceCashReceived, type SettlementAllocation, type PostedReceiptAllocation } from "./farmer-ledger-model";
 import { useCallback, useEffect, useState } from "react";
 import { linesOf, nextNumber, num, stamp, text, todayIso, totalsOf, uid, whatsappBillText, whatsappEventText, whatsappLink } from "./format";
 import { MODULES } from "./modules";
@@ -21,7 +21,7 @@ export function ensureFirmProfiles(store:Store):Store{
  const additions=(store.firms??[]).filter(f=>text(f.id)!=="main"&&!existing.some(shop=>returnFirmKey(shop)===f.id)).map(f=>({
    id:`shop-${f.id}`,firmId:f.id,shopName:text(f.shopName)||"New firm",logo:text(f.logo),splitInvoices:true,invoiceSize:"A5",printDesign:"Design 1 - Classic",whatsappEnabled:true,whatsappMode:"Ask every time",
  }));
- return additions.length?{...store,shop:[...existing,...additions]}:store;
+ return settlementRecovery(additions.length?{...store,shop:[...existing,...additions]}:store);
 }
 
 /** Provision the firm and its own profile in one store update; no copied bank/GST or existing firm changes. */
@@ -184,10 +184,37 @@ const allocate = (store: Store, customer: string, amount: number, word: string, 
       if (!take) return row;
       const total = Math.max(0,totalsOf(row).total - num(row.returnedAmount));
       const paid = num(row.paid) + take;
-      return withHistory({ ...row, paid, status: paid >= total ? "Paid" : "Partial" }, `${word} ₹ ${take.toLocaleString("en-IN")}`, personOf(store), [`Paid: ${inr(row.paid)} → ${inr(paid)}`]);
+      return withHistory({ ...row, paid, ...(word==="Discount allowed"?{settlementDiscount:roundMoney(num(row.settlementDiscount)+take)}:word==="Written off"?{settlementWriteOff:roundMoney(num(row.settlementWriteOff)+take)}:{}), status: paid >= total ? "Paid" : "Partial" }, `${word} ₹ ${take.toLocaleString("en-IN")}`, personOf(store), [`Paid: ${inr(row.paid)} → ${inr(paid)}`]);
     }),
   };
 };
+
+function recordReceiptPosting(before:Store,after:Store,r:Row):Store{
+  const firm=returnFirmKey(r);
+  const postedAllocations:PostedReceiptAllocation[]=(after["sales-invoices"]??[]).filter(b=>b.customer===r.customer&&returnFirmKey(b)===firm).flatMap(b=>{
+    const old=(before["sales-invoices"]??[]).find(a=>a.id===b.id&&returnFirmKey(a)===firm);
+    const amount=roundMoney(num(b.paid)-num(old?.paid));
+    return amount>0?[{invoiceId:b.id,no:text(b.no),amount}]:[];
+  });
+  const applied=roundMoney(postedAllocations.reduce((v,a)=>v+a.amount,0));
+  const prior=num((before.customers??[]).find(c=>c.name===r.customer&&returnFirmKey(c)===firm)?.balance);
+  const other=roundMoney(Math.min(Math.max(0,num(r.amount)-applied),Math.max(0,prior-applied)));
+  const unappliedAdvance=roundMoney(Math.max(0,num(r.amount)-applied-other));
+  return {...after,receipts:(after.receipts??[]).map(q=>q.id===r.id?{...q,postedAllocations,unappliedAdvance,ledgerAllocation:[...postedAllocations.map(a=>({no:a.no,amount:a.amount})),...(other?[{no:"Opening / other due",amount:other}]:[]),...(unappliedAdvance?[{no:"Advance (Cr)",amount:unappliedAdvance}]:[])]}:q)};
+}
+export function reversePostedReceipt(store:Store,id:string):Store{
+  const receipt=(store.receipts??[]).find(r=>r.id===id);
+  if(!receipt||receiptReversalProblem(store,receipt))return store;
+  const allocations=receipt.postedAllocations as PostedReceiptAllocation[];
+  const firm=returnFirmKey(receipt);
+  let next=adjustBalance(store,"customers",text(receipt.customer),num(receipt.amount),firm);
+  next={...next,"sales-invoices":(next["sales-invoices"]??[]).map(b=>{
+    const take=returnFirmKey(b)===firm?allocations.find(a=>a.invoiceId===b.id)?.amount??0:0;if(!take)return b;
+    const paid=roundMoney(Math.max(0,num(b.paid)-take)),total=Math.max(0,totalsOf(b).total-num(b.returnedAmount));
+    return withHistory({...b,paid,status:paid>=total?"Paid":paid>0?"Partial":"Credit"},`Receipt ${text(receipt.no)} reversed`,personOf(store));
+  }),receipts:(next.receipts??[]).filter(r=>r.id!==id),"receipt-reversals":[{...receipt,reversedAt:stamp(),reversedBy:personOf(store),status:"Reversed"},...(next["receipt-reversals"]??[])]};
+  return next;
+}
 
 /** Everything typed on the season settlement form. */
 export interface SettlementInput {
@@ -209,7 +236,7 @@ export interface SettlementInput {
 export function applySeasonSettlement(current:Store,input:SettlementInput):Store {
       const name = input.customer,firm=text(input.firmId)||"main";
       const dueBefore = num((current.customers ?? []).find((row) => row.name === name && returnFirmKey(row)===firm)?.balance);
-      if(dueBefore<=0 || !Number.isFinite(input.interest)||input.interest<0||!Number.isFinite(input.received)||input.received<0||!Number.isFinite(input.discount)||input.discount<0)return current;
+      if((current.settlements??[]).some(r=>r.no===input.no&&returnFirmKey(r)===firm)||dueBefore<=0 || !Number.isFinite(input.interest)||input.interest<0||!Number.isFinite(input.received)||input.received<0||!Number.isFinite(input.discount)||input.discount<0)return current;
       const owed = dueBefore + input.interest;
       const received = Math.min(owed, input.received);
       const discount = Math.min(owed - received, input.discount);
@@ -217,20 +244,28 @@ export function applySeasonSettlement(current:Store,input:SettlementInput):Store
       const writtenOff = input.writeOff ? remaining : 0;
       const carried = remaining - writtenOff;
 
+      const priorCustomer=(current.customers??[]).find(c=>c.name===name&&returnFirmKey(c)===firm)!;
+      const receiptId=received>0?uid():"";
       let next = adjustBalance(current, "customers", name, input.interest - received - discount - writtenOff,firm);
       if (received > 0) {
         const receipts = next.receipts ?? [];
         next = {
           ...next,
           receipts: [
-            { id: uid(), firmId:firm, no: nextNumber(receipts.filter(r=>returnFirmKey(r)===firm), "no", "RC"), date: input.date, customer: name, amount: received, mode: input.mode, reference: "", againstInvoice: "", notes: `Season settlement ${input.no}, ${input.season}` },
+            { id: receiptId, firmId:firm, no: nextNumber([...receipts,...(next["receipt-reversals"]??[])].filter(r=>returnFirmKey(r)===firm),"no","RC"), date: input.date, customer: name, amount: received, mode: input.mode, reference: "", againstInvoice: "", notes: `Season settlement ${input.no}, ${input.season}` },
             ...receipts,
           ],
         };
         next = allocate(next, name, received, "Payment received",firm);
+        next=recordReceiptPosting(current,next,(next.receipts??[]).find(r=>r.id===receiptId)!);
       }
       if (discount > 0) next = allocate(next, name, discount, "Discount allowed",firm);
       if (writtenOff > 0) next = allocate(next, name, writtenOff, "Written off",firm);
+      const postedAllocations:SettlementAllocation[]=(next["sales-invoices"]??[]).filter(r=>r.customer===name&&returnFirmKey(r)===firm).flatMap(r=>{
+        const prior=(current["sales-invoices"]??[]).find(b=>b.id===r.id&&returnFirmKey(b)===firm);
+        const cash=roundMoney(invoiceCashReceived(r)-(prior?invoiceCashReceived(prior):0)),disc=roundMoney(num(r.settlementDiscount)-num(prior?.settlementDiscount)),writeOff=roundMoney(num(r.settlementWriteOff)-num(prior?.settlementWriteOff));
+        return cash||disc||writeOff?[{invoiceId:r.id,cash,discount:disc,writeOff}]:[];
+      });
       const settled: Row = { id: uid(), firmId:firm, no: input.no, date: input.date, customer: name, amount: received, mode: input.mode, notes: `Season ${input.season}` };
       return queueWhatsApp({
         ...next,
@@ -240,11 +275,32 @@ export function applySeasonSettlement(current:Store,input:SettlementInput):Store
             : row,
         ),
         settlements: [
-          { id: uid(), firmId:firm, no: input.no, date: input.date, season: input.season, customer: name, dueBefore, interest: input.interest, received, mode: input.mode, discount, writtenOff, carried, promiseDate: carried > 0 ? input.promiseDate : "", notes: input.notes },
+          { id: uid(), firmId:firm, no: input.no, date: input.date, season: input.season, customer: name, receiptId,postedAllocations,priorPromiseDate:text(priorCustomer.promiseDate),priorLastSettled:text(priorCustomer.lastSettled),dueBefore, interest: input.interest, received, mode: input.mode, discount, writtenOff, carried, promiseDate: carried > 0 ? input.promiseDate : "", notes: input.notes },
           ...(next.settlements ?? []),
         ],
       }, "settlements", "Season settlement", settled);
 
+}
+
+export function reversePostedSettlement(store:Store,id:string):Store{
+  const row=(store.settlements??[]).find(r=>r.id===id);
+  if(!row||settlementReversalProblem(store,row))return store;
+  const firm=returnFirmKey(row);
+  const allocations=row.postedAllocations as SettlementAllocation[];
+  let next=adjustBalance(store,"customers",text(row.customer),num(row.received)+num(row.discount)+num(row.writtenOff)-num(row.interest),firm);
+  const receipt=(next.receipts??[]).find(r=>r.id===row.receiptId&&returnFirmKey(r)===firm);
+  return {...next,
+    customers:(next.customers??[]).map(c=>c.name===row.customer&&returnFirmKey(c)===firm?withHistory({...c,promiseDate:row.priorPromiseDate,lastSettled:row.priorLastSettled},`Settlement ${text(row.no)} reversed`,personOf(store)):c),
+    "sales-invoices":(next["sales-invoices"]??[]).map(b=>{
+      const a=returnFirmKey(b)===firm?allocations.find(r=>r.invoiceId===b.id):undefined;
+      if(!a)return b;const paid=roundMoney(num(b.paid)-a.cash-a.discount-a.writeOff),total=Math.max(0,totalsOf(b).total-num(b.returnedAmount));
+      return withHistory({...b,paid,settlementDiscount:roundMoney(num(b.settlementDiscount)-a.discount),settlementWriteOff:roundMoney(num(b.settlementWriteOff)-a.writeOff),status:paid>=total?"Paid":paid>0?"Partial":"Credit"},`Settlement ${text(row.no)} reversed`,personOf(store));
+    }),
+    receipts:(next.receipts??[]).filter(r=>r.id!==receipt?.id),
+    "receipt-reversals":receipt?[{...receipt,status:"Reversed",reversedAt:stamp(),reversedBy:personOf(store)},...(next["receipt-reversals"]??[])]:next["receipt-reversals"]??[],
+    settlements:(next.settlements??[]).filter(r=>r.id!==id),
+    "settlement-reversals":[{...row,status:"Reversed",reversedAt:stamp(),reversedBy:personOf(store)},...(next["settlement-reversals"]??[])]
+  };
 }
 
 /**
@@ -263,8 +319,12 @@ export const applyEffects = (input: Store, moduleId: string, row: Row): Store =>
         store = adjustStock(store, line.product, -num(line.qty), firm);
         store = adjustBatch(store, line.product, line.batch, -num(line.qty), firm);
       });
-      const paid = Math.min(num(row.paid), total);
-      store = adjustBalance(store, "customers", text(row.customer), total - paid, firm);
+      const paid = Math.max(0,Math.min(row.cashAtBilling===undefined?num(row.paid):num(row.cashAtBilling),total));
+      const previous=num((store.customers??[]).find(c=>c.name===row.customer&&returnFirmKey(c)===firm)?.balance);
+      const advanceApplied=row.customer==="Walk-in customer"?0:usableAdvance(previous,total,paid);
+      const settled=roundMoney(paid+advanceApplied);
+      store=adjustBalance(store,"customers",text(row.customer),total-paid,firm);
+      store={...store,"sales-invoices":(store["sales-invoices"]??[]).map(b=>b.id===row.id&&returnFirmKey(b)===firm?{...b,paid:settled,advanceApplied,cashAtBilling:paid,accountingVersion:1,previousBalance:previous,status:settled>=total?"Paid":settled>0?"Partial":"Credit"}:b)};
       if (paid > 0) {
         const receipts = store.receipts ?? [];
         store = {
@@ -272,7 +332,8 @@ export const applyEffects = (input: Store, moduleId: string, row: Row): Store =>
           receipts: [
             {
               id: uid(), firmId:firm,
-              no: nextNumber(receipts.filter(r=>returnFirmKey(r)===firm), "no", "RC"),
+              no: nextNumber([...receipts,...(store["receipt-reversals"]??[])].filter(r=>returnFirmKey(r)===firm), "no", "RC"),
+              postedAllocations:[{invoiceId:row.id,no:text(row.no),amount:paid}],unappliedAdvance:0,ledgerAllocation:[{no:text(row.no),amount:paid}],
               date: text(row.date) || todayIso(),
               customer: row.customer,
               amount: paid,
@@ -347,13 +408,17 @@ export const applyEffects = (input: Store, moduleId: string, row: Row): Store =>
       store = adjustStock(store, text(row.product), delta, firm);
       return adjustBatch(store, text(row.product), text(row.batch), delta, firm);
     }
-    case "receipts":
-      store = adjustBalance(store, "customers", text(row.customer), -num(row.amount), firm);
-      // Money against one invoice settles that invoice; money "on account" clears the oldest bills first.
-      if(row.againstInvoice && row.excessOnAccount===true){const invoice=(store["sales-invoices"]??[]).find(entry=>entry.no===row.againstInvoice&&entry.customer===row.customer&&returnFirmKey(entry)===firm&&entry.status!=="Cancelled");const apply=invoice?Math.min(num(row.amount),Math.max(0,totalsOf(invoice).total-num(invoice.paid)-num(invoice.returnedAmount))):0;const first=apply>0?settleBill(store,"sales-invoices",row.againstInvoice,apply,"Payment received",firm,text(row.customer)):store;const extra=Math.max(0,Math.round((num(row.amount)-apply)*100)/100);return extra>0?allocate(first,text(row.customer),extra,"Payment received on account",firm):first;}
-      return row.againstInvoice
-        ? settleBill(store, "sales-invoices", row.againstInvoice, num(row.amount), "Payment received", firm,text(row.customer))
-        : allocate(store, text(row.customer), num(row.amount), "Payment received", firm);
+    case "receipts": {
+      const before=store;
+      store=adjustBalance(store,"customers",text(row.customer),-num(row.amount),firm);
+      if(row.againstInvoice){
+        const invoice=(store["sales-invoices"]??[]).find(r=>r.no===row.againstInvoice&&r.customer===row.customer&&returnFirmKey(r)===firm&&r.status!=="Cancelled");
+        const applied=invoice?Math.min(num(row.amount),Math.max(0,totalsOf(invoice).total-num(invoice.paid)-num(invoice.returnedAmount))):0;
+        if(applied>0)store=settleBill(store,"sales-invoices",row.againstInvoice,applied,"Payment received",firm,text(row.customer));
+        if(row.excessOnAccount===true&&num(row.amount)>applied)store=allocate(store,text(row.customer),roundMoney(num(row.amount)-applied),"Payment received on account",firm);
+      }else store=allocate(store,text(row.customer),num(row.amount),"Payment received",firm);
+      return recordReceiptPosting(before,store,row);
+    }
     case "cash-advances":
       // Cash lent to a customer is owed back, so it is added to their due.
       return adjustBalance(store, "customers", text(row.customer), num(row.amount), firm);
@@ -467,14 +532,14 @@ export function replaceSalesReturn(input:Store,row:Row):Store{
 const hasLinkedReturns=(store:Store,row:Row)=>num(row.returnedAmount)>0 || linkedReturns(store,row).length>0;
 
 /** Undoes a sale: goods go back on the shelf and the unpaid part leaves the customer's due. */
-const reverseSale = (input: Store, row: Row): Store => {
+const reverseSale = (input: Store, row: Row, cancelled=false): Store => {
   let store = input;
   const firm=returnFirmKey(row);
   linesOf(row).forEach((line) => {
     store = adjustStock(store, line.product, num(line.qty), firm);
     store = adjustBatch(store, line.product, line.batch, num(line.qty), firm);
   });
-  return adjustBalance(store, "customers", text(row.customer), -Math.max(0, totalsOf(row).total - num(row.paid) - num(row.returnedAmount)),firm);
+  return adjustBalance(store, "customers", text(row.customer), -Math.max(0, totalsOf(row).total - (cancelled&&row.accountingVersion===1?num(row.settlementDiscount)+num(row.settlementWriteOff):num(row.paid)) - num(row.returnedAmount)),firm);
 };
 
 /** Replace only one firm’s local drafts or records; preserve all the other firms. */
@@ -543,6 +608,12 @@ export function useAgriStore(): AgriStore {
     ]);
     setStore((current) => {
       if(moduleId==="firms")return createLocalFirm(current,input);
+      if(moduleId==="receipts"){
+        const firm=returnFirmKey(row);
+        if(receiptPostingProblem(current,row)||!(current.customers??[]).some(c=>c.name===row.customer&&returnFirmKey(c)===firm))return current;
+        const used=[...(current.receipts??[]),...(current["receipt-reversals"]??[])].filter(r=>returnFirmKey(r)===firm);
+        if(used.some(r=>r.no===row.no))row.no=nextNumber(used,"no","RC");
+      }
       if(moduleId==="sales-returns"){
         const plan=prepareSalesReturn(current,row,{isNew:true});
         if(!plan.row || Object.keys(plan.errors).length)return current;
@@ -566,6 +637,8 @@ export function useAgriStore(): AgriStore {
       if (moduleId === "sales-invoices") {
         const firm=returnFirmKey(before);
         if(returnFirmKey(row)!==firm)return current;
+        if((num(before.advanceApplied)>0||num(before.settlementDiscount)+num(before.settlementWriteOff)>0)&&(text(before.customer)!==text(row.customer)||totalsOf(before).total!==totalsOf(row).total))return current;
+        Object.assign(row,{advanceApplied:before.advanceApplied,settlementDiscount:before.settlementDiscount,settlementWriteOff:before.settlementWriteOff,cashAtBilling:before.cashAtBilling,accountingVersion:before.accountingVersion});
         // A linked credit note uses the original quantities, rates and customer.
         // Editing identity or financial items would invalidate that source.
         if(hasLinkedReturns(current,before) && (
@@ -615,10 +688,11 @@ export function useAgriStore(): AgriStore {
       const target = (current[moduleId] ?? []).find((row) => row.id === id);
       let next = current;
       // Deleting a live invoice must not leave its stock and due behind.
-      if(target && moduleId==="sales-invoices" && hasLinkedReturns(current,target))return current;
-      if(target&&moduleId==="receipts")return current;
+      if(target && moduleId==="sales-invoices" && (hasLinkedReturns(current,target)||num(target.settlementDiscount)+num(target.settlementWriteOff)>0))return current;
+      if(target&&moduleId==="receipts")return reversePostedReceipt(current,id);
+      if(target&&moduleId==="settlements")return reversePostedSettlement(current,id);
       if(target&&moduleId==="cash-advances")next=adjustBalance(next,"customers",text(target.customer),-num(target.amount),returnFirmKey(target));
-      if (target && moduleId === "sales-invoices" && target.status !== "Cancelled") next = reverseSale(next, target);
+      if (target && moduleId === "sales-invoices" && target.status !== "Cancelled") next = reverseSale(next, target,true);
       if(target && moduleId==="sales-returns"){
         if(target.ledgerAmount===undefined || returnStockErrors(current,{},target)) return current;
         next=reverseReturn(next,target);
@@ -636,8 +710,8 @@ export function useAgriStore(): AgriStore {
   const cancelInvoice = useCallback((id: string) => {
     setStore((current) => {
       const target = (current["sales-invoices"] ?? []).find((row) => row.id === id);
-      if (!target || target.status === "Cancelled" || hasLinkedReturns(current,target)) return current;
-      const next = reverseSale(current, target);
+      if (!target || target.status === "Cancelled" || hasLinkedReturns(current,target)||num(target.settlementDiscount)+num(target.settlementWriteOff)>0) return current;
+      const next = reverseSale(current, target,true);
       return queueWhatsApp({
         ...next,
         "sales-invoices": (next["sales-invoices"] ?? []).map((row) =>
