@@ -1,7 +1,7 @@
 import { invoiceReturnPrefill } from "./invoice-grid-utils";
 import { Banknote, CalendarDays, ChevronDown, Clock3, CreditCard, Minus, ImagePlus, Landmark, NotebookText, Plus, Printer, Save, Search, Settings, Share2, Smartphone, Trash2, UserPlus, X, Bell, BookOpen, Box, Building2, FileText, FlaskConical, IdCard, Layers, LayoutGrid, MapPin, Package, PackagePlus, Palette, PauseCircle, Phone, BadgeCheck, ScanBarcode, Sprout, UserRound, Wheat } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { counterSeasonOptions, effectiveCounterSeason, nextCounterInvoiceNumber, farmerInitials, farmerPopupPlacement, farmerSearchMatches, productSearchMatches, invoiceSearchMatches } from "./sale-search";
+import { counterSeasonOptions, effectiveCounterSeason, nextCounterInvoiceNumber, farmerInitials, farmerPopupPlacement, farmerSearchMatches, productSearchMatches, invoiceSearchMatches, saleProductCategory } from "./sale-search";
 import { date, daysUntil, inWords, istTime, linesOf, live, maskAadhaar, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
 import { GST_RATES, PAY_MODES, UNITS } from "./modules";
 import { buildDoc } from "./print";
@@ -277,13 +277,21 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   };
 
   const find = (name: string) => products.find((p) => p.name === name);
-  const kindOf = (name: string) => {
-    const kind = text(find(name)?.category).trim().toLowerCase();
-    if (kind === "f" || kind === "fertilizer" || kind === "fertilizers" || kind === "fertiliser" || kind === "fertilisers") return "Fertilizer";
-    if (kind === "p" || kind === "pesticide" || kind === "pesticides") return "Pesticide";
-    if (kind === "s" || kind === "seed" || kind === "seeds") return "Seed";
-    return "Other";
-  };
+  const kindOf = (name: string) => saleProductCategory(find(name)?.category);
+  const categoryOptions = [
+    {key:"All", label:"All", icon:LayoutGrid},
+    {key:"Fertilizer", label:"Fertilizers", icon:Sprout},
+    {key:"Pesticide", label:"Pesticides", icon:FlaskConical},
+    {key:"Seed", label:"Seeds", icon:Wheat},
+    {key:"Other", label:"Others", icon:Box},
+  ];
+  const categoryCount=(key:string)=>key==="All"?products.length:products.filter(p=>saleProductCategory(p.category)===key).length;
+  const categoryCards=(popup:boolean)=>categoryOptions.map(({key,label,icon:Icon})=>(
+    <button type="button" key={key} role={popup?"tab":undefined} aria-selected={popup?category===key:undefined} aria-pressed={popup?undefined:category===key}
+      className={`ag-sale-category-card ${category===key?"ag-on":""}`} data-category={key.toLowerCase()} onClick={()=>{setCategory(key);if(!popup)setFinderOpen(true);}}>
+      <span className="ag-sale-card-icon"><Icon size={17}/></span><span className="ag-sale-card-label">{label}</span><b className="ag-sale-card-count">{categoryCount(key)}</b>
+    </button>
+  ));
   const batchesOf = (name: string) =>
     (store.batches ?? [])
       .filter((b) => b.product === name && num(b.qty) > 0 && daysUntil(b.expiryDate) >= 0)
@@ -293,7 +301,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     const needle = query.trim().toLowerCase();
     const batchIndex=new Map<string,unknown[]>();
     for(const b of store.batches??[]){const key=text(b.product);batchIndex.set(key,[...(batchIndex.get(key)??[]),b.batchNo,b.lotNo,b.expiryDate,b.mfgDate,b.rack]);}
-    return products.filter(p => (category === "All" || p.category === category || (category === "Other" && !["Fertilizer","Pesticide","Seed"].includes(text(p.category)))) && productSearchMatches(needle,p,batchIndex.get(text(p.name))));
+    return products.filter(p => (category === "All" || saleProductCategory(p.category) === category) && productSearchMatches(needle,p,batchIndex.get(text(p.name))));
   }, [products, query, category, store.batches]);
 
   const today = todayIso();
@@ -939,15 +947,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                   <input value={query} placeholder="Search product, company, batch or barcode…" aria-label="Search products" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && shown[0] && num(shown[0].stock) > 0) { add(text(shown[0].name)); setQuery(""); } if (event.key === "Escape") setFinderOpen(false); }} />
                   {query ? <button type="button" aria-label="Clear product search" onClick={() => setQuery("")}><X size={15} /></button>:<ScanBarcode size={18} className="ag-muse-scan-symbol"/>}
                 </label>
-                <div className="ag-tabs" role="tablist" aria-label="Filter products by category">
-                  {[["All","All"],["Fertilizer","Fertilizers"],["Pesticide","Pesticides"],["Seed","Seeds"],["Other","Others"]].map(([value,label]) => (
-                    <button type="button" key={value} role="tab" aria-selected={category === value} className={category === value ? "ag-on" : ""} onClick={() => setCategory(value)}>
-                      {!gInvoice&&(value==="All"?<LayoutGrid size={15}/>:value==="Fertilizer"?<Sprout size={15}/>:value==="Pesticide"?<FlaskConical size={15}/>:value==="Seed"?<Wheat size={15}/>:<Box size={15}/>)} {label} <em className="ag-bl-catcount">{value === "All" ? products.length : products.filter((x) => x.category === value || (value === "Other" && !["Fertilizer","Pesticide","Seed"].includes(text(x.category)))).length}</em>
-                    </button>
-                  ))}
-                  <button className="ag-link" onClick={() => setFinderOpen(false)}>
-                    Close
-                  </button>
+                <div className="ag-tabs ag-sale-category-cards" role="tablist" aria-label="Filter products by category">
+                  {categoryCards(true)}
                 </div>
                 {shown.length === 0 ? (
                   <Empty title="No product matches">Check the spelling, or add it under Stock, then Products.</Empty>
@@ -965,7 +966,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                         <span className="ag-sale-product-name"><span className={`ag-sale-category-icon ag-sale-category-${kind.toLowerCase()}`}>{kind==="Fertilizer"?<Sprout size={17}/>:kind==="Pesticide"?<FlaskConical size={17}/>:kind==="Seed"?<Wheat size={17}/>:<Box size={17}/>}</span><span className="ag-two"><b>{name}</b><small>{[text(product.packSize),kind].filter(Boolean).join(" · ")}</small></span></span>
                         <span className="ag-two ag-sale-picker-company"><b>{text(product.brand)||"—"}</b><small>{kind}</small></span>
                         <span className="ag-two ag-sale-picker-batch">{batches.length>1?<><b><Layers size={13}/> {batches.length} batches</b><small className={expiryDays<=60?"ag-tone-warn":""}>Exp from {batchText} · tap to choose</small></>:firstBatch?<><b>{text(firstBatch.batchNo)}</b><small className={expiryDays<=60?"ag-tone-warn":""}>Exp {batchText}</small></>:<><b>{hasBatchRecords?"No eligible batch":"Enter batch"}</b><small>{hasBatchRecords?"Expired / used":"In bill grid"}</small></>}</span>
-                        <small className={`ag-sale-stock-pill ${none?"ag-stock-none":available<=num(product.reorder)?"ag-stock-low":""}`}>{none?"Unavailable":`${available} in stock`}</small>
+                        <span className={`ag-sale-stock-pill ${none?"ag-stock-none":available<=num(product.reorder)?"ag-stock-low":"ag-stock-ok"}`} title={none?"No stock available to sell":available<=num(product.reorder)?"At or below reorder level":"Stock available"}>
+                          <strong className="ag-sale-stock-number">{none?0:available}</strong><span className="ag-sale-stock-caption">{none?"Unavailable":available<=num(product.reorder)?"Low stock":"In stock"}</span>
+                        </span>
                         <span className="ag-two ag-r ag-bl-rate-purchase"><b className="ag-num">{money(product.purchasePrice)}</b></span>
                         <span className="ag-two ag-r ag-bl-rate-sale"><b className="ag-num">{money(product.sellPrice)}</b>{inBillQty>0&&<small>{inBillQty} in draft</small>}</span>
                       </button></li>;
@@ -978,7 +981,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         </div>
 
         {/* ---------- The grid ---------- */}
-        {!gInvoice && <div className="ag-muse-categories">{[["All","All"],["Fertilizer","Fertilizers"],["Pesticide","Pesticides"],["Seed","Seeds"],["Other","Others"]].map(([key,label])=><button type="button" key={key} className={category===key?"ag-on":""} onClick={()=>{setCategory(key); setFinderOpen(true);}}>{key==="All"?<LayoutGrid size={15}/>:key==="Fertilizer"?<Sprout size={15}/>:key==="Pesticide"?<FlaskConical size={15}/>:key==="Seed"?<Wheat size={15}/>:<Box size={15}/>} {label} <b>{key==="All"?products.length:products.filter(p=>kindOf(text(p.name))===key).length}</b></button>)}</div>}
+        {!gInvoice && <div className="ag-muse-categories ag-sale-category-cards" aria-label="Product categories">{categoryCards(false)}</div>}
         <div className="ag-bl-plusbar">
           <span>Grid fields</span>
           <span className="ag-grow" />

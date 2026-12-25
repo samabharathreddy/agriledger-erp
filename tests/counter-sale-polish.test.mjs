@@ -25,3 +25,8 @@ test('farmer popover stays within the viewport',()=>{
   const p=farmerPopupPlacement(r,width,height);assert.ok(p.left>=12);assert.ok(p.left+p.width<=width-12);assert.ok(p.top>=12);assert.ok(p.top+p.maxHeight<=height-12);assert.ok(p.width<=405);assert.ok(p.maxHeight<=344);
  }
 });
+
+test('category aliases are consistent across picker counts and invoice numbering',async()=>{
+ const {saleProductCategory}=await import('../src/features/agri/sale-search.ts');
+ for(const [category,expected] of [['F','Fertilizer'],['fertilisers','Fertilizer'],[' P ','Pesticide'],['pesticides','Pesticide'],['S','Seed'],['seeds','Seed'],['Equipment','Other']])assert.equal(saleProductCategory(category),expected);
+});

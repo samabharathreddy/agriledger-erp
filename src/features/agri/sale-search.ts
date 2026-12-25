@@ -12,6 +12,14 @@ export function saleSearchMatches(query: string, values: unknown[]): boolean {
 export const farmerSearchMatches = (query: string, row: Row) => saleSearchMatches(query, [row.name, row.phone, row.mobile, row.village, row.mandal, row.taluka, row.district, row.state, row.type, row.crops, row.crop, row.gstin, row.code, row.customerCode]);
 export const productSearchMatches = (query: string, row: Row, additional: unknown[] = []) => saleSearchMatches(query, [row.name, row.brand, row.technical, row.npk, row.crop, row.hsn, row.barcode, row.category, row.code, ...additional]);
 export const invoiceSearchMatches = (query: string, row: Row) => saleSearchMatches(query, [row.no, row.customer, row.billTo, row.phone, row.date, row.saleType, row.status]);
+/** One category mapping for cards, filters, and invoice allocation. */
+export function saleProductCategory(value: unknown): "Fertilizer" | "Pesticide" | "Seed" | "Other" {
+  const kind = String(value ?? "").trim().toLowerCase();
+  if (["f", "fertilizer", "fertilizers", "fertiliser", "fertilisers"].includes(kind)) return "Fertilizer";
+  if (["p", "pesticide", "pesticides"].includes(kind)) return "Pesticide";
+  if (["s", "seed", "seeds"].includes(kind)) return "Seed";
+  return "Other";
+}
 export const farmerInitials = (name: string) => name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase() || 'F';
 
 export function counterSeasonBase(iso: string): string {
