@@ -621,3 +621,16 @@
 /* Validation is explained next to Save; clicking Save always gives feedback. */
 .ag-sb.ag-bl.ag-muse-sale .ag-muse-save .ag-sale-save-validation{display:flex;align-items:flex-start;gap:7px;margin:0;padding:8px;border:1px solid #eed5a5;border-radius:9px;background:#fff7e6;color:#88560e;font:750 12px/1.35 "Hanken Grotesk","Segoe UI",sans-serif;}
 .ag-sale-save-validation>span{display:grid;place-items:center;flex:none;width:17px;height:17px;border-radius:50%;background:#f6dfac;color:#80520f;font-weight:900}
+
+.ag-today-sales-link{border:1px solid #d0e5d9!important;background:#f0f8f3!important;border-radius:9px;padding:5px 8px!important;cursor:pointer;white-space:nowrap}
+.ag-today-sales-link:hover{background:#e2f2e8!important}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-date-warning>span{display:block;background:none;width:auto;height:auto;flex:1}
+.ag-sale-date-warning>button{flex:none;border:1px solid #e6ca89;background:#fff;border-radius:6px;color:#80520f;font-weight:850;padding:3px 6px;white-space:nowrap}
+
+/* Fit the farmer selection action fully inside its account card at every width. */
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats>div.ag-sale-stat-verify:has(button){padding:5px!important;min-width:0;overflow:hidden}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats .ag-sale-stat-verify>button{display:grid!important;grid-template-columns:minmax(0,27px) minmax(0,1fr);align-items:center;justify-content:center;gap:5px!important;width:100%;min-width:0!important;max-width:100%;height:100%;padding:4px!important;box-sizing:border-box;white-space:normal!important;text-align:left!important;overflow:hidden}
+.ag-sale-select-farmer-icon{display:grid;place-items:center;width:26px;height:26px;max-width:100%;border-radius:7px;background:#ffedbf;color:#98620d;flex:none;overflow:hidden}
+.ag-sale-select-farmer-icon svg{width:17px;height:17px;max-width:100%;flex:none;margin:0!important;position:static!important}
+.ag-sale-select-farmer-label{min-width:0;white-space:normal;overflow-wrap:normal;font-weight:850;line-height:1.2}
+@media(max-width:540px){.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-stats .ag-sale-stat-verify>button{grid-template-columns:22px minmax(0,1fr);gap:4px!important;padding:2px!important;}.ag-sale-select-farmer-icon{width:22px;height:22px;}}

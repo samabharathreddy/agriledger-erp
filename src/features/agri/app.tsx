@@ -1,9 +1,9 @@
-import { invoiceReturnPrefill, todayActiveInvoiceCount } from "./invoice-grid-utils";
+import { invoiceReturnPrefill, dailySalesSummary } from "./invoice-grid-utils";
 import { ArrowLeftRight, BadgeCheck, Banknote, BookOpenText, Building2, Calculator, ClipboardList, FileCheck, FileSpreadsheet, HandCoins, MessageCircle, PackageCheck, PackageMinus, PackagePlus, Percent, ReceiptIndianRupee, ReceiptText, SlidersHorizontal, Tags, Undo2, UserCog, Wallet, Ban, ChartColumn, Check, ChevronDown, Clock, Home, Info, Lock, MapPin, Menu, Package, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, Settings as SettingsIcon, ShoppingCart, Sprout, Store, Trash2, TriangleAlert, Truck, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { notificationKind,notificationDuration } from "./notifications";
-import { daysUntil, num, stampText, text, todayIso } from "./format";
+import { daysUntil, money, num, stampText, text, todayIso } from "./format";
 import { moduleById } from "./modules";
 import { PrintSheet } from "./print";
 import type { PrintDoc } from "./print";
@@ -307,10 +307,16 @@ export function AgriApp() {
   );
 
   const [activeFirmId,setActiveFirmId]=useState(()=>{try{return window.localStorage.getItem("agriledger-active-firm")||"main";}catch{return "main";}});
-  useEffect(()=>{const update=()=>{try{setActiveFirmId(window.localStorage.getItem("agriledger-active-firm")||"main");}catch{setActiveFirmId("main");}};window.addEventListener("agriledger-firm-changed",update);window.addEventListener("storage",update);return()=>{window.removeEventListener("agriledger-firm-changed",update);window.removeEventListener("storage",update);};},[]);
+  const selectFirm=useCallback((id:string)=>{
+    if(!id)return;
+    // Active firm is owned by this app instance, not rewritten by child screens or other tabs.
+    setActiveFirmId(id);setPrefill(undefined);setOpenNew(false);
+    try{window.localStorage.setItem("agriledger-active-firm",id);}catch{/* in-memory selection still works */}
+  },[]);
   useEffect(()=>{if(api.ready&&activeFirmId!=="main"&&!(api.store.firms??[]).some(f=>f.id===activeFirmId)){setActiveFirmId("main");try{window.localStorage.setItem("agriledger-active-firm","main");}catch{}}},[api.ready,api.store.firms,activeFirmId]);
   const [todayKey,setTodayKey]=useState(todayIso);
   useEffect(()=>{const id=window.setInterval(()=>setTodayKey(todayIso()),30000);return()=>window.clearInterval(id);},[]);
+  const todaySales=useMemo(()=>dailySalesSummary(api.store["sales-invoices"]??[],todayKey,activeFirmId),[api.store, todayKey, activeFirmId]);
   // Small counts beside menu items, so problems are visible from any screen.
   const badges = useMemo(() => {
     const mine=(r:Row)=>(text(r.firmId)||"main")===activeFirmId;
@@ -318,23 +324,23 @@ export function AgriApp() {
     const products = (api.store.products ?? []).filter(mine);
     const licences = (api.store.licences ?? []).filter(mine);
     return {
-      "sales-invoices":todayActiveInvoiceCount(api.store["sales-invoices"]??[],todayKey,activeFirmId),
+      "sales-invoices":todaySales.count,
       batches: batches.filter((b) => num(b.qty) > 0 && daysUntil(b.expiryDate) <= 30).length,
       stock: products.filter((p) => num(p.stock) <= num(p.reorder)).length,
       licences: licences.filter((l) => l.expiryDate && daysUntil(l.expiryDate) <= 60).length,
       estimates: (api.store.estimates ?? []).filter((e) => mine(e)&&e.status === "Open").length, dues:(api.store.customers??[]).filter(c=>mine(c)&&num(c.balance)>0).length, batches2:0,
     } as Record<string, number>;
-  }, [api.store,todayKey,activeFirmId]);
+  }, [api.store,todayKey,activeFirmId,todaySales.count]);
 
   const firmApi = useMemo(() => {
     const keep = new Set(["settings","users","firms"]);
     const store = Object.fromEntries(Object.entries(api.store).map(([k,v]) => [k, Array.isArray(v) && !keep.has(k) ? v.filter((r) => (text((r as Row).firmId) || "main") === activeFirmId) : v]));
-    return { ...api, store, firmId:activeFirmId, allFirmsStore:api.store,
+    return { ...api, store, firmId:activeFirmId, selectFirm, allFirmsStore:api.store,
       create: (m: string, row: Row) => api.create(m, keep.has(m) ? row : { ...row, firmId: text(row.firmId) || activeFirmId }),
       replace: (m:string,rows:Row[]) => api.replace(m,rows,keep.has(m)?undefined:activeFirmId),
       settleSeason: (input:SettlementInput) => api.settleSeason({...input,firmId:activeFirmId}),
     };
-  }, [api, activeFirmId, visit]);
+  }, [api, activeFirmId, visit, selectFirm]);
   const active = moduleById(activeId);
   const shop = (firmApi.store.shop ?? [])[0];
   const Custom = CUSTOM[active.id];
@@ -363,9 +369,9 @@ export function AgriApp() {
             <div className="ag-nav-group" key={group.label}>
               <h2>{group.label}</h2>
               {group.modules.filter(can).map((id) => { const module=moduleById(id); const Icon=NAV_ICONS[id]||module.icon; return (
-                  <button key={id} data-id={id} title={id==="sales-invoices"?`Counter Sales · ${badges[id]??0} sales today`:SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${id==="sales-invoices"?`, ${badges[id]??0} sales today`:badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
+                  <button key={id} data-id={id} title={id==="sales-invoices"?`Counter Sales · ${badges[id]??0} sales today · ${money(todaySales.amount)}`:SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${id==="sales-invoices"?`, ${badges[id]??0} sales today · ${money(todaySales.amount)}`:badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                     <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                    <span>{SIDE_LABELS[id] || module.title}</span>{id==="sales-invoices"?<em className="ag-sale-today-count" title="Today’s sales invoices">{badges[id]??0}</em>:badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
+                    <span>{SIDE_LABELS[id] || module.title}</span>{id==="sales-invoices"?<em className="ag-sale-today-count" title={`Today: ${todaySales.count} invoices · ${money(todaySales.amount)}`}>{badges[id]??0}</em>:badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                   </button>);})}
             </div>))}
           <button className="ag-all-modules" aria-label="All modules" aria-expanded={allOpen} onClick={()=>setAllOpen(v=>!v)}>
@@ -376,9 +382,9 @@ export function AgriApp() {
             <div className="ag-nav-group ag-nav-children" key={group.label}>
               <h2>{group.label}</h2>
               {group.modules.filter(can).map((id)=>{const module=moduleById(id);const Icon=NAV_ICONS[id]||module.icon;return(
-                <button key={id} data-id={id} title={id==="sales-invoices"?`Counter Sales · ${badges[id]??0} sales today`:SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${id==="sales-invoices"?`, ${badges[id]??0} sales today`:badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
+                <button key={id} data-id={id} title={id==="sales-invoices"?`Counter Sales · ${badges[id]??0} sales today · ${money(todaySales.amount)}`:SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${id==="sales-invoices"?`, ${badges[id]??0} sales today · ${money(todaySales.amount)}`:badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                   <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                  <span>{SIDE_LABELS[id]||module.title}</span>{id==="sales-invoices"?<em className="ag-sale-today-count" title="Today’s sales invoices">{badges[id]??0}</em>:badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
+                  <span>{SIDE_LABELS[id]||module.title}</span>{id==="sales-invoices"?<em className="ag-sale-today-count" title={`Today: ${todaySales.count} invoices · ${money(todaySales.amount)}`}>{badges[id]??0}</em>:badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                 </button>);})}
             </div>))}
         </nav>

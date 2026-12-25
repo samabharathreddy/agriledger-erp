@@ -85,7 +85,18 @@ export function invoiceCalendarPlacement(rect:{left:number;top:number;bottom:num
  return {left:left/scale,top:top/scale,maxHeight:height/scale,width:width/scale};
 }
 
-/** Today's completed sale invoices for the active firm; returns do not create extra sales. */
+/** Posted sales only: drafts and void invoices never inflate revenue. Deduplicate by ID. */
+export function postedSalesRows(rows:Row[]):Row[]{
+  const seen=new Set<string>();
+  return rows.filter(r=>{if(["Cancelled","Draft"].includes(text(r.status)))return false;const id=text(r.id);if(id&&seen.has(id))return false;if(id)seen.add(id);return true;});
+}
+/** One daily sales definition for the sidebar, sale header, invoice list and dashboard.
+ * Posted B2B sales are sales too; e-Invoice workspace drafts are a separate module.
+ */
+export function dailySalesSummary(rows:Row[],isoDay:string,firmId="main"){
+ const active=postedSalesRows(rows.filter(r=>text(r.date).slice(0,10)===isoDay&&(text(r.firmId)||"main")===firmId));
+ return {rows:active,count:active.length,amount:sum(active,r=>totalsOf(r).total),received:sum(active,r=>Math.min(num(r.paid),totalsOf(r).total)),due:sum(active,dueOf)};
+}
 export function todayActiveInvoiceCount(rows:Row[],isoDay:string,firmId="main"):number{
- return new Set(rows.filter(r=>text(r.date).slice(0,10)===isoDay&&(text(r.firmId)||"main")===firmId&&!["Cancelled","Draft"].includes(text(r.status))&&(!r.billKind||r.billKind==="sale")).map(r=>r.id)).size;
+ return dailySalesSummary(rows,isoDay,firmId).count;
 }

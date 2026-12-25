@@ -1,3 +1,4 @@
+import { dailySalesSummary } from "./invoice-grid-utils";
 import { ArrowDown, ArrowDownRight, ChartColumn, ChartPie, Check, List, LocateFixed, Sunset, TriangleAlert, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, GripVertical, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, PartyPopper, Plus, Printer, Search, ShoppingBag, Sprout, Store, ArrowUp, Sun, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
 import { SmallCalendar } from "./new-farmer";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -320,8 +321,9 @@ export function Dashboard({ api, go }: ScreenProps) {
   if (debtors.length) alerts.push({ tone: "warn", label: `${money(receivable)} due from ${debtors.length} customers`, to: "dues" });
 
   const shop=(store.shop??[])[0]??{};
-  const dayInvoices=invoices.filter(r=>r.date===viewDate);
-  const daySales=sum(dayInvoices,r=>totalsOf(r).total);
+  const daySummary=dailySalesSummary(store["sales-invoices"]??[],viewDate,api.firmId||"main");
+  const dayInvoices=daySummary.rows;
+  const daySales=daySummary.amount;
   const dayQty=dayInvoices.reduce((s,r)=>s+linesOf(r).reduce((a,l)=>a+num(l.qty),0),0);
   const dayReceipts=receipts.filter(r=>r.date===viewDate);
   const dayCollected=sum(dayReceipts,r=>num(r.amount));
@@ -544,8 +546,8 @@ export function Dashboard({ api, go }: ScreenProps) {
       </section>
 
       <div className="ag-dashd-kpis" data-widget="kpi" style={{display:widgetOn("kpi")?undefined:"none",order:orderOf("kpi")}} >
-        <button onClick={()=>go("sales-invoices")}>
-          <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><ShoppingBag size={18} /></span><small>TODAY COUNTER SALES</small></span><b>{money(daySales)}</b>
+        <button onClick={()=>go("sales-invoices",false,viewDate===today?{today:true}:{salesDay:viewDate})}>
+          <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><ShoppingBag size={18} /></span><small>{viewDate===today?"TODAY COUNTER SALES":"SELECTED DAY SALES"}</small></span><b>{money(daySales)}</b>
           <span className="ag-dashd-kpi-foot"><span>{dayInvoices.length} bills · avg {money(dayInvoices.length?daySales/dayInvoices.length:0)} / bill · {dayQty} qty</span><svg viewBox="0 0 72 28" aria-hidden="true"><polyline points={spark(last7Sales)} /></svg></span>
           <em>{daySales?"Counter active today":"No sales yet today"}</em>
         </button>

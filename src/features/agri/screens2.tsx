@@ -1,3 +1,4 @@
+import { dailySalesSummary, postedSalesRows } from "./invoice-grid-utils";
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, Palette, Ban, Contrast, Table2, Wheat, CloudRain, LayoutDashboard, CheckCheck, Split, Timer, CircleX, Filter, BookOpen, CheckCircle2, Trophy, Target, Users, Columns2, Rows3, History, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -244,9 +245,9 @@ export function SalesInvoices(props: PageProps) {
     return () => window.clearTimeout(timer);
   }, [editId]);
   const today = todayIso();
-  const [period, setPeriod] = useState(restore?.period??(props.prefill?.query ? "All time" : props.prefill?.today ? "Today" : "Season"));
+  const [period, setPeriod] = useState(restore?.period??(props.prefill?.query ? "All time" : props.prefill?.today ? "Today" : props.prefill?.salesDay ? "Custom" : "Season"));
   const [seasonKey, setSeasonKey] = useState<string | null>(() => { if(restore)return restore.seasonKey; if (props.prefill?.query) return null; const [yy, mm] = todayIso().split("-").map(Number); return mm >= 11 ? `rabi-${yy}` : mm >= 6 ? `kharif-${yy}` : mm >= 4 ? `summer-${yy}` : `rabi-${yy - 1}`; });
-  const [custom, setCustom] = useState<[string, string]>(restore?.custom??[addDays(today, -30), today]);
+  const [custom, setCustom] = useState<[string, string]>(restore?.custom??(props.prefill?.salesDay?[text(props.prefill.salesDay),text(props.prefill.salesDay)]:[addDays(today, -30), today]));
   const [payMode, setPayMode] = useState(restore?.payMode??"All");
   const [saleType, setSaleType] = useState(restore?.saleType??"All"); const [status,setStatus]=useState(restore?.status??"All");
   const [ageBucket,setAgeBucket]=useState<number|null>(restore?.ageBucket??null);
@@ -261,6 +262,7 @@ export function SalesInvoices(props: PageProps) {
   // Crop seasons replace FY: Kharif Jun–Oct, Rabi Nov–Mar, Summer Apr–May
   // (same ranges as seasonOf in format.ts). Current season first, then previous.
   const all = api.store["sales-invoices"] ?? [];
+  const todaySales=dailySalesSummary(all,today,api.firmId||"main");
   const datedInvoices = all.map(r => text(r.date).slice(0, 10)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d));
   const y = Number(today.slice(0,4));
   const earliestYear = Math.min(y - 3, ...datedInvoices.map(d => Number(d.slice(0,4))));
@@ -284,15 +286,15 @@ export function SalesInvoices(props: PageProps) {
   const customerOfEarly = (row: Row) => (api.store.customers ?? []).find((c) => c.name === row.customer);
   const filter = useCallback(
     (row: Row) =>
-      text(row.date) >= from && text(row.date) <= to && (payMode === "All" || (payMode === "Credit" ? dueOf(row) > 0 : payMode === "Split" ? isSplitPayment(row.payMode) : row.payMode === payMode)) && (saleType === "All" || row.saleType === saleType) && (villageFilter === "All" || (villageFilter === "__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village) === villageFilter)) && matchesInvoiceStatus(row,status,api.store) && matchesAge(row),
+      text(row.date).slice(0,10) >= from && text(row.date).slice(0,10) <= to && (payMode === "All" || (payMode === "Credit" ? dueOf(row) > 0 : payMode === "Split" ? isSplitPayment(row.payMode) : row.payMode === payMode)) && (saleType === "All" || row.saleType === saleType) && (villageFilter === "All" || (villageFilter === "__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village) === villageFilter)) && matchesInvoiceStatus(row,status,api.store) && matchesAge(row),
     [from, to, payMode, saleType, villageFilter, status, ageBucket, today, api.store],
   );
 
-  const modeBase = all.filter((row)=>text(row.date)>=from && text(row.date)<=to && (saleType==="All"||row.saleType===saleType) && (villageFilter==="All" || (villageFilter==="__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village)===villageFilter)));
+  const modeBase = all.filter((row)=>text(row.date).slice(0,10)>=from && text(row.date).slice(0,10)<=to && (saleType==="All"||row.saleType===saleType) && (villageFilter==="All" || (villageFilter==="__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village)===villageFilter)));
   const matchesMode = matchesInvoiceMode;
   const rowsBase = modeBase.filter(row=>matchesMode(row,payMode));
   const agedRows=rowsBase.filter(matchesAge);
-  const rows = live(agedRows.filter(row=>matchesInvoiceStatus(row,status,api.store)));
+  const rows = postedSalesRows(agedRows.filter(row=>matchesInvoiceStatus(row,status,api.store)));
   const statusCount = (value:string) => countInvoiceStatus(agedRows,value,api.store);
   const total = sum(rows, (r) => totalsOf(r).total);
   const received = sum(rows, (r) => Math.min(num(r.paid), totalsOf(r).total));
@@ -785,6 +787,7 @@ export function SalesInvoices(props: PageProps) {
           <div className="ag-sales-head-main">
             <h1>Sales <span>Invoices</span></h1>
             <p>Home <i /> Sales <i /> Invoices</p>
+            <button type="button" className="ag-invoice-today-summary" onClick={()=>go("sales-invoices",false,{today:true})}><CalendarDays size={15}/><strong>Today's sales</strong><span>{todaySales.count} invoices</span><b>{money(todaySales.amount)}</b></button>
           </div>
         </div>
         <div className="ag-d4-actions">
@@ -1007,7 +1010,8 @@ export function Customers(props: PageProps) {
   const [trendFrom, setTrendFrom] = useState("");
   const [trendTo, setTrendTo] = useState("");
   const [trendView, setTrendView] = useState<"line"|"bars"|"lollipop"|"donut">("line");
-  const [firmId, setFirmId] = useState(() => { try { return window.localStorage.getItem("agriledger-active-firm") || "main"; } catch { return "main"; } });
+  const firmId=api.firmId||"main";
+  const setFirmId=(id:string)=>api.selectFirm?.(id);
   const [firmMenu, setFirmMenu] = useState(false);
   const [newFirmName, setNewFirmName] = useState("");
   const [villageMore, setVillageMore] = useState(false);
@@ -1035,7 +1039,6 @@ export function Customers(props: PageProps) {
   const [ledgerView, setLedgerView] = useState<"grid"|"list">(() => { try { return window.localStorage.getItem("agriledger-ledger-view") === "list" ? "list" : "grid"; } catch { return "grid"; } });
   const [showRangeCal, setShowRangeCal] = useState(false);
   const [farmerForm, setFarmerForm] = useState<""|"new"|string>("");
-  useEffect(() => { try { window.localStorage.setItem("agriledger-active-firm", firmId);window.dispatchEvent(new Event("agriledger-firm-changed")); } catch { /* private mode */ } }, [firmId]);
   useEffect(() => { try { window.localStorage.setItem("agriledger-ledger-view", ledgerView); } catch { /* private mode */ } }, [ledgerView]);
   useEffect(() => { try { window.localStorage.setItem("agriledger-farmer-ledger-design", ledgerDesign); } catch { /* private mode */ } }, [ledgerDesign]);
   // The edit request is used once; clearing it stops the form reopening later.

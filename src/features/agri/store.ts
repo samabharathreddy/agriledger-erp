@@ -445,6 +445,8 @@ export interface AgriStore {
   replace: (moduleId: string, rows: Row[], firmId?:string) => void;
   /** Present on a firm-scoped UI API. */
   firmId?:string;
+  /** Switch local billing workspace without another screen remount choosing the firm. */
+  selectFirm?: (id:string)=>void;
   /** All firms in this local owner workspace, for the firm switcher summary only. */
   allFirmsStore?:Store;
   /** Season-end settlement: interest, money received, discount, and what happens to the rest. */

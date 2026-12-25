@@ -51,7 +51,7 @@ test("GSTIN autofill uses exact same-firm saved profile and never invents extern
  assert.equal(gLookupSavedGstin(st,"INVALID","buyer",sale).kind,"invalid");
 });
 test("counter sales badge counts today's active sale invoices only for the selected firm",async()=>{
- const {todayActiveInvoiceCount}=await import("../src/features/agri/invoice-grid-utils.ts");const day="2026-12-25";const rows=[{...sale,id:"1",date:day},{...sale,id:"2",date:day,returnedAmount:500},{...sale,id:"2",date:day},{...sale,id:"3",date:day,status:"Cancelled"},{...sale,id:"4",date:day,status:"Draft"},{...sale,id:"5",date:day,billKind:"g-invoice"},{...sale,id:"6",date:"2026-12-24"},{...sale,id:"7",date:day,firmId:"other"}];assert.equal(todayActiveInvoiceCount(rows,day),2);assert.equal(todayActiveInvoiceCount(rows,day,"other"),1);assert.equal(todayActiveInvoiceCount(rows,"2026-12-26"),0);
+ const {todayActiveInvoiceCount}=await import("../src/features/agri/invoice-grid-utils.ts");const day="2026-12-25";const rows=[{...sale,id:"1",date:day},{...sale,id:"2",date:day,returnedAmount:500},{...sale,id:"2",date:day},{...sale,id:"3",date:day,status:"Cancelled"},{...sale,id:"4",date:day,status:"Draft"},{...sale,id:"5",date:day,billKind:"g-invoice"},{...sale,id:"6",date:"2026-12-24"},{...sale,id:"7",date:day,firmId:"other"}];assert.equal(todayActiveInvoiceCount(rows,day),3);assert.equal(todayActiveInvoiceCount(rows,day,"other"),1);assert.equal(todayActiveInvoiceCount(rows,"2026-12-26"),0);
 });
 
 test("quantity and batch-limit notifications use warning styling",()=>{
@@ -63,3 +63,5 @@ test("quantity and batch-limit notifications use warning styling",()=>{
 });
 
 test("save validation alerts are warning notifications",()=>{for(const message of ["Tick the restricted product check before saving.","Expired stock cannot be sold.","The farmer will cross the credit limit."])assert.equal(notificationKind(message),"warning");});
+
+test("daily totals share one posted-sales definition with amount, split invoices and firm isolation",async()=>{const {dailySalesSummary}=await import("../src/features/agri/invoice-grid-utils.ts");const day="2026-12-26",base={...sale,date:day,status:"Paid"};const a={...base,id:"a"},b={...base,id:"b",billKind:"g-invoice"},draft={...base,id:"c",status:"Draft"},cancel={...base,id:"d",status:"Cancelled"},other={...base,id:"e",firmId:"other"};const result=dailySalesSummary([a,a,b,draft,cancel,other],day);assert.equal(result.count,2);assert.equal(result.amount,totalsOf(a).total+totalsOf(b).total);assert.equal(dailySalesSummary([a,other],day,"other").count,1);});
