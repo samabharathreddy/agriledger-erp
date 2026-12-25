@@ -1,6 +1,7 @@
 import { invoiceReturnPrefill } from "./invoice-grid-utils";
-import { Banknote, CalendarDays, ChevronDown, Clock3, CreditCard, Minus, ImagePlus, Landmark, NotebookText, Plus, Printer, Save, Search, Settings, Share2, Smartphone, Trash2, UserPlus, X, Bell, BookOpen, Box, Building2, FileText, FlaskConical, IdCard, Layers, LayoutGrid, MapPin, Package, PackagePlus, Palette, PauseCircle, Phone, ScanBarcode, Sprout, UserRound, Wheat } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Banknote, CalendarDays, ChevronDown, Clock3, CreditCard, Minus, ImagePlus, Landmark, NotebookText, Plus, Printer, Save, Search, Settings, Share2, Smartphone, Trash2, UserPlus, X, Bell, BookOpen, Box, Building2, FileText, FlaskConical, IdCard, Layers, LayoutGrid, MapPin, Package, PackagePlus, Palette, PauseCircle, Phone, BadgeCheck, ScanBarcode, Sprout, UserRound, Wheat } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { counterSeasonOptions, effectiveCounterSeason, farmerInitials, farmerPopupPlacement, farmerSearchMatches, productSearchMatches, invoiceSearchMatches } from "./sale-search";
 import { date, daysUntil, inWords, istTime, linesOf, live, maskAadhaar, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
 import { GST_RATES, PAY_MODES, UNITS } from "./modules";
 import { buildDoc } from "./print";
@@ -36,6 +37,7 @@ interface Item {
 interface Bill {
   id: string;
   date: string;
+  seasonSeries?: string;
   customer: string;
   billTo: string;
   phone: string;
@@ -106,15 +108,6 @@ const OPEN = "open-bills";
 /** Category series F, P, S; combined invoices use FP, FS, PS or FPS.
  *  Existing single-category season series/counters are preserved. */
 const SERIES: Record<string, string> = { Fertilizer: "F", Pesticide: "P", Seed: "S" };
-const seasonBaseOf = (iso: string) => {
-  const d = new Date(`${iso}T00:00:00`);
-  const m = d.getMonth() + 1;
-  const y = d.getFullYear() % 100;
-  if (m >= 11) return `RAB-${y}-${y + 1}`;
-  if (m <= 3) return `RAB-${y - 1}-${y}`;
-  if (m >= 6 && m <= 10) return `KHA-${y}`;
-  return `SUM-${y}`;
-};
 const STATES = ["Telangana", "Andhra Pradesh", "Karnataka", "Maharashtra", "Tamil Nadu", "Chhattisgarh", "Odisha", "Other state"];
 const round2 = (value: number) => Math.round(value * 100) / 100;
 /** All five Kisan Sale Bill designs, kept as remembered themes. */
@@ -168,6 +161,14 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const savingBill = useRef("");
   const [farmerOpen, setFarmerOpen] = useState(false);
   const [farmerQuery, setFarmerQuery] = useState("");
+  const farmerTrigger = useRef<HTMLButtonElement>(null);
+  const [farmerPopupStyle, setFarmerPopupStyle] = useState<CSSProperties>({});
+  useEffect(() => {
+    if (!farmerOpen) return;
+    const place=()=>{const rect=farmerTrigger.current?.getBoundingClientRect();if(rect){const pos=farmerPopupPlacement(rect, window.innerWidth, window.innerHeight);setFarmerPopupStyle({...pos,"--sale-popup-height":`${pos.maxHeight}px`} as CSSProperties);}};
+    place(); window.addEventListener("resize",place); window.addEventListener("scroll",place,true);
+    return ()=>{window.removeEventListener("resize",place);window.removeEventListener("scroll",place,true);};
+  },[farmerOpen]);
   const [plusOpen, setPlusOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -234,7 +235,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     const editing = invoices.find(row=>row.id===text(prefill?.editInvoiceId)&&row.status!=="Cancelled"&&!num(row.returnedAmount));
     if (editing) {
       const existing=bills.find(entry=>entry.editingInvoiceId===editing.id);
-      if(existing){setActiveId(existing.id);return;}
+      if(existing){if(existing.held)write(bills.map(entry=>entry.id===existing.id?{...entry,held:false}:entry));setActiveId(existing.id);return;}
       const draft:Bill={...blank(text(editing.customer)||undefined),editingInvoiceId:editing.id,date:text(editing.date).slice(0,10)||todayIso(),time:text(editing.time)||istTime(),phone:text(editing.phone),billTo:text(editing.billTo),biller:text(editing.biller),copies:text(editing.copies)||"Original",saleType:text(editing.saleType)||"Retail",place:text(editing.placeOfSupply)||homeState,description:text(editing.notes),imageName:text(editing.billImageName),imageData:text(editing.billImage),gstEnabled:editing.gstEnabled!==false,discountKind:"₹",discountValue:num(editing.discount),freight:num(editing.freight),interest:editing.interestIncluded===true?num(editing.interest):0,interestKind:editing.interestIncluded===true?"₹":"NONE",roundOffOn:editing.roundOffOn!==false,payMode:text(editing.payMode)||"Cash",received:num(editing.paid),items:linesOf(editing).map(line=>({product:line.product,cases:num(line.cases)||"",batch:text(line.batch),lot:text(line.lot),exp:text(line.expiry),mfg:text(line.mfg),company:text(line.company),qty:num(line.qty),unit:text(line.unit)||"Piece",price:num(line.rate)*(1+(editing.gstEnabled===false?0:num(line.gst))/100),gst:num(line.gst)}))};
       write([...bills,draft]);setActiveId(draft.id);
     } else if (prefill?.billKind === "g-invoice") {
@@ -242,12 +243,12 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       const g = { ...blank(wanted || undefined), billKind: "g-invoice" as const, gstEnabled: true, saleType: "Wholesale", buyerGstin: text(prefill?.buyerGstin) };
       write([...bills, g]);
       setActiveId(g.id);
-    } else if (bills.length === 0 || bills.every(entry=>entry.editingInvoiceId)) {
+    } else if (bills.length === 0 || bills.every(entry=>entry.editingInvoiceId||entry.held)) {
       const first = blank(wanted || undefined);
       write([...bills,first]);
       setActiveId(first.id);
     } else if (wanted) {
-      const empty = bills.find((entry) => entry.items.length === 0);
+      const empty = bills.find((entry) => !entry.held && !entry.editingInvoiceId && entry.billKind!=="g-invoice" && entry.items.length === 0);
       if (empty) {
         write(bills.map((entry) => (entry.id === empty.id ? { ...entry, customer: wanted } : entry)));
         setActiveId(empty.id);
@@ -263,7 +264,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
 
   // New Sale always opens on the old Sale Bill screen. A G-Invoice tab kept
   // open in the background never becomes the default screen.
-  const bill = bills.find((entry) => entry.id === activeId) ?? bills.find((entry) => entry.billKind !== "g-invoice" && !entry.editingInvoiceId) ?? bills[0];
+  const bill = bills.find((entry) => entry.id === activeId && !entry.held) ?? bills.find((entry) => !entry.held && entry.billKind !== "g-invoice" && !entry.editingInvoiceId) ?? bills.find(entry=>!entry.held) ?? bills[0];
   const set = (change: Partial<Bill>) => {
     if (!bill) return;
     setError("");
@@ -328,6 +329,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const originalLines = editingRow ? linesOf(editingRow) : [];
   const party = customers.find((c) => c.name === bill.customer);
   const walkIn = bill.customer === "Walk-in customer";
+  const seasonSeries = effectiveCounterSeason(bill.date, bill.seasonSeries);
+  const farmerResults = customers.filter(c => text(c.name) !== "Walk-in customer" && farmerSearchMatches(farmerQuery,c));
+  const hasWalkIn = farmerSearchMatches(farmerQuery, {id:"walk-in",name:"Walk-in customer",type:"Counter sale, no ledger"});
+  const kycVerified = party?.kycVerified === true || text(party?.kycStatus) === "Verified";
+  const chooseFarmer=(name:string,phone:string)=>{set({customer:name,phone,billTo:""});setFarmerOpen(false);farmerTrigger.current?.focus();};
   const gInvoice = bill.billKind === "g-invoice";
   const gstEnabled = gInvoice || bill.gstEnabled !== false;
   const withTax = gstEnabled && bill.priceMode === "with";
@@ -355,9 +361,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const groups = items.length === 0 ? [] : editingRow ? [present[0]??"Fertilizer"] : split ? (present.length ? present : ["Fertilizer"]) : [present[0] ?? "Fertilizer"];
   // Counter floors: old INV bills already used these numbers, so F/P/S never restart at 1.
   const numbered: Row[] = [...invoices,
-    { id: "floor-f", no: `${seasonBaseOf(bill.date)}-F-0058` },
-    { id: "floor-p", no: `${seasonBaseOf(bill.date)}-P-0046` },
-    { id: "floor-s", no: `${seasonBaseOf(bill.date)}-S-0010` }];
+    { id: "floor-f", no: `${seasonSeries}-F-0058` },
+    { id: "floor-p", no: `${seasonSeries}-P-0046` },
+    { id: "floor-s", no: `${seasonSeries}-S-0010` }];
   const partsBase = groups.map((kind, groupIndex) => {
     const own = !split || editingRow
       ? items
@@ -369,7 +375,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     const letterCode = mixed ? present.map(category => SERIES[category]).join("") : SERIES[kind];
     // Compact mixed season identifiers keep tax invoice numbers within 16 characters.
     // e.g. RAB2627-FPS-0001. Each mixed series has its own consecutive counter.
-    const season = mixed ? seasonBaseOf(bill.date).replace(/-/g, "") : seasonBaseOf(bill.date);
+    const season = mixed ? seasonSeries.replace(/-/g, "") : seasonSeries;
     const series = `${season}-${letterCode}`;
     const seriesRows = mixed ? numbered.filter(row => text(row.no).trim().toUpperCase().startsWith(`${series}-`)) : numbered;
     const no = editingRow ? text(editingRow.no) : nextNumber(seriesRows, "no", series);
@@ -409,9 +415,10 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     const batch = (store.batches ?? []).find((b) => b.product === name && b.batchNo === batchNo);
     return batch ? { exp: text(batch.expiryDate), mfg: text(batch.mfgDate), lot: text(batch.lotNo) } : {};
   };
+  const finishProductAdd = () => { setFinderOpen(false); setQuery(""); searchRef.current?.blur(); };
   const addBatchRows = (name: string, picks: { batch: Row; qty: number }[]) => {
     const product = find(name);
-    if (!product) return;
+    if (!product || !picks.length) return;
     const next = [...items];
     picks.forEach(({ batch, qty }) => {
       const batchNo = text(batch.batchNo);
@@ -420,6 +427,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       else next.push({ product: name, cases: "", batch: batchNo, lot: "", exp: "", mfg: "", company: text(product.brand), qty, unit: text(product.unit) || "Piece", price: num(product.sellPrice), gst: num(product.gst), ...fromBatch(name, batchNo) });
     });
     set({ items: next });
+    finishProductAdd();
   };
   const add = (name: string) => {
     const product = find(name);
@@ -433,8 +441,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     }
     if (batches.length === 1) return addBatchRows(name, [{ batch: batches[0], qty: 1 }]);
     const index = items.findIndex((item) => item.product === name);
-    if (index >= 0) return set({ items: items.map((item, i) => (i === index ? { ...item, qty: num(item.qty) + 1 } : item)) });
-    set({ items: [...items, { product: name, cases: "", batch: "", lot: "", exp: "", mfg: "", company: text(product.brand), qty: 1, unit: text(product.unit) || "Piece", price: num(product.sellPrice), gst: num(product.gst) }] });
+    if (index >= 0) set({ items: items.map((item, i) => (i === index ? { ...item, qty: num(item.qty) + 1 } : item)) });
+    else set({ items: [...items, { product: name, cases: "", batch: "", lot: "", exp: "", mfg: "", company: text(product.brand), qty: 1, unit: text(product.unit) || "Piece", price: num(product.sellPrice), gst: num(product.gst) }] });
+    finishProductAdd();
   };
   const patch = (index: number, changeTo: Partial<Item>) => set({ items: items.map((item, i) => (i === index ? { ...item, ...changeTo } : item)) });
   const shownPrice = (item: Item) => round2(!gstEnabled || withTax ? num(item.price) : num(item.price) / (1 + num(item.gst) / 100));
@@ -447,17 +456,20 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     setError("");
     setQuery("");
   };
-  const holdBill = () => { const extra = blank(); write([...bills.map((e)=>e.id===bill.id?{...e,held:true}:e), extra]); setActiveId(extra.id); notify("Bill held — resume it from its tab above"); };
+  const holdBill = () => { const extra = blank(); write([...bills.map((e)=>e.id===bill.id?{...e,held:true}:e), extra]); setActiveId(extra.id); setError(""); setQuery(""); setHeldOpen(false); notify("Bill held. Resume it from Held bills above."); };
   /** Closes a tab. The last tab is emptied instead, so one bill is always open. */
   const closeBill = (id: string) => {
     const rest = bills.filter((entry) => entry.id !== id);
-    if (rest.length === 0) {
+    if (!rest.some(entry=>!entry.held)) {
       const fresh = blank();
-      write([fresh]);
+      write([...rest, fresh]);
       setActiveId(fresh.id);
     } else {
       write(rest);
-      if (id === bill.id) setActiveId(rest[Math.max(0, bills.findIndex((entry) => entry.id === id) - 1)].id);
+      if (id === bill.id) {
+        const nearby=rest.slice(0,Math.max(0,bills.findIndex(entry=>entry.id===id))).reverse().find(entry=>!entry.held);
+        setActiveId((nearby??rest.find(entry=>!entry.held)!).id);
+      }
     }
     setError("");
   };
@@ -556,9 +568,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     }
     // The saved bill leaves its tab. With other bills open you land on the next one.
     const rest = bills.filter((entry) => entry.id !== bill.id);
-    const next = rest.length ? rest : [blank()];
+    const next = rest.some(entry=>!entry.held) ? rest : [...rest, blank()];
     write(next);
-    setActiveId(next[0].id);
+    setActiveId(next.find(entry=>!entry.held)!.id);
     const lowAfter = items.map((item) => find(item.product)).filter((prod) => prod && num(prod.stock) - num(items.find((i) => i.product === prod.name)?.qty) <= num(prod.reorder)).map((prod) => text(prod?.name));
     notify((lowAfter.length ? `Low stock: ${lowAfter.join(", ")}. ` : "") + (
       rows.length === 1
@@ -583,13 +595,15 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const currentMode = splitPay ? "Split" : bill.payMode;
   const modes = [["Cash","At counter"],["UPI","GPay / PhonePe"],["Credit","Udhar Khata"],["Split","Cash+UPI+Credit"]] as const;
   const modeIcon = (mode: string) => mode === "Cash" ? <Banknote size={17}/> : mode === "UPI" ? <img className="ag-muse-upi" src={upiLogo} alt="UPI"/> : mode === "Credit" ? <BookOpen size={17} className="ag-muse-credit-symbol"/> : <Layers size={17}/>;
-  const previewNo = (letter: string) => nextNumber([...invoices, {id:"floor", no: `${seasonBaseOf(bill.date)}-${letter}-${letter === "F" ? "0058" : letter === "P" ? "0046" : "0010"}`}], "no", `${seasonBaseOf(bill.date)}-${letter}`).split("-").slice(-2).join("-");
+  const previewNo = (letter: string) => nextNumber([...invoices, {id:"floor", no: `${seasonSeries}-${letter}-${letter === "F" ? "0058" : letter === "P" ? "0046" : "0010"}`}], "no", `${seasonSeries}-${letter}`).split("-").slice(-2).join("-");
   const clockLabel = clock.toLocaleTimeString("en-IN", {timeZone:"Asia/Kolkata", hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:true});
   const totalQty = items.reduce((sum, i) => sum + num(i.qty), 0);
   const attachImage=(file?:File)=>{if(!file)return;if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type)||file.size>2*1024*1024){notify("Choose a PNG, JPEG, WebP or GIF image under 2 MB.");return;}const reader=new FileReader();reader.onload=()=>{if(typeof reader.result!=="string")return;const img=new Image();img.onload=()=>{const scale=Math.min(1,1100/Math.max(img.width,img.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const ctx=canvas.getContext("2d");if(!ctx)return;ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);set({imageName:file.name,imageData:canvas.toDataURL("image/jpeg",.78)});};img.onerror=()=>notify("Unable to decode the image");img.src=reader.result;};reader.onerror=()=>notify("Unable to read the image");reader.readAsDataURL(file);};
   const weightKg = items.reduce((sum,i)=>{const pack=text(find(i.product)?.packSize).match(/([\d.]+)\s*(kg|g)\b/i);return sum+(pack?num(pack[1])*num(i.qty)*(pack[2].toLowerCase()==="g"?.001:1):0)},0);
   const globalNeedle=globalQuery.trim().toLowerCase();
-  const searchMatch=(...values:unknown[])=>Boolean(globalNeedle)&&values.some(value=>text(value).toLowerCase().includes(globalNeedle));
+  const globalProducts=globalNeedle?products.filter(row=>productSearchMatches(globalNeedle,row)).slice(0,6):[];
+  const globalFarmers=globalNeedle?customers.filter(row=>farmerSearchMatches(globalNeedle,row)).slice(0,6):[];
+  const globalInvoices=globalNeedle?invoices.filter(row=>invoiceSearchMatches(globalNeedle,row)).slice(0,6):[];
   const gridExtras = ["cases","lot","expiry","mfg","unit","tax","category","code","description","hsn","stock","purchaseRate"].some(key => Boolean(extra[key as keyof typeof extra]));
   const blankCells = (number: number) => <><td className="ag-bl-no">{number}</td>{!gInvoice && !gridExtras ? <><td><button className="ag-muse-empty-input" type="button" onClick={()=>{setFinderOpen(true);searchRef.current?.focus()}}>Search item…</button></td><td><input placeholder="Company" disabled/></td><td>—</td><td><input placeholder="Batch" disabled/></td><td><span className="ag-muse-empty-qty">− &nbsp; 0 &nbsp; +</span></td><td><input value="0" disabled readOnly/></td><td><input value="0" disabled readOnly/></td><td></td><td></td></> : <td colSpan={20} className="ag-bl-empty"><button type="button" className="ag-muse-empty-input" onClick={()=>{setFinderOpen(true);searchRef.current?.focus()}}>Search item…</button></td>}</>;
   const seasonPrefix = parts.map((part) => part.no).join(", ") || "F/P/S by category";
@@ -612,8 +626,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 // Enter adds the first match, which is also what a barcode scanner sends.
                 if (event.key === "Enter" && shown[0] && num(shown[0].stock) > 0) {
                   add(text(shown[0].name));
-                  setQuery("");
-                  setFinderOpen(true); // stay open: next row is ready by default
+                  event.preventDefault();
                 }
                 if (event.key === "Escape") setFinderOpen(false);
               }}
@@ -639,10 +652,10 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             </button>
           </div>
         ))}
-        <button className="ag-bl-tab-new" onClick={newBill}>
+        <button type="button" className="ag-bl-tab-new ag-sale-new-action" onClick={newBill}>
           <Plus size={16} /> New bill {gInvoice && <kbd>F4</kbd>}
         </button>
-        {!gInvoice && <><button className="ag-bl-tab-new" onClick={holdBill}><PauseCircle size={15}/> Hold bill</button><div className="ag-muse-held"><button className="ag-bl-tab-new" onClick={() => setHeldOpen(!heldOpen)}><Clock3 size={15}/> Held bills ({bills.filter(e=>e.held).length}) <ChevronDown size={14}/></button>{heldOpen && <div className="ag-muse-held-menu">{bills.filter(e=>e.held).map(e=><button key={e.id} onClick={()=>{write(bills.map(x=>x.id===e.id?{...x,held:false}:x));setActiveId(e.id);setHeldOpen(false)}}>{e.customer} · {money(tabTotal(e))}</button>)}{!bills.some(e=>e.held) && <span>No held bills</span>}</div>}</div></>}
+        {!gInvoice && <><button type="button" className="ag-bl-tab-new ag-sale-hold-action" onClick={holdBill}><PauseCircle size={17}/> Hold bill</button><div className="ag-muse-held"><button type="button" className="ag-bl-tab-new ag-sale-held-action" aria-expanded={heldOpen} aria-haspopup="true" onClick={() => setHeldOpen(!heldOpen)}><Clock3 size={17}/> Held bills <span className="ag-sale-held-count">{bills.filter(e=>e.held).length}</span><ChevronDown size={14}/></button>{heldOpen && <div className="ag-muse-held-menu"><header><b>Held bills</b><small>{bills.filter(e=>e.held).length} unsaved drafts</small></header>{bills.filter(e=>e.held).map(e=><button type="button" className="ag-sale-resume" key={e.id} onClick={()=>{write(bills.map(x=>x.id===e.id?{...x,held:false}:x));setActiveId(e.id);setHeldOpen(false);setError("");setQuery("");}}><span><b>{e.billTo||e.customer}</b><small>{e.items.length} {e.items.length===1?"item":"items"} · {date(e.date)}</small></span><span><strong>{money(tabTotal(e))}</strong><small>Resume ›</small></span></button>)}{!bills.some(e=>e.held) && <p className="ag-sale-held-empty">No held bills yet. Hold a bill to resume it later.</p>}</div>}</div></>}
         </div>
         {gInvoice&&<span className="ag-grow" />}
         <div className={gInvoice?"ag-bl-top-legacy":"ag-muse-tab-right"}>
@@ -659,7 +672,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       {editingRow && <div className="ag-muse-edit-banner"><span className="ag-muse-icon blue"><NotebookText size={17}/></span><div><b>Editing invoice {text(editingRow.no)}</b><small>Same invoice number and existing payments stay. Every change is saved in View History.</small></div><button type="button" onClick={returnToInvoices}>‹ Sales Invoices</button></div>}
       <section className="ag-bl-sheet">
         {/* ---------- Exact fields from the current billing software ---------- */}
-        {!gInvoice && <div className="ag-muse-title"><span className="ag-muse-title-icon"><NotebookText size={23}/></span><div><small>Home › Sale Bill</small><h2>New Sale Bill <em>Create fertilizer bill for farmer</em></h2></div><div className="ag-muse-title-tools"><button type="button" onClick={()=>{setGlobalOpen(!globalOpen);setGlobalQuery("")}}><Search size={16}/> Search product, farmer, bill no… <kbd>Ctrl K</kbd></button>{globalOpen && <div className="ag-muse-global"><div><input autoFocus aria-label="Search product, farmer, bill number" placeholder="Search product, farmer, bill no…" value={globalQuery} onChange={e=>setGlobalQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Escape")setGlobalOpen(false)}}/><button type="button" aria-label="Close search" onClick={()=>setGlobalOpen(false)}><X size={16}/></button></div>{globalNeedle && <><h4>Products</h4>{products.filter(p=>searchMatch(p.name,p.brand,p.barcode)).slice(0,6).map(p=><button key={p.id} onClick={()=>{add(text(p.name));setGlobalOpen(false)}}>{text(p.name)}</button>)}<h4>Farmers</h4>{customers.filter(c=>searchMatch(c.name,c.phone,c.village)).slice(0,6).map(c=><button key={c.id} onClick={()=>{set({customer:text(c.name),phone:text(c.phone),billTo:""});setGlobalOpen(false)}}>{text(c.name)} · {text(c.village)}</button>)}<h4>Invoices</h4>{invoices.filter(i=>searchMatch(i.no,i.customer)).slice(0,6).map(i=><button key={i.id} onClick={()=>{setGlobalOpen(false);go("sales-invoices",false,{query:text(i.no)})}}>{text(i.no)} · {text(i.customer)}</button>)}</>}</div>}<button type="button" onClick={()=>go("sales-invoices",false,{today:true})} title="Today’s invoices"><Bell size={18}/></button><div className="ag-muse-clock"><CalendarDays size={18}/><span><b>{date(today)}</b><small>{clockLabel} IST</small></span></div></div></div>}
+        {!gInvoice && <div className="ag-muse-title"><span className="ag-muse-title-icon"><NotebookText size={23}/></span><div><small>Home › Sale Bill</small><h2>New Sale Bill <em>Create fertilizer bill for farmer</em></h2></div><div className="ag-muse-title-tools"><button type="button" onClick={()=>{setGlobalOpen(!globalOpen);setGlobalQuery("")}}><Search size={16}/> Search product, farmer, bill no… <kbd>Ctrl K</kbd></button>{globalOpen && <div className="ag-muse-global" role="dialog" aria-label="Global sale search"><div className="ag-sale-global-search"><Search size={17}/><input autoFocus aria-label="Search product, farmer, bill number" placeholder="Search products, farmers, invoices…" value={globalQuery} onChange={e=>setGlobalQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Escape")setGlobalOpen(false)}}/><button type="button" aria-label="Close search" onClick={()=>setGlobalOpen(false)}><X size={16}/></button></div>{!globalNeedle?<p className="ag-sale-search-hint">Search by name, phone, village, product code or invoice number.</p>:<>{globalProducts.length>0&&<><h4>PRODUCTS</h4>{globalProducts.map(p=><button type="button" key={p.id} onClick={()=>{add(text(p.name));setGlobalOpen(false)}}><Package size={15}/><span><b>{text(p.name)}</b><small>{[text(p.brand),text(p.category)].filter(Boolean).join(" · ")}</small></span></button>)}</>}{globalFarmers.length>0&&<><h4>FARMERS &amp; SHOPS</h4>{globalFarmers.map(c=><button type="button" key={c.id} onClick={()=>{set({customer:text(c.name),phone:text(c.phone),billTo:""});setGlobalOpen(false)}}><UserRound size={15}/><span><b>{text(c.name)}</b><small>{[text(c.village),text(c.phone)].filter(Boolean).join(" · ")}</small></span></button>)}</>}{globalInvoices.length>0&&<><h4>INVOICES</h4>{globalInvoices.map(i=><button type="button" key={i.id} onClick={()=>{setGlobalOpen(false);go("sales-invoices",false,{query:text(i.no)})}}><FileText size={15}/><span><b>{text(i.no)}</b><small>{text(i.customer)}</small></span></button>)}</>}{!(globalProducts.length||globalFarmers.length||globalInvoices.length)&&<p className="ag-sale-search-hint">No matching products, farmers or invoices.</p>}</>}</div>}<button type="button" onClick={()=>go("sales-invoices",false,{today:true})} title="Today’s invoices"><Bell size={18}/></button><div className="ag-muse-clock"><CalendarDays size={18}/><span><b>{date(today)}</b><small>{clockLabel} IST</small></span></div></div></div>}
         <div className="ag-bl-exact-top">
           {gInvoice ? (
             <div className="ag-bl-kindpick" aria-label="G-Invoice">
@@ -699,49 +712,46 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               <div className="ag-bl-farmer-pick">{!gInvoice && <label><UserRound size={13} className="ag-muse-label-ic blue"/>Farmer Name *</label>}
                 <button
                   type="button"
+                  ref={farmerTrigger}
                   aria-label={gInvoice ? "Select buyer shop" : "Select farmer"}
                   aria-haspopup="listbox"
                   aria-expanded={farmerOpen}
                   className="ag-bl-farmer-btn"
                   onClick={() => { setPlusOpen(false); setMoreOpen(false); setShareOpen(false); setFinderOpen(false); setFarmerOpen((open) => !open); setFarmerQuery(""); }}
                 >
-                  <span className={walkIn ? "ag-bl-farmer-placeholder" : ""}>{!gInvoice && <span className="ag-bl-farmer-avatar">{walkIn ? <UserRound size={15}/> : bill.customer.split(" ").map(w=>w[0]).slice(0,2).join("").toUpperCase()}</span>}<span><b>{walkIn ? (gInvoice ? "Select buyer shop *" : "Select farmer") : bill.customer}</b>{!gInvoice && <small>{walkIn ? "Dropdown only" : [text(party?.village),text(party?.phone)].filter(Boolean).join(" · ")}</small>}</span></span>
+                  <span className={walkIn ? "ag-bl-farmer-placeholder" : ""}>{!gInvoice && <span className="ag-bl-farmer-avatar ag-sale-selected-avatar">{!walkIn && text(party?.photo) ? <img src={text(party?.photo)} alt=""/> : walkIn ? <UserRound size={16}/> : farmerInitials(bill.customer)}</span>}<span><b>{walkIn ? (gInvoice ? "Select buyer shop *" : "Select farmer") : bill.customer}</b>{!gInvoice && <small>{walkIn ? "Search and select" : [text(party?.village),text(party?.phone)].filter(Boolean).join(" · ")}</small>}</span></span>
                   <span className="ag-muse-chevron"><ChevronDown size={15}/></span>
                 </button>
                 {farmerOpen ? (
-                  <div className="ag-bl-farmer-menu" role="listbox" aria-label="Farmers">
+                  <div className="ag-bl-farmer-menu" style={!gInvoice ? farmerPopupStyle : undefined} role="listbox" aria-label="Farmers">
                     <label className="ag-muse-farmer-search"><Search size={16}/><input
                       autoFocus
                       aria-label="Search farmers"
-                      placeholder="Search name, phone or village…"
+                      placeholder="Search any farmer detail…"
                       value={farmerQuery}
                       onChange={(event) => setFarmerQuery(event.target.value)}
-                    /></label><div className="ag-muse-farmer-count">FARMERS · {customers.filter(c=>text(c.name)!=="Walk-in customer").filter(c=>!farmerQuery.trim()||[c.name,c.phone,c.village].some(v=>text(v).toLowerCase().includes(farmerQuery.trim().toLowerCase()))).length} IN LIST</div>
-                    <button
+                      onKeyDown={e=>{if(e.key==="Enter" && farmerResults.length===1){e.preventDefault();chooseFarmer(text(farmerResults[0].name),text(farmerResults[0].phone));}else if(e.key==="Escape"){e.preventDefault();setFarmerOpen(false);farmerTrigger.current?.focus();}}}
+                    />{farmerQuery && <button type="button" className="ag-sale-search-clear" aria-label="Clear farmer search" onClick={()=>setFarmerQuery("")}><X size={14}/></button>}</label><div className="ag-muse-farmer-count">{farmerResults.length} {farmerResults.length===1?"FARMER":"FARMERS"} {farmerQuery.trim()?"FOUND":"IN LIST"}</div>
+                    {hasWalkIn && <button
                       type="button"
                       role="option"
                       aria-selected={walkIn}
                       className="ag-bl-farmer-option"
-                      onClick={() => { set({ customer: "Walk-in customer", billTo: "", phone: "" }); setFarmerOpen(false); }}
+                      onClick={() => chooseFarmer("Walk-in customer","")}
                     >
                       <span className="ag-bl-farmer-avatar">W</span>
                       <span className="ag-bl-farmer-meta"><b>Walk-in customer</b><small>Counter sale, no ledger</small></span>
-                    </button>
-                    {customers.filter((c) => text(c.name) !== "Walk-in customer")
-                      .filter((c) => {
-                        const needle = farmerQuery.trim().toLowerCase();
-                        return !needle || [c.name, c.phone, c.village].some((v) => text(v).toLowerCase().includes(needle));
-                      })
-                      .map((c) => (
+                    </button>}
+                    {farmerResults.map((c) => (
                         <button
                           key={c.id}
                           type="button"
                           role="option"
                           aria-selected={bill.customer === text(c.name)}
                           className="ag-bl-farmer-option"
-                          onClick={() => { set({ customer: text(c.name), phone: text(c.phone), billTo: "" }); setFarmerOpen(false); }}
+                          onClick={() => chooseFarmer(text(c.name),text(c.phone))}
                         >
-                          {text(c.photo) ? <img src={text(c.photo)} alt="" /> : <span className="ag-bl-farmer-avatar">{text(c.name).split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>}
+                          {text(c.photo) ? <img src={text(c.photo)} alt="" /> : <span className="ag-bl-farmer-avatar">{farmerInitials(text(c.name))}</span>}
                           <span className="ag-bl-farmer-meta">
                             <b>{text(c.name)}</b>
                             <small>{[text(c.village), text(c.type)].filter(Boolean).join(" · ") || "No village saved"}</small>
@@ -749,7 +759,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                           <span className="ag-muse-farmer-right"><b>{text(c.phone)||"—"}</b><em className={num(c.balance) > 0 ? "ag-bl-due" : ""}>{num(c.balance) > 0 ? `Due ${money(c.balance)}` : "No due"}</em></span>
                         </button>
                       ))}
-                    {customers.length === 0 ? <p className="ag-bl-farmer-empty">No farmers saved yet — add one with the + button.</p> : null}
+                    {farmerResults.length===0&&!hasWalkIn && <p className="ag-bl-farmer-empty">No matching farmers. Try name, phone, village, district or GSTIN.</p>}
                   </div>
                 ) : null}
               </div>
@@ -762,7 +772,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               <input aria-label="Phone No." type="tel" value={bill.phone || text(party?.phone)} placeholder="Phone No." onChange={(event) => set({ phone: event.target.value })} />
               {gInvoice ? null : <input aria-label="Biller's Name" value={bill.biller ?? ""} placeholder="BILLER'S NAME" onChange={(event) => set({ biller: event.target.value })} />}
             </div>
-            {!gInvoice && <div className="ag-muse-facts"><div><small>PREVIOUS BALANCE</small><b className={num(party?.balance)>0?"ag-tone-bad":""}>{walkIn?"—":money(party?.balance)}</b></div><div><small>TOTAL PURCHASES</small><b>{walkIn?"—":`${history.length} Bills`}</b></div><div><small>LAST PURCHASE</small><b>{walkIn?"—":history[0]?date(history[0].date):"—"}</b></div><div className="ag-muse-farmer-status">{walkIn?<button type="button" onClick={()=>{setFarmerOpen(true);setFarmerQuery("")}}><UserPlus size={15}/> Select farmer</button>:<><small>KYC STATUS</small><b>{party?.kycVerified===true||text(party?.kycStatus)==="Verified"?"KYC Verified":text(party?.aadhaarNo)?"ID on file":"Not verified"}</b></>}</div></div>}
+            {!gInvoice && <div className="ag-muse-facts"><div><small>PREVIOUS BALANCE</small><b className={num(party?.balance)>0?"ag-tone-bad":""}>{walkIn?"—":money(party?.balance)}{!walkIn&&num(party?.balance)>0?" (Credit)":""}</b></div><div><small>TOTAL PURCHASES</small><b>{walkIn?"—":`${history.length} Bills`}</b></div><div><small>LAST PURCHASE</small><b>{walkIn?"—":history[0]?date(history[0].date):"—"}</b></div><div className={`ag-muse-farmer-status ${kycVerified?"ag-sale-kyc-ok":"ag-sale-kyc-pending"}`}>{walkIn?<button type="button" onClick={()=>{setFarmerOpen(true);setFarmerQuery("")}}><UserPlus size={15}/> Select farmer</button>:<><BadgeCheck size={16}/><b>{kycVerified?"KYC Verified":text(party?.aadhaarNo)?"ID on file":"Not verified"}</b></>}</div></div>}
             {walkIn || gInvoice ? null : (
               <>
                 <div className="ag-bl-farmer">
@@ -788,7 +798,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             )}
           </div>
 
-          {!gInvoice && <div className="ag-muse-invoice"><h2><span className="ag-muse-icon purple"><NotebookText size={17}/></span> Invoice Details <span className="ag-grow"/><small title={present.length?present.join(" · "):"Select product"}>{present.length ? present.map(k=>SERIES[k]).join(" / ") : "Select product"}</small></h2><label>Invoice number</label><div className="ag-muse-number">{parts.length ? parts.map(part=><b key={part.no}>{part.no}</b>) : <><b>{seasonBaseOf(bill.date)}</b>{["F","P","S"].map(letter=><b key={letter} className={"ag-series-"+letter}>{previewNo(letter)}</b>)}</>}</div><div className="ag-muse-invoice-pair"><label>Bill Date<MuseDatePicker label="Bill date" value={bill.date} max={today} onChange={v=>set({date:v})}/></label><label>Sales Person<input value={bill.biller??""} placeholder="Sales person" onChange={e=>set({biller:e.target.value})}/></label></div><label>Payment Type</label><div className="ag-muse-mode-top">{modes.map(([mode])=><button type="button" key={mode} aria-pressed={currentMode===mode} className={currentMode===mode?"ag-on":""} onClick={()=>selectMode(mode)}>{modeIcon(mode)} {mode==="Credit"?"Credit (Udhar)":mode==="UPI"?"":mode}</button>)}</div></div>}
+          {!gInvoice && <div className="ag-muse-invoice"><h2><span className="ag-muse-icon purple"><NotebookText size={17}/></span> Invoice Details <span className="ag-grow"/><small title={present.length?present.join(" · "):"Select product"}>{present.length ? present.map(k=>SERIES[k]).join(" / ") : "Select product"}</small></h2><label>Invoice series / number</label>{!editingRow && <div className="ag-sale-season-select"><MuseSelect label="Invoice season" title="Invoice numbering season" value={bill.seasonSeries||"auto"} options={counterSeasonOptions(bill.date,bill.seasonSeries)} onChange={v=>set({seasonSeries:v==="auto"?undefined:v})} width={288}/></div>}<div className="ag-muse-number">{parts.length ? parts.map(part=><b key={part.no}>{part.no}</b>) : <>{["F","P","S"].map(letter=><b key={letter} className={"ag-series-"+letter}>{previewNo(letter)}</b>)}</>}</div><div className="ag-muse-invoice-pair"><label>Bill Date<MuseDatePicker label="Bill date" value={bill.date} max={today} onChange={v=>set({date:v})}/></label><label>Sales Person<input value={bill.biller??""} placeholder="Sales person" onChange={e=>set({biller:e.target.value})}/></label></div><label>Payment Type</label><div className="ag-muse-mode-top">{modes.map(([mode])=><button type="button" key={mode} aria-pressed={currentMode===mode} className={currentMode===mode?"ag-on":""} onClick={()=>selectMode(mode)}>{modeIcon(mode)} {mode==="Credit"?"Credit (Udhar)":mode==="UPI"?"":mode}</button>)}</div></div>}
           <dl className="ag-bl-meta">
             <div>
               <dt>Invoice Number</dt>
@@ -1408,7 +1418,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             footer={<>
               <span className="ag-bl-batchpick-total">{picked.length} batch{picked.length === 1 ? "" : "es"} · Qty {totalQty}</span>
               <button className="ag-btn ag-btn-cancel" onClick={() => setBatchPick(null)}>Cancel</button>
-              <button className="ag-btn ag-btn-primary" disabled={totalQty === 0} onClick={() => { addBatchRows(batchPick.name, picked); setBatchPick(null); setFinderOpen(true); notify(`${batchPick.name} added · ${picked.length} batch${picked.length === 1 ? "" : "es"} · Qty ${totalQty}`); }}>Add to bill</button>
+              <button className="ag-btn ag-btn-primary" disabled={totalQty === 0} onClick={() => { addBatchRows(batchPick.name, picked); setBatchPick(null); notify(`${batchPick.name} added · ${picked.length} batch${picked.length === 1 ? "" : "es"} · Qty ${totalQty}`); }}>Add to bill</button>
             </>}
           >
             <p className="ag-bl-batchpick-note">This product has {batches.length} batches. Select qty from each batch — every batch comes as a separate row in the bill.</p>
