@@ -617,3 +617,7 @@
 .ag-sale-new-firm small{font-weight:650;color:#52677e;line-height:1.4}
 .ag-sale-new-firm input{min-height:42px;border:1px solid #d3dfed;border-radius:9px;padding:8px 11px;background:white;color:#20384f;font-weight:700}
 .ag-sale-new-firm p{color:#b6293f;margin:0;font-weight:750}
+
+/* Validation is explained next to Save; clicking Save always gives feedback. */
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-save .ag-sale-save-validation{display:flex;align-items:flex-start;gap:7px;margin:0;padding:8px;border:1px solid #eed5a5;border-radius:9px;background:#fff7e6;color:#88560e;font:750 12px/1.35 "Hanken Grotesk","Segoe UI",sans-serif;}
+.ag-sale-save-validation>span{display:grid;place-items:center;flex:none;width:17px;height:17px;border-radius:50%;background:#f6dfac;color:#80520f;font-weight:900}
