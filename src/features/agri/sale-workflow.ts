@@ -187,3 +187,12 @@ export function patchSaleDraftAttachment<T extends {id:string;imageName?:string;
   if (!current.some(b=>b.id===id)) return null;
   return current.map(b=>b.id===id?{...b,...attachment}:b);
 }
+
+/** A new bill dated today follows IST until explicitly overridden. An edit or
+ * historical bill always keeps its selected / recorded time. */
+export function saleBillUsesLiveTime(bill:{date:string;timeManuallySelected?:boolean;editingInvoiceId?:string},today:string):boolean {
+  return bill.date===today&&!bill.timeManuallySelected&&!bill.editingInvoiceId;
+}
+export function effectiveSaleBillTime(bill:{date:string;time?:string;timeManuallySelected?:boolean;editingInvoiceId?:string},today:string,nowIst:string):string {
+  return saleBillUsesLiveTime(bill,today)?nowIst:(bill.time||nowIst);
+}

@@ -13,7 +13,7 @@ import { Empty, Modal, productSubline } from "./ui";
 import { FirmSetupDialog } from "./firm-setup";
 import { NewFarmerEntry } from "./new-farmer";
 import "./muse-sale.css";
-import { saleInterestProblem, saleInterestAmount, patchSaleDraftAttachment, saleLineValueProblem, digitalTenderProblem, saleMasterProblem, saleBatchSafetyProblem, saleGstinValid, SALE_GRID_FIELDS, normalizedSaleGridFields, standardSaleGridFields, remainingSaleStock, saleBatchStockProblem, lowStockAfterDraft, categoryInvoiceGroups, separateCounterSaleInvoices, allocateCategoryAmount, allocateCategoryPayments, billingWhatsAppNumber, farmerCreditProfile, sellableSaleQuantity, draftSaleLineAmounts, type SaleGridFields, type SaleGridKey } from "./sale-workflow";
+import { saleBillUsesLiveTime, effectiveSaleBillTime, saleInterestProblem, saleInterestAmount, patchSaleDraftAttachment, saleLineValueProblem, digitalTenderProblem, saleMasterProblem, saleBatchSafetyProblem, saleGstinValid, SALE_GRID_FIELDS, normalizedSaleGridFields, standardSaleGridFields, remainingSaleStock, saleBatchStockProblem, lowStockAfterDraft, categoryInvoiceGroups, separateCounterSaleInvoices, allocateCategoryAmount, allocateCategoryPayments, billingWhatsAppNumber, farmerCreditProfile, sellableSaleQuantity, draftSaleLineAmounts, type SaleGridFields, type SaleGridKey } from "./sale-workflow";
 import { MuseSelect, MuseDatePicker } from "./muse-controls";
 import upiLogo from "./upi-official.svg";
 
@@ -83,6 +83,7 @@ interface Bill {
   /** Exact fields from the billing software currently in use. */
   biller?: string;
   time?: string;
+  timeManuallySelected?: boolean;
   copies?: string;
   description?: string;
   imageName?: string;
@@ -241,6 +242,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     restrictedOk: false,
     biller: "",
     time: istTime(),
+    timeManuallySelected:false,
     copies: "Original",
     description: "",
     imageName: "",
@@ -262,7 +264,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     if (editing) {
       const existing=bills.find(entry=>entry.editingInvoiceId===editing.id);
       if(existing){if(existing.held)write(bills.map(entry=>entry.id===existing.id?{...entry,held:false}:entry));setActiveId(existing.id);return;}
-      const draft:Bill={...blank(text(editing.customer)||undefined),editingInvoiceId:editing.id,date:text(editing.date).slice(0,10)||todayIso(),time:text(editing.time)||istTime(),phone:text(editing.phone),billTo:text(editing.billTo),biller:text(editing.biller),copies:text(editing.copies)||"Original",saleType:text(editing.saleType)||"Retail",place:text(editing.placeOfSupply)||homeState,description:text(editing.notes),imageName:text(editing.billImageName),imageData:text(editing.billImage),gstEnabled:editing.gstEnabled!==false,discountKind:"₹",discountValue:num(editing.discount),freight:num(editing.freight),interest:editing.interestIncluded===true?num(editing.interest):0,interestKind:editing.interestIncluded===true?"₹":"NONE",roundOffOn:editing.roundOffOn!==false,payMode:text(editing.payMode)||"Cash",received:num(editing.paid),items:linesOf(editing).map(line=>({product:line.product,cases:num(line.cases)||"",batch:text(line.batch),lot:text(line.lot),exp:text(line.expiry),mfg:text(line.mfg),company:text(line.company),qty:num(line.qty),unit:text(line.unit)||"Piece",price:typeof line.listedUnitPrice==="number"&&typeof line.discountPercent==="number"?line.listedUnitPrice:num(line.rate)*(1+(editing.gstEnabled===false?0:num(line.gst))/100),discount:typeof line.listedUnitPrice==="number"?num(line.discountPercent):0,description:text(line.description),gst:num(line.gst)}))};
+      const draft:Bill={...blank(text(editing.customer)||undefined),editingInvoiceId:editing.id,date:text(editing.date).slice(0,10)||todayIso(),time:text(editing.time)||istTime(),timeManuallySelected:true,phone:text(editing.phone),billTo:text(editing.billTo),biller:text(editing.biller),copies:text(editing.copies)||"Original",saleType:text(editing.saleType)||"Retail",place:text(editing.placeOfSupply)||homeState,description:text(editing.notes),imageName:text(editing.billImageName),imageData:text(editing.billImage),gstEnabled:editing.gstEnabled!==false,discountKind:"₹",discountValue:num(editing.discount),freight:num(editing.freight),interest:editing.interestIncluded===true?num(editing.interest):0,interestKind:editing.interestIncluded===true?"₹":"NONE",roundOffOn:editing.roundOffOn!==false,payMode:text(editing.payMode)||"Cash",received:num(editing.paid),items:linesOf(editing).map(line=>({product:line.product,cases:num(line.cases)||"",batch:text(line.batch),lot:text(line.lot),exp:text(line.expiry),mfg:text(line.mfg),company:text(line.company),qty:num(line.qty),unit:text(line.unit)||"Piece",price:typeof line.listedUnitPrice==="number"&&typeof line.discountPercent==="number"?line.listedUnitPrice:num(line.rate)*(1+(editing.gstEnabled===false?0:num(line.gst))/100),discount:typeof line.listedUnitPrice==="number"?num(line.discountPercent):0,description:text(line.description),gst:num(line.gst)}))};
       write([...bills,draft]);setActiveId(draft.id);
     } else if (prefill?.billKind === "g-invoice") {
       // G-Invoice screen comes only when G-Invoice is opened on purpose.
@@ -295,8 +297,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     if (!bill) return;
     if(change.items?.length&&!bill.items?.length&&!bill.editingInvoiceId&&!bill.gstManuallySelected&&bill.billKind!=="g-invoice")change={...change,gstEnabled:saleGstinValid(shop?.gstin)};
     if(change.items?.length&&!bill.items?.length&&!bill.editingInvoiceId&&!bill.dateManuallySelected&&bill.date!==todayIso()){
-      change={...change,date:todayIso(),time:istTime()};notify(`New bill date updated to ${date(todayIso())}`);
+      change={...change,date:todayIso(),time:bill.timeManuallySelected?bill.time:istTime()};notify(`New bill date updated to ${date(todayIso())}`);
     }
+    if(change.date!==undefined&&change.date!==bill.date&&change.time===undefined&&saleBillUsesLiveTime(bill,todayIso()))change={...change,time:istTime()};
     // Sign-offs are tied to the actual customer, restricted products and approved money.
     const buyerChanged=change.customer!==undefined&&change.customer!==bill.customer;
     const restrictedSignature=(list:Item[])=>JSON.stringify(list.filter(i=>products.find(p=>p.name===i.product)?.restricted).map(i=>[i.product,i.batch,i.qty]).sort());
@@ -335,6 +338,10 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   }, [products, query, category, store.batches]);
 
   const today = todayIso();
+  const billTimeLive = Boolean(bill)&&saleBillUsesLiveTime(bill,today);
+  const billTimeValue = bill?effectiveSaleBillTime(bill,today,istTime()):istTime();
+  const changeBillTime = (value:string) => set({time:value||istTime(),timeManuallySelected:true});
+  const resumeBillTime = () => set({time:istTime(),timeManuallySelected:!!bill.editingInvoiceId||bill.date!==today});
   const todays = useMemo(() => dailySalesSummary(invoices,today,api.firmId||"main"), [invoices,today,api.firmId]);
   const history = useMemo(() => live(invoices).filter((row) => row.customer === bill?.customer).sort((a,b)=>text(b.date).localeCompare(text(a.date))), [invoices, bill?.customer]);
   const usual = useMemo(() => {
@@ -584,7 +591,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       firmId:api.firmId||"main",
       no: part.no,
       date: bill.date,
-      time: bill.time || istTime(),
+      time: effectiveSaleBillTime(bill,todayIso(),istTime()),
       biller: (bill.biller ?? "").trim(),
       copies: bill.copies || "Original",
       interest: part.interest,
@@ -789,7 +796,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     notify(`${text(profile.shopName)} firm added successfully · Shop profile saved`);
   };
   const shareText = [
-    `*${shopTitle}*`,`Namaste ${bill.customer},`,`Bill: *${seasonPrefix}* · ${date(bill.date)}`,
+    `*${shopTitle}*`,`Namaste ${bill.customer},`,`Bill: *${seasonPrefix}* · ${date(bill.date)} · ${billTimeValue} IST`,
     ...items.map((item,index)=>{const line=draftSaleLineAmounts({...item,qty:num(item.qty),price:num(item.price)});return `${index+1}. ${item.product}${item.batch?` (${item.batch})`:""} × ${num(item.qty)} = ${money(line.net)}${line.percent>0?` (${line.percent}% discount on ${money(line.gross)})`:""}`;}),
     ...(billDiscount>0?[`Bill discount: −${money(round2(billDiscount))}`]:[]),
     ...(freightAmt>0?[`Delivery: ${money(round2(freightAmt))}`]:[]),
@@ -1058,7 +1065,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                 <label htmlFor="bl-time"><Clock3 size={14} /> Time</label>
               </dt>
               <dd>
-                <span className="ag-bl-timewrap"><input id="bl-time" type="time" value={/^\d{2}:\d{2}/.test(bill.time ?? "") ? bill.time : istTime()} onChange={(event) => set({ time: event.target.value })} /><button type="button" className="ag-link" onClick={() => set({ time: istTime() })}>Now</button></span>
+                <span className="ag-bl-timewrap"><input id="bl-time" type="time" value={billTimeValue} onChange={(event) => changeBillTime(event.target.value)} /><button type="button" className="ag-link" onClick={resumeBillTime}>Now</button></span>
               </dd>
             </div>
             {gInvoice ? null : (
@@ -1562,7 +1569,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         </button>
         {detailsOpen && <div className="ag-muse-settings">
           <div className="ag-muse-settings-grid">
-            <label><Clock3 size={14}/> Bill time (IST)<span><input aria-label="Bill time (IST)" type="time" value={/^\d{2}:\d{2}/.test(bill.time??"")?bill.time:istTime()} onChange={e=>set({time:e.target.value})}/><button type="button" onClick={()=>set({time:istTime()})}>Now IST</button></span></label>
+            <label><Clock3 size={14}/> Bill time (IST)<span><input aria-label="Bill time (IST)" type="time" value={billTimeValue} onChange={e=>changeBillTime(e.target.value)}/><button type="button" onClick={resumeBillTime}>{billTimeLive?"Now IST":bill.date===today&&!editingRow?"Use live":"Now IST"}</button></span><small className={billTimeLive?"ag-sale-time-live":"ag-sale-time-fixed"}>{billTimeLive?<><i/> Live · {clockLabel} IST</>:editingRow?"Saved / manually selected time":bill.date!==today?"Historical bill time":"Manual time · use live to resume"}</small></label>
             <label><Package size={14}/> Sale type<MuseSelect label="Sale type" value={bill.saleType} options={["Retail","Wholesale"]} onChange={v=>set({saleType:v})}/></label>
             <label><MapPin size={14}/> Place of supply<MuseSelect label="Place of supply" value={bill.place} options={[...new Set([homeState,...STATES])]} onChange={v=>set({place:v})}/></label>
             <label><Banknote size={14}/> Interest <span>
@@ -1589,7 +1596,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       {!editingRow && bill.date < today && items.length > 0 && !bill.held && (
         <p className="ag-form-alert" role="alert">
           Old draft from {date(bill.date)} — check items before saving.{" "}
-          <button type="button" className="ag-link" onClick={() => set({ date: today, time: istTime() })}>Use today {date(today)}</button>{" "}
+          <button type="button" className="ag-link" onClick={() => set({ date: today, time: istTime(),timeManuallySelected:false })}>Use today {date(today)}</button>{" "}
           <button type="button" className="ag-link" onClick={() => askClose(bill, "old draft")}>Discard draft</button>
         </p>
       )}
