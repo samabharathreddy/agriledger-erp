@@ -67,8 +67,11 @@ export function allocateCategoryAmount(amount:number, weights:readonly number[])
 /** Apply one actual tender across each generated invoice, not the full tender
  * repeated on each bill. Rolling prior balance includes earlier posted dues. */
 export function allocateCategoryPayments(totals:readonly number[], received:number, cash:number|null, upi:number|null, previous:number) {
- let left=cents(received), cashLeft=cash===null?0:cents(cash), upiLeft=upi===null?0:cents(upi), prior=cents(previous);
+ let left=Math.min(cents(received),totals.reduce((n,value)=>n+cents(value),0)), cashLeft=cash===null?0:cents(cash), upiLeft=upi===null?0:cents(upi), prior=cents(previous);
  const mixed=cash!==null||upi!==null;
+ // If cash plus UPI exceeds the invoice, the change is taken from physical cash,
+ // never silently deducted from an already-received UPI payment.
+ if(mixed){upiLeft=Math.min(upiLeft,left);cashLeft=Math.min(cashLeft,Math.max(0,left-upiLeft));}
  return totals.map(amount=>{
   const total=cents(amount);
   let paid=Math.min(total,left);
@@ -115,4 +118,52 @@ export function draftSaleLineAmounts(item:{qty:number;price:number;discount?:num
  const gross=Math.max(0,Number(item.qty)||0)*Math.max(0,Number(item.price)||0);
  const percent=Math.min(100,Math.max(0,Number(item.discount)||0));
  return {gross:Math.round(gross*100)/100,net:Math.round(gross*(1-percent/100)*100)/100,percent};
+}
+
+/** Save-time validation: input min/max attributes alone don't protect a draft. */
+export function saleLineValueProblem(lines:readonly {product:string;price:number;discount?:number}[],billDiscount:number,discountType:string,gross:number){
+ for(const line of lines){
+  if(!Number.isFinite(line.price)||line.price<0)return `Enter a non-negative price for ${line.product}.`;
+  const discount=line.discount??0;
+  if(!Number.isFinite(discount)||discount<0||discount>100)return `Enter a discount from 0% to 100% for ${line.product}.`;
+ }
+ if(!Number.isFinite(billDiscount)||billDiscount<0)return "Enter a non-negative bill discount.";
+ if(discountType==="%"&&billDiscount>100)return "Bill discount cannot exceed 100%.";
+ if(discountType!=="%"&&billDiscount>Math.max(0,gross)+.005)return "Bill discount cannot exceed the bill subtotal.";
+ return "";
+}
+/** Digital tender cannot be silently reduced or returned as cash. */
+export function digitalTenderProblem(total:number,mode:string,tendered:number,splitUpi:number|null){
+ if(splitUpi!==null&&cents(splitUpi)>cents(total))return "UPI amount exceeds the invoice total. Reduce the UPI amount or record a separate advance.";
+ if(splitUpi===null&&mode!=="Cash"&&mode!=="Credit"&&cents(tendered)>cents(total))return `The ${mode} amount exceeds the invoice total. Reduce the amount or record a separate advance.`;
+ return "";
+}
+/** Financial drafts cannot orphan items or ledger entries after the master is changed. */
+export function saleMasterProblem(products:Row[],customers:Row[],customer:string,lines:readonly {product:string}[]){
+ if(customer!=="Walk-in customer"&&!customers.some(row=>row.name===customer))return "Selected farmer is no longer available. Select an existing farmer.";
+ const invalid=lines.find(line=>!products.some(row=>row.name===line.product&&row.status!=="Stopped"));
+ return invalid?`Product ${invalid.product} is unavailable or stopped. Remove it from the draft.`:"";
+}
+/** Batch master expiry and batch MRP are authoritative, not editable invoice text. */
+export function saleBatchSafetyProblem(batches:Row[],draft:readonly {product:string;batch?:string;qty:number;price:number}[],original:readonly QtyLine[]=[],today:string){
+ const checked=new Set<string>();
+ for(const line of draft){
+   if(!line.batch)continue;
+   const matches=batches.filter(row=>row.product===line.product&&row.batchNo===line.batch);
+   const inMaster=batches.some(row=>row.product===line.product);
+   const oldQty=original.filter(i=>i.product===line.product&&i.batch===line.batch).reduce((sum,i)=>sum+qty(i.qty),0);
+   const demand=draft.filter(i=>i.product===line.product&&i.batch===line.batch).reduce((sum,i)=>sum+qty(i.qty),0);
+   if(inMaster&&!matches.length&&demand>oldQty+1e-6)return `Batch ${line.batch} is not registered for ${line.product}. Select a valid batch.`;
+   const key=JSON.stringify([line.product,line.batch]);
+   if(!checked.has(key)){
+     checked.add(key);
+     if(demand>oldQty+1e-6&&matches.some(row=>{const expiry=String(row.expiryDate??"").slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(expiry)&&expiry<today;}))return `Batch ${line.batch} for ${line.product} is expired in the batch master. Select an unexpired batch.`;
+   }
+   const mrps=matches.map(row=>Number(row.mrp)).filter(value=>Number.isFinite(value)&&value>0);
+   if(mrps.length&&line.price>Math.min(...mrps)+.005)return `Price for ${line.product} exceeds batch ${line.batch} MRP of ₹ ${Math.min(...mrps)}.`;
+ }
+ return "";
+}
+export function saleGstinValid(value:unknown):boolean{
+ return /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/i.test(String(value??"").trim());
 }

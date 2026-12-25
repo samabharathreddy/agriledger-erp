@@ -45,7 +45,7 @@ test('split amounts preserve every paisa and payments are allocated once across 
  assert.deepEqual(payments.map(r=>r.payments),[{cash:1000,upi:350,credit:0},{cash:0,upi:360,credit:0},{cash:0,upi:40,credit:1810}]);
  assert.equal(payments.reduce((s,r)=>s+r.paid,0),1750);
  assert.deepEqual(allocateCategoryPayments([1350,360,1850],400,null,null,500).map(r=>r.previousBalance),[500,1450,1810]);
- assert.deepEqual(allocateCategoryPayments([10,20],50,40,10,0).map(r=>r.payments),[{cash:10,upi:0,credit:0},{cash:20,upi:0,credit:0}]);
+ assert.deepEqual(allocateCategoryPayments([10,20],50,40,10,0).map(r=>r.payments),[{cash:10,upi:0,credit:0},{cash:10,upi:10,credit:0}]);
 });
 
 test("farmer billing contact normalizes only valid mobile numbers and leaves missing numbers unavailable",async()=>{
@@ -74,3 +74,7 @@ test("WhatsApp draft reports the discounted net line, with the original rate and
  assert.deepEqual(draftSaleLineAmounts({qty:1,price:1350,discount:10}),{gross:1350,net:1215,percent:10});
  assert.deepEqual(draftSaleLineAmounts({qty:3,price:266.5,discount:5}),{gross:799.5,net:759.53,percent:5});
 });
+
+test("sale save rejects invalid prices, discounts and orphan master records",async()=>{const {saleLineValueProblem,saleMasterProblem,saleGstinValid}=await import("../src/features/agri/sale-workflow.ts");assert.match(saleLineValueProblem([{product:"A",price:-1}],0,"₹",0),/non-negative price/);assert.match(saleLineValueProblem([{product:"A",price:100,discount:101}],0,"₹",100),/0% to 100%/);assert.match(saleLineValueProblem([{product:"A",price:100}],101,"₹",100),/subtotal/);assert.match(saleMasterProblem([{id:"p",name:"A"}],[],"Deleted farmer",[{product:"A"}]),/farmer is no longer/);assert.match(saleMasterProblem([{id:"p",name:"A",status:"Stopped"}],[],"Walk-in customer",[{product:"A"}]),/stopped/);assert.equal(saleGstinValid(""),false);assert.equal(saleGstinValid("36ABCPR1234K1Z6"),true);});
+test("excess cash can be returned but UPI is preserved and digital overpayment blocked",async()=>{const {allocateCategoryPayments,digitalTenderProblem}=await import("../src/features/agri/sale-workflow.ts");const result=allocateCategoryPayments([60,40],100,90,90,0);assert.equal(result.reduce((s,r)=>s+r.payments.upi,0),90);assert.equal(result.reduce((s,r)=>s+r.payments.cash,0),10);assert.match(digitalTenderProblem(100,"UPI",101,null),/exceeds/);assert.match(digitalTenderProblem(100,"Cash",140,110),/UPI amount exceeds/);assert.equal(digitalTenderProblem(100,"Cash",200,null),"");});
+test("batch expiry and MRP cannot be overridden by editing invoice text",async()=>{const {saleBatchSafetyProblem}=await import("../src/features/agri/sale-workflow.ts");const master=[{id:"b",product:"A",batchNo:"X",expiryDate:"2026-12-24",mrp:90}];const line={product:"A",batch:"X",qty:1,price:100};assert.match(saleBatchSafetyProblem(master,[line],[],"2026-12-26"),/expired in the batch master/);assert.match(saleBatchSafetyProblem([{...master[0],expiryDate:"2028-01-01"}],[line],[],"2026-12-26"),/MRP/);assert.equal(saleBatchSafetyProblem(master,[{...line,price:90}],[line],"2026-12-26"),"");});
