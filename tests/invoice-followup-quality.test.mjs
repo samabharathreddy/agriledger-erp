@@ -61,3 +61,5 @@ test("quantity and batch-limit notifications use warning styling",()=>{
  assert.equal(notificationKind("DAP removed from draft"),"deleted");
  assert.equal(notificationKind("Payment type changed to UPI"),"edited");
 });
+
+test("save validation alerts are warning notifications",()=>{for(const message of ["Tick the restricted product check before saving.","Expired stock cannot be sold.","The farmer will cross the credit limit."])assert.equal(notificationKind(message),"warning");});

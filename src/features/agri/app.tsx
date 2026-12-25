@@ -3,7 +3,6 @@ import { ArrowLeftRight, BadgeCheck, Banknote, BookOpenText, Building2, Calculat
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { notificationKind,notificationDuration } from "./notifications";
-import "./notification-and-calendar.css";
 import { daysUntil, num, stampText, text, todayIso } from "./format";
 import { moduleById } from "./modules";
 import { PrintSheet } from "./print";
