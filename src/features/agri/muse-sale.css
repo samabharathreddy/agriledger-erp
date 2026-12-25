@@ -263,3 +263,7 @@
 .ag-sb.ag-bl.ag-muse-sale .ag-muse-invoice .ag-muse-number{margin:3px 0 6px;min-height:30px;}
 @media(max-width:1040px){.ag-sb.ag-bl.ag-muse-sale .ag-bl-party h2{flex-wrap:wrap;white-space:normal;}.ag-sb.ag-bl.ag-muse-sale .ag-bl-party h2 button{padding:5px 7px!important;font-size:11px!important;}}
 @media(max-width:600px){.ag-sb.ag-bl.ag-muse-sale .ag-bl-party{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto!important;min-height:auto;}.ag-sb.ag-bl.ag-muse-sale .ag-bl-farmer-pick{grid-column:1/-1!important;}.ag-muse-sale .ag-muse-farmer-data label:nth-child(n){grid-column:auto;}.ag-sb.ag-bl.ag-muse-sale .ag-muse-facts{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:6px;}.ag-sb.ag-bl.ag-muse-sale .ag-bl-party h2{height:auto;gap:5px!important;}}
+
+/* Held draft menu must layer above the next title and detail cards, not behind them. */
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-tabs{position:relative!important;z-index:280!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-held .ag-muse-held-menu{z-index:300!important;}
