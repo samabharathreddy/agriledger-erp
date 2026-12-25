@@ -148,3 +148,17 @@
 .ag-design-pdf-thumb{height:auto!important;max-height:400px;max-width:100%;object-fit:contain;display:block;pointer-events:none;background:#fff}
 
 .ag-vector-page svg,.ag-design-pdf-thumb svg{width:100%;height:auto;display:block}.ag-design-pdf-thumb{overflow:hidden;max-height:none!important}
+
+/* Settings uses full-width identity and layout cards instead of a three-column
+   row dictated by one long company form. Each group remains independently readable. */
+.ag-settings-print{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px!important;align-items:start!important}
+.ag-settings-print .ag-settings-card{background:#fff!important;border:1px solid #dce6df!important;border-radius:10px!important;padding:14px!important;min-width:0!important;box-sizing:border-box!important}
+.ag-settings-print .ag-print-settings-layout,.ag-settings-print .ag-print-settings-identity{grid-column:1/-1!important}
+.ag-settings-print .ag-print-settings-identity .ag-settings-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px 16px!important}
+.ag-settings-print .ag-print-settings-identity .ag-setting-field{min-width:0}
+.ag-print-setting-title{display:flex;justify-content:space-between;gap:15px;align-items:flex-start}.ag-print-setting-title>span{font-size:11px;font-weight:750;background:#e6f2eb;color:#1b6746;padding:6px 10px;border:1px solid #bbd9c8;border-radius:15px;white-space:nowrap}
+.ag-print-settings-themes{display:flex;overflow-x:auto;gap:9px;padding:8px 2px 12px;scrollbar-width:thin;scrollbar-color:#8bb4a3 #e6ede9}
+.ag-print-settings-themes .ag-print-theme-thumb{flex:0 0 110px;min-height:117px;margin:0}
+.ag-settings-print .ag-settings-card h2{font-size:14px;font-weight:750;color:#24463a;margin-bottom:10px}
+@media(max-width:1050px){.ag-settings-print{grid-template-columns:repeat(2,minmax(0,1fr))!important}.ag-settings-print .ag-print-settings-identity .ag-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:650px){.ag-settings-print,.ag-settings-print .ag-print-settings-identity .ag-settings-grid{grid-template-columns:minmax(0,1fr)!important}.ag-print-setting-title{display:block}.ag-print-setting-title>span{display:inline-block;margin-bottom:5px}}
