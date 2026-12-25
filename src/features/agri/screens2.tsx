@@ -1035,7 +1035,7 @@ export function Customers(props: PageProps) {
   const [ledgerView, setLedgerView] = useState<"grid"|"list">(() => { try { return window.localStorage.getItem("agriledger-ledger-view") === "list" ? "list" : "grid"; } catch { return "grid"; } });
   const [showRangeCal, setShowRangeCal] = useState(false);
   const [farmerForm, setFarmerForm] = useState<""|"new"|string>("");
-  useEffect(() => { try { window.localStorage.setItem("agriledger-active-firm", firmId); } catch { /* private mode */ } }, [firmId]);
+  useEffect(() => { try { window.localStorage.setItem("agriledger-active-firm", firmId);window.dispatchEvent(new Event("agriledger-firm-changed")); } catch { /* private mode */ } }, [firmId]);
   useEffect(() => { try { window.localStorage.setItem("agriledger-ledger-view", ledgerView); } catch { /* private mode */ } }, [ledgerView]);
   useEffect(() => { try { window.localStorage.setItem("agriledger-farmer-ledger-design", ledgerDesign); } catch { /* private mode */ } }, [ledgerDesign]);
   // The edit request is used once; clearing it stops the form reopening later.
@@ -1046,15 +1046,16 @@ export function Customers(props: PageProps) {
   }, [editId]);
   // Multiple firms: rows without a firmId belong to the main firm, so existing
   // data stays put; a new firm starts empty with its own farmers/bills/dues.
-  const shopRow = (api.store["shop-profile"] ?? [])[0] ?? ({} as Row);
+  const shopRow = ((api.allFirmsStore??api.store).shop??[]).find(r=>(text(r.firmId)||"main")==="main") ?? ({} as Row);
   const firms: Row[] = [{ id: "main", shopName: text(shopRow.shopName) || "Sri Venkateswara Agro", logo: text(shopRow.logo) }, ...(api.store.firms ?? [])];
   const activeFirm = firms.find((f) => f.id === firmId) ?? firms[0];
   const inFirm = (row: Row) => (text(row.firmId) || "main") === activeFirm.id;
   const firmCounts = (id: string) => {
     const mine = (row: Row) => (text(row.firmId) || "main") === id;
-    const fc = (api.store.customers ?? []).filter((c) => mine(c) && c.name !== "Walk-in customer");
-    return { farmers: fc.length, bills: (api.store["sales-invoices"] ?? []).filter(mine).length,
-      products: (api.store.products ?? []).filter(mine).length, due: sum(fc, (c) => num(c.balance)) };
+    const all=api.allFirmsStore??api.store;
+    const fc = (all.customers ?? []).filter((c) => mine(c) && c.name !== "Walk-in customer");
+    return { farmers: fc.length, bills: (all["sales-invoices"] ?? []).filter(mine).length,
+      products: (all.products ?? []).filter(mine).length, due: sum(fc, (c) => num(c.balance)) };
   };
   const customers = (api.store.customers ?? []).filter(inFirm);
   const invoices = live((api.store["sales-invoices"] ?? []).filter(inFirm));
@@ -1284,7 +1285,7 @@ export function Customers(props: PageProps) {
                     const name = newFirmName.trim() || "New Firm";
                     const id = uid();
                     api.create("firms", { id, shopName: name, logo: "" });
-                    setFirmId(id); setNewFirmName(""); setFirmMenu(false); setLedgerVillage("All villages");
+                    setFirmId(id); setNewFirmName(""); setFirmMenu(false); setLedgerVillage("All villages");props.notify(`${name} firm added successfully`);
                   }}><Plus size={15} /> Add new firm</button>
                 </div>
                 <button type="button" className="ag-fl-firmlink" onClick={() => { setFirmMenu(false); go("shop"); }}>Add logo photo in Shop Profile</button>

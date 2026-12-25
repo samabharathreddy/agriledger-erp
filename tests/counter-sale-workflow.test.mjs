@@ -61,3 +61,16 @@ test("farmer credit metrics use actual limit and due; missing settings are not d
  const unknown=farmerCreditProfile(undefined);assert.equal(unknown.limit,null);assert.equal(unknown.available,null);assert.equal(unknown.days,null);
  assert.equal(farmerCreditProfile({id:"c",creditLimit:1000,balance:1200}).available,0);
 });
+
+test("sellable stock excludes expired or unavailable batches",async()=>{
+ const {sellableSaleQuantity}=await import("../src/features/agri/sale-workflow.ts");
+ assert.equal(sellableSaleQuantity(9,[6],true),6);
+ assert.equal(sellableSaleQuantity(9,[],true),0);
+ assert.equal(sellableSaleQuantity(9,[8,7],true),9);
+ assert.equal(sellableSaleQuantity(9,[],false),9);
+});
+test("WhatsApp draft reports the discounted net line, with the original rate and discount",async()=>{
+ const {draftSaleLineAmounts}=await import("../src/features/agri/sale-workflow.ts");
+ assert.deepEqual(draftSaleLineAmounts({qty:1,price:1350,discount:10}),{gross:1350,net:1215,percent:10});
+ assert.deepEqual(draftSaleLineAmounts({qty:3,price:266.5,discount:5}),{gross:799.5,net:759.53,percent:5});
+});

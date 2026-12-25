@@ -18,7 +18,7 @@ import { InstallApp } from "./install-app";
 import { TaxSettings } from "./tax-settings";
 import { Settings } from "./settings";
 import type { Go, ScreenProps, Ui } from "./shell";
-import type { HistoryEntry } from "./store";
+import type { HistoryEntry, SettlementInput } from "./store";
 import { useAgriStore } from "./store";
 import type { Row } from "./types";
 import { Modal } from "./ui";
@@ -89,9 +89,8 @@ export function AgriApp() {
   const [openNew, setOpenNew] = useState(false);
   const [prefill, setPrefill] = useState<Record<string, unknown> | undefined>();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [notices,setNotices]=useState<{id:number;message:string}[]>([]);
+  const [notices,setNotices]=useState<{id:number;message:string;expiresAt:number}[]>([]);
   const noticeId=useRef(0);
-  const toast=notices[0];
   const [theme, setTheme] = useState("classic");
   const [collapsed,setCollapsed]=useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
@@ -136,9 +135,9 @@ export function AgriApp() {
     mainRef.current?.scrollTo({ top: 0 });
   }, []);
 
-  const notify=useCallback((message:string)=>{const value=message.trim();if(value)setNotices(items=>[...items,{id:++noticeId.current,message:value}]);},[]);
+  const notify=useCallback((message:string)=>{const value=message.trim();if(value){const notice={id:++noticeId.current,message:value,expiresAt:Date.now()+notificationDuration(value)};setNotices(items=>[...items,notice].slice(-6));}},[]);
   const dismissNotice=useCallback((id:number)=>setNotices(items=>items.filter(n=>n.id!==id)),[]);
-  useEffect(()=>{if(!toast)return;const timer=window.setTimeout(()=>dismissNotice(toast.id),notificationDuration(toast.message));return()=>window.clearTimeout(timer);},[toast,dismissNotice]);
+  useEffect(()=>{if(!notices.length)return;const deadline=Math.min(...notices.map(n=>n.expiresAt));const timer=window.setTimeout(()=>setNotices(items=>items.filter(n=>n.expiresAt>Date.now())),Math.max(1,deadline-Date.now()+5));return()=>window.clearTimeout(timer);},[notices]);
 
   // The theme is remembered per browser and applied on the page root, so
   // pop-ups drawn outside the app frame (print sheet, menus) follow it too.
@@ -308,30 +307,37 @@ export function AgriApp() {
     [],
   );
 
-  const activeFirmId = (() => { try { return window.localStorage.getItem("agriledger-active-firm") || "main"; } catch { return "main"; } })();
+  const [activeFirmId,setActiveFirmId]=useState(()=>{try{return window.localStorage.getItem("agriledger-active-firm")||"main";}catch{return "main";}});
+  useEffect(()=>{const update=()=>{try{setActiveFirmId(window.localStorage.getItem("agriledger-active-firm")||"main");}catch{setActiveFirmId("main");}};window.addEventListener("agriledger-firm-changed",update);window.addEventListener("storage",update);return()=>{window.removeEventListener("agriledger-firm-changed",update);window.removeEventListener("storage",update);};},[]);
+  useEffect(()=>{if(api.ready&&activeFirmId!=="main"&&!(api.store.firms??[]).some(f=>f.id===activeFirmId)){setActiveFirmId("main");try{window.localStorage.setItem("agriledger-active-firm","main");}catch{}}},[api.ready,api.store.firms,activeFirmId]);
   const [todayKey,setTodayKey]=useState(todayIso);
   useEffect(()=>{const id=window.setInterval(()=>setTodayKey(todayIso()),30000);return()=>window.clearInterval(id);},[]);
   // Small counts beside menu items, so problems are visible from any screen.
   const badges = useMemo(() => {
-    const batches = api.store.batches ?? [];
-    const products = api.store.products ?? [];
-    const licences = api.store.licences ?? [];
+    const mine=(r:Row)=>(text(r.firmId)||"main")===activeFirmId;
+    const batches = (api.store.batches ?? []).filter(mine);
+    const products = (api.store.products ?? []).filter(mine);
+    const licences = (api.store.licences ?? []).filter(mine);
     return {
       "sales-invoices":todayActiveInvoiceCount(api.store["sales-invoices"]??[],todayKey,activeFirmId),
       batches: batches.filter((b) => num(b.qty) > 0 && daysUntil(b.expiryDate) <= 30).length,
       stock: products.filter((p) => num(p.stock) <= num(p.reorder)).length,
       licences: licences.filter((l) => l.expiryDate && daysUntil(l.expiryDate) <= 60).length,
-      estimates: (api.store.estimates ?? []).filter((e) => e.status === "Open").length, dues:(api.store.customers??[]).filter(c=>num(c.balance)>0).length, batches2:0,
+      estimates: (api.store.estimates ?? []).filter((e) => mine(e)&&e.status === "Open").length, dues:(api.store.customers??[]).filter(c=>mine(c)&&num(c.balance)>0).length, batches2:0,
     } as Record<string, number>;
   }, [api.store,todayKey,activeFirmId]);
 
   const firmApi = useMemo(() => {
-    const keep = new Set(["shop","settings","users","firms"]);
+    const keep = new Set(["settings","users","firms"]);
     const store = Object.fromEntries(Object.entries(api.store).map(([k,v]) => [k, Array.isArray(v) && !keep.has(k) ? v.filter((r) => (text((r as Row).firmId) || "main") === activeFirmId) : v]));
-    return { ...api, store, create: (m: string, row: Row) => api.create(m, keep.has(m) ? row : { ...row, firmId: text(row.firmId) || activeFirmId }) };
+    return { ...api, store, firmId:activeFirmId, allFirmsStore:api.store,
+      create: (m: string, row: Row) => api.create(m, keep.has(m) ? row : { ...row, firmId: text(row.firmId) || activeFirmId }),
+      replace: (m:string,rows:Row[]) => api.replace(m,rows,keep.has(m)?undefined:activeFirmId),
+      settleSeason: (input:SettlementInput) => api.settleSeason({...input,firmId:activeFirmId}),
+    };
   }, [api, activeFirmId, visit]);
   const active = moduleById(activeId);
-  const shop = (api.store.shop ?? [])[0];
+  const shop = (firmApi.store.shop ?? [])[0];
   const Custom = CUSTOM[active.id];
   const page: PageProps = { api: firmApi, go, notify, ui, prefill, openNew, onOpened: () => setOpenNew(false) };
   const entries = history && Array.isArray(history.row.history) ? (history.row.history as HistoryEntry[]) : [];
@@ -438,7 +444,7 @@ export function AgriApp() {
           {!api.ready ? (
             <p className="ag-loading">Opening your shop…</p>
           ) : (
-            <div className="ag-page" key={`${active.id}-${visit}`}>
+            <div className="ag-page" key={`${active.id}-${visit}-${activeFirmId}`}>
               {!can(active.id) ? (<p className="ag-loading">No permission for {text(currentUser?.name)} ({text(currentUser?.role)}). Ask the owner to enable it under Staff and access.</p>) : Custom ? (
                 <Custom {...page} />
               ) : active.kind === "form" ? (
@@ -451,7 +457,7 @@ export function AgriApp() {
         </main>
       </div>
 
-      {sheet && sheet.length > 0 && <PrintSheet docs={sheet} store={api.store} notify={notify} onClose={() => setSheet(null)} />}
+      {sheet && sheet.length > 0 && <PrintSheet docs={sheet} store={firmApi.store} notify={notify} onClose={() => setSheet(null)} />}
 
       {confirm && (
         <Modal
@@ -500,19 +506,21 @@ export function AgriApp() {
         </Modal>
       )}
 
-      {toast && typeof document!=="undefined" && (() => {
-        const kind=notificationKind(toast.message);
-        const Icon = kind === "cancelled" ? Ban : kind === "deleted" ? Trash2 : kind === "edited" ? Pencil : kind === "warning" ? TriangleAlert : kind === "saved" ? Check : Info;
-        const title = kind === "cancelled" ? "Cancelled" : kind === "deleted" ? "Deleted" : kind === "edited" ? "Updated" : kind === "warning" ? "Check this" : kind === "saved" ? "Saved" : "Done";
-        return createPortal(
-          <div key={toast.id} className={`ag-toast ag-notice-portal ag-toast-${kind}`} role={kind==="warning"?"alert":"status"} aria-live={kind==="warning"?"assertive":"polite"} aria-atomic="true">
-            <span className="ag-toast-icon"><Icon size={18} /></span>
-            <span className="ag-toast-text"><b>{title}</b><small>{toast.message}</small>{notices.length>1&&<small className="ag-toast-queue">{notices.length-1} more notification{notices.length===2?"":"s"}</small>}</span>
-            <button type="button" className="ag-toast-close" aria-label="Close notification" onClick={() => dismissNotice(toast.id)}><X size={15} /></button>
-            <i className="ag-toast-bar" style={{animationDuration:notificationDuration(toast.message)+"ms"}}/>
-          </div>,document.body
-        );
-      })()}
+      {notices.length>0&&typeof document!=="undefined"&&createPortal(
+        <div className="ag-toast-stack" aria-label="Recent notifications">
+          {notices.slice(-4).reverse().map(toast=>{
+            const kind=notificationKind(toast.message);
+            const Icon=kind==="cancelled"?Ban:kind==="deleted"?Trash2:kind==="edited"?Pencil:kind==="warning"?TriangleAlert:kind==="saved"?Check:Info;
+            const title=kind==="cancelled"?"Cancelled":kind==="deleted"?(/removed/i.test(toast.message)?"Removed":"Deleted"):kind==="edited"?"Updated":kind==="warning"?"Check this":kind==="saved"?(/\badded\b/i.test(toast.message)?"Added":/\bsaved\b/i.test(toast.message)?"Saved":"Done"):"Done";
+            return <div key={toast.id} className={`ag-toast ag-notice-portal ag-toast-${kind}`} role={kind==="warning"?"alert":"status"} aria-live={kind==="warning"?"assertive":"polite"} aria-atomic="true">
+              <span className="ag-toast-icon"><Icon size={18}/></span>
+              <span className="ag-toast-text"><b>{title}</b><small>{toast.message}</small></span>
+              <button type="button" className="ag-toast-close" aria-label="Close notification" onClick={()=>dismissNotice(toast.id)}><X size={15}/></button>
+              <i className="ag-toast-bar" style={{animationDuration:Math.max(1,toast.expiresAt-Date.now())+"ms"}}/>
+            </div>;
+          })}
+        </div>,document.body
+      )}
     </div>
   );
 }

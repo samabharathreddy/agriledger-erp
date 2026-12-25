@@ -11,7 +11,7 @@ import type { Line, Row } from "./types";
 import { Empty, Modal, productSubline } from "./ui";
 import { NewFarmerEntry } from "./new-farmer";
 import "./muse-sale.css";
-import { SALE_GRID_FIELDS, normalizedSaleGridFields, standardSaleGridFields, remainingSaleStock, saleBatchStockProblem, lowStockAfterDraft, categoryInvoiceGroups, separateCounterSaleInvoices, allocateCategoryAmount, allocateCategoryPayments, billingWhatsAppNumber, farmerCreditProfile, type SaleGridFields, type SaleGridKey } from "./sale-workflow";
+import { SALE_GRID_FIELDS, normalizedSaleGridFields, standardSaleGridFields, remainingSaleStock, saleBatchStockProblem, lowStockAfterDraft, categoryInvoiceGroups, separateCounterSaleInvoices, allocateCategoryAmount, allocateCategoryPayments, billingWhatsAppNumber, farmerCreditProfile, sellableSaleQuantity, draftSaleLineAmounts, type SaleGridFields, type SaleGridKey } from "./sale-workflow";
 import { MuseSelect, MuseDatePicker } from "./muse-controls";
 import upiLogo from "./upi-official.svg";
 
@@ -154,7 +154,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const homeState = text(shop?.state) || "Telangana";
   const products = useMemo(() => (store.products ?? []).filter((p) => p.status !== "Stopped"), [store.products]);
   const customers = store.customers ?? [];
-  const gridPreferenceKey = `agriledger-counter-grid-v1:${text(shop?.id)||"main"}`;
+  const gridPreferenceKey = `agriledger-counter-grid-v1:${(api.firmId||"main")==="main"?(text(shop?.id)||"main"):api.firmId}`;
   const savedGridPreferences=()=>{try{return normalizedSaleGridFields(JSON.parse(window.localStorage.getItem(gridPreferenceKey)||"null"))}catch{return standardSaleGridFields()}};
   const invoices = store["sales-invoices"] ?? [];
   const bills = (store[OPEN] ?? []) as unknown as Bill[];
@@ -343,14 +343,16 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const productRemaining=(name:string)=>remainingSaleStock(find(name)?.stock,name,items,originalLines);
   const batchRemaining=(batch:Row)=>Math.min(productRemaining(text(batch.product)),remainingSaleStock(batch.qty,text(batch.product),items,originalLines,text(batch.batchNo)));
   const availableBatches=(name:string)=>batchesOf(name).filter(b=>batchRemaining(b)>0);
-  const draftLowStock=lowStockAfterDraft(products,items,originalLines);
+  const hasBatchMaster=(name:string)=>(store.batches??[]).some(b=>b.product===name);
+  const sellableRemaining=(name:string)=>sellableSaleQuantity(productRemaining(name),availableBatches(name).map(batchRemaining),hasBatchMaster(name));
+  const draftLowStock=products.filter(p=>items.some(i=>i.product===p.name)&&num(p.reorder)>0).map(p=>({name:text(p.name),remaining:sellableRemaining(text(p.name)),reorder:num(p.reorder),unit:text(p.unit)||"units"})).filter(p=>p.remaining<=p.reorder);
   const party = customers.find((c) => c.name === bill.customer);
   const walkIn = bill.customer === "Walk-in customer";
   const seasonSeries = effectiveCounterSeason(bill.date, bill.seasonSeries);
   const farmerResults = customers.filter(c => text(c.name) !== "Walk-in customer" && farmerSearchMatches(farmerQuery,c));
   const hasWalkIn = farmerSearchMatches(farmerQuery, {id:"walk-in",name:"Walk-in customer",type:"Counter sale, no ledger"});
   const kycVerified = party?.kycVerified === true || text(party?.kycStatus) === "Verified";
-  const chooseFarmer=(name:string,phone:string)=>{set({customer:name,phone,billTo:""});setFarmerOpen(false);farmerTrigger.current?.focus();};
+  const chooseFarmer=(name:string,phone:string)=>{const changed=name!==bill.customer;set({customer:name,phone,billTo:""});setFarmerOpen(false);farmerTrigger.current?.focus();if(changed)notify(name==="Walk-in customer"?"Walk-in customer selected":`${name} selected for this bill`);};
   const gInvoice = bill.billKind === "g-invoice";
   const split = separateCounterSaleInvoices(gInvoice, shop?.splitInvoices);
   const gstEnabled = gInvoice || bill.gstEnabled !== false;
@@ -436,11 +438,12 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     });
     set({ items: next });
     finishProductAdd();
+    notify(`${name} added · Qty ${totalPicked}${picks.length>1?` · ${picks.length} batches`:text(picks[0].batch.batchNo)?` · Batch ${text(picks[0].batch.batchNo)}`:""}`);
     return true;
   };
   const add = (name: string) => {
     const product = find(name);
-    if (!product) return;
+    if (!product) {notify("Product unavailable. Search again.");return;}
     if(productRemaining(name)<=0){notify(`${name}: no additional stock is available.`);return;}
     const batches = availableBatches(name);
     if(!batches.length&&(store.batches??[]).some(b=>b.product===name)){notify(`${name}: no unexpired batch stock remains for this bill.`);return;}
@@ -456,8 +459,24 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     if (index >= 0) set({ items: items.map((item, i) => (i === index ? { ...item, qty: num(item.qty) + 1 } : item)) });
     else set({ items: [...items, { product: name, cases: "", batch: "", lot: "", exp: "", mfg: "", company: text(product.brand), qty: 1, unit: text(product.unit) || "Piece", price: num(product.sellPrice), gst: num(product.gst) }] });
     finishProductAdd();
+    notify(`${name} added · Qty 1`);
   };
   const patch = (index: number, changeTo: Partial<Item>) => set({ items: items.map((item, i) => (i === index ? { ...item, ...changeTo } : item)) });
+  const removeProduct=(index:number)=>{
+    const item=items[index];if(!item)return;
+    set({items:items.filter((_,i)=>i!==index)});setFinderOpen(false);
+    notify(`${item.product} removed from draft · Qty ${item.qty}`);
+  };
+  const changeQuantity=(index:number,quantity:number)=>{
+    const item=items[index];if(!item)return;
+    const maxProduct=productRemaining(item.product)+num(item.qty);
+    const batch=(store.batches??[]).find(b=>b.product===item.product&&b.batchNo===item.batch);
+    const maxBatch=batch?remainingSaleStock(batch.qty,item.product,items,originalLines,item.batch)+num(item.qty):maxProduct;
+    const max=Math.min(maxProduct,maxBatch);
+    if(quantity>max+1e-6){notify(`Only ${max} available for ${item.product}${item.batch?` · Batch ${item.batch}`:""}. Reduce quantity.`);return;}
+    patch(index,{qty:Math.max(0,quantity)});
+    notify(`${item.product} quantity updated to ${Math.max(0,quantity)}`);
+  };
   const shownPrice = (item: Item) => round2(!gstEnabled || withTax ? num(item.price) : num(item.price) / (1 + num(item.gst) / 100));
   const typedPrice = (item: Item, value: number) => (!gstEnabled || withTax ? value : value * (1 + num(item.gst) / 100));
 
@@ -467,6 +486,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     setActiveId(extra.id);
     setError("");
     setQuery("");
+    notify("New bill draft opened");
   };
   const holdBill = () => { if(!bill.items.length){notify("Add at least one product before holding a bill.");return;} const extra = blank(); write([...bills.map((e)=>e.id===bill.id?{...e,held:true}:e), extra]); setActiveId(extra.id); setError(""); setQuery(""); setHeldOpen(false); notify("Bill held. Resume it from Held bills above."); };
   /** Closes a tab. The last tab is emptied instead, so one bill is always open. */
@@ -484,6 +504,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
       }
     }
     setError("");
+    notify("Bill draft closed · No stock or dues changed");
   };
   const askClose = (entry: Bill, label: string) =>
     entry.items.length === 0
@@ -516,7 +537,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const save = (thenPrint: boolean) => {
     const problem = check();
     setError(problem);
-    if (problem || savingBill.current===bill.id) return;
+    if (problem){notify(problem);return;}
+    if (savingBill.current===bill.id) return;
     savingBill.current=bill.id;
     const rows: Row[] = parts.map((part) => ({
       ...(editingRow??{}),
@@ -584,11 +606,12 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     const next = rest.some(entry=>!entry.held) ? rest : [...rest, blank()];
     write(next);
     setActiveId(next.find(entry=>!entry.held)!.id);
-    const lowAfter = items.map((item) => find(item.product)).filter((prod) => prod && num(prod.stock) - num(items.find((i) => i.product === prod.name)?.qty) <= num(prod.reorder)).map((prod) => text(prod?.name));
-    notify((lowAfter.length ? `Low stock: ${lowAfter.join(", ")}. ` : "") + (
+    const lowAfter=draftLowStock.map(prod=>prod.name);
+    notify(
       rows.length === 1
         ? `${gInvoice ? "G-Invoice" : "Bill"} saved successfully · ${text(rows[0].no)} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`
-        : `${rows.length} bills saved successfully · ${rows.map((row) => text(row.no)).join(" + ")} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`));
+        : `${rows.length} bills saved successfully · ${rows.map((row) => text(row.no)).join(" + ")} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`);
+    if(lowAfter.length)notify(`Low stock: ${lowAfter.join(", ")}`);
     if (editingRow) returnToInvoices();
     if (thenPrint) {
       const docs = rows.map((row) => buildDoc("sales-invoices", row, store)).filter((doc): doc is PrintDoc => Boolean(doc));
@@ -615,14 +638,20 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     if(!gInvoice){try{window.localStorage.setItem(gridPreferenceKey,JSON.stringify(normalized))}catch{/* storage disabled */}}
     set({extraCols:normalized});
   };
-  const changeGridField=(key:SaleGridKey,value:boolean)=>changeGridFields({...extra,[key]:value});
+  const changeGridField=(key:SaleGridKey,value:boolean)=>{changeGridFields({...extra,[key]:value});notify(`${SALE_GRID_FIELDS.find(([k])=>k===key)?.[1]??key} column ${value?"shown":"hidden"}`);};
   const showBatchColumn=gInvoice||extra.batch!==false||items.some(item=>!text(item.batch).trim());
   const showBrandColumn=!gInvoice&&extra.brand!==false;
   const showPackColumn=!gInvoice&&extra.packSize!==false;
   const showDiscountColumn=gInvoice?Boolean(extra.discount):extra.discount!==false;
   const gridFields=gInvoice?SALE_GRID_FIELDS.filter(([key])=>key!=="batch"):SALE_GRID_FIELDS;
   const gridFieldCount=gridFields.filter(([key])=>key==="batch"?showBatchColumn:Boolean(extra[key])).length;
-  const selectMode = (mode: string) => editingRow ? notify("Existing payments are preserved. Use Collect Payment for additional receipts.") : mode === "Split" ? set({ payMode: "Cash", payCash: 0, payUpi: 0, received: null }) : set({ payMode: mode, payCash: null, payUpi: null, received: mode === "Credit" ? 0 : null });
+  const selectMode = (mode: string) => {
+    if(editingRow){notify("Existing payments are preserved. Use Collect Payment for additional receipts.");return;}
+    const previous=splitPay?"Split":bill.payMode;if(mode===previous)return;
+    if(mode==="Split")set({payMode:"Cash",payCash:0,payUpi:0,received:null});
+    else set({payMode:mode,payCash:null,payUpi:null,received:mode==="Credit"?0:null});
+    notify(`Payment type changed to ${mode}`);
+  };
   const currentMode = splitPay ? "Split" : bill.payMode;
   const modes = [["Cash","At counter"],["UPI","GPay / PhonePe"],["Credit","Udhar Khata"],["Split","Cash + UPI"]] as const;
   const modeIcon = (mode: string) => mode === "Cash" ? <Banknote size={17}/> : mode === "UPI" ? <img className="ag-muse-upi" src={upiLogo} alt=""/> : mode === "Credit" ? <BookOpen size={17} className="ag-muse-credit-symbol"/> : <Layers size={17}/>;
@@ -649,7 +678,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
 
   const clockLabel = clock.toLocaleTimeString("en-IN", {timeZone:"Asia/Kolkata", hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:true});
   const totalQty = items.reduce((sum, i) => sum + num(i.qty), 0);
-  const attachImage=(file?:File)=>{if(!file)return;if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type)||file.size>2*1024*1024){notify("Choose a PNG, JPEG, WebP or GIF image under 2 MB.");return;}const reader=new FileReader();reader.onload=()=>{if(typeof reader.result!=="string")return;const img=new Image();img.onload=()=>{const scale=Math.min(1,1100/Math.max(img.width,img.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const ctx=canvas.getContext("2d");if(!ctx)return;ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);set({imageName:file.name,imageData:canvas.toDataURL("image/jpeg",.78)});};img.onerror=()=>notify("Unable to decode the image");img.src=reader.result;};reader.onerror=()=>notify("Unable to read the image");reader.readAsDataURL(file);};
+  const attachImage=(file?:File)=>{if(!file)return;if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type)||file.size>2*1024*1024){notify("Choose a PNG, JPEG, WebP or GIF image under 2 MB.");return;}const reader=new FileReader();reader.onload=()=>{if(typeof reader.result!=="string")return;const img=new Image();img.onload=()=>{const scale=Math.min(1,1100/Math.max(img.width,img.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const ctx=canvas.getContext("2d");if(!ctx)return;ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);set({imageName:file.name,imageData:canvas.toDataURL("image/jpeg",.78)});notify("Bill image added");};img.onerror=()=>notify("Unable to decode the image");img.src=reader.result;};reader.onerror=()=>notify("Unable to read the image");reader.readAsDataURL(file);};
   const weightKg = items.reduce((sum,i)=>{const pack=text(find(i.product)?.packSize).match(/([\d.]+)\s*(kg|g)\b/i);return sum+(pack?num(pack[1])*num(i.qty)*(pack[2].toLowerCase()==="g"?.001:1):0)},0);
   const globalNeedle=globalQuery.trim().toLowerCase();
   const globalProducts=globalNeedle?products.filter(row=>productSearchMatches(globalNeedle,row,(store.batches??[]).filter(b=>b.product===row.name).flatMap(b=>[b.batchNo,b.lotNo,b.rack]))).slice(0,6):[];
@@ -658,8 +687,16 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const gridExtras = !showBrandColumn || !showPackColumn || !showBatchColumn || !showDiscountColumn || ["cases","lot","expiry","mfg","unit","tax","category","code","description","hsn","stock","purchaseRate"].some(key => Boolean(extra[key as keyof typeof extra]));
   const blankCells = (number: number) => <><td className="ag-bl-no">{number}</td>{!gInvoice && !gridExtras ? <><td><button className="ag-muse-empty-input" type="button" onClick={()=>{setFinderOpen(true);searchRef.current?.focus()}}>Search item…</button></td><td><input placeholder="Company" disabled/></td><td>—</td><td><input placeholder="Batch" disabled/></td><td><span className="ag-muse-empty-qty">− &nbsp; 0 &nbsp; +</span></td><td><input value="0" disabled readOnly/></td><td><input value="0" disabled readOnly/></td><td></td></> : <td colSpan={20} className="ag-bl-empty"><button type="button" className="ag-muse-empty-input" onClick={()=>{setFinderOpen(true);searchRef.current?.focus()}}>Search item…</button></td>}</>;
   const seasonPrefix = parts.map((part) => part.no).join(", ") || "F/P/S by category";
-  const shopTitle = /venkateswara/i.test(text(shop?.name)) ? "SRI VENKATESWARA FERTILIZER AND PESTICIDES AND SEEDS" : (text(shop?.name) || "SRI VENKATESWARA FERTILIZER AND PESTICIDES AND SEEDS").toUpperCase();
-  const shareText = [`*${shopTitle}*`,`Namaste ${bill.customer},`,`Bill: *${seasonPrefix}* · ${date(bill.date)}`,...items.map((i,x)=>`${x+1}. ${i.product}${i.batch?` (${i.batch})`:""} × ${num(i.qty)} = ${money(num(i.qty)*num(i.price))}`),`Current bill: *${money(total)}*`,`Previous due: ${money(walkIn?0:party?.balance)}`,`Paid now: ${money(paid)}`,`Current balance: ${money(balance)}`,`Total due: *${money((walkIn?0:num(party?.balance))+balance)}*`,"Thank you 🙏"].filter(Boolean).join("\n");
+  const shopTitle=(text(shop?.shopName||shop?.name)||text((store.firms??[]).find(f=>f.id===api.firmId)?.shopName)||"Your shop").toUpperCase();
+  const shareText = [
+    `*${shopTitle}*`,`Namaste ${bill.customer},`,`Bill: *${seasonPrefix}* · ${date(bill.date)}`,
+    ...items.map((item,index)=>{const line=draftSaleLineAmounts({...item,qty:num(item.qty),price:num(item.price)});return `${index+1}. ${item.product}${item.batch?` (${item.batch})`:""} × ${num(item.qty)} = ${money(line.net)}${line.percent>0?` (${line.percent}% discount on ${money(line.gross)})`:""}`;}),
+    ...(billDiscount>0?[`Bill discount: −${money(round2(billDiscount))}`]:[]),
+    ...(freightAmt>0?[`Delivery: ${money(round2(freightAmt))}`]:[]),
+    ...(interestAmt>0?[`Interest: ${money(round2(interestAmt))}`]:[]),
+    ...(roundOff!==0?[`Round off: ${roundOff>0?"+":"−"}${money(Math.abs(roundOff))}`]:[]),
+    `Current bill: *${money(total)}*`,`Previous due: ${money(walkIn?0:party?.balance)}`,`Paid now: ${money(paid)}`,`Current balance: ${money(balance)}`,`Total due: *${money((walkIn?0:num(party?.balance))+balance)}*`,"Thank you 🙏"
+  ].filter(Boolean).join("\n");
 
   const productSearch = (<label className="ag-search">
             <Search size={17} />
@@ -685,7 +722,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             {gInvoice?<kbd>F2</kbd>:<ScanBarcode size={18} className="ag-muse-scan-symbol"/>}
           </label>);
 
-  if (adding) return <NewFarmerEntry api={api} go={go} notify={notify} ui={ui} firmId="main" shopName={text(shop?.shopName) || "Sri Venkateswara Agro"} onBack={() => setAdding(false)} onSaved={(row) => { setAdding(false); set({ customer: text(row.name), phone: text(row.phone), billTo: "" }); }} />;
+  if (adding) return <NewFarmerEntry api={api} go={go} notify={notify} ui={ui} firmId={api.firmId||"main"} shopName={text(shop?.shopName)||text((store.firms??[]).find(f=>f.id===api.firmId)?.shopName)||"Your firm"} onBack={() => setAdding(false)} onSaved={(row) => { setAdding(false); set({ customer: text(row.name), phone: text(row.phone), billTo: "" }); }} />;
   return (
     <div className={`ag-sb ag-bl ag-bl-theme-${saleTheme} ag-bl-kisan ${gInvoice ? "" : "ag-muse-sale"}`}>
       {/* ---------- Open bills ---------- */}
@@ -706,7 +743,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         <button type="button" className="ag-bl-tab-new ag-sale-new-action" onClick={newBill}>
           <Plus size={16} /> New bill {gInvoice && <kbd>F4</kbd>}
         </button>
-        {!gInvoice && <><button type="button" className="ag-bl-tab-new ag-sale-hold-action" onClick={holdBill}><PauseCircle size={17}/> Hold bill</button><div className="ag-muse-held"><button type="button" className="ag-bl-tab-new ag-sale-held-action" aria-expanded={heldOpen} aria-haspopup="true" onClick={() => setHeldOpen(!heldOpen)}><Clock3 size={17}/> Held bills <span className="ag-sale-held-count">{bills.filter(e=>e.held).length}</span><ChevronDown size={14}/></button>{heldOpen && <div className="ag-muse-held-menu"><header><b>Held bills</b><small>{bills.filter(e=>e.held).length} unsaved drafts</small></header>{bills.filter(e=>e.held).map(e=><button type="button" className="ag-sale-resume" key={e.id} onClick={()=>{write(bills.map(x=>x.id===e.id?{...x,held:false}:x));setActiveId(e.id);setHeldOpen(false);setError("");setQuery("");}}><span><b>{e.billTo||e.customer}</b><small>{e.items.length} {e.items.length===1?"item":"items"} · {date(e.date)}</small></span><span><strong>{money(tabTotal(e))}</strong><small>Resume ›</small></span></button>)}{!bills.some(e=>e.held) && <p className="ag-sale-held-empty">No held bills yet. Hold a bill to resume it later.</p>}</div>}</div></>}
+        {!gInvoice && <><button type="button" className="ag-bl-tab-new ag-sale-hold-action" onClick={holdBill}><PauseCircle size={17}/> Hold bill</button><div className="ag-muse-held"><button type="button" className="ag-bl-tab-new ag-sale-held-action" aria-expanded={heldOpen} aria-haspopup="true" onClick={() => setHeldOpen(!heldOpen)}><Clock3 size={17}/> Held bills <span className="ag-sale-held-count">{bills.filter(e=>e.held).length}</span><ChevronDown size={14}/></button>{heldOpen && <div className="ag-muse-held-menu"><header><b>Held bills</b><small>{bills.filter(e=>e.held).length} unsaved drafts</small></header>{bills.filter(e=>e.held).map(e=><button type="button" className="ag-sale-resume" key={e.id} onClick={()=>{write(bills.map(x=>x.id===e.id?{...x,held:false}:x));setActiveId(e.id);setHeldOpen(false);setError("");setQuery("");notify("Held bill resumed");}}><span><b>{e.billTo||e.customer}</b><small>{e.items.length} {e.items.length===1?"item":"items"} · {date(e.date)}</small></span><span><strong>{money(tabTotal(e))}</strong><small>Resume ›</small></span></button>)}{!bills.some(e=>e.held) && <p className="ag-sale-held-empty">No held bills yet. Hold a bill to resume it later.</p>}</div>}</div></>}
         </div>
         {gInvoice&&<span className="ag-grow" />}
         <div className={gInvoice?"ag-bl-top-legacy":"ag-muse-tab-right"}>
@@ -885,7 +922,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
             <h2><span className="ag-muse-icon purple"><NotebookText size={17}/></span> Invoice Details <span className="ag-grow"/><small title={seriesCaption}>{seriesCaption}</small></h2>
             <label>Invoice number</label>
             {editingRow?<div className="ag-muse-number ag-sale-saved-number"><b title="Existing saved invoice number">{text(editingRow.no)}</b></div>:<div className="ag-muse-number ag-sale-invoice-chip-row" role="group" aria-label="Invoice series and category numbers">
-              <div className="ag-sale-season-select"><MuseSelect label="Invoice season" title="Invoice numbering season" value={bill.seasonSeries||"auto"} options={seasonOptions} displayLabel={seasonSeries} showOptionIconInTrigger={false} popupClassName="ag-sale-season-pop" onChange={v=>set({seasonSeries:v==="auto"?undefined:v})} width={300}/></div>
+              <div className="ag-sale-season-select"><MuseSelect label="Invoice season" title="Invoice numbering season" value={bill.seasonSeries||"auto"} options={seasonOptions} displayLabel={seasonSeries} showOptionIconInTrigger={false} popupClassName="ag-sale-season-pop" onChange={v=>{set({seasonSeries:v==="auto"?undefined:v});notify(`Invoice season changed to ${v==="auto"?effectiveCounterSeason(bill.date):v}`);}} width={300}/></div>
               {seriesChips.map(chip=><b key={chip.letter} className={`ag-sale-series-chip ag-series-${chip.letter} ${chip.active?"ag-series-active":""}`} aria-label={`${chip.full}${chip.active?", selected for this sale":", next invoice number"}`} title={`${chip.full}${chip.active&&chip.amount!==undefined?" · "+money(chip.amount):" · Next available number"}`}>
                 {chip.active&&<Check size={14} strokeWidth={2.8}/>}<span>{chip.short}</span>
               </b>)}
@@ -1013,7 +1050,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                   <ul className="ag-sb-list ag-bl-productlist">
                     <li className="ag-bl-productlist-head" aria-hidden="true"><span>Product</span><span>Company</span><span>Batch · Expiry</span><span>Stock</span><span>Purchase rate</span><span>Sale rate</span></li>
                     {shown.map((product) => {
-                      const name=text(product.name), kind=kindOf(name), available=productRemaining(name), batches=availableBatches(name), firstBatch=batches[0];
+                      const name=text(product.name), kind=kindOf(name), available=sellableRemaining(name), batches=availableBatches(name), firstBatch=batches[0];
                       const hasBatchRecords=(store.batches??[]).some(b=>b.product===name);
                       const none=available<=0||(hasBatchRecords&&!batches.length);
                       const inBillQty=items.filter(item=>item.product===name).reduce((sum,item)=>sum+num(item.qty),0);
@@ -1041,19 +1078,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         <div className={gInvoice?"":"ag-sale-grid-toolbar"}>
         {!gInvoice && <div className="ag-muse-categories ag-sale-category-cards" aria-label="Product categories">{categoryCards(false)}</div>}
         <div className="ag-bl-plusbar">
-          <span>Grid fields</span>
-          <span className="ag-grow" />
-          <div className="ag-bl-pluswrap">
-            <button type="button" className="ag-bl-plus" title="Grid fields" aria-label="Add columns" aria-expanded={plusOpen} onClick={() => { setFarmerOpen(false); setMoreOpen(false); setShareOpen(false); setPlusOpen(!plusOpen); }}>
-              <Plus size={17} />
-            </button>
-            {plusOpen && (
-              <div className="ag-bl-plusmenu" role="menu" aria-label="Optional columns">
-                {gridFields.map(([key,label])=><label key={key}><input type="checkbox" checked={key==="batch"?showBatchColumn:Boolean(extra[key])} disabled={key==="batch"&&items.some(item=>!text(item.batch).trim())} onChange={event=>changeGridField(key,event.target.checked)}/>{label}</label>)}
-                <button type="button" className="ag-bl-moresettings" onClick={()=>{setFarmerOpen(false);setShareOpen(false);setPlusOpen(false);setMoreOpen(true)}}><Settings size={15}/> More Settings</button>
-              </div>
-            )}
-          </div>
+          <button type="button" className="ag-sale-grid-settings-btn" title="Manage visible grid fields" aria-label="Add columns" aria-haspopup="dialog" aria-expanded={moreOpen} onClick={()=>{setFarmerOpen(false);setFinderOpen(false);setShareOpen(false);setPlusOpen(false);setMoreOpen(true);}}>
+            <Settings size={16}/><span>Grid fields</span><b>{gridFieldCount}/{gridFields.length}</b>
+          </button>
         </div>
         </div>
         <div className="ag-table-scroll ag-bl-scroll">
@@ -1100,12 +1127,12 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                       <span className="ag-sale-grid-product-text">
                         <b>{item.product}</b>
                         <small>
-                          {!gInvoice && `${kind} · `}{text(product?.packSize)}{!gInvoice && ` · ${num(product?.stock)} in stock`}
+                          {!gInvoice && `${kind} · `}{text(product?.packSize)}{!gInvoice && ` · ${sellableRemaining(item.product)} sellable left`}
                           {Boolean(product?.restricted) && ", restricted"}
                           {short && <em className="ag-tone-bad">, only {num(product?.stock)} in stock</em>}
                         </small>
                       </span>
-                      {!gInvoice&&<button type="button" className="ag-sale-inline-remove" title={`Remove ${item.product}`} aria-label={`Remove ${item.product}`} onClick={event=>{event.stopPropagation();set({items:items.filter((_,i)=>i!==index)});setFinderOpen(false);}}><Trash2 size={15}/></button>}
+                      {!gInvoice&&<button type="button" className="ag-sale-inline-remove" title={`Remove ${item.product}`} aria-label={`Remove ${item.product}`} onClick={event=>{event.stopPropagation();removeProduct(index);}}><Trash2 size={15}/></button>}
                       </div>
                     </td>
                     {showBrandColumn&&<td>{text(product?.brand)||item.company||"—"}</td>}{showPackColumn&&<td>{text(product?.packSize)||"—"}</td>}
@@ -1160,9 +1187,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                     </td>}
                     <td className={short ? "ag-bl-cell-bad" : ""}>
                       <span className="ag-qty-stepper" onClick={() => setFinderOpen(false)} onFocus={() => setFinderOpen(false)}>
-                        <button type="button" aria-label={`Decrease qty of ${item.product}`} onClick={() => patch(index, { qty: Math.max(0, num(item.qty) - 1) })}><Minus size={12} /></button>
-                        <input aria-label={`Qty of ${item.product}`} className="ag-bl-strong" type="number" inputMode="decimal" min="0" value={item.qty} onChange={(event) => patch(index, { qty: num(event.target.value) })} />
-                        <button type="button" aria-label={`Increase qty of ${item.product}`} onClick={() => patch(index, { qty: num(item.qty) + 1 })}><Plus size={12} /></button>
+                        <button type="button" aria-label={`Decrease qty of ${item.product}`} onClick={() => changeQuantity(index, Math.max(0,num(item.qty)-1))}><Minus size={12} /></button>
+                        <input aria-label={`Qty of ${item.product}`} className="ag-bl-strong" type="number" inputMode="decimal" min="0" value={item.qty} onFocus={event=>{event.currentTarget.dataset.prevQty=event.currentTarget.value;}} onChange={(event) => patch(index, { qty: num(event.target.value) })} onBlur={event=>{if(event.currentTarget.dataset.prevQty!==event.currentTarget.value){const problem=saleBatchStockProblem(store.batches??[],items,originalLines);if(problem)notify(problem);else if(num(event.currentTarget.value)<=0)notify("Quantity must be greater than zero.");else if(items.filter(i=>i.product===item.product).reduce((n,i)=>n+num(i.qty),0)>num(find(item.product)?.stock)+originalLines.filter(l=>l.product===item.product).reduce((n,l)=>n+num(l.qty),0))notify(`Quantity exceeds available stock for ${item.product}. Reduce quantity.`);else notify(`${item.product} quantity updated to ${event.currentTarget.value}`);}}} />
+                        <button type="button" aria-label={`Increase qty of ${item.product}`} onClick={() => changeQuantity(index,num(item.qty)+1)}><Plus size={12} /></button>
                       </span>
                     </td>
                     {(gInvoice || extra.unit) && <td>
@@ -1197,7 +1224,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                     )}
                     <td className="ag-bl-amount ag-num">{money(round2(!gstEnabled || withTax ? netOf(item) : taxableItem(item)))}</td>
                     {gInvoice&&<td className="ag-bl-del">
-                      <button type="button" aria-label={`Remove ${item.product}`} onClick={() => set({ items: items.filter((_, i) => i !== index) })}>
+                      <button type="button" aria-label={`Remove ${item.product}`} onClick={() => removeProduct(index)}>
                         <Trash2 size={15} />
                       </button>
                     </td>}
@@ -1408,9 +1435,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           </div>
         </div>
       </section>
-      {!gInvoice && <section className="ag-muse-details"><button type="button" aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(!detailsOpen)}><span className="ag-muse-icon amber"><Settings size={17}/></span> Bill details &amp; settings <small>Cases · Lot · Mfg · Interest · Copies · Share</small><span className="ag-grow"/><ChevronDown size={16}/></button>{detailsOpen && <div className="ag-muse-settings"><div className="ag-muse-settings-grid"><label>Phone No.<input value={bill.phone??""} placeholder="Phone No." onChange={e=>set({phone:e.target.value})}/></label><label>Biller’s Name<input value={bill.biller??""} placeholder="BILLER’S NAME" onChange={e=>set({biller:e.target.value})}/></label><label>Bill Date<MuseDatePicker label="Bill date in settings" value={bill.date} max={today} onChange={v=>set({date:v})}/></label><label>Time (IST)<span><input type="time" value={/^\d{2}:\d{2}/.test(bill.time??"")?bill.time:istTime()} onChange={e=>set({time:e.target.value})}/><button type="button" onClick={()=>set({time:istTime()})}>Now IST</button></span></label><label>Interest<span><input type="number" min="0" value={bill.interest||""} placeholder="0" onChange={e=>set({interest:Math.max(0,num(e.target.value))})}/><MuseSelect label="Interest type" value={bill.interestKind||"NONE"} options={["NONE","₹","%"]} compact onChange={v=>set({interestKind:v})}/></span></label><label>No. of copies<MuseSelect label="No. of copies" value={bill.copies||"Original"} options={["Original","Duplicate","Triplicate","Original + Duplicate"]} onChange={v=>set({copies:v})}/></label><label>GST (Optional)<button type="button" className="ag-muse-toggle" aria-pressed={gstEnabled} onClick={()=>set({gstEnabled:!gstEnabled,...(gstEnabled?{priceMode:"with" as const}:{})})}>{gstEnabled?"● On — GST bill":"○ Off — No GST"}</button></label><label>Round Off<button type="button" className="ag-muse-toggle" aria-pressed={bill.roundOffOn!==false} onClick={()=>set({roundOffOn:bill.roundOffOn===false})}>{bill.roundOffOn!==false?`● On (${roundOff.toFixed(2)})`:"○ Off"}</button></label><label>Payment mode<MuseSelect label="Payment mode" value={currentMode} options={[...new Set([...PAY_MODES,"Credit","Split"])]} onChange={selectMode}/></label><label>Sale type<MuseSelect label="Sale type" value={bill.saleType} options={["Retail","Wholesale"]} onChange={v=>set({saleType:v})}/></label><label>Place of supply<MuseSelect label="Place of supply" value={bill.place} options={[...new Set([homeState,...STATES])]} onChange={v=>set({place:v})}/></label></div><div className="ag-muse-settings-actions"><label className="ag-btn ag-btn-outline"><ImagePlus size={15}/> {bill.imageName||"Add Image"}<input type="file" accept="image/*" hidden onChange={e=>attachImage(e.target.files?.[0])}/></label>{bill.imageData&&<div className="ag-muse-attachment"><img src={bill.imageData} alt="Bill attachment"/><button type="button" className="ag-btn ag-btn-outline" onClick={()=>set({imageName:"",imageData:""})}><X size={14}/> Remove</button></div>}<div className="ag-bl-sharewrap"><button className="ag-btn ag-btn-outline" onClick={()=>setShareOpen(!shareOpen)}>WhatsApp bill <ChevronDown size={14}/></button>{shareOpen && <div className="ag-bl-sharemenu"><a href={farmerPhone?`https://wa.me/${farmerPhone.digits}?text=${encodeURIComponent(shareText)}`:undefined} aria-disabled={!farmerPhone} target="_blank" rel="noreferrer">WhatsApp message</a><button type="button" onClick={()=>{void navigator.clipboard?.writeText(shareText);notify("Bill summary copied");setShareOpen(false)}}>Copy summary</button></div>}</div><span className="ag-grow"/><button className="ag-btn ag-btn-outline" onClick={()=>{setPlusOpen(false);setMoreOpen(true)}}>Grid fields (Cases, Lot, Mfg…)</button></div></div>}</section>}
+      {!gInvoice && <section className="ag-muse-details"><button type="button" aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(!detailsOpen)}><span className="ag-muse-icon amber"><Settings size={17}/></span> Bill details &amp; settings <small>Cases · Lot · Mfg · Interest · Copies · Share</small><span className="ag-grow"/><ChevronDown size={16}/></button>{detailsOpen && <div className="ag-muse-settings"><div className="ag-muse-settings-grid"><label>Phone No.<input value={bill.phone??""} placeholder="Phone No." onChange={e=>set({phone:e.target.value})}/></label><label>Biller’s Name<input value={bill.biller??""} placeholder="BILLER’S NAME" onChange={e=>set({biller:e.target.value})}/></label><label>Bill Date<MuseDatePicker label="Bill date in settings" value={bill.date} max={today} onChange={v=>set({date:v})}/></label><label>Time (IST)<span><input type="time" value={/^\d{2}:\d{2}/.test(bill.time??"")?bill.time:istTime()} onChange={e=>set({time:e.target.value})}/><button type="button" onClick={()=>set({time:istTime()})}>Now IST</button></span></label><label>Interest<span><input type="number" min="0" value={bill.interest||""} placeholder="0" onChange={e=>set({interest:Math.max(0,num(e.target.value))})}/><MuseSelect label="Interest type" value={bill.interestKind||"NONE"} options={["NONE","₹","%"]} compact onChange={v=>set({interestKind:v})}/></span></label><label>No. of copies<MuseSelect label="No. of copies" value={bill.copies||"Original"} options={["Original","Duplicate","Triplicate","Original + Duplicate"]} onChange={v=>set({copies:v})}/></label><label>GST (Optional)<button type="button" className="ag-muse-toggle" aria-pressed={gstEnabled} onClick={()=>set({gstEnabled:!gstEnabled,...(gstEnabled?{priceMode:"with" as const}:{})})}>{gstEnabled?"● On — GST bill":"○ Off — No GST"}</button></label><label>Round Off<button type="button" className="ag-muse-toggle" aria-pressed={bill.roundOffOn!==false} onClick={()=>set({roundOffOn:bill.roundOffOn===false})}>{bill.roundOffOn!==false?`● On (${roundOff.toFixed(2)})`:"○ Off"}</button></label><label>Payment mode<MuseSelect label="Payment mode" value={currentMode} options={[...new Set([...PAY_MODES,"Credit","Split"])]} onChange={selectMode}/></label><label>Sale type<MuseSelect label="Sale type" value={bill.saleType} options={["Retail","Wholesale"]} onChange={v=>set({saleType:v})}/></label><label>Place of supply<MuseSelect label="Place of supply" value={bill.place} options={[...new Set([homeState,...STATES])]} onChange={v=>set({place:v})}/></label></div><div className="ag-muse-settings-actions"><label className="ag-btn ag-btn-outline"><ImagePlus size={15}/> {bill.imageName||"Add Image"}<input type="file" accept="image/*" hidden onChange={e=>attachImage(e.target.files?.[0])}/></label>{bill.imageData&&<div className="ag-muse-attachment"><img src={bill.imageData} alt="Bill attachment"/><button type="button" className="ag-btn ag-btn-outline" onClick={()=>{set({imageName:"",imageData:""});notify("Bill image removed");}}><X size={14}/> Remove</button></div>}<div className="ag-bl-sharewrap"><button className="ag-btn ag-btn-outline" onClick={()=>setShareOpen(!shareOpen)}>WhatsApp bill <ChevronDown size={14}/></button>{shareOpen && <div className="ag-bl-sharemenu"><a href={farmerPhone?`https://wa.me/${farmerPhone.digits}?text=${encodeURIComponent(shareText)}`:undefined} aria-disabled={!farmerPhone} target="_blank" rel="noreferrer">WhatsApp message</a><button type="button" onClick={()=>{void navigator.clipboard?.writeText(shareText);notify("Bill summary copied");setShareOpen(false)}}>Copy summary</button></div>}</div><span className="ag-grow"/><button className="ag-btn ag-btn-outline" onClick={()=>{setPlusOpen(false);setMoreOpen(true)}}>Grid fields (Cases, Lot, Mfg…)</button></div></div>}</section>}
       {!gInvoice&&draftLowStock.length>0&&<div className="ag-sale-low-stock" role="status"><b>Low stock after this bill</b><span>{draftLowStock.map(p=>`${p.name} — ${p.remaining} ${p.unit} left (reorder ${p.reorder})`).join(" · ")}</span></div>}
-      {moreOpen&&<Modal title="Sale bill fields" onClose={()=>setMoreOpen(false)} footer={<><button type="button" className="ag-btn ag-btn-outline" onClick={()=>changeGridFields(gInvoice?{}:standardSaleGridFields())}>Reset to standard fields</button><button type="button" className="ag-btn ag-btn-primary" onClick={()=>setMoreOpen(false)}>Done</button></>}><div className="ag-sale-field-settings"><p>Choose the columns to show in the item grid. Your sale preferences are remembered for new bills. {gridFieldCount} of {gridFields.length} fields in grid.</p><div className="ag-sale-field-options">{gridFields.map(([key,label])=>{const checked=key==="batch"?showBatchColumn:Boolean(extra[key]);const required=key==="batch"&&items.some(item=>!text(item.batch).trim());return <label className={checked?"ag-on":""} key={key}><input type="checkbox" checked={checked} disabled={required} onChange={e=>changeGridField(key,e.target.checked)}/><b>{label}</b><small>{required?"Required":checked?"In grid":"Add"}</small></label>})}</div></div></Modal>}
+      {moreOpen&&<Modal title="Configure grid fields" onClose={()=>setMoreOpen(false)} footer={<><button type="button" className="ag-btn ag-btn-outline" onClick={()=>{changeGridFields(gInvoice?{}:standardSaleGridFields());notify("Standard grid fields restored");}}>Reset to standard fields</button><button type="button" className="ag-btn ag-btn-primary" onClick={()=>setMoreOpen(false)}>Done</button></>}><div className="ag-sale-field-settings"><div className="ag-sale-fields-head"><span><Layers size={19}/></span><div><b>Make your billing grid work for you</b><small>Choose fields to display. Preferences are saved for this firm.</small></div><strong>{gridFieldCount}/{gridFields.length} on</strong></div><div className="ag-sale-field-options">{gridFields.map(([key,label])=>{const checked=key==="batch"?showBatchColumn:Boolean(extra[key]);const required=key==="batch"&&items.some(item=>!text(item.batch).trim());return <label className={checked?"ag-on":""} key={key}><input type="checkbox" checked={checked} disabled={required} onChange={e=>changeGridField(key,e.target.checked)}/><b>{label}</b><small>{required?"Required":checked?"In grid":"Add"}</small></label>})}</div></div></Modal>}
       {!gInvoice && <div className="ag-muse-page-foot"><span>{check()||"Ready to save · Stock updates when bill is saved"}</span><b>Items: {items.length} | Farmer: {walkIn?"—":bill.customer} | Total: {money(total)}</b></div>}
 
       {!editingRow && bill.date < today && items.length > 0 && !bill.held && (
@@ -1473,7 +1500,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         const selectedAmount=round2(selectedQty*price), exceeds=selectedQty>available+1e-6;
         const setQty=(batch:Row,quantity:number)=>setBatchPick({...batchPick,qtys:{...batchPick.qtys,[text(batch.id)]:Math.max(0,Math.min(batchRemaining(batch),quantity))}});
         const selectAll=()=>{let remaining=available;const qtys:Record<string,number>={};for(const b of batches){const q=Math.max(0,Math.min(1,batchRemaining(b),remaining));qtys[text(b.id)]=q;remaining-=q;}setBatchPick({...batchPick,qtys});};
-        return <Modal title="Select batches" onClose={()=>setBatchPick(null)} footer={<><span className="ag-bl-batchpick-total">{picked.length} {picked.length===1?"batch":"batches"} · Total qty {selectedQty} · {money(selectedAmount)}</span><button type="button" className="ag-btn ag-btn-cancel" onClick={()=>{setBatchPick(null);setFinderOpen(true)}}>Back to products</button><button type="button" className="ag-btn ag-btn-primary" disabled={selectedQty===0||exceeds} onClick={()=>{if(!addBatchRows(batchPick.name,picked))return;setBatchPick(null);notify(`${batchPick.name} added · ${picked.length} batch${picked.length===1?"":"es"} · Qty ${selectedQty}`)}}><Plus size={16}/> Add to Bill ({picked.length} {picked.length===1?"row":"rows"})</button></>}>
+        return <Modal title="Select batches" onClose={()=>setBatchPick(null)} footer={<><span className="ag-bl-batchpick-total">{picked.length} {picked.length===1?"batch":"batches"} · Total qty {selectedQty} · {money(selectedAmount)}</span><button type="button" className="ag-btn ag-btn-cancel" onClick={()=>{setBatchPick(null);setFinderOpen(true)}}>Back to products</button><button type="button" className="ag-btn ag-btn-primary" disabled={selectedQty===0||exceeds} onClick={()=>{if(!addBatchRows(batchPick.name,picked))return;setBatchPick(null)}}><Plus size={16}/> Add to Bill ({picked.length} {picked.length===1?"row":"rows"})</button></>}>
         <div className="ag-sale-batch-panel"><div className="ag-sale-batch-product"><Layers size={18}/><span><b>{batchPick.name}</b><small>{[text(product?.brand),text(product?.packSize),kindOf(batchPick.name)].filter(Boolean).join(" · ")}</small></span></div><div className="ag-sale-batch-toolbar"><span><b>{batches.length} batches · {available} available · Sale rate {money(price)}</b><small>Earliest expiry first — sell the oldest valid batch first.</small></span><button type="button" onClick={selectAll}>Select all</button><button type="button" onClick={()=>setBatchPick({...batchPick,qtys:{}})}>Clear</button></div>{exceeds&&<p role="alert" className="ag-sale-batch-error">Only {available} units remain across all batches. Reduce your selection.</p>}<div className="ag-sale-batch-scroll"><table className="ag-sale-batch-table"><thead><tr><th aria-label="Select"/><th>Batch no.</th><th>Mfg. date</th><th>Exp. date</th><th>Stock</th><th>Rate</th><th>Qty</th><th>Amount</th></tr></thead><tbody>{batches.map((batch,index)=>{const max=batchRemaining(batch),quantity=Math.min(max,Math.max(0,num(batchPick.qtys[text(batch.id)]))),left=daysUntil(batch.expiryDate);return <tr key={batch.id} className={quantity>0?"ag-on":""}><td><input type="checkbox" aria-label={`Select batch ${text(batch.batchNo)}`} checked={quantity>0} onChange={event=>setQty(batch,event.target.checked?Math.min(1,max):0)}/></td><td><b>{text(batch.batchNo)}</b><small className={index===0?"ag-earliest":""}>{index===0?"Sell first · earliest expiry":text(batch.rack)||""}</small></td><td><b>{batch.mfgDate?date(batch.mfgDate):"—"}</b></td><td><b>{date(batch.expiryDate)}</b><small className={left<=60?"ag-tone-warn":"ag-sale-days-ok"}>{left} days left</small></td><td><b>{max}</b><small>of {num(batch.qty)} on hand</small></td><td><b>{money(price)}</b><small>{batch.mrp?`MRP ${money(batch.mrp)}`:""}{batch.purchaseRate?` · Buy ${money(batch.purchaseRate)}`:""}</small></td><td><span className="ag-bl-batchpick-qty"><button type="button" aria-label={`Less qty batch ${text(batch.batchNo)}`} disabled={quantity===0} onClick={()=>setQty(batch,quantity-1)}><Minus size={13}/></button><input type="number" min="0" max={max} value={quantity} aria-label={`Qty batch ${text(batch.batchNo)}`} onChange={event=>setQty(batch,num(event.target.value))}/><button type="button" aria-label={`More qty batch ${text(batch.batchNo)}`} disabled={quantity>=max} onClick={()=>setQty(batch,quantity+1)}><Plus size={13}/></button></span></td><td><b>{quantity?money(round2(quantity*price)):"—"}</b></td></tr>})}</tbody></table></div></div></Modal>;
       })()}
 

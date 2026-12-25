@@ -47,3 +47,28 @@ test("F/P/S counter sale creates three distinct ledger invoices, receipts and ex
  assert.equal(st.customers[0].balance,850);
  assert.equal(st["sales-invoices"].reduce((sum,r)=>sum+dueOf(r),0),600);
 });
+
+test("same product, batch, farmer and invoice ID in two firms cannot cross-update",()=>{
+ const main={id:"a",firmId:"main",no:"RAB-F-0020",customer:"Same Farmer",date:"2026-12-25",lines:[{product:"Same Product",batch:"B1",qty:2,rate:100,gst:0}],paid:50,payMode:"Cash"};
+ const other={...main,id:"b",firmId:"other",paid:0,status:"Credit"};
+ const seed={products:[{id:"p1",name:"Same Product",stock:10},{id:"p2",name:"Same Product",stock:10,firmId:"other"}],batches:[{id:"b1",product:"Same Product",batchNo:"B1",qty:10},{id:"b2",product:"Same Product",batchNo:"B1",qty:10,firmId:"other"}],customers:[{id:"c1",name:"Same Farmer",balance:0},{id:"c2",name:"Same Farmer",balance:200,firmId:"other"}],"sales-invoices":[main,other],receipts:[]};
+ let s=applyEffects(seed,"sales-invoices",main);
+ assert.deepEqual(s.products.map(r=>r.stock),[8,10]);
+ assert.deepEqual(s.batches.map(r=>r.qty),[8,10]);
+ assert.deepEqual(s.customers.map(r=>r.balance),[150,200]);
+ assert.equal(s.receipts[0].firmId,"main");
+ s=applyEffects(s,"receipts",{id:"r",firmId:"other",customer:"Same Farmer",againstInvoice:"RAB-F-0020",amount:75,mode:"Cash"});
+ assert.equal(s["sales-invoices"].find(r=>r.id==="a").paid,50);
+ assert.equal(s["sales-invoices"].find(r=>r.id==="b").paid,75);
+ assert.deepEqual(s.customers.map(r=>r.balance),[150,125]);
+});
+test("firm draft replacement preserves other shops and isolated profile never copies bank or GST",async()=>{
+ const {replaceFirmRows,ensureFirmProfiles}=await import("../src/features/agri/store.ts");
+ const rows=replaceFirmRows([{id:"old"},{id:"other",firmId:"b"}],[{id:"new"}],"main");
+ assert.deepEqual(rows.map(r=>[r.id,r.firmId]),[["new","main"],["other","b"]]);
+ const st=ensureFirmProfiles({shop:[{id:"shop",shopName:"Shop A",gstin:"GST-A",bankName:"Bank A"}],firms:[{id:"b",shopName:"Shop B"}]});
+ const b=st.shop.find(r=>r.firmId==="b");
+ assert.equal(b.shopName,"Shop B");assert.equal(b.gstin,undefined);assert.equal(b.bankName,undefined);
+ assert.equal(st.shop[0].gstin,"GST-A");
+ assert.equal(ensureFirmProfiles(st),st);
+});

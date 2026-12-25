@@ -103,3 +103,16 @@ export function farmerCreditProfile(row:Row|undefined, currentDue=0){
  const after=available!==null?Math.max(0,Math.round((limit-(used??0)-Math.max(0,currentDue))*100)/100):null;
  return {limit:validLimit?limit:null,used,available,after,days:Number.isFinite(days)&&days>0?days:null,percent:validLimit&&used!==null?Math.min(100,Math.round(100*used/limit)):null};
 }
+
+/** Only eligible, unexpired registered batches contribute to sellable quantity.
+ * When the product has no batch master records, the product stock is the limit. */
+export function sellableSaleQuantity(productRemaining:number, eligibleBatchQuantities:readonly number[], hasBatchRecords:boolean):number{
+ const stock=Math.max(0,Number(productRemaining)||0);
+ if(!hasBatchRecords)return stock;
+ return Math.round(Math.min(stock,eligibleBatchQuantities.reduce((s,v)=>s+Math.max(0,Number(v)||0),0))*1e6)/1e6;
+}
+export function draftSaleLineAmounts(item:{qty:number;price:number;discount?:number}){
+ const gross=Math.max(0,Number(item.qty)||0)*Math.max(0,Number(item.price)||0);
+ const percent=Math.min(100,Math.max(0,Number(item.discount)||0));
+ return {gross:Math.round(gross*100)/100,net:Math.round(gross*(1-percent/100)*100)/100,percent};
+}

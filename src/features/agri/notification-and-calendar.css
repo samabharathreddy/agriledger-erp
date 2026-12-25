@@ -13,3 +13,15 @@
 /* Muse month/year triggers must fill their grid cells, not inherit arrow-button size. */
 .ag-invoice-cal.ag-ref-cal.ag-invoice-cal-portal header>button.ag-muse-select-trigger{width:100%!important;max-width:none!important;min-width:0!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:4px!important;padding:0 7px!important;white-space:nowrap!important;border-radius:7px!important;font-size:12px!important;color:#17394a!important;font-weight:750!important;background:#fff!important}
 .ag-invoice-cal.ag-ref-cal.ag-invoice-cal-portal header>button.ag-muse-select-trigger>span:first-of-type{flex:1;min-width:0;overflow:visible!important;text-overflow:clip!important}.ag-invoice-cal.ag-ref-cal.ag-invoice-cal-portal header>button.ag-muse-select-trigger .ag-muse-chevron{flex:none;margin:0!important}
+
+/* Every action appears immediately; stack the latest feedback rather than
+   hiding new events behind an older five-second notification. */
+.ag-toast-stack{position:fixed;z-index:100000;top:14px;right:14px;width:min(390px,calc(100vw - 28px));display:flex;flex-direction:column;gap:7px;pointer-events:none;}
+.ag-toast-stack .ag-toast.ag-notice-portal{position:relative!important;top:auto!important;right:auto!important;bottom:auto!important;left:auto!important;min-width:0!important;width:100%;max-width:none!important;box-sizing:border-box;transform:none!important;gap:9px;padding:10px 12px 13px!important;border-radius:13px!important;pointer-events:none;}
+.ag-toast-stack .ag-toast-icon{width:31px;height:31px;border-radius:8px;}
+.ag-toast-stack .ag-toast-text b{font-size:13px!important;}
+.ag-toast-stack .ag-toast-text small{font-size:12px!important;}
+.ag-toast-stack .ag-toast-close{pointer-events:auto;width:26px;height:26px;}
+.ag-toast-stack .ag-toast-bar{height:3px;}
+@media(max-width:760px){.ag-toast-stack{top:10px;right:10px;width:calc(100vw - 20px);}}
+@media print{.ag-toast-stack{display:none!important}}

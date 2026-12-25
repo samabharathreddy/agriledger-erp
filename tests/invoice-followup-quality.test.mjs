@@ -53,3 +53,11 @@ test("GSTIN autofill uses exact same-firm saved profile and never invents extern
 test("counter sales badge counts today's active sale invoices only for the selected firm",async()=>{
  const {todayActiveInvoiceCount}=await import("../src/features/agri/invoice-grid-utils.ts");const day="2026-12-25";const rows=[{...sale,id:"1",date:day},{...sale,id:"2",date:day,returnedAmount:500},{...sale,id:"2",date:day},{...sale,id:"3",date:day,status:"Cancelled"},{...sale,id:"4",date:day,status:"Draft"},{...sale,id:"5",date:day,billKind:"g-invoice"},{...sale,id:"6",date:"2026-12-24"},{...sale,id:"7",date:day,firmId:"other"}];assert.equal(todayActiveInvoiceCount(rows,day),2);assert.equal(todayActiveInvoiceCount(rows,day,"other"),1);assert.equal(todayActiveInvoiceCount(rows,"2026-12-26"),0);
 });
+
+test("quantity and batch-limit notifications use warning styling",()=>{
+ assert.equal(notificationKind("Only 6 in batch EX-GL-2606 for Glyphosate. Reduce quantity."),"warning");
+ assert.equal(notificationKind("No unexpired batch stock remains"),"warning");
+ assert.equal(notificationKind("DAP added · Qty 1"),"saved");
+ assert.equal(notificationKind("DAP removed from draft"),"deleted");
+ assert.equal(notificationKind("Payment type changed to UPI"),"edited");
+});
