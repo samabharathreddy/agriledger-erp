@@ -22,16 +22,16 @@ test("Settings paper override preserves A4 and A5 copies and cancelled status",a
 
 test("A5 PDF includes configured logo, bank QR and signature resources, but suppresses QR on cancellations",async()=>{const mark={width:1,height:1,hex:"FFD8FFD9"};const pdf=await invoicePdf(row,a5Store,mark,"A5",{qr:mark,signature:mark}).text();assert.match(pdf,/\/Logo \d+ 0 R/);assert.match(pdf,/\/QR \d+ 0 R/);assert.match(pdf,/\/Signature \d+ 0 R/);const cancelled=await invoicePdf({...row,status:"Cancelled"},a5Store,mark,"A5",{qr:mark,signature:mark}).text();assert.ok(!cancelled.includes("/QR Do"));});
 
-test("All six invoice designs generate distinct A5 PDFs containing the same data",async()=>{
+test("All fifteen invoice designs generate distinct A5 PDFs containing the same data",async()=>{
  const {PRINT_DESIGNS}=await import("../src/features/agri/invoice-designs.ts");
- assert.equal(PRINT_DESIGNS.length,6);
+ assert.equal(PRINT_DESIGNS.length,15);
  const pdfs=await Promise.all(PRINT_DESIGNS.map(design=>invoicePdf(row,a5Store,undefined,"A5",{}, {design}).text()));
- assert.equal(new Set(pdfs).size,6);
+ assert.equal(new Set(pdfs).size,15);
  for(const pdf of pdfs){assert.match(pdf,/MediaBox \[0 0 419\.53 595\.28\]/);assert.match(pdf,/\/Count 1 >>/);assert.ok(pdf.includes(row.no));assert.ok(pdf.includes(item.product));}
 });
 test("Batch PDF has each selected invoice and the selected design",async()=>{
  const {invoiceBatchPdf}=await import("../src/features/agri/invoice-pdf.ts");
- const blob=await invoiceBatchPdf([row,{...row,no:"QA-SECOND"}],a5Store,"A5",{design:"design-6"});
+ const blob=await invoiceBatchPdf([row,{...row,no:"QA-SECOND"}],a5Store,"A5",{design:"Design 6 - Navy Premium"});
  assert.ok(blob);const pdf=await blob.text();
  assert.match(pdf,/\/Count 2 >>/);assert.ok(pdf.includes(row.no));assert.ok(pdf.includes("QA-SECOND"));
 });
@@ -40,4 +40,29 @@ test("Print options hide optional header and footer, while retaining invoice det
  const pdf=await invoicePdf(row,a5Store,mark,"A5",{qr:mark,signature:mark},{showLogo:false,showBankQr:false,showSignature:false,showTerms:false,showAddress:false,showPhone:false,showEmail:false,showLicences:false}).text();
  for(const value of ["QA test terms","12 Market Road","9000000000","qa@example.com","QA-F-1","/Logo Do","/QR Do","/Signature Do"])assert.ok(!pdf.includes(value),value);
  assert.ok(pdf.includes(row.no));assert.ok(pdf.includes(item.product));
+});
+
+test("Print copy and detail controls remain consistent in the shared renderer",async()=>{
+ const blob=invoicePdf(row,a5Store,undefined,"A5",{}, {copies:"Triplicate",showGstin:false,showHsn:false,showTaxBreakdown:false,showReceived:false,showBalance:false,showPaymentMode:false,showDescription:false,showPageNumbers:false,signatureText:"QA Signature"});
+ assert.ok(blob); const pdf=await blob.text(); assert.match(pdf,/\/Count 3 >>/);assert.ok(pdf.includes("QA Signature"));
+ for(const value of ["GSTIN: 36QA12345678901","HSN 31021000","GST BREAKDOWN","(Received)","(Balance due)","PAYMENT AT BILLING","QA ONLY","Page 1 of"])assert.ok(!pdf.includes(value),value);
+ assert.ok(pdf.includes(row.no));assert.ok(pdf.includes(item.product));
+});
+
+test("Regular printing supports true A4 and A5 landscape page dimensions",async()=>{
+ for(const [paper,dimensions] of [["A4","841.89 595.28"],["A5","595.28 419.53"]]){
+  const blob=invoicePdf(row,store,undefined,paper,{}, {orientation:"landscape",design:"Design 8 - GST Statement"});
+  assert.ok(blob);const pdf=await blob.text();assert.ok(pdf.includes("/MediaBox [0 0 "+dimensions+"]"));assert.ok(pdf.includes(row.no));assert.ok(pdf.includes(item.product));
+ }
+});
+test("All 15 designs generate A4 PDFs with unchanged item and invoice numbers",async()=>{
+ const {PRINT_DESIGNS}=await import("../src/features/agri/invoice-designs.ts");
+ const texts=await Promise.all(PRINT_DESIGNS.map(design=>invoicePdf(row,store,undefined,"A4",{}, {design}).text()));
+ assert.equal(new Set(texts).size,15);for(const pdf of texts){assert.match(pdf,/MediaBox \[0 0 595\.28 841\.89\]/);assert.ok(pdf.includes(row.no));assert.ok(pdf.includes(item.product));}
+});
+
+test("Non-GST farmer bill prints as bill of supply without GST breakdown",async()=>{
+ const nonGst={...row,gstEnabled:false,lines:[{...item,gst:0}]};
+ const pdf=await invoicePdf(nonGst,{...store,settings:[{gstEnabled:false,printShowGstin:false}]}).text();
+ assert.ok(pdf.includes("BILL OF SUPPLY"));assert.ok(!pdf.includes("GST BREAKDOWN"));assert.ok(!pdf.includes("GSTIN: 36QA12345678901"));assert.ok(pdf.includes(row.no));
 });

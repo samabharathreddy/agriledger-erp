@@ -39,7 +39,7 @@ const DEFAULTS: Record<string, unknown> = {
   printAmountDecimals: true, printCurrentPartyBalance: true, printYouSaved: true,
   printAmountGrouping: true, printAmountWords: "Indian", printDescription: true,
   printReceivedByDetails: true, printDeliveredByDetails: true, printAcknowledgement: false,
-  printPaymentMode: true, printTopSpace: 0, printDefaultRegular: true,
+  printPaymentMode: true, printPageNumbers: true, printFarmerGstControls: false, printAccentColor: "default", printTopSpace: 0, printDefaultRegular: true,
   printItemColumns: ["slNo","itemName","cases","company","mfg","expiry","batch","quantity","unit","rate","taxAmount","amount"],
   printItemColumnLabels: {}, printTransactionNames: { sale:"Tax Invoice",purchase:"Bill",paymentIn:"Payment Receipt",paymentOut:"Payment Out",expense:"Expense",otherIncome:"Other Income",saleOrder:"Sale Order",purchaseOrder:"Purchase Order",estimate:"Estimate",proformaInvoice:"Proforma Invoice",deliveryChallan:"Delivery Challan",creditNote:"Credit Note",debitNote:"Debit Note",billOfSupplyForNonTax:false },
   printDefaultThermal: false, printSignatureText: "Authorized Signatory",
@@ -51,14 +51,21 @@ const DEFAULTS: Record<string, unknown> = {
 const TABS = ["General","Transaction","Print","Taxes & GST","Transaction Message","Party","Item","Service Reminders","Accounting","Multi Currency","Module Mapping","Security Centre"] as const;
 const GROUPS: Record<string, [string, string[]][]> = {
   Transaction: [["Billing", ["txnInvoiceNumber","txnAddTime","txnPrintTime","txnCashDefault","txnBillingName","txnCustomerPo","txnTaxOnRate","txnPurchasePrice","txnLastSalePrices","txnLastPurchasePrices","txnFreeQty","txnCaseQty","txnWiseTax","txnWiseDiscount","txnRoundOff","txnEwayBill","txnQuickEntry","txnHideInvoicePreview","txnRepeatInvoices","txnDiscountDuringPayments","txnLinkPayments","txnDueDates","txnShowProfit","txnTermsEnabled","txnAdditionalFields","txnTransportation","txnAdditionalCharges"]], ["Names & prefixes", ["txnCaseLabel","txnRoundMode","txnRoundTo","txnBillingType","txnSalePrefix","txnCreditNotePrefix","txnSaleOrderPrefix","txnPurchaseOrderPrefix","txnEstimatePrefix","txnPaymentInPrefix","txnTerms"]]],
-  Print: [["Layout", ["printPaperSize","printOrientation","printTheme","printLayout","printColor","printMargin","printScale","printFontSize","printCopies","printCopyLabels","printThermalWidth","printSignatureText"]], ["Show on print", ["printShowLogo","printShowAddress","printShowPhone","printShowGstin","printShowEmail","printShowLicences","printShowTerms","printShowSignature","printRepeatTableHeader","printShowItemCode","printShowHsn","printShowDiscount","printShowTax","printShowReceived","printShowBalance","printThermalAutoCut","printCompanyName","printOriginal","printDuplicate","printTriplicate","printExpandItemTable","printTotalItemQuantity","printAmountDecimals","printCurrentPartyBalance","printYouSaved","printAmountGrouping","printDescription","printReceivedByDetails","printDeliveredByDetails","printAcknowledgement","printPaymentMode"]]],
+  Print: [
+    ["Paper & printer", ["printDefaultPrinter","printPaperSize","printOrientation","printThermalWidth","printThermalAutoCut"]],
+    ["Company & header", ["printShowLogo","printShowAddress","printShowPhone","printShowEmail","printShowLicences","printCompanyNameTextSize","printAccentColor"]],
+    ["Copies & item table", ["printOriginal","printDuplicate","printTriplicate","printRepeatTableHeader","printShowItemCode","printTotalItemQuantity","printExpandItemTable","printMinItemRows"]],
+    ["GST preferences", ["printFarmerGstControls","printShowGstin","printShowHsn","printShowTax"]],
+    ["Amounts & payments", ["printShowDiscount","printShowReceived","printShowBalance","printCurrentPartyBalance","printPaymentMode","printYouSaved","printAmountDecimals","printAmountGrouping","printAmountWords"]],
+    ["Footer & signature", ["printShowTerms","printShowSignature","printSignatureText","printDescription","printPageNumbers","printReceivedByDetails","printDeliveredByDetails","printAcknowledgement"]]
+  ],
   "Taxes & GST": [["GST", ["gstEnabled","gstHsnEnabled","gstReverseCharge","gstPlaceOfSupply","gstCompositeScheme","gstTcsEnabled","gstTdsEnabled"]]],
   "Service Reminders": [["Reminders", ["serviceRemindersEnabled","reminderDaysBefore","licenceReminders","batchExpiryReminders","paymentReminders"]]],
   Accounting: [["Accounting", ["accountingEnabled","financialYearStart","cashbookEnabled","expenseTracking","profitLossEnabled"]]],
   "Multi Currency": [["Currency", ["multiCurrencyEnabled","baseCurrency","exchangeRateSource"]]],
   "Security Centre": [["Security", ["enablePasscode","txnPasscodeEdit","auditTrail","securitySessionTimeout"]]],
 };
-const labelOf = (key: string) => key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()).replace(/Txn /, "").replace(/Gst/g, "GST").replace(/Hsn/g, "HSN");
+const labelOf = (key: string) => key==="printFarmerGstControls"?"Show GST controls in farmer invoice print":key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()).replace(/Txn /, "").replace(/Gst/g, "GST").replace(/Hsn/g, "HSN");
 
 export function Settings({ api, go, notify }: ScreenProps) {
   const saved = (api.store.settings ?? [])[0];
@@ -76,6 +83,8 @@ export function Settings({ api, go, notify }: ScreenProps) {
   );
   const field = (key: string) => {
     const v = values[key];
+    const choices:Record<string,string[]>={printPaperSize:["A4","A5","Thermal 3 inch"],printOrientation:["portrait","landscape"],printDefaultPrinter:["regular","thermal"],printThermalWidth:["2 inch","3 inch","4 inch"],printCompanyNameTextSize:["Small","Medium","Large"],printAccentColor:["default","teal","navy","black","maroon","green","slate"],printAmountWords:["Indian","International"]};
+    if(choices[key])return <label key={key} className="ag-setting-field"><span>{labelOf(key)}</span><select value={String(v??choices[key][0])} onChange={e=>set(key,e.target.value)}>{choices[key].map(option=><option key={option} value={option}>{option==="default"?"Design default":option}</option>)}</select></label>;
     if (typeof v === "boolean" || v === undefined && /Enabled|enable|show|Show/.test(key)) return <span key={key}>{toggle(key, labelOf(key))}</span>;
     return <label key={key} className="ag-setting-field"><span>{labelOf(key)}</span><input type={typeof v === "number" ? "number" : "text"} value={String(v ?? "")} onChange={(e) => set(key, typeof v === "number" ? Number(e.target.value) : e.target.value)} /></label>;
   };
@@ -116,8 +125,8 @@ export function Settings({ api, go, notify }: ScreenProps) {
       : tab === "Transaction Message" ? nested("transactionMessage")
       : tab === "Module Mapping" ? <div className="ag-settings-content ag-settings-content-full">{[["General","Sale Bill, Dashboard, Backup"],["Transaction","Sale Bill, Invoices, Returns, Payments"],["Print","Print, PDF, WhatsApp bill"],["Taxes & GST","Sale Bill GST, GST summary"],["Party","Customers, Suppliers, Dues"],["Item","Products, Stock, Batches"],["Transaction Message","WhatsApp queue"]].map(([g, mods]) => <section key={g} className="ag-settings-card"><h2>{g}</h2><p className="ag-settings-description">{mods}</p></section>)}</div>
       : <div className="ag-settings-content ag-settings-content-full">
-        {tab === "Print" && <section className="ag-settings-card"><h2>Print details — add / edit here</h2><p className="ag-settings-description">Logo, shop, bank QR, phone and licences below print on every bill, PDF and WhatsApp bill. Bank QR auto-generates from UPI ID with the bill amount; uploaded QR overrides it. Press Save settings.</p><div className="ag-settings-grid">
-          {[["shopName","Shop name"],["phone","Phone"],["email","Email"],["gstin","GSTIN"],["gstLegalName","GST registered legal name"],["gstAddress","GST registered full address"],["address","Shop address"],["town","Town"],["district","District"],["state","State"],["pin","PIN code"],["fertilizerLicence","Fertilizer licence no."],["insecticideLicence","Insecticide licence no."],["seedLicence","Seed licence no."],["bankName","Bank name"],["bankBranch","Bank branch"],["accountName","Account name"],["accountNo","Bank account no."],["ifsc","IFSC code"],["upiId","UPI ID (auto QR)"],["terms","Terms printed at bottom"]].map(([k,label]) => <label key={k} className="ag-setting-field"><span>{label}</span><input value={String(shopValues[k] ?? "")} onChange={(e) => setShop(k, e.target.value)} /></label>)}
+        {tab === "Print" && <section className="ag-settings-card"><h2>Print details — add / edit here</h2><p className="ag-settings-description">Logo, shop, bank QR, phone and licences below print on every bill, PDF and WhatsApp bill. Upload a bank or UPI QR image to include it in a consistent downloadable invoice. Press Save settings.</p><div className="ag-settings-grid">
+          {[["shopName","Shop name"],["phone","Phone"],["email","Email"],["gstin","GSTIN"],["gstLegalName","GST registered legal name"],["gstAddress","GST registered full address"],["address","Shop address"],["town","Town"],["district","District"],["state","State"],["pin","PIN code"],["fertilizerLicence","Fertilizer licence no."],["insecticideLicence","Insecticide licence no."],["seedLicence","Seed licence no."],["bankName","Bank name"],["bankBranch","Bank branch"],["accountName","Account name"],["accountNo","Bank account no."],["ifsc","IFSC code"],["upiId","UPI ID"],["terms","Terms printed at bottom"]].map(([k,label]) => <label key={k} className="ag-setting-field"><span>{label}</span><input value={String(shopValues[k] ?? "")} onChange={(e) => setShop(k, e.target.value)} /></label>)}
           {[["logo","Shop logo photo"],["bankQr","Bank / UPI QR photo (optional)"],["signature","Authorised signature photo"]].map(([k,label]) => <label key={k} className="ag-setting-field"><span>{label}</span>{shopValues[k] ? <img src={String(shopValues[k])} alt={label} style={{width:64,height:64,objectFit:"contain"}} /> : null}<input type="file" accept="image/*" onChange={uploadShop(k)} /></label>)}
           <label className="ag-setting-field"><span>Print design</span><select value={String(shopValues.printDesign ?? "Design 1 - Classic")} onChange={(e) => setShop("printDesign", e.target.value)}>{PRINT_DESIGNS.map((d,i) => <option key={d} value={d}>{PRINT_DESIGN_LABELS[i]}</option>)}</select></label>
         </div></section>}

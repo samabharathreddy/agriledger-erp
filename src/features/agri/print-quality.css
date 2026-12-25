@@ -124,3 +124,19 @@
 .ag-sheet-layer .ag-sheet-a5 .ag-tax-invoice-head{grid-template-columns:minmax(0,1fr) minmax(98px,28%)!important;gap:0!important}.ag-sheet-a5 .ag-tax-invoice-head .ag-sheet-shop,.ag-sheet-a5 .ag-tax-invoice-head .ag-sheet-title{padding:6px!important}.ag-sheet-a5 .ag-invoice-title-band{font-size:10px!important}.ag-sheet-a5 .ag-invoice-header-fields{gap:4px}.ag-sheet-a5 .ag-invoice-header-fields dt,.ag-sheet-a5 .ag-invoice-header-fields dd{font-size:9px}
 @media(max-width:700px){.ag-sheet-layer .ag-print-workspace-edit{flex-direction:column}.ag-sheet-layer .ag-print-editor{flex:0 0 39%;width:100%;border-right:0;border-bottom:1px solid #d8e3df}.ag-print-theme-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media print{.ag-sheet-layer .ag-print-editor{display:none!important}.ag-sheet-layer .ag-print-workspace{display:block!important;overflow:visible!important;height:auto!important}.ag-sheet-layer .ag-print-workspace .ag-sheet-scroll{display:block!important;overflow:visible!important;height:auto!important}}
+
+/* Extended print themes have their own thumbnail compositions. */
+.ag-print-thumb-7 .ag-print-thumb-paper,.ag-print-thumb-14 .ag-print-thumb-paper{border-color:#ddd;gap:2px}.ag-print-thumb-7 .ag-print-thumb-paper span,.ag-print-thumb-14 .ag-print-thumb-paper span{border:0;border-bottom:1px solid #adb3ae;background:none;height:5px}
+.ag-print-thumb-8 .ag-print-thumb-paper{border:2px solid #284d79}.ag-print-thumb-8 .ag-print-thumb-paper i,.ag-print-thumb-12 .ag-print-thumb-paper i{background:#285b88;height:10px}
+.ag-print-thumb-9 .ag-print-thumb-paper{border:2px solid #64753b}.ag-print-thumb-9 .ag-print-thumb-paper i{background:#64753b}
+.ag-print-thumb-10 .ag-print-thumb-paper i{background:#be7b2a;height:12px}.ag-print-thumb-10 .ag-print-thumb-paper em,.ag-print-thumb-10 .ag-print-thumb-paper b{background:#f4d4a8}
+.ag-print-thumb-11 .ag-print-thumb-paper i{background:#354151;height:14px}.ag-print-thumb-11 .ag-print-thumb-paper span{border:0;border-bottom:1px solid #abb7c5;background:#edf1f5}
+.ag-print-thumb-12 .ag-print-thumb-paper span{border-color:#8fbfe1}.ag-print-thumb-12 .ag-print-thumb-paper b{background:#285b88}
+.ag-print-thumb-13 .ag-print-thumb-paper{border:2px solid #955448}.ag-print-thumb-13 .ag-print-thumb-paper i,.ag-print-thumb-13 .ag-print-thumb-paper b{background:#955448}
+.ag-print-thumb-14 .ag-print-thumb-paper i{width:50%;background:#333}
+.ag-print-thumb-15 .ag-print-thumb-paper i{height:14px;background:#175242}.ag-print-thumb-15 .ag-print-thumb-paper span{border:0;border-bottom:1px solid #a5c3b5;background:#e8f4ed}.ag-print-thumb-15 .ag-print-thumb-paper b{background:#175242}
+.ag-print-edit-terms input{box-sizing:border-box;display:block;width:100%;margin-top:6px;border:1px solid #c8d8ce;border-radius:7px;padding:7px;font-size:12px}
+
+.ag-print-orientation{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:12px;font-weight:650;color:#294b3c}
+
+.ag-sheet-layer .ag-sheet-thermal[data-thermal-width="2 inch"]{width:232px!important;padding:9px!important}.ag-sheet-layer .ag-sheet-thermal[data-thermal-width="4 inch"]{width:390px!important;padding:12px!important}
