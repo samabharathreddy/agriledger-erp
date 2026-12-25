@@ -118,11 +118,11 @@ const STATES = ["Telangana", "Andhra Pradesh", "Karnataka", "Maharashtra", "Tami
 const round2 = (value: number) => Math.round(value * 100) / 100;
 /** All five Kisan Sale Bill designs, kept as remembered themes. */
 const SALE_THEMES = [
-  { id: "kisansale", name: "Classic", description:"Fresh green · everyday billing", colors:["#15803d","#dcfce7","#334155"] },
-  { id: "kisan-teal", name: "Kisan Teal Orange", description:"Teal and saffron · high contrast", colors:["#0f766e","#ccfbf1","#f97316"] },
-  { id: "kisanstore", name: "KisanStore", description:"Deep teal · modern storefront", colors:["#083f46","#e0f2f2","#f97316"] },
-  { id: "kisan-cream", name: "Kisan Cream", description:"Warm cream · soft natural tones", colors:["#2e7d32","#fff8e1","#57534e"] },
-  { id: "combined", name: "Combined", description:"Balanced teal and green accents", colors:["#134e4a","#edf5ff","#17803d"] },
+  { id: "kisansale", name: "Classic", description:"Fresh green · everyday billing", colors:["#17803d","#dcefe1","#174d32"] },
+  { id: "kisan-teal", name: "Kisan Teal Orange", description:"Teal and saffron · high contrast", colors:["#0d8079","#bfe5de","#f97316"] },
+  { id: "kisanstore", name: "KisanStore", description:"Slate blue · modern storefront", colors:["#215e9f","#d0e0f2","#21476f"] },
+  { id: "kisan-cream", name: "Kisan Cream", description:"Warm cream · amber accents", colors:["#ac6b17","#f6e4bb","#754819"] },
+  { id: "combined", name: "Combined", description:"Lavender · deep indigo accents", colors:["#7053ad","#e1d9f4","#4e387b"] },
 ] as const;
 type SaleTheme = (typeof SALE_THEMES)[number]["id"];
 
@@ -194,10 +194,11 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const [shareOpen, setShareOpen] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  const saleThemeKey=api.firmId&&api.firmId!=="main"?`agriledger-sale-theme:${api.firmId}`:"agriledger-sale-theme";
   const [saleTheme, setSaleTheme] = useState<SaleTheme>(() => {
-    try { const saved = window.localStorage.getItem("agriledger-sale-theme"); return saved === "classic" ? "kisansale" : SALE_THEMES.some((t) => t.id === saved) ? (saved as SaleTheme) : "kisansale"; } catch { return "kisansale"; }
+    try { const saved = window.localStorage.getItem(saleThemeKey); return saved === "classic" ? "kisansale" : SALE_THEMES.some((t) => t.id === saved) ? (saved as SaleTheme) : "kisansale"; } catch { return "kisansale"; }
   });
-  useEffect(() => { try { window.localStorage.setItem("agriledger-sale-theme", saleTheme); } catch { /* private mode */ } }, [saleTheme]);
+  useEffect(() => { try { window.localStorage.setItem(saleThemeKey, saleTheme); } catch { /* private mode */ } }, [saleTheme,saleThemeKey]);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const blank = (customer = "Walk-in customer"): Bill => ({
@@ -701,9 +702,12 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const allFirmProfiles=(api.allFirmsStore??store).shop??[];
   const billingFirms=[{id:"main",shopName:"Main firm"},...(store.firms??[])].map((f,index)=>{
     const profile=allFirmProfiles.find(r=>(text(r.firmId)||"main")===f.id);
+    const logo=profile?text(profile.logo):text((f as Row).logo);
     return {value:f.id,label:text(profile?.shopName||profile?.name)||text(f.shopName)||"Unnamed firm",
-      description:[f.id===billingFirmId?"Currently billing here":"Switch billing firm",text(profile?.town),text(profile?.state)].filter(Boolean).join(" · "),icon:<span className={`ag-billing-firm-icon ag-billing-firm-tone-${index%4}`}>{text(profile?.logo)?<img src={text(profile?.logo)} alt=""/>:<Building2 size={16}/>}</span>};
+      logo,location:[text(profile?.town),text(profile?.state)].filter(Boolean).join(" · "),
+      description:[f.id===billingFirmId?"Currently billing here":"Switch billing firm",text(profile?.town),text(profile?.state)].filter(Boolean).join(" · "),icon:<span className={`ag-billing-firm-icon ag-billing-firm-tone-${index%4}`}><Building2 size={16}/>{logo&&<img src={logo} alt="" onError={e=>{e.currentTarget.style.visibility="hidden"}}/>}</span>};
   });
+  const currentBillingFirm=billingFirms.find(f=>f.value===billingFirmId);
   const switchBillingFirm=(id:string)=>{
     if(id==="manage-firms"){go("customers");return;}
     if(id==="add-firm"){setAddFirmOpen(true);return;}
@@ -785,7 +789,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         </div>
         {gInvoice&&<span className="ag-grow" />}
         <div className={gInvoice?"ag-bl-top-legacy":"ag-muse-tab-right"}>
-        {gInvoice?<label className="ag-bl-theme-pick">Theme<select aria-label="Sale Bill theme" value={saleTheme} onChange={e=>setSaleTheme(e.target.value as SaleTheme)}>{SALE_THEMES.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>:<div className="ag-muse-theme"><MuseSelect label="Sale Bill theme" title="SALE THEME" value={saleTheme} options={SALE_THEMES.map(t=>({value:t.id,label:t.name,description:t.description,icon:<span className="ag-sale-theme-swatch" style={{"--theme-bar":t.colors[0],"--theme-paper":t.colors[1],"--theme-ink":t.colors[2]} as CSSProperties}><i/><i/><i/><i/></span>}))} popupClassName="ag-sale-theme-pop" onChange={v=>{setSaleTheme(v as SaleTheme);notify(`Sale Bill theme changed to ${SALE_THEMES.find(t=>t.id===v)?.name||v}`);}} width={300}/></div>}
+        {gInvoice?<label className="ag-bl-theme-pick">Theme<select aria-label="Sale Bill theme" value={saleTheme} onChange={e=>setSaleTheme(e.target.value as SaleTheme)}>{SALE_THEMES.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>:<div className="ag-muse-theme"><MuseSelect label="Sale Bill theme" title="SALE THEME" value={saleTheme} options={SALE_THEMES.map(t=>({value:t.id,label:t.name,description:t.description,icon:<span className="ag-sale-theme-swatch" style={{"--theme-bar":t.colors[0],"--theme-paper":t.colors[1],"--theme-ink":t.colors[2]} as CSSProperties}><i/><i/><i/><i/></span>}))} popupClassName="ag-sale-theme-pop" displayLabel="Themes" onChange={v=>{setSaleTheme(v as SaleTheme);notify(`Sale Bill theme changed to ${SALE_THEMES.find(t=>t.id===v)?.name||v}`);}} width={300}/></div>}
         <button type="button" className="ag-bl-today ag-today-sales-link" title="View today's posted sales" onClick={()=>go("sales-invoices",false,{today:true})}>
           {!gInvoice&&<i className="ag-muse-live-dot"/>} Today · {date(today).slice(0,6)} <b>{todays.count}</b> {todays.count === 1 ? "invoice" : "invoices"} <b>{money(todays.amount)}</b>
         </button>
@@ -958,7 +962,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
 
           {!gInvoice && <div className="ag-muse-invoice">
             <h2><span className="ag-muse-icon purple"><NotebookText size={17}/></span> Invoice Details <span className="ag-grow"/><small title={seriesCaption}>{seriesCaption}</small></h2>
-            <div className="ag-sale-firm-picker"><small>Billing firm</small><MuseSelect label="Select billing firm" title="Choose billing firm" value={billingFirmId} options={[...billingFirms,{value:"add-firm",label:"Add new firm",description:"Create a separate shop and start billing there",icon:<Plus size={16}/>},{value:"manage-firms",label:"Manage firms",description:"Add or manage your shops in Farmers Ledger",icon:<Settings size={16}/>}]} width={315} popupClassName="ag-sale-firm-pop" onChange={switchBillingFirm}/></div><label>Invoice number</label>
+            <div className="ag-sale-firm-picker"><button type="button" className="ag-sale-firm-avatar" title={currentBillingFirm?.logo?"Open shop profile":"Add shop logo in Shop Profile"} aria-label="Open shop profile for firm logo" onClick={()=>go("shop")}><Building2 size={24}/>{currentBillingFirm?.logo&&<img src={currentBillingFirm.logo} alt={`${currentBillingFirm.label} logo`} onError={e=>{e.currentTarget.style.visibility="hidden"}}/>}</button><div className="ag-sale-firm-copy"><div className="ag-sale-firm-kicker"><small>Billing firm</small><span><i/> Active shop</span></div><MuseSelect label="Select billing firm" title="Choose billing firm" value={billingFirmId} options={[...billingFirms,{value:"add-firm",label:"Add new firm",description:"Create a separate shop and start billing there",icon:<Plus size={16}/>},{value:"manage-firms",label:"Manage firms",description:"Add or manage your shops in Farmers Ledger",icon:<Settings size={16}/>}]} width={340} popupClassName="ag-sale-firm-pop" showOptionIconInTrigger={false} onChange={switchBillingFirm}/><div className="ag-sale-firm-location"><MapPin size={11}/><span>{currentBillingFirm?.location||"Set shop address in Shop Profile"}</span></div></div></div><label>Invoice number</label>
             {editingRow?<div className="ag-muse-number ag-sale-saved-number"><b title="Existing saved invoice number">{text(editingRow.no)}</b></div>:<div className="ag-muse-number ag-sale-invoice-chip-row" role="group" aria-label="Invoice series and category numbers">
               <div className="ag-sale-season-select"><MuseSelect label="Invoice season" title="Invoice numbering season" value={bill.seasonSeries||"auto"} options={seasonOptions} displayLabel={seasonSeries} showOptionIconInTrigger={false} popupClassName="ag-sale-season-pop" onChange={v=>{set({seasonSeries:v==="auto"?undefined:v});notify(`Invoice season changed to ${v==="auto"?effectiveCounterSeason(bill.date):v}`);}} width={300}/></div>
               {seriesChips.map(chip=><b key={chip.letter} className={`ag-sale-series-chip ag-series-${chip.letter} ${chip.active?"ag-series-active":""}`} aria-label={`${chip.full}${chip.active?", selected for this sale":", next invoice number"}`} title={`${chip.full}${chip.active&&chip.amount!==undefined?" · "+money(chip.amount):" · Next available number"}`}>

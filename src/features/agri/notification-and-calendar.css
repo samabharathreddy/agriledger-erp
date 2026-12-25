@@ -54,3 +54,13 @@
 .ag-invoice-today-summary{display:inline-flex!important;align-items:center;gap:6px;flex-wrap:wrap;background:#eff9f3!important;border:1px solid #bfe2ce!important;color:#1b7142!important;border-radius:8px;padding:5px 8px;font-size:11px;font-weight:800;margin-top:5px;cursor:pointer}
 .ag-invoice-today-summary b{color:#145c35!important;font-variant-numeric:tabular-nums}
 .ag-invoice-today-summary span{border-left:1px solid #bfe2ce;padding-left:6px}
+
+.ag-active-firm-badge>.ag-active-firm-avatar{width:30px;height:30px;min-width:30px;display:grid!important;place-items:center;position:relative;flex:none!important;overflow:hidden;border-radius:7px;background:var(--side-hover);color:var(--side-heading);}
+.ag-active-firm-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff;}
+.ag-app>.ag-side-collapsed .ag-active-firm-badge>.ag-active-firm-avatar{display:grid!important;width:28px;height:28px;min-width:28px}
+
+/* Counter Sales always uses orange, including active, collapsed and light sidebars. */
+.ag-app>.ag-side button[data-id="sales-invoices"] .ag-sale-today-count,
+.ag-app>.ag-side[data-side-theme="white"] button[data-id="sales-invoices"] .ag-sale-today-count{
+  background:#e87519!important;color:#fff!important;border:1px solid #d46110!important;box-shadow:0 2px 5px #91420d24!important;
+}

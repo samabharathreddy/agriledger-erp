@@ -363,7 +363,7 @@ export function AgriApp() {
             <X size={18} />
           </button>
         </div>
-        <button type="button" className="ag-active-firm-badge" title={`Active firm: ${text(shop?.shopName)||"Your firm"}. Open Farmers Ledger to manage firms.`} aria-label={`Active firm: ${text(shop?.shopName)||"Your firm"}`} disabled={!can("customers")} onClick={()=>go("customers")}><Building2 size={17}/><span><small>ACTIVE FIRM</small><b>{text(shop?.shopName)||"Your firm"}</b></span><ChevronDown size={13}/></button>
+        <button type="button" className="ag-active-firm-badge" title={`Active firm: ${text(shop?.shopName)||"Your firm"}. Open Farmers Ledger to manage firms.`} aria-label={`Active firm: ${text(shop?.shopName)||"Your firm"}`} disabled={!can("customers")} onClick={()=>go("customers")}><span className="ag-active-firm-avatar"><Building2 size={17}/>{text(shop?.logo)&&<img src={text(shop?.logo)} alt="" onError={e=>{e.currentTarget.style.visibility="hidden"}}/>}</span><span><small>ACTIVE FIRM</small><b>{text(shop?.shopName)||"Your firm"}</b></span><ChevronDown size={13}/></button>
         <nav ref={navRef} aria-label="Screens">
           {SIDE_GROUPS.map((group) => (
             <div className="ag-nav-group" key={group.label}>
