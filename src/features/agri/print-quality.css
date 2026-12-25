@@ -56,3 +56,10 @@
 .ag-sheet-layer .ag-sheet-bar{flex-wrap:wrap!important;gap:7px 10px!important}.ag-sheet-layer .ag-sheet-bar>b{max-width:240px;overflow-wrap:anywhere;font-size:13px!important}.ag-sheet-layer .ag-sheet-bar .ag-btn{min-height:34px!important;font-size:12px!important;padding:8px 11px!important}.ag-sheet-layer .ag-sheet-all-designs{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))!important;width:100%;max-width:1200px}.ag-sheet-layer .ag-sheet-design-card{overflow:hidden!important}
 
 .ag-sheet-layer .ag-sheet-licences span{display:inline-block!important;margin-right:10px!important;margin-bottom:2px!important}.ag-sheet-layer .ag-sheet-licences span b{font-weight:700!important;margin-right:3px!important}
+
+/* Prevent flex shrink from forcing an invoice footer outside the paper. */
+.ag-sheet-layer .ag-sheet-scroll>.ag-sheet{flex:0 0 auto!important;height:auto!important;max-height:none!important;overflow:visible!important}
+.ag-sheet-layer .ag-sheet-scroll>.ag-sheet-a4{min-height:1123px!important}.ag-sheet-layer .ag-sheet-scroll>.ag-sheet-a5{min-height:794px!important}
+.ag-sheet-layer .ag-sheet .ag-sheet-hsn{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;min-width:58px!important;font-variant-numeric:tabular-nums!important}
+.ag-sheet-layer .ag-sheet-a5 .ag-sheet-hsn{min-width:49px!important}
+@media print{.ag-sheet-layer .ag-sheet-scroll>.ag-sheet{display:block!important;min-height:0!important;height:auto!important;max-height:none!important;overflow:visible!important}}

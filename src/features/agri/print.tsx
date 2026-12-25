@@ -99,12 +99,12 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
         ...toCustomer,
         // A counter sale can carry the buyer's own name and phone instead of "Walk-in customer".
         ...(row.billTo ? { partyName: text(row.billTo) } : {}),
-        ...(row.billTo || row.phone ? { partyLines: [row.phone ? `Phone ${text(row.phone)}` : "", ...customerLines(store, row.customer)].filter(Boolean) } : {}),
+        ...(row.billTo || row.phone ? { partyLines: [...new Set([row.phone ? `Phone ${text(row.phone)}` : "", ...customerLines(store, row.customer)].filter(Boolean))] } : {}),
         title: row.gstEnabled === false ? (row.status === "Cancelled" ? "Bill of supply (cancelled)" : "Bill of supply") : row.status === "Cancelled" ? "Tax invoice (cancelled)" : "Tax invoice",
         gstEnabled: row.gstEnabled !== false,
         copy: text(row.copies || row.copy),
         igst: Boolean(row.placeOfSupply) && row.placeOfSupply !== text(shopOf(store)?.state),
-        meta: [["Sale type", text(row.saleType)], ["Paid by", text(row.payMode)], ["Place of supply", text(row.placeOfSupply)], ["Copy", text(row.copy) || text(row.copies)], ["Biller", text(row.biller)], ["Time", text(row.time)]],
+        meta: [["Sale type", text(row.saleType)], ["Payment at billing", text(row.payMode)], ["Place of supply", text(row.placeOfSupply)], ["Copy", text(row.copy) || text(row.copies)], ["Biller", text(row.biller)], ["Time", text(row.time)]],
         adjustments: [...discount, ...(num(row.freight) ? [["Transport / Delivery", num(row.freight)] as [string, number]] : [])],
         paid: num(row.paid),
         outstanding: dueOf(row),
@@ -398,7 +398,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
             <tr>
               <th>No.</th>
               <th>Item</th>
-              <th>HSN</th>
+              <th className="ag-sheet-hsn">HSN</th>
               <th className="ag-r">Qty</th>
               {!doc.hidePrices && (
                 <>
@@ -429,7 +429,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
                     <b>{line.product}</b>
                     {details.length > 0 && <small>{details.join(", ")}</small>}
                   </td>
-                  <td>{text(found?.hsn)}</td>
+                  <td className="ag-sheet-hsn">{text((line as unknown as Row).hsn||found?.hsn)||"—"}</td>
                   <td className="ag-r">
                     {num(line.qty)} {(line.unit || text(found?.unit)).toLowerCase()}
                   </td>
