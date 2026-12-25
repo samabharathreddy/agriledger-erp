@@ -64,3 +64,25 @@
 .ag-app>.ag-side[data-side-theme="white"] button[data-id="sales-invoices"] .ag-sale-today-count{
   background:#e87519!important;color:#fff!important;border:1px solid #d46110!important;box-shadow:0 2px 5px #91420d24!important;
 }
+
+/* A raised, rounded badge with a selection bounce; transform never changes menu layout. */
+.ag-app>.ag-side .ag-nav-group button em,
+.ag-app>.ag-side .ag-all-modules~div button em{
+  --count-color:var(--badge,#e43d45);
+  background:linear-gradient(150deg,color-mix(in srgb,var(--count-color) 66%,white),var(--count-color) 58%,color-mix(in srgb,var(--count-color),black 18%))!important;
+  border:1px solid color-mix(in srgb,var(--count-color),black 12%)!important;
+  box-shadow:inset 0 1px 1px #ffffff65,0 2px 0 color-mix(in srgb,var(--count-color),black 25%),0 3px 5px #0002!important;
+  text-shadow:0 1px 1px #0003;
+  transform-origin:center center;
+  transition:transform .18s ease,box-shadow .18s ease;
+}
+.ag-app>.ag-side button[data-id="sales-invoices"] .ag-sale-today-count,
+.ag-app>.ag-side[data-side-theme="white"] button[data-id="sales-invoices"] .ag-sale-today-count{
+ background:linear-gradient(150deg,#ffa85b,#eb751b 58%,#bb4b08)!important;
+ border:1px solid #d15b10!important;
+ box-shadow:inset 0 1px 1px #fff7,0 2px 0 #a94008,0 3px 5px #93410b35!important;
+}
+.ag-app>.ag-side .ag-nav-group button.ag-on em{animation:ag-count-bounce .42s cubic-bezier(.2,.7,.35,1) both}
+.ag-app>.ag-side .ag-nav-group button:active em{transform:translateY(-3px) scale(1.15)!important}
+@keyframes ag-count-bounce{0%{transform:translateY(0) scale(1)}35%{transform:translateY(-5px) scale(1.16)}65%{transform:translateY(1px) scale(.98)}100%{transform:translateY(0) scale(1)}}
+@media(prefers-reduced-motion:reduce){.ag-app>.ag-side .ag-nav-group button.ag-on em{animation:none}.ag-app>.ag-side .ag-nav-group button em{transition:none}.ag-app>.ag-side .ag-nav-group button:active em{transform:none!important}}
