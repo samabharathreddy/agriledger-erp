@@ -1,0 +1,56 @@
+/* Print preview and paper use the same visual hierarchy; never merge distinct invoices. */
+.ag-sheet-layer .ag-sheet-scroll{background:#e8eeed!important;display:flex!important;flex-direction:column!important;align-items:center!important;gap:20px!important;padding:24px 12px!important;overflow:auto!important}
+.ag-sheet-layer .ag-sheet{box-sizing:border-box!important;max-width:100%!important;min-height:0!important;border-radius:4px!important;box-shadow:0 12px 36px #263d3c24!important;overflow-wrap:anywhere!important;background:#fff!important;color:#162724!important;font-family:Arial,"Noto Sans",sans-serif!important;line-height:1.4!important}
+.ag-sheet-layer .ag-sheet-a4{width:794px!important;padding:36px 38px!important;font-size:12px!important}
+.ag-sheet-layer .ag-sheet-a5{width:560px!important;padding:25px 24px!important;font-size:10.5px!important}
+.ag-sheet-layer .ag-sheet-head{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(100px,24%)!important;gap:18px!important;border-bottom:2px solid #276457!important;padding:0 0 14px!important;align-items:start!important}
+.ag-sheet-layer .ag-sheet-shop{display:flex!important;gap:12px!important;align-items:flex-start!important;min-width:0!important}
+.ag-sheet-layer .ag-sheet-shop>div{flex:1;min-width:0}
+.ag-sheet-layer .ag-sheet-logo,.ag-sheet-layer .ag-sheet-logo-tile{max-width:72px!important;max-height:72px!important;object-fit:contain!important;flex-shrink:0!important;border-radius:8px!important}
+.ag-sheet-layer .ag-sheet-head h1{font-size:24px!important;line-height:1.16!important;font-weight:800!important;letter-spacing:-.03em!important;color:#123f36!important;overflow-wrap:anywhere}
+.ag-sheet-layer .ag-sheet-a5 .ag-sheet-head h1{font-size:18px!important}
+.ag-sheet-layer .ag-sheet-head p{font-size:inherit!important;line-height:1.4!important;margin:4px 0 0!important;color:#344b45!important}
+.ag-sheet-layer .ag-print-gstin{font-variant-numeric:tabular-nums!important;letter-spacing:.02em!important}
+.ag-sheet-layer .ag-print-gstin b{font-size:.88em;margin-right:4px}
+.ag-sheet-layer .ag-sheet-licences{display:flex!important;flex-wrap:wrap!important;gap:3px 10px!important;margin-top:7px!important;color:#3d5650!important;font-size:.87em!important}.ag-sheet-layer .ag-sheet-licences span{white-space:normal!important}
+.ag-sheet-layer .ag-sheet-title{text-align:right!important;min-width:0;align-self:stretch}
+.ag-sheet-layer .ag-sheet-title h2{font-size:15px!important;line-height:1.25!important;letter-spacing:.06em!important;color:#276457!important;text-transform:uppercase!important}
+.ag-sheet-layer .ag-print-copy{font-size:.85em!important;color:#64766e!important}
+.ag-sheet-layer .ag-sheet-party{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:14px!important;padding:12px!important;margin:12px 0!important;background:#f6f9f8!important;border:1px solid #d6e1dc!important;border-radius:6px!important;align-items:start!important}
+.ag-sheet-layer .ag-sheet-party dl{display:grid!important;grid-template-columns:1fr!important;gap:3px!important;text-align:left!important;min-width:0!important}
+.ag-sheet-layer .ag-sheet-party dl div{display:grid!important;grid-template-columns:minmax(56px,35%) minmax(0,1fr)!important;gap:6px!important;align-items:baseline!important}
+.ag-sheet-layer .ag-sheet-party dd{white-space:normal!important;text-align:left!important;overflow-wrap:anywhere!important;margin:0}
+.ag-sheet-layer .ag-sheet-table{table-layout:auto!important;width:100%!important;border-collapse:collapse!important;margin-top:12px!important}
+.ag-sheet-layer .ag-sheet-table th{padding:7px 5px!important;font-size:inherit!important;background:#eaf2ef!important;color:#234c41!important;border-top:1px solid #8daea0!important;border-bottom:1px solid #8daea0!important;text-transform:uppercase!important;letter-spacing:.025em!important;line-height:1.2!important}
+.ag-sheet-layer .ag-sheet-table td{padding:7px 5px!important;font-size:inherit!important;line-height:1.35!important;white-space:normal!important;border-bottom:1px solid #dce5e0!important;overflow-wrap:anywhere!important}
+.ag-sheet-layer .ag-sheet-table td.ag-r,.ag-sheet-layer .ag-sheet-table th.ag-r{white-space:nowrap!important;font-variant-numeric:tabular-nums}
+.ag-sheet-layer .ag-sheet-table tbody tr:nth-child(even){background:#f9fbfa!important}
+.ag-sheet-layer .ag-sheet-table td small{color:#5b7067!important;font-size:.87em!important;line-height:1.35!important}
+.ag-sheet-layer .ag-sheet-sums{gap:12px!important;align-items:flex-start!important;margin-top:13px!important}
+.ag-sheet-layer .ag-sheet-sums dl{min-width:0!important;width:48%!important;flex:0 0 48%!important;border:1px solid #d6e1dc!important;padding:9px 10px!important;border-radius:6px!important}
+.ag-sheet-layer .ag-sheet-sums dl div{gap:10px!important}.ag-sheet-layer .ag-sheet-sums dt{font-weight:500!important}.ag-sheet-layer .ag-sheet-sums dd{white-space:nowrap!important}
+.ag-sheet-layer .ag-sheet-tax{flex:1!important;min-width:0!important;font-size:.9em!important}
+.ag-sheet-layer .ag-sheet-grand{background:#eaf2ef!important;padding:6px 5px!important;color:#123f36!important;border-top:1px solid #aac3b9!important}
+.ag-sheet-layer .ag-print-balance-due{background:#f4f8f2!important;padding:5px!important;font-weight:700!important}
+.ag-sheet-layer .ag-sheet-words,.ag-sheet-layer .ag-sheet-note{font-size:.9em!important;line-height:1.5!important;overflow-wrap:anywhere!important}
+.ag-sheet-layer .ag-sheet-bank,.ag-sheet-layer .ag-sheet-sign{break-inside:avoid!important}
+.ag-sheet-layer .ag-sheet-sign{margin-top:25px!important}
+.ag-sheet-layer .ag-sheet-pagefoot{color:#5b7067!important;margin-top:18px!important}
+.ag-sheet-layer .ag-sheet-thermal .ag-sheet-head,.ag-sheet-layer .ag-sheet-thermal .ag-sheet-party{grid-template-columns:1fr!important}
+.ag-sheet-layer .ag-sheet-thermal .ag-sheet-sums dl{width:100%!important;flex:1!important}
+@media print{
+ .ag-sheet-layer,.ag-sheet-layer .ag-sheet-scroll{position:static!important;display:block!important;width:auto!important;height:auto!important;max-height:none!important;overflow:visible!important;padding:0!important;margin:0!important;background:#fff!important}
+ .ag-sheet-layer .ag-sheet{width:100%!important;max-width:none!important;min-height:0!important;padding:0!important;border:0!important;box-shadow:none!important;border-radius:0!important;margin:0!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .ag-sheet-layer .ag-sheet + .ag-sheet{break-before:page!important;page-break-before:always!important}
+ .ag-sheet-layer .ag-sheet-table thead{display:table-header-group!important}
+ .ag-sheet-layer .ag-sheet-table tr,.ag-sheet-layer .ag-sheet-party,.ag-sheet-layer .ag-sheet-sums,.ag-sheet-layer .ag-sheet-bank,.ag-sheet-layer .ag-sheet-sign{break-inside:avoid!important}
+ .ag-sheet-layer .ag-sheet-pagefoot{display:none!important}
+ .ag-sheet-layer .ag-sheet-a5{font-size:9pt!important}.ag-sheet-layer .ag-sheet-a4{font-size:10pt!important}
+}
+
+/* Keep the four user-selectable print designs distinct, all with readable totals. */
+.ag-sheet-layer .ag-sheet-design-2 .ag-sheet-head{border-color:#172e29!important}.ag-sheet-layer .ag-sheet-design-2 .ag-sheet-table th,.ag-sheet-layer .ag-sheet-design-2 .ag-sheet-grand{background:#f3f5f4!important;color:#172e29!important}.ag-sheet-layer .ag-sheet-design-2 .ag-sheet-party{background:white!important;border-inline:0!important;border-radius:0!important}
+.ag-sheet-layer .ag-sheet-design-3 .ag-sheet-head{border-color:#4b5563!important}.ag-sheet-layer .ag-sheet-design-3 .ag-sheet-head h1,.ag-sheet-layer .ag-sheet-design-3 .ag-sheet-title h2{color:#374151!important}.ag-sheet-layer .ag-sheet-design-3 .ag-sheet-table th,.ag-sheet-layer .ag-sheet-design-3 .ag-sheet-grand{background:#e7e9ec!important;color:#374151!important;border-color:#9ca3af!important}.ag-sheet-layer .ag-sheet-design-3 .ag-sheet-party{background:#f5f6f7!important}
+.ag-sheet-layer .ag-sheet-design-4 .ag-sheet-table td,.ag-sheet-layer .ag-sheet-design-4 .ag-sheet-table th{padding:4px 4px!important;border:1px solid #d7e0db!important}.ag-sheet-layer .ag-sheet-design-4 .ag-sheet-party{margin:7px 0!important;padding:7px!important}.ag-sheet-layer .ag-sheet-design-4 .ag-sheet-sums dl{padding:5px 7px!important}
+
+.ag-sheet-layer .ag-sheet-bar{flex-wrap:wrap!important;gap:7px 10px!important}.ag-sheet-layer .ag-sheet-bar>b{max-width:240px;overflow-wrap:anywhere;font-size:13px!important}.ag-sheet-layer .ag-sheet-bar .ag-btn{min-height:34px!important;font-size:12px!important;padding:8px 11px!important}.ag-sheet-layer .ag-sheet-all-designs{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))!important;width:100%;max-width:1200px}.ag-sheet-layer .ag-sheet-design-card{overflow:hidden!important}

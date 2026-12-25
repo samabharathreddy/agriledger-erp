@@ -1,0 +1,15 @@
+import {registerHooks} from "node:module";
+import {test} from "node:test";
+import assert from "node:assert/strict";
+registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return n(s+".ts",c);throw e}}});
+const {invoicePdf}=await import("../src/features/agri/invoice-pdf.ts");
+const shop={shopName:"QA Agro",gstLegalName:"QA Agro Legal",gstAddress:"GST Registered: 12 Market Road, Warangal 506001",address:"Other store address",town:"Hanamkonda",district:"Warangal",state:"Telangana",pin:"506001",gstin:"36QA12345678901",phone:"9000000000",fertilizerLicence:"QA-F-1",terms:"QA test terms."};
+const store={shop:[shop],customers:[{id:"c",name:"QA Farmer",village:"QA Village"}],products:[]};
+const item={product:"QA Fertilizer",batch:"QA-BATCH-1",company:"QA Company",qty:2,rate:500,gst:5,unit:"bag",hsn:"31021000",mfg:"2026-06-01",expiry:"2027-06-01"};
+const row={id:"qa",no:"RAB2627-FPS-0001",date:"2026-12-25",customer:"QA Farmer",saleType:"Retail",placeOfSupply:"Telangana",status:"Partial",paid:400,previousBalance:0,payMode:"Split (Cash 200 + UPI 200 + Credit 650)",lines:[item],notes:"QA ONLY"};
+const pdfText=async r=>{const blob=invoicePdf(r,store);assert.ok(blob);return await blob.text();};
+test("A4 invoice has full GST identity and fits normal bill on one page",async()=>{const pdf=await pdfText(row);assert.match(pdf,/MediaBox \[0 0 595\.28 841\.89\]/);assert.match(pdf,/\/Count 1 >>/);assert.ok(pdf.includes("QA Agro"));assert.ok(pdf.includes("GSTIN: 36QA12345678901"));assert.ok(pdf.includes("12 Market Road"));assert.ok(pdf.includes("QA Agro Legal"));assert.ok(!pdf.includes("Other store address"));assert.ok(pdf.includes("QA-F-1"));assert.ok(pdf.includes("31021000"));assert.ok(pdf.includes("Page 1 of 1"));});
+test("Multi-page invoice repeats header and retains every product",async()=>{const pdf=await pdfText({...row,lines:Array.from({length:25},(_,i)=>({...item,product:"QA Product "+(i+1)}))});assert.ok(!pdf.includes("/Count 1 >>"));for(let i=1;i<=25;i++)assert.ok(pdf.includes("(QA Product "+i+")"));assert.ok(pdf.includes("CONTINUED"));assert.ok(pdf.includes("Total outstanding"));});
+test("Cancelled invoice shows no payable balance",async()=>{const pdf=await pdfText({...row,status:"Cancelled"});assert.ok(pdf.includes("CANCELLED - NOT DUE"));assert.ok(pdf.includes("NOT DUE"));});
+test("Triplicate renders three independent labelled copies",async()=>{const pdf=await pdfText({...row,copies:"Triplicate"});assert.ok(pdf.includes("/Count 3 >>"));assert.ok(pdf.includes("ORIGINAL FOR RECIPIENT"));assert.ok(pdf.includes("DUPLICATE FOR TRANSPORTER"));assert.ok(pdf.includes("TRIPLICATE FOR SUPPLIER"));});
+test("Unicode text chooses the browser print path rather than corrupting glyphs",()=>{assert.equal(invoicePdf({...row,customer:"పరీక్ష రైతు"},store),null);});

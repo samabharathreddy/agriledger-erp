@@ -1209,12 +1209,14 @@ export const MODULES: ModuleDef[] = [
           { key: "phone", label: "Phone", type: "phone", span: 3 },
           { key: "email", label: "Email", type: "text", span: 3 },
           { key: "gstin", label: "GSTIN", type: "text", span: 3, hint: "Printed on every tax invoice." },
+          { key: "gstLegalName", label: "GST registered legal name (optional)", type: "text", span: 3, hint: "Use the exact legal name from the GST registration when different from the shop name." },
         ],
       },
       {
         title: "Address",
         fields: [
           { key: "address", label: "Street address", type: "text", span: 6 },
+          { key: "gstAddress", label: "GST registered full address (optional)", type: "textarea", span: 6, hint: "Include the complete registered address, state and PIN. Used on tax invoices instead of the shop address when provided." },
           { key: "town", label: "Town", type: "text" },
           { key: "district", label: "District", type: "text" },
           { key: "state", label: "State", type: "text" },

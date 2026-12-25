@@ -1,9 +1,10 @@
 import { Printer, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { date, inWords, lineTax, lineTaxable, linesOf, maskAadhaar, money, num, text, todayIso, totalsOf } from "./format";
+import { date, dueOf, inWords, lineTax, lineTaxable, linesOf, maskAadhaar, money, num, text, todayIso, totalsOf } from "./format";
 import type { Column, Line, ModuleDef, Row, Store } from "./types";
 import { cellText } from "./ui";
+import "./print-quality.css";
 
 /**
  * Everything that can be printed is described as one PrintDoc. The same sheet
@@ -25,6 +26,8 @@ export interface PrintDoc {
   adjustments?: [string, number][];
   total?: number;
   paid?: number;
+  outstanding?: number;
+  returnedAmount?: number;
   previousBalance?: number;
   /** For receipts and vouchers: one sentence, the amount, and a few facts. */
   voucher?: { sentence: string; amount: number; rows: [string, string][] };
@@ -100,12 +103,14 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
         ...(row.billTo || row.phone ? { partyLines: [row.phone ? `Phone ${text(row.phone)}` : "", ...customerLines(store, row.customer)].filter(Boolean) } : {}),
         title: row.gstEnabled === false ? (row.status === "Cancelled" ? "Bill of supply (cancelled)" : "Bill of supply") : row.status === "Cancelled" ? "Tax invoice (cancelled)" : "Tax invoice",
         gstEnabled: row.gstEnabled !== false,
-        copy: text(row.copy),
+        copy: text(row.copies || row.copy),
         igst: Boolean(row.placeOfSupply) && row.placeOfSupply !== text(shopOf(store)?.state),
         meta: [["Sale type", text(row.saleType)], ["Paid by", text(row.payMode)], ["Place of supply", text(row.placeOfSupply)], ["Copy", text(row.copy) || text(row.copies)], ["Biller", text(row.biller)], ["Time", text(row.time)]],
         adjustments: [...discount, ...(num(row.freight) ? [["Transport / Delivery", num(row.freight)] as [string, number]] : [])],
         paid: num(row.paid),
-        previousBalance: row.previousBalance != null ? num(row.previousBalance) : Math.max(0, num((store.customers ?? []).find((c) => c.name === row.customer)?.balance) - Math.max(0, totalsOf(row).total - num(row.paid))),
+        outstanding: dueOf(row),
+        returnedAmount: num(row.returnedAmount),
+        previousBalance: row.previousBalance != null ? num(row.previousBalance) : Math.max(0, num((store.customers ?? []).find((c) => c.name === row.customer)?.balance) - dueOf(row)),
         note: text(row.notes),
         receiver: "Customer's signature",
       };
@@ -304,6 +309,7 @@ const SIZES = ["A4", "A5", "Thermal 3 inch"];
 /** One printed page: an invoice, voucher, statement or list. */
 function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store: Store; size: string; design?: string; options?: PrintOptions }) {
   const shop = shopOf(store);
+  const printAddress=text(shop?.gstAddress||shop?.registeredAddress)||[shop?.address,shop?.town,shop?.district,shop?.state,shop?.pin].map(text).filter(Boolean).join(", ");
   const licence = (word: string) => text((store.licences ?? []).find((row) => text(row.name).includes(word))?.number);
   const licences = [
     ["Fertilizer licence", text(shop?.fertilizerLicence) || licence("Fertilizer")],
@@ -311,10 +317,11 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
     ["Seed licence", text(shop?.seedLicence) || licence("Seed")],
   ].filter(([, value]) => value);
   const designNo = (design || text(shop?.printDesign) || "Design 1").match(/Design\s*([1-4])/)?.[1] ?? "1";
-  const cfg = ((store as unknown as { settings?: Row }).settings ?? {}) as Row;
+  const cfg = (store.settings ?? [])[0] ?? {} as Row;
   const show = (key: string, opt?: boolean) => opt !== false && cfg[key] !== false;
-  const payable = doc.total !== undefined && doc.paid !== undefined ? Math.max(0, doc.total - doc.paid) : doc.total;
-  const qrSrc = text(shop?.bankQr) || autoQrUrl(shop, payable, doc.number);
+  const cancelled = /cancelled/i.test(doc.title);
+  const payable = cancelled ? 0 : doc.outstanding ?? (doc.total !== undefined && doc.paid !== undefined ? Math.max(0, doc.total - doc.paid) : doc.total);
+  const qrSrc = cancelled ? "" : text(shop?.bankQr) || autoQrUrl(shop, payable, doc.number);
   const bankLines = [
     shop?.bankName ? `Bank: ${text(shop.bankName)}${shop?.bankBranch ? `, ${text(shop.bankBranch)}` : ""}` : "",
     shop?.accountName ? `Account name: ${text(shop.accountName)}` : "",
@@ -334,7 +341,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
     return { rate, taxable: of.reduce((s, l) => s + lineTaxable(l), 0), tax: of.reduce((s, l) => s + lineTax(l), 0) };
   });
   const two = (value: number) => money(Math.round(value * 100) / 100);
-  const balance = doc.total !== undefined && doc.paid !== undefined ? Math.max(0, doc.total - doc.paid) : undefined;
+  const balance = cancelled ? 0 : doc.outstanding ?? (doc.total !== undefined && doc.paid !== undefined ? Math.max(0, doc.total - doc.paid) : undefined);
   const isBill = lines.length > 0 && !doc.hidePrices;
 
   return (
@@ -345,18 +352,20 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
           {shop?.logo && show("printShowLogo", options?.showLogo) ? <img className="ag-sheet-logo" style={options?.logoSize ? { width: `${options.logoSize}px`, height: `${options.logoSize}px` } : undefined} src={text(shop.logo)} alt="Shop logo" /> : show("printShowLogo", options?.showLogo) ? <span className="ag-sheet-logo-tile" aria-hidden="true">{(text(shop?.shopName)||"Shop").split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase()}</span> : null}
           <div>
           <h1>{text(shop?.shopName) || "Your shop"}</h1>
-          {show("printShowAddress") && <p>{[shop?.address, shop?.town, shop?.district, shop?.state, shop?.pin].map(text).filter(Boolean).join(", ")}</p>}
-          <p>
+          {Boolean(shop?.gstLegalName) && shop?.gstLegalName !== shop?.shopName && <p className="ag-print-gstin"><b>Registered name:</b> {text(shop?.gstLegalName)}</p>}
+          {show("printShowAddress") && <p>{printAddress}</p>}
+          <p className="ag-print-contact">
             {shop?.phone && show("printShowPhone") ? `Phone ${text(shop.phone)}` : ""}
             {shop?.email && show("printShowEmail") ? `   Email ${text(shop.email)}` : ""}
-            {shop?.gstin && show("printShowGstin") ? `   GSTIN ${text(shop.gstin)}` : ""}
+            
           </p>
-          {licences.length > 0 && show("printShowLicences") && <p className="ag-sheet-licences">{licences.map(([label, value]) => `${label} ${value}`).join("   ")}</p>}
+          {Boolean(shop?.gstin) && show("printShowGstin") && <p className="ag-print-gstin"><b>GSTIN</b> {text(shop?.gstin)}</p>}
+          {licences.length > 0 && show("printShowLicences") && <div className="ag-sheet-licences">{licences.map(([label,value])=><span key={label}><b>{label}</b> {value}</span>)}</div>}
           </div>
         </div>
         <div className="ag-sheet-title">
           <h2>{doc.title}</h2>
-          {doc.copy && <p>{doc.copy} copy</p>}
+          {doc.copy && <p className="ag-print-copy">{doc.copy} copy</p>}
           {doc.number && <p><b>{doc.number}</b></p>}
           {doc.date && <p>{date(doc.date)}</p>}
         </div>
@@ -503,9 +512,10 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
                   <dt>Paid</dt>
                   <dd>{money(doc.paid)}</dd>
                 </div>
-                <div>
+                {!!doc.returnedAmount && <div><dt>Credit note / returns</dt><dd>{money(doc.returnedAmount)}</dd></div>}
+                <div className="ag-print-balance-due">
                   <dt>Balance due</dt>
-                  <dd>{money(balance)}</dd>
+                  <dd>{cancelled?"Not due":money(balance)}</dd>
                 </div>
                 {doc.previousBalance !== undefined && options?.showLedger !== false && cfg.printCurrentPartyBalance !== false && (<>
                 <div><dt>Previous amount</dt><dd>{money(doc.previousBalance)}</dd></div>
@@ -611,14 +621,15 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
 
 export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[]; store: Store; onClose: () => void; notify: (message: string) => void }) {
   const shop = shopOf(store);
-  const cfg = ((store as unknown as { settings?: Row }).settings ?? {}) as Row;
-  const [size, setSize] = useState(text(cfg.printPaperSize) || text(shop?.invoiceSize) || "A5");
+  const cfg = (store.settings ?? [])[0] ?? {} as Row;
+  const [size, setSize] = useState(text(cfg.printPaperSize) || text(shop?.invoiceSize) || "A4");
   const [design, setDesign] = useState(text(shop?.printDesign) || "Design 1 - Classic");
   const [showAll, setShowAll] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [options, setOptions] = useState<PrintOptions>({ showLogo: true, showBankQr: true, showTerms: true, showLedger: true, logoSize: "72", terms: text(shop?.terms) });
   const setOpt = (patch: Partial<PrintOptions>) => setOptions((o) => ({ ...o, ...patch }));
   const doc = docs[0];
+  const printDocs=docs.flatMap(entry=>entry.copy==="Original + Duplicate"?[{...entry,copy:"Original for recipient"},{...entry,copy:"Duplicate for transporter"}]:entry.copy==="Triplicate"?[{...entry,copy:"Original for recipient"},{...entry,copy:"Duplicate for transporter"},{...entry,copy:"Triplicate for supplier"}]:[entry]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
@@ -636,6 +647,7 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
 
   return createPortal(
     <div className="ag-sheet-layer">
+      <style>{`@media print { @page { size: ${size.startsWith("A4")?"A4":size.startsWith("A5")?"A5":"80mm 297mm"}; margin: ${size.startsWith("Thermal")?"4mm":"10mm"}; } }`}</style>
       <div className="ag-sheet-bar">
         <b>{docs.length > 1 ? `${docs.length} documents: ${docs.map((entry) => entry.number).filter(Boolean).join(", ")}` : `${doc.title}${doc.number ? ` ${doc.number}` : ""}`}</b>
         <button className="ag-btn ag-btn-primary ag-sheet-edit-btn" onClick={() => setEditOpen((v) => !v)}>✎ Edit Print <small>Logo · QR · Bank · Phone</small></button>
@@ -652,6 +664,7 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
             {PRINT_DESIGNS.map((option, i) => <option key={option} value={option}>{["Classic Bordered","Clean Minimal","Professional Grey","Compact Counter"][i]}</option>)}
           </select>
         </label>
+        <button type="button" className="ag-btn ag-btn-soft" aria-pressed={showAll} onClick={()=>setShowAll(v=>!v)}>{showAll?"Return to preview":"Compare designs"}</button>
         {editOpen && <div className="ag-sheet-edit" aria-label="Print edit options">
           <b>Edit print — add / change here, or in Settings → Print:</b>
           {([["showLogo", "Logo"], ["showBankQr", "Bank QR"], ["showTerms", "Terms"], ["showLedger", "Previous / Current / Total"]] as const).map(([key, label]) => (
@@ -661,7 +674,7 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
           <label className="ag-sheet-terms-edit">Terms <input value={options.terms ?? ""} onChange={(e) => setOpt({ terms: e.target.value })} placeholder="Terms printed at bottom" /></label>
         </div>}
         <span className="ag-grow" />
-        <button className="ag-btn ag-btn-primary" onClick={print}>
+        <button className="ag-btn ag-btn-primary" disabled={showAll} onClick={print}>
           <Printer size={17} /> Print or save as PDF
         </button>
         <button className="ag-icon-btn" aria-label="Close preview" onClick={onClose}>
@@ -670,28 +683,16 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
       </div>
 
       <div className="ag-sheet-scroll">
-        {(() => {
-          const merged: PrintDoc = docs.length > 1 ? {
-            ...docs[0],
-            number: docs.map((d) => d.number).filter(Boolean).join("  ·  "),
-            lines: docs.flatMap((d) => d.lines ?? []),
-            adjustments: docs.flatMap((d) => d.adjustments ?? []),
-            total: docs.reduce((sum, d) => sum + (d.total ?? 0), 0),
-            paid: docs.reduce((sum, d) => sum + (d.paid ?? 0), 0),
-            previousBalance: docs[0]?.previousBalance,
-            note: [docs.map((d) => d.note).filter(Boolean).join(" "), `${docs.length} continuation invoices on one page: ${docs.map((d) => d.number).join(", ")}`].filter(Boolean).join(" "),
-          } : doc;
-          return showAll ? (
-            <div className="ag-sheet-all-designs">
-              {PRINT_DESIGNS.map((option) => (
-                <button key={option} type="button" className={`ag-sheet-design-card${design === option ? " ag-on" : ""}`} onClick={() => { setDesign(option); setShowAll(false); }}>
-                  <b>{option}{design === option ? " ✓ selected" : ""}</b>
-                  <span className="ag-sheet-design-preview"><SheetPage doc={merged} store={store} size={size} design={option} options={options} /></span>
-                </button>
-              ))}
-            </div>
-          ) : <SheetPage doc={merged} store={store} size={size} design={design} options={options} />;
-        })()}
+        {showAll ? (
+          <div className="ag-sheet-all-designs">
+            {PRINT_DESIGNS.map((option) => (
+              <button key={option} type="button" className={`ag-sheet-design-card${design === option ? " ag-on" : ""}`} onClick={() => { setDesign(option); setShowAll(false); }}>
+                <b>{option}{design === option ? " ✓ selected" : ""}</b>
+                <span className="ag-sheet-design-preview"><SheetPage doc={doc} store={store} size={size} design={option} options={options} /></span>
+              </button>
+            ))}
+          </div>
+        ) : printDocs.map((entry,index)=><SheetPage key={`${entry.number||entry.title}-${index}`} doc={entry} store={store} size={size} design={design} options={options} />)}
       </div>
     </div>,
     document.body,
