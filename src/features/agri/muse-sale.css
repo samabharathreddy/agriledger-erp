@@ -386,3 +386,21 @@
 .ag-sb.ag-bl .ag-sale-inline-remove{flex:0 0 29px;display:inline-grid!important;place-items:center;width:29px;height:29px;padding:0!important;margin:0!important;border:1px solid #f0c2c7!important;border-radius:9px!important;background:#fff0f1!important;color:#b5263c!important;cursor:pointer;}
 .ag-sb.ag-bl .ag-sale-inline-remove:hover{background:#b5263c!important;color:#fff!important;border-color:#b5263c!important;}
 .ag-sb.ag-bl .ag-sale-inline-remove:focus-visible{outline:2px solid #b5263c!important;outline-offset:2px;}
+
+/* Product-list typography matched to the supplied reference: high-contrast names
+ * and primary text, orange multi-batch cue, amber buy / green sell rates. */
+.ag-sb.ag-bl .ag-bl-productlist li>button .ag-sale-category-icon{width:38px;height:38px;flex:0 0 38px;border-radius:12px;}
+.ag-sb.ag-bl .ag-bl-productlist li>button .ag-sale-category-icon svg{width:20px;height:20px;}
+.ag-sb.ag-bl .ag-bl-productlist li>button .ag-two b,.ag-sb.ag-bl.ag-muse-sale .ag-bl-productlist li>button .ag-two b{font:900 15px/1.23 "Hanken Grotesk","Segoe UI",sans-serif!important;color:#1f342b!important;letter-spacing:.005em;}
+.ag-sb.ag-bl .ag-bl-productlist li>button .ag-sale-product-name .ag-two b{font-size:16px!important;color:#142922!important;}
+.ag-sb.ag-bl .ag-bl-productlist li>button .ag-two small,.ag-sb.ag-bl.ag-muse-sale .ag-bl-productlist li>button .ag-two small{font:700 12px/1.3 "Hanken Grotesk","Segoe UI",sans-serif!important;color:#536d63!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-productlist li>button .ag-sale-picker-batch b.ag-sale-batch-count,.ag-sb.ag-bl .ag-bl-productlist li>button .ag-sale-picker-batch b.ag-sale-batch-count{color:#aa350c!important;font-weight:900!important;}
+.ag-sb.ag-bl .ag-bl-productlist .ag-sale-batch-count svg{color:#e95916!important;stroke-width:2.5;vertical-align:-2px;}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-productlist li>button .ag-bl-rate-purchase b,.ag-sb.ag-bl .ag-bl-productlist li>button .ag-bl-rate-purchase b{color:#844804!important;font-size:15px!important;font-weight:850!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-productlist li>button .ag-bl-rate-sale b,.ag-sb.ag-bl .ag-bl-productlist li>button .ag-bl-rate-sale b{color:#145737!important;font-size:15px!important;font-weight:900!important;}
+.ag-sb.ag-bl .ag-bl-productlist li>button .ag-sale-stock-pill{display:inline-flex!important;align-items:center;justify-content:center;gap:4px;min-width:0;border:0!important;border-radius:999px!important;padding:7px 9px!important;}
+.ag-sb.ag-bl .ag-bl-productlist li>button .ag-sale-stock-number,.ag-sb.ag-bl .ag-bl-productlist li>button .ag-sale-stock-caption{font:900 13px/1 "Hanken Grotesk","Segoe UI",sans-serif!important;color:var(--stock-ink)!important;}
+.ag-sb.ag-bl .ag-bl-productlist li>button .ag-sale-stock-caption{text-transform:lowercase;}
+.ag-sb.ag-bl .ag-bl-productlist li>button .ag-sale-stock-pill.ag-stock-low .ag-sale-stock-caption{text-transform:none;}
+@media(max-width:730px){.ag-sb.ag-bl .ag-bl-productlist li>button .ag-sale-stock-pill{display:inline-grid!important;gap:3px;padding:5px 6px!important;border-radius:9px!important;}.ag-sb.ag-bl .ag-bl-productlist li>button .ag-sale-stock-number{font-size:16px!important;}.ag-sb.ag-bl .ag-bl-productlist li>button .ag-sale-stock-caption{font-size:10px!important;}.ag-sb.ag-bl .ag-bl-productlist li>button .ag-sale-category-icon{width:29px;height:29px;flex:0 0 29px;}.ag-sb.ag-bl .ag-bl-productlist li>button .ag-sale-product-name .ag-two b{font-size:13px!important;}}
+@media(min-width:1000px){.ag-sb.ag-bl .ag-bl-productdrop{width:min(1120px,calc(100vw - 40px))!important;}}
