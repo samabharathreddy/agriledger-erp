@@ -556,7 +556,7 @@ export function SalesInvoices(props: PageProps) {
           </span>
         </div>;
       }
-      case "products": return <span className="ag-products-cell" title={itemsSummary(row)||"—"}>{itemsSummary(row)||"—"}</span>;
+      case "products": { const summary=itemsSummary(row)||"—"; return <span className="ag-products-cell" title={summary}>{summary.replace(/ • Qty (\d+(?:\.\d+)?)/g," •\u00a0Qty\u00a0$1")}</span>; }
       case "farmer": return <span className="ag-farmer-cell"><span className={`ag-farmer-avatar ag-av-${avatarTone(text(row.customer))}`}>{initialsOf(text(row.customer))}</span><span className="ag-two"><b title={text(row.customer)}>{text(row.customer)}</b><small title={maskedPhone(customer?.phone)}>{maskedPhone(customer?.phone)}</small></span></span>;
       case "village": return <span className="ag-village"><span className="ag-village-pin"><MapPin size={16} strokeWidth={2.6} fill="currentColor"/></span><span className="ag-village-name" title={text(customer?.village)||"—"}>{text(customer?.village)||"—"}</span></span>;
       case "phone": return <span className="ag-masked-phone" title={maskedPhone(customer?.phone)||"—"}>{maskedPhone(customer?.phone)||"—"}</span>;
