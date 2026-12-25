@@ -1086,3 +1086,20 @@
 .ag-sb.ag-bl.ag-muse-sale .ag-bl-tabs .ag-sale-new-action:hover{background:#e8f1ff!important;border-color:#2558a2!important}
 .ag-sb.ag-bl.ag-muse-sale .ag-bl-tabs .ag-sale-hold-action:hover{background:#fff0d5!important;border-color:#a66c18!important}
 .ag-sb.ag-bl.ag-muse-sale .ag-bl-tabs .ag-sale-held-action:hover,.ag-sb.ag-bl.ag-muse-sale .ag-bl-tabs .ag-sale-held-action[aria-expanded=true]{background:#eee5ff!important;border-color:#7358b8!important}
+
+/* Farmer WhatsApp details: a clear brand mark alongside the actual formatted
+   billing mobile. No message is sent automatically, and verification status stays visible. */
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-insight-contact{align-items:center!important;gap:7px!important;border-color:#c7e6d4!important;background:#f8fdf9!important}
+.ag-sale-whatsapp-link{
+  display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border-radius:9px;
+  background:#e6f6eb;border:1px solid #bde0cc;text-decoration:none;
+}
+.ag-sale-whatsapp-link .ag-sale-wa-mark{display:block;width:25px;height:25px}
+.ag-sale-whatsapp-link:hover{background:#d9f3e3;border-color:#53af7b}
+.ag-sale-wa-unavailable{filter:grayscale(1);opacity:.6}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-insight-contact>div>small{font-size:11.5px!important;line-height:1.2!important;color:#1d6244!important}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-insight-contact>div>.ag-sale-whatsapp-number{
+  color:#126c41!important;font-size:14px!important;font-weight:900!important;line-height:1.2!important;letter-spacing:.01em;overflow-wrap:normal;
+}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-insight-contact>div>span{color:#526878!important;font-size:10.5px!important;line-height:1.25!important}
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-payment-cards .ag-payment-upi .ag-pay-choice-text b{font-size:14px!important}

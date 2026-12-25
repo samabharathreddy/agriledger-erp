@@ -1,6 +1,6 @@
 import { linkedReturns } from "./return-plan";
 import { invoiceReturnPrefill, dailySalesSummary } from "./invoice-grid-utils";
-import { Banknote, CalendarDays, Check, ChevronDown, CloudRain, Sun, Wallet, ReceiptText, Ruler, MessageCircle, ArrowUpRight, CalendarClock, Clock3, CreditCard, Minus, ImagePlus, Landmark, NotebookText, Plus, Printer, Save, Search, Settings, Share2, Smartphone, Trash2, UserPlus, X, Bell, BookOpen, Box, Building2, FileText, FlaskConical, IdCard, Layers, LayoutGrid, MapPin, Package, PackagePlus, Palette, PauseCircle, Phone, BadgeCheck, ScanBarcode, Sprout, UserRound, Wheat } from "lucide-react";
+import { Banknote, CalendarDays, Check, ChevronDown, CloudRain, Sun, Wallet, ReceiptText, Ruler, CalendarClock, Clock3, CreditCard, Minus, ImagePlus, Landmark, NotebookText, Plus, Printer, Save, Search, Settings, Share2, Smartphone, Trash2, UserPlus, X, Bell, BookOpen, Box, Building2, FileText, FlaskConical, IdCard, Layers, LayoutGrid, MapPin, Package, PackagePlus, Palette, PauseCircle, Phone, BadgeCheck, ScanBarcode, Sprout, UserRound, Wheat } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { counterSeasonOptions, effectiveCounterSeason, nextCounterInvoiceNumber, farmerInitials, farmerPopupPlacement, farmerSearchMatches, productSearchMatches, invoiceSearchMatches, saleProductCategory } from "./sale-search";
 import { date, daysUntil, inWords, istTime, linesOf, live, maskAadhaar, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
@@ -688,13 +688,13 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     notify(`Payment type changed to ${mode}`);
   };
   const currentMode = splitPay ? "Split" : bill.payMode;
-  const modes = [["Cash","At counter"],["UPI","GPay / PhonePe"],["Credit","Udhar Khata"],["Split","Cash + UPI"]] as const;
+  const modes = [["Cash","At counter"],["UPI",""],["Credit","Udhar Khata"],["Split","Cash + UPI"]] as const;
   const modeIcon = (mode: string) => mode === "Cash" ? <Banknote size={17}/> : mode === "UPI" ? <img className="ag-muse-upi" src={upiLogo} alt=""/> : mode === "Credit" ? <BookOpen size={17} className="ag-muse-credit-symbol"/> : <Layers size={17}/>;
   const extraPaymentModes=PAY_MODES.filter(mode=>!modes.some(([known])=>known===mode));
   const isOtherMode=extraPaymentModes.includes(currentMode);
   const renderPaymentModes=(compact:boolean)=>modes.map(([mode,sub])=>{
     const selected=currentMode===mode;
-    return <button key={mode} type="button" aria-pressed={selected} disabled={!!editingRow} className={`ag-payment-choice ag-payment-${mode.toLowerCase()} ${selected?"ag-on":""}`} title={`${mode} · ${sub}`} onClick={()=>selectMode(mode)}><span className="ag-pay-choice-icon">{modeIcon(mode)}</span><span className="ag-pay-choice-text"><b>{mode}</b><small>{compact?(mode==="Split"?"Mixed payment":mode==="UPI"?"Digital":mode==="Credit"?"Khata / due":"At counter"):sub}</small></span><span className="ag-pay-choice-check" aria-hidden="true">{selected?"✓":""}</span></button>;
+    return <button key={mode} type="button" aria-pressed={selected} disabled={!!editingRow} className={`ag-payment-choice ag-payment-${mode.toLowerCase()} ${selected?"ag-on":""}`} title={sub?`${mode} · ${sub}`:mode} onClick={()=>selectMode(mode)}><span className="ag-pay-choice-icon">{modeIcon(mode)}</span><span className="ag-pay-choice-text"><b>{mode}</b>{sub&&<small>{compact?(mode==="Split"?"Mixed payment":mode==="Credit"?"Khata / due":"At counter"):sub}</small>}</span><span className="ag-pay-choice-check" aria-hidden="true">{selected?"✓":""}</span></button>;
   });
   const seriesChips = ["F","P","S"].map(letter=>{
     const part=parts.find(p=>p.series.split("-").at(-1)===letter);
@@ -938,9 +938,14 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
               <div className="ag-sale-insights-head"><span><Wallet size={16}/> Contact &amp; account</span><small>{walkIn?"Select a farmer for credit details":"Live farmer ledger"}</small></div>
               <div className="ag-sale-insight-cards">
                 <article className="ag-sale-insight ag-sale-insight-contact">
-                  <span className="ag-sale-insight-icon"><MessageCircle size={19}/></span>
-                  <div><small>WhatsApp number</small><b>{farmerPhone?.display??"Not available"}</b><span>{farmerPhone?"Uses billing mobile · not verified":"Enter a valid mobile number"}</span></div>
-                  {farmerPhone&&<a className="ag-sale-chat-btn" href={`https://wa.me/${farmerPhone.digits}`} target="_blank" rel="noopener noreferrer" title="Open a WhatsApp chat; no message sent" aria-label="Open farmer WhatsApp chat"><ArrowUpRight size={15}/></a>}
+                  {farmerPhone ? <a className="ag-sale-whatsapp-link" href={`https://wa.me/${farmerPhone.digits}`} target="_blank" rel="noopener noreferrer" title="Open a WhatsApp chat; no message sent" aria-label="Open farmer WhatsApp chat"><svg width={24} height={24} viewBox="0 0 32 32" aria-hidden="true" className="ag-sale-wa-mark">
+      <path fill="mediumseagreen" d="M16 2a13.9 13.9 0 0 0-12 21.1L2.6 30l7.1-1.9A14 14 0 1 0 16 2Z"/>
+      <path fill="white" d="M23.6 19.4c-.3-.2-1.9-1-2.2-1.1-.3-.1-.5-.2-.7.2-.2.3-.8 1.1-1 1.3-.2.2-.3.2-.6.1a9.6 9.6 0 0 1-4.7-4.1c-.4-.6.3-.6 1-2 .1-.2 0-.4 0-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.2.2 2.1 3.3 5.2 4.6.7.3 1.3.5 1.7.7.7.2 1.4.2 1.9.1.6-.1 1.9-.8 2.1-1.5.3-.8.3-1.4.2-1.5-.1-.2-.3-.3-.6-.4Z"/>
+    </svg></a> : <span className="ag-sale-whatsapp-link ag-sale-wa-unavailable"><svg width={24} height={24} viewBox="0 0 32 32" aria-hidden="true" className="ag-sale-wa-mark">
+      <path fill="mediumseagreen" d="M16 2a13.9 13.9 0 0 0-12 21.1L2.6 30l7.1-1.9A14 14 0 1 0 16 2Z"/>
+      <path fill="white" d="M23.6 19.4c-.3-.2-1.9-1-2.2-1.1-.3-.1-.5-.2-.7.2-.2.3-.8 1.1-1 1.3-.2.2-.3.2-.6.1a9.6 9.6 0 0 1-4.7-4.1c-.4-.6.3-.6 1-2 .1-.2 0-.4 0-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.2.2 2.1 3.3 5.2 4.6.7.3 1.3.5 1.7.7.7.2 1.4.2 1.9.1.6-.1 1.9-.8 2.1-1.5.3-.8.3-1.4.2-1.5-.1-.2-.3-.3-.6-.4Z"/>
+    </svg></span>}
+                  <div><small>WhatsApp Number</small><b className="ag-sale-whatsapp-number">{farmerPhone?.display??"Not available"}</b><span>{farmerPhone?"Billing mobile · not verified":"Enter a valid mobile number"}</span></div>
                 </article>
                 <article className="ag-sale-insight ag-sale-insight-credit">
                   <span className="ag-sale-insight-icon"><Wallet size={19}/></span>
