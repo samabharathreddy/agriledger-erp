@@ -66,3 +66,13 @@ test("Non-GST farmer bill prints as bill of supply without GST breakdown",async(
  const pdf=await invoicePdf(nonGst,{...store,settings:[{gstEnabled:false,printShowGstin:false}]}).text();
  assert.ok(pdf.includes("BILL OF SUPPLY"));assert.ok(!pdf.includes("GST BREAKDOWN"));assert.ok(!pdf.includes("GSTIN: 36QA12345678901"));assert.ok(pdf.includes(row.no));
 });
+
+test("Native PDF preview and download share page data and dimensions without a browser PDF plugin",async()=>{
+ const {invoiceBatchPreview,invoiceBatchPdf}=await import("../src/features/agri/invoice-pdf.ts");
+ const options={design:"Design 15 - Forest Premium",copies:"Triplicate"};
+ const rendered=await invoiceBatchPreview([row],a5Store,"A5",options);
+ assert.ok(rendered); assert.equal(rendered.pages.length,3);assert.equal(rendered.width,419.53);assert.equal(rendered.height,595.28);
+ for(const svg of rendered.pages){assert.match(svg,/^<svg /);assert.ok(svg.includes(row.no));assert.ok(svg.includes(item.product));assert.ok(svg.includes("QA Agro Legal"));}
+ const direct=await invoiceBatchPdf([row],a5Store,"A5",options);
+ assert.deepEqual(new Uint8Array(await direct.arrayBuffer()),new Uint8Array(await rendered.blob.arrayBuffer()));
+});

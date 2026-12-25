@@ -42,17 +42,22 @@ const TONES:PrintTone[]=[
  {accent:[.12,.14,.15],fill:[.98,.98,.98],stripe:[1,1,1],ruled:false,weight:.26,framed:false},
  {accent:[.08,.29,.23],fill:[.87,.94,.90],stripe:[.95,.98,.96],ruled:false,weight:.5,framed:true},
 ];
+const xml=(value:unknown)=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]!));
+const rgb=(r:number,g:number,b:number)=>"rgb("+[r,g,b].map(v=>Math.round(v*255)).join(",")+")";
+const imageData=(image?:LogoImage)=>image?"data:image/jpeg;base64,"+btoa(image.hex.match(/../g)!.map(h=>String.fromCharCode(parseInt(h,16))).join("")):"";
 class Page{
   ops:string[];
+  private svg:string[]=[];
   readonly height:number;
   readonly tone:PrintTone;
   constructor(height=H,tone=TONES[0]){this.height=height;this.tone=tone;this.ops=[`0 G 0 g ${tone.weight} w`];}
-  rect(x:number,y:number,w:number,h:number,grey?:number){if(grey!==undefined)this.ops.push(`${grey} g ${n(x)} ${n(this.height-y-h)} ${n(w)} ${n(h)} re f 0 g`);this.ops.push(`${n(x)} ${n(this.height-y-h)} ${n(w)} ${n(h)} re S`);}
-  fill(x:number,y:number,w:number,h:number,r=this.tone.fill[0],g=this.tone.fill[1],b=this.tone.fill[2]){this.ops.push(`${r} ${g} ${b} rg ${n(x)} ${n(this.height-y-h)} ${n(w)} ${n(h)} re f 0 g`);}
-  image(x:number,y:number,w:number,h:number,name:"Logo"|"QR"|"Signature"="Logo"){this.ops.push(`q ${n(w)} 0 0 ${n(h)} ${n(x)} ${n(this.height-y-h)} cm /${name} Do Q`);}
-  line(x:number,y:number,x2:number,y2:number){this.ops.push(`${n(x)} ${n(this.height-y)} m ${n(x2)} ${n(this.height-y2)} l S`);}
-  txt(v:unknown,x:number,y:number,size=9,bold=false,align:"left"|"right"|"center"="left",grey=0){const value=ascii(v);const width=measure(value,size,bold)*1.04;const left=align==="right"?x-width:align==="center"?x-width/2:x;this.ops.push(`${grey} g BT /F${bold?2:1} ${size} Tf 1 0 0 1 ${n(left)} ${n(this.height-y)} Tm (${safe(value)}) Tj ET 0 g`);}
+  rect(x:number,y:number,w:number,h:number,grey?:number){if(grey!==undefined)this.ops.push(`${grey} g ${n(x)} ${n(this.height-y-h)} ${n(w)} ${n(h)} re f 0 g`);this.ops.push(`${n(x)} ${n(this.height-y-h)} ${n(w)} ${n(h)} re S`);this.svg.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${grey===undefined?"none":rgb(grey,grey,grey)}" stroke="#000" stroke-width="${this.tone.weight}"/>`);}
+  fill(x:number,y:number,w:number,h:number,r=this.tone.fill[0],g=this.tone.fill[1],b=this.tone.fill[2]){this.ops.push(`${r} ${g} ${b} rg ${n(x)} ${n(this.height-y-h)} ${n(w)} ${n(h)} re f 0 g`);this.svg.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${rgb(r,g,b)}"/>`);}
+  image(x:number,y:number,w:number,h:number,name:"Logo"|"QR"|"Signature"="Logo"){this.ops.push(`q ${n(w)} 0 0 ${n(h)} ${n(x)} ${n(this.height-y-h)} cm /${name} Do Q`);this.svg.push(`<image x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" href="__AGRI_${name}__" preserveAspectRatio="none"/>`);}
+  line(x:number,y:number,x2:number,y2:number){this.ops.push(`${n(x)} ${n(this.height-y)} m ${n(x2)} ${n(this.height-y2)} l S`);this.svg.push(`<line x1="${n(x)}" y1="${n(y)}" x2="${n(x2)}" y2="${n(y2)}" stroke="#000" stroke-width="${this.tone.weight}"/>`);}
+  txt(v:unknown,x:number,y:number,size=9,bold=false,align:"left"|"right"|"center"="left",grey=0){const value=ascii(v);const width=measure(value,size,bold)*1.04;const left=align==="right"?x-width:align==="center"?x-width/2:x;this.ops.push(`${grey} g BT /F${bold?2:1} ${size} Tf 1 0 0 1 ${n(left)} ${n(this.height-y)} Tm (${safe(value)}) Tj ET 0 g`);if(value)this.svg.push(`<text x="${n(left)}" y="${n(y)}" font-family="Arial, Helvetica, sans-serif" font-size="${n(size)}" font-weight="${bold?700:400}" fill="${rgb(grey,grey,grey)}" textLength="${n(measure(value,size,bold))}" lengthAdjust="spacingAndGlyphs">${xml(value)}</text>`);}
   block(v:unknown,x:number,y:number,w:number,size=9,bold=false,maxLines=8,grey=0){const arr=wrap(v,w,size,bold);arr.slice(0,maxLines).forEach((line,i)=>this.txt(line,x,y+i*(size+3),size,bold,"left",grey));return Math.min(arr.length,maxLines)*(size+3);}
+  preview(width:number,logo?:LogoImage,art:InvoiceArtwork={}):string{const data=this.svg.join("").replaceAll("__AGRI_Logo__",imageData(logo)).replaceAll("__AGRI_QR__",imageData(art.qr)).replaceAll("__AGRI_Signature__",imageData(art.signature));return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${this.height}" viewBox="0 0 ${width} ${this.height}"><rect width="100%" height="100%" fill="white"/>${data}</svg>`;}
 }
 function serializePdf(pages:Page[],width:number,height:number,logo?:LogoImage,art:InvoiceArtwork={}):Blob {
   const obj:string[]=["","<< /Type /Catalog /Pages 2 0 R >>","", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>","<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"];
@@ -299,9 +304,9 @@ export function invoicePdf(row:Row,store:Store,logo?:LogoImage,paper:InvoicePape
   return rendered?serializePdf(rendered.pages,rendered.width,rendered.height,logo,art):null;
 }
 /** Read the locally stored shop photo, preserve its aspect ratio and embed it in the PDF. */
-export async function invoiceBatchPdf(rows:Row[],store:Store,paper:InvoicePaper=invoicePaper(store),options:InvoiceLayoutOptions={}):Promise<Blob|null>{
+export async function invoiceBatchPreview(rows:Row[],store:Store,paper:InvoicePaper=invoicePaper(store),options:InvoiceLayoutOptions={}):Promise<{blob:Blob;pages:string[];width:number;height:number}|null>{
   const shop=(store.shop??[])[0];
-  if(typeof document==="undefined"){const rendered=rows.map(row=>renderInvoice(row,store,undefined,paper,{},options));if(!rendered.length||rendered.some(r=>!r))return null;const docs=rendered as RenderedInvoice[];return serializePdf(docs.flatMap(r=>r.pages),docs[0].width,docs[0].height);}
+  if(typeof document==="undefined"){const rendered=rows.map(row=>renderInvoice(row,store,undefined,paper,{},options));if(!rendered.length||rendered.some(r=>!r))return null;const docs=rendered as RenderedInvoice[];const pages=docs.flatMap(r=>r.pages),width=docs[0].width,height=docs[0].height;return {blob:serializePdf(pages,width,height),pages:pages.map(p=>p.preview(width)),width,height};}
   const encode=async(value:unknown):Promise<LogoImage|undefined>=>{
     const source=text(value);if(!source.startsWith("data:image/"))return;
     try{const image=new Image();image.src=source;await image.decode();const scale=Math.min(1,500/Math.max(image.naturalWidth,image.naturalHeight));
@@ -314,8 +319,9 @@ export async function invoiceBatchPdf(rows:Row[],store:Store,paper:InvoicePaper=
   const [logo,qr,signature]=await Promise.all([encode(options.showLogo===false||(!options.showLogo&&cfg.printShowLogo===false)?undefined:shop?.logo),encode(options.showBankQr===false||rows.every(row=>row.status==="Cancelled")?undefined:shop?.bankQr),encode(options.showSignature===false||(!options.showSignature&&cfg.printShowSignature===false)?undefined:shop?.signature)]);
   const art={qr,signature};
   const rendered=rows.map(row=>renderInvoice(row,store,logo,paper,art,options));if(!rendered.length||rendered.some(r=>!r))return null;const docs=rendered as RenderedInvoice[];
-  return serializePdf(docs.flatMap(r=>r.pages),docs[0].width,docs[0].height,logo,art);
+  const pages=docs.flatMap(r=>r.pages),width=docs[0].width,height=docs[0].height;return {blob:serializePdf(pages,width,height,logo,art),pages:pages.map(p=>p.preview(width,logo,art)),width,height};
 }
+export async function invoiceBatchPdf(rows:Row[],store:Store,paper:InvoicePaper=invoicePaper(store),options:InvoiceLayoutOptions={}):Promise<Blob|null>{return (await invoiceBatchPreview(rows,store,paper,options))?.blob??null;}
 export async function invoicePdfWithLogo(row:Row,store:Store,paper:InvoicePaper=invoicePaper(store),options:InvoiceLayoutOptions={}):Promise<Blob|null>{return invoiceBatchPdf([row],store,paper,options);}
 export function openInvoicePdf(row:Row,store:Store,download=true,open=true):boolean{
   const base=invoicePdf(row,store);if(!base)return false;

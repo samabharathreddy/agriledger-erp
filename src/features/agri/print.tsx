@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { date, dueOf, inWords, lineTax, lineTaxable, linesOf, maskAadhaar, money, num, text, todayIso, totalsOf } from "./format";
 import type { Column, Line, ModuleDef, Row, Store } from "./types";
 import { cellText } from "./ui";
-import { invoiceBatchPdf, type InvoiceLayoutOptions } from "./invoice-pdf";
+import { invoiceBatchPreview, type InvoiceLayoutOptions } from "./invoice-pdf";
 import { PRINT_DESIGNS,PRINT_DESIGN_LABELS,invoiceDesignNumber } from "./invoice-designs";
 export { PRINT_DESIGNS } from "./invoice-designs";
 
@@ -640,16 +640,16 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
   const setOpt = (patch: Partial<PrintOptions>) => setOptions((o) => ({ ...o, ...patch }));
   const doc = docs[0];
   const useCanonical=docs.length>0&&docs.every(entry=>!!entry.sourceInvoice)&&(size==="A4"||size==="A5");
-  const [renderedPdf,setRenderedPdf]=useState<{url:string;blob:Blob}|null>(null);
+  const [renderedPdf,setRenderedPdf]=useState<{blob:Blob;pages:string[];width:number;height:number}|null>(null);
   const [pdfLoading,setPdfLoading]=useState(false);
   const [comparison,setComparison]=useState<Record<string,string>>({});
-  useEffect(()=>{let active=true;let url="";setRenderedPdf(null);if(!useCanonical){setPdfLoading(false);return;}setPdfLoading(true);
-    void invoiceBatchPdf(docs.map(entry=>entry.sourceInvoice!),store,size as "A4"|"A5",{...options,design}).then(blob=>{if(!active)return;if(blob){url=URL.createObjectURL(blob);setRenderedPdf({url,blob});}setPdfLoading(false);}).catch(()=>{if(active)setPdfLoading(false);});
-    return()=>{active=false;if(url)URL.revokeObjectURL(url);};
+  useEffect(()=>{let active=true;setRenderedPdf(null);if(!useCanonical){setPdfLoading(false);return;}setPdfLoading(true);
+    void invoiceBatchPreview(docs.map(entry=>entry.sourceInvoice!),store,size as "A4"|"A5",{...options,design}).then(result=>{if(!active)return;if(result)setRenderedPdf(result);setPdfLoading(false);}).catch(()=>{if(active)setPdfLoading(false);});
+    return()=>{active=false;};
   },[docs,store,size,design,options,useCanonical]);
-  useEffect(()=>{let active=true;const urls:string[]=[];setComparison({});if(!showAll||!useCanonical)return;
-    void Promise.all(PRINT_DESIGNS.map(async key=>{const blob=await invoiceBatchPdf([docs[0].sourceInvoice!],store,size as "A4"|"A5",{...options,design:key});if(!blob||!active)return [key,""] as const;const url=URL.createObjectURL(blob);urls.push(url);return [key,url] as const;})).then(entries=>{if(active)setComparison(Object.fromEntries(entries.filter(Boolean) as (readonly [string,string])[]));}).catch(()=>{});
-    return()=>{active=false;urls.forEach(url=>URL.revokeObjectURL(url));};
+  useEffect(()=>{let active=true;setComparison({});if(!showAll||!useCanonical)return;
+    void Promise.all(PRINT_DESIGNS.map(async key=>{const result=await invoiceBatchPreview([docs[0].sourceInvoice!],store,size as "A4"|"A5",{...options,design:key});return [key,result?.pages[0]||""] as const;})).then(entries=>{if(active)setComparison(Object.fromEntries(entries));}).catch(()=>{});
+    return()=>{active=false;};
   },[showAll,useCanonical,docs,store,size,options]);
   const printDocs=docs.map(entry=>options.copies?{...entry,copy:options.copies}:entry).flatMap(entry=>entry.copy==="Original + Duplicate"?[{...entry,copy:"Original for recipient"},{...entry,copy:"Duplicate for transporter"}]:entry.copy==="Triplicate"?[{...entry,copy:"Original for recipient"},{...entry,copy:"Duplicate for transporter"},{...entry,copy:"Triplicate for supplier"}]:[entry]);
 
@@ -716,11 +716,11 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
             {PRINT_DESIGNS.map((option) => (
               <button key={option} type="button" className={`ag-sheet-design-card${design === option ? " ag-on" : ""}`} onClick={() => { setDesign(option); setShowAll(false); }}>
                 <b>{PRINT_DESIGN_LABELS[invoiceDesignNumber(option)-1]}{design===option?" ✓ selected":""}</b>
-                <span className="ag-sheet-design-preview">{comparison[option]?<iframe title={PRINT_DESIGN_LABELS[invoiceDesignNumber(option)-1]+" preview"} className="ag-design-pdf-thumb" loading="lazy" src={comparison[option]+"#toolbar=0&navpanes=0&view=FitH"}/>:<SheetPage doc={doc} store={store} size={size} design={option} options={options}/>}</span>
+                <span className="ag-sheet-design-preview">{comparison[option]?<div role="img" aria-label={PRINT_DESIGN_LABELS[invoiceDesignNumber(option)-1]+" preview"} className="ag-design-pdf-thumb" dangerouslySetInnerHTML={{__html:comparison[option]}}/>:<SheetPage doc={doc} store={store} size={size} design={option} options={options}/>}</span>
               </button>
             ))}
           </div>
-        ) : pdfLoading?<div className="ag-pdf-loading">Preparing invoice preview…</div>:renderedPdf?<iframe className="ag-canonical-pdf" title="Invoice PDF preview" src={renderedPdf.url+"#toolbar=1&navpanes=0&view=FitH"}/>:printDocs.map((entry,index)=><SheetPage key={`${entry.number||entry.title}-${index}`} doc={entry} store={store} size={size} design={design} options={options} />)}
+        ) : pdfLoading?<div className="ag-pdf-loading">Preparing invoice preview…</div>:renderedPdf?<div className="ag-vector-preview" aria-label="Invoice PDF preview">{renderedPdf.pages.map((svg,index)=><div key={index} className="ag-vector-page" role="img" style={{width:Math.round(renderedPdf.width*1.333)}} aria-label={`Invoice preview page ${index+1} of ${renderedPdf.pages.length}`} dangerouslySetInnerHTML={{__html:svg}}/>)}</div>:printDocs.map((entry,index)=><SheetPage key={`${entry.number||entry.title}-${index}`} doc={entry} store={store} size={size} design={design} options={options} />)}
       </div>
       </div>
     </div>,
