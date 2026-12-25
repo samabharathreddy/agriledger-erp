@@ -46,10 +46,18 @@ export function counterSeasonOptions(iso: string, selected?: string) {
   if(selected&&validSeason(selected))choices.add(selected);
   return [{value:'auto',label:`Automatic · ${counterSeasonLabel(current)}`}, ...[...choices].map(value=>({value,label:counterSeasonLabel(value),description:value}))];
 }
+/** Opening high-water marks supplied for the existing demo shop's Rabi 2026–27
+ * series. These are sequence settings, not invoices or financial transactions.
+ * Other firms and seasons have no opening marks and begin at 0001.
+ */
+export const DEMO_COUNTER_OPENINGS: readonly Row[] = [
+  {id:"opening-rab2627-f",firmId:"main",no:"RAB-26-27-F-0058"},
+  {id:"opening-rab2627-p",firmId:"main",no:"RAB-26-27-P-0046"},
+  {id:"opening-rab2627-s",firmId:"main",no:"RAB-26-27-S-0010"},
+];
 /** Allocate only within the selected shop's exact season/category series.
- * Saved and cancelled invoices (and reserved deleted numbers) remain consumed.
- * Legacy short numbers count only in their bill's season. Do not infer any
- * category counter from unrelated INV numbers or synthetic starting floors.
+ * Opening marks, saved and cancelled invoices, and reserved deleted numbers
+ * are consumed independently. Legacy short numbers count in their bill's season.
  */
 export function nextCounterInvoiceNumber(rows: readonly Row[], season: string, category: string): string {
   const code = category.toUpperCase();

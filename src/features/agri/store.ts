@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { linesOf, nextNumber, num, stamp, text, todayIso, totalsOf, uid, whatsappBillText, whatsappEventText, whatsappLink } from "./format";
 import { MODULES } from "./modules";
+import { DEMO_COUNTER_OPENINGS } from "./sale-search";
 import type { Row, Store } from "./types";
 import { prepareSalesReturn, returnInvoice, returnStockErrors, roundMoney, linkedReturns, returnFirmKey } from "./return-plan";
 
 /** Bump the suffix when the shape of saved data changes, so old data is not misread. */
 const STORAGE_KEY = "agriledger-data-v5";
 
-const seedStore = (): Store =>
-  Object.fromEntries(MODULES.filter((m) => m.seed).map((m) => [m.id, m.seed!.map((row) => ({ ...row }))]));
+const seedStore = (): Store => ({
+  ...Object.fromEntries(MODULES.filter((m) => m.seed).map((m) => [m.id, m.seed!.map((row) => ({ ...row }))])),
+  // Persist opening counters as non-financial settings, scoped by firm and season.
+  "sale-number-openings": DEMO_COUNTER_OPENINGS.map(row=>({...row})),
+});
 
 export interface HistoryEntry {
   at: string;

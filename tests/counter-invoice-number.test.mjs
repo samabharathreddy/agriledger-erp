@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {nextCounterInvoiceNumber as next} from '../src/features/agri/sale-search.ts';
+import {nextCounterInvoiceNumber as next, DEMO_COUNTER_OPENINGS} from '../src/features/agri/sale-search.ts';
 const season='RAB-26-27';
 const row=(no,date='2026-12-25',status='Paid')=>({id:no,no,date,status});
 test('a clean season starts all independent series at 0001',()=>{
@@ -39,4 +39,17 @@ test('legacy dashed, compact and short formats count only in their own season',(
 test('reserved deleted numbers and cancelled bills never get reused',()=>{
  const rows=[row('RAB-26-27-P-0010',undefined,'Cancelled'),{id:'deleted',no:'RAB-26-27-P-0011',date:'2026-12-25'}];
  assert.equal(next(rows,season,'P'),'RAB-26-27-P-0012');
+});
+
+test('existing Rabi demo opening counters match the supplied reference and advance independently',()=>{
+ const rows=[...DEMO_COUNTER_OPENINGS];
+ assert.equal(next(rows,season,'F'),'RAB-26-27-F-0059');
+ assert.equal(next(rows,season,'P'),'RAB-26-27-P-0047');
+ assert.equal(next(rows,season,'S'),'RAB-26-27-S-0011');
+ rows.push(row(next(rows,season,'P')));
+ assert.equal(next(rows,season,'F'),'RAB-26-27-F-0059');
+ assert.equal(next(rows,season,'P'),'RAB-26-27-P-0048');
+ assert.equal(next(rows,season,'S'),'RAB-26-27-S-0011');
+ for(const code of ['F','P','S'])assert.equal(next(rows,'KHA-26',code),`KHA-26-${code}-0001`);
+ assert.equal(DEMO_COUNTER_OPENINGS.every(r=>r.firmId==='main'),true);
 });
