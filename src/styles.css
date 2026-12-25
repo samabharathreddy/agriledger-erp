@@ -23,6 +23,7 @@
 /* AgriLedger shop workspace. All of the app's own styles live in one file,
  * src/features/agri/agri.css, and every class there starts with "ag-". */
 @import "./features/agri/agri.css";
+@import "./features/agri/muse-sidebar.css";
 
 @import "tw-animate-css";
 /* shadcn v4 base (scrollbar/scroll-fade utilities, toast base) for src/components/ui */

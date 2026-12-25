@@ -38,13 +38,13 @@ const CUSTOM: Record<string, (props: PageProps) => React.ReactNode> = {
 
 /** 7 distinct side-menu designs; dashboard colours stay fixed. */
 const THEMES=[
- {id:"classic",label:"Classic Teal",dots:["teal","sienna","oldlace"]},
- {id:"white",label:"White",dots:["white","teal","sienna"]},
- {id:"dark",label:"Dark",dots:["black","goldenrod","sienna"]},
- {id:"glass",label:"Glass",dots:["darkcyan","limegreen","paleturquoise"]},
- {id:"floating",label:"Floating",dots:["darkslategray","darkorange","cornsilk"]},
- {id:"crop",label:"Crop",dots:["darkolivegreen","gold","saddlebrown"]},
- {id:"dual",label:"Dual",dots:["darkslategray","oldlace","sienna"]},
+ {"id":"classic","label":"Classic Teal","description":"Pill rows, round icons","dots":["var(--muse-color-0b656c)","var(--muse-color-c26b30)","var(--muse-color-fff4e0)"]},
+ {"id":"white","label":"White Clean","description":"Minimal line · dot","dots":["var(--muse-color-ffffff)","var(--muse-color-0c848c)","var(--muse-color-d17c45)"]},
+ {"id":"dark","label":"Dark Premium","description":"Gold glow cards","dots":["var(--muse-color-121a23)","var(--muse-color-c29a50)","var(--muse-color-bb6733)"]},
+ {"id":"glass","label":"Glass Gradient","description":"Blur glass menu cards","dots":["var(--muse-color-2f8f92)","var(--muse-color-1d7e70)","var(--muse-color-c8eee6)"]},
+ {"id":"floating","label":"Floating Command","description":"Detached panel · New Bill","dots":["var(--muse-color-123c47)","var(--muse-color-ca6b36)","var(--muse-color-fff1d4)"]},
+ {"id":"crop","label":"Crop Field","description":"Earthy greens · crop accents","dots":["var(--muse-color-426731)","var(--muse-color-b99741)","var(--muse-color-ac6d35)"]},
+ {"id":"dual","label":"Dual Panel","description":"Icon rail + cream panel","dots":["var(--muse-color-063d45)","var(--muse-color-f9f1df)","var(--muse-color-c66e42)"]},
 ];
 const THEME_KEY="agriledger-side-theme-v1";
 /* Space sidebar exactly: main fields top, compact groups, remaining
@@ -63,7 +63,7 @@ const ALL_MODULE_GROUPS=[
  {label:"MORE SETUP",modules:["users","brands","tax-rates","tax-settings"]},
 ];
 const SIDE_LABELS:Record<string,string>={dashboard:"Dashboard","sales-invoices":"Counter Sales",customers:"Farmers Ledger",dues:"Village Dues",stock:"Inventory / Stock","purchase-bills":"Purchase & Suppliers",batches:"Expiry Watch",reports:"Reports",shop:"Shop Profile",settings:"Settings","new-sale":"Sale Bill","e-invoices":"G-Invoice","whatsapp-queue":"WhatsApp","customers2":""};
-const NAV_COLORS:Record<string,string>={dashboard:"darkcyan","sales-invoices":"orangered",customers:"mediumseagreen",dues:"crimson",stock:"royalblue","purchase-bills":"blueviolet",batches:"darkorange",reports:"blueviolet",shop:"mediumseagreen",settings:"blueviolet","new-sale":"darkorange",estimates:"steelblue","sales-returns":"indianred",receipts:"seagreen",products:"royalblue","purchase-orders":"mediumpurple","goods-receipts":"teal","purchase-returns":"sienna",suppliers:"slateblue","stock-adjustments":"darkgoldenrod","cash-advances":"forestgreen",season:"limegreen","supplier-payments":"mediumvioletred",expenses:"tomato",cashbook:"darkcyan","whatsapp-queue":"limegreen","e-invoices":"dodgerblue",licences:"darkgoldenrod",gst:"crimson",users:"mediumslateblue",brands:"darkmagenta","tax-rates":"chocolate","tax-settings":"darkcyan"};
+const NAV_COLORS:Record<string,string>={dashboard:"var(--muse-color-28a29b)","sales-invoices":"var(--muse-color-f17832)",customers:"var(--muse-color-2ba964)",dues:"var(--muse-color-ef3d47)",stock:"var(--muse-color-3477f1)","purchase-bills":"var(--muse-color-8f52e8)",batches:"var(--muse-color-ef9326)",reports:"var(--muse-color-725ee7)",shop:"var(--muse-color-35a978)",settings:"var(--muse-color-8872e6)","new-sale":"darkorange",estimates:"steelblue","sales-returns":"indianred",receipts:"seagreen",products:"royalblue","purchase-orders":"mediumpurple","goods-receipts":"teal","purchase-returns":"sienna",suppliers:"slateblue","stock-adjustments":"darkgoldenrod","cash-advances":"forestgreen",season:"limegreen","supplier-payments":"mediumvioletred",expenses:"tomato",cashbook:"darkcyan","whatsapp-queue":"limegreen","e-invoices":"dodgerblue",licences:"darkgoldenrod",gst:"crimson",users:"mediumslateblue",brands:"darkmagenta","tax-rates":"chocolate","tax-settings":"darkcyan"};
 /* Sidebar icons exactly as the Muse photo, whatever the module icon is. */
 const NAV_ICONS:Record<string,typeof Home>={dashboard:Home,"sales-invoices":ShoppingCart,customers:Users,dues:MapPin,stock:Package,"purchase-bills":Truck,batches:Clock,reports:ChartColumn,shop:Store,settings:SettingsIcon,"new-sale":ReceiptText,estimates:FileSpreadsheet,"sales-returns":Undo2,receipts:HandCoins,products:PackagePlus,"purchase-orders":ClipboardList,"goods-receipts":PackageCheck,"purchase-returns":PackageMinus,suppliers:Building2,"stock-adjustments":ArrowLeftRight,"cash-advances":Banknote,season:Sprout,"supplier-payments":Wallet,expenses:ReceiptIndianRupee,cashbook:BookOpenText,"whatsapp-queue":MessageCircle,"e-invoices":FileCheck,licences:BadgeCheck,gst:Percent,users:UserCog,brands:Tags,"tax-rates":Calculator,"tax-settings":SlidersHorizontal};
 
@@ -106,6 +106,16 @@ export function AgriApp() {
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [history, setHistory] = useState<{ row: Row; title: string } | null>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    const current = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !current) return;
+    const panel = nav.getBoundingClientRect(), item = current.getBoundingClientRect();
+    if (item.top < panel.top || item.bottom > panel.bottom) {
+      nav.scrollBy({ top: item.top < panel.top ? item.top - panel.top - 8 : item.bottom - panel.bottom + 8, behavior: "smooth" });
+    }
+  }, [activeId, allOpen, collapsed]);
 
   const go = useCallback<Go>((moduleId, startNew = false, values) => {
     setActiveId(moduleId);
@@ -327,24 +337,24 @@ export function AgriApp() {
             <b>AgriLedger</b>
             <small>FERTILIZER SHOP ERP</small>
           </span>
-          <button className="ag-icon-btn ag-collapse-btn" aria-label="Collapse menu" title="Collapse menu" onClick={() => setCollapsed(!collapsed)}>
+          <button className="ag-icon-btn ag-collapse-btn" aria-label={collapsed?"Expand sidebar":"Collapse sidebar"} title={collapsed?"Expand sidebar":"Collapse sidebar"} aria-expanded={!collapsed} onClick={() => { setThemeOpen(false); setCollapsed(v=>!v); }}>
             {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
           </button>
           <button className="ag-icon-btn ag-side-close" aria-label="Close menu" onClick={() => setMenuOpen(false)}>
             <X size={18} />
           </button>
         </div>
-        <nav aria-label="Screens">
+        <nav ref={navRef} aria-label="Screens">
           {SIDE_GROUPS.map((group) => (
             <div className="ag-nav-group" key={group.label}>
               <h2>{group.label}</h2>
               {group.modules.filter(can).map((id) => { const module=moduleById(id); const Icon=NAV_ICONS[id]||module.icon; return (
-                  <button key={id} data-id={id} title={module.title} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
+                  <button key={id} data-id={id} title={SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                     <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                    <span>{SIDE_LABELS[id] || module.title}</span>{badges[id]>0&&<em style={{background:"crimson"}}>{badges[id]}</em>}
+                    <span>{SIDE_LABELS[id] || module.title}</span>{badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                   </button>);})}
             </div>))}
-          <button className="ag-all-modules" aria-expanded={allOpen} onClick={()=>setAllOpen(!allOpen)}>
+          <button className="ag-all-modules" aria-label="All modules" aria-expanded={allOpen} onClick={()=>setAllOpen(v=>!v)}>
             <span className="ag-nav-icon" style={{"--nav-c":"darkcyan"} as React.CSSProperties}><Menu size={16}/></span>
             <span>All modules</span><ChevronDown size={15} className={allOpen?"ag-rot":""}/>
           </button>
@@ -352,9 +362,9 @@ export function AgriApp() {
             <div className="ag-nav-group ag-nav-children" key={group.label}>
               <h2>{group.label}</h2>
               {group.modules.filter(can).map((id)=>{const module=moduleById(id);const Icon=NAV_ICONS[id]||module.icon;return(
-                <button key={id} title={module.title} className={activeId===id?"ag-on":""} onClick={()=>go(id)}>
+                <button key={id} data-id={id} title={SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                   <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                  <span>{SIDE_LABELS[id]||module.title}</span>{badges[id]>0&&<em style={{background:"crimson"}}>{badges[id]}</em>}
+                  <span>{SIDE_LABELS[id]||module.title}</span>{badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                 </button>);})}
             </div>))}
         </nav>
@@ -370,16 +380,16 @@ export function AgriApp() {
             <Lock size={15} className="ag-owner-icon" />
             <button className="ag-icon-btn" title="Restore the sample data" aria-label="Restore the sample data" onClick={() => setConfirm({ title: "Restore the sample data?", body: "Everything you have entered in this browser is replaced by the sample shop.", action: "Restore", danger: true, onConfirm: () => { api.resetToSample(); notify("Sample data restored"); } })}><RefreshCw size={15} /></button>
           </div>
-          <div className="ag-build-stamp" title="App version">Build 23 Dec · 9:14 PM IST</div>
+          <div className="ag-build-stamp" title="App version">Build 25 Dec · Sidebar update</div>
           <div className="ag-theme">
-            <button className="ag-theme-card" aria-label="Change side theme" title="Side theme" aria-expanded={themeOpen} onClick={() => { setAllOpen(false); window.dispatchEvent(new Event("ag-close-dashboard-pops")); setThemeOpen((open) => !open); }}>
+            <button className="ag-theme-card" aria-label={`Theme: ${THEMES.find(t=>t.id===theme)?.label}. Change side menu design`} title="Change side menu design" aria-expanded={themeOpen} onClick={() => { setAllOpen(false); window.dispatchEvent(new Event("ag-close-dashboard-pops")); setThemeOpen((open) => !open); }}>
               <span className="ag-theme-palette"><Palette size={14} /></span>
-              <span className="ag-grow ag-theme-pill-label">Theme · {THEMES.find(t=>t.id===theme)?.label}</span>
+              <span className="ag-grow ag-theme-pill-label ag-two"><b>Theme</b><small>{THEMES.find(t=>t.id===theme)?.label}</small></span>
               <span className="ag-theme-dots">{THEMES.find(t=>t.id===theme)?.dots.map(d=><i key={d} style={{background:d}}/>)}</span>
               <ChevronDown size={14} />
             </button>
             {themeOpen && (
-              <ul className="ag-theme-list"><li className="ag-theme-now">Now: {THEMES.find(t=>t.id===theme)?.label}</li>
+              <ul className="ag-theme-list"><li className="ag-theme-now"><b>Side menu design</b><span>Now: {THEMES.find(t=>t.id===theme)?.label}</span></li>
                 {THEMES.map((option) => (
                   <li key={option.id}>
                     <button
@@ -389,11 +399,12 @@ export function AgriApp() {
                       }}
                     >
                       <span className="ag-theme-dots">{option.dots.map(d=><i key={d} style={{background:d}}/>)}</span>
-                      {option.label}
+                      <span className="ag-theme-option-copy"><b>{option.label}</b><small>{option.description}</small></span>
                       {theme === option.id && <Check size={15} />}
                     </button>
                   </li>
                 ))}
+                <li className="ag-theme-help">Changes only the side menu. Dashboard and data stay the same. Your choice is remembered.</li>
               </ul>
             )}
           </div>
