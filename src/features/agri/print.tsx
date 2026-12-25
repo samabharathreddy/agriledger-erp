@@ -344,7 +344,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
   const isBill = lines.length > 0 && !doc.hidePrices;
 
   return (
-    <article className={`ag-sheet ag-sheet-${size.split(" ")[0].toLowerCase()} ag-sheet-design-${designNo}${/cancelled/i.test(doc.title) ? " ag-sheet-cancelled" : ""}`}>
+    <article className={`ag-sheet ag-sheet-${size.split(" ")[0].toLowerCase()}${doc.table&&doc.table.head.length>9&&size.startsWith("A4")?" ag-sheet-landscape":""} ag-sheet-design-${designNo}${/cancelled/i.test(doc.title) ? " ag-sheet-cancelled" : ""}`}>
       {/cancelled/i.test(doc.title) && <div className="ag-sheet-cancelled-stamp" aria-hidden="true">CANCELLED</div>}
       <header className="ag-sheet-head">
         <div className="ag-sheet-shop">
@@ -621,7 +621,8 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
 export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[]; store: Store; onClose: () => void; notify: (message: string) => void }) {
   const shop = shopOf(store);
   const cfg = (store.settings ?? [])[0] ?? {} as Row;
-  const [size, setSize] = useState(text(cfg.printPaperSize) || text(shop?.invoiceSize) || "A4");
+  const wideGrid=!!docs[0]?.table&&docs[0].table.head.length>9;
+  const [size, setSize] = useState(wideGrid?"A4":text(cfg.printPaperSize) || text(shop?.invoiceSize) || "A4");
   const [design, setDesign] = useState(text(shop?.printDesign) || "Design 1 - Classic");
   const [showAll, setShowAll] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -646,7 +647,7 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
 
   return createPortal(
     <div className="ag-sheet-layer">
-      <style>{`@media print { @page { size: ${size.startsWith("A4")?"A4":size.startsWith("A5")?"A5":"80mm 297mm"}; margin: ${size.startsWith("Thermal")?"4mm":size.startsWith("A5")?"6mm":"10mm"}; } }`}</style>
+      <style>{`@media print { @page { size: ${size.startsWith("A4")?(wideGrid?"A4 landscape":"A4"):size.startsWith("A5")?"A5":"80mm 297mm"}; margin: ${size.startsWith("Thermal")?"4mm":size.startsWith("A5")?"6mm":"10mm"}; } }`}</style>
       <div className="ag-sheet-bar">
         <b>{docs.length > 1 ? `${docs.length} documents: ${docs.map((entry) => entry.number).filter(Boolean).join(", ")}` : `${doc.title}${doc.number ? ` ${doc.number}` : ""}`}</b>
         <button className="ag-btn ag-btn-primary ag-sheet-edit-btn" onClick={() => setEditOpen((v) => !v)}>✎ Edit Print <small>Logo · QR · Bank · Phone</small></button>

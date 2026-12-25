@@ -41,3 +41,12 @@ export function receivedByMode(row: Row, receipts: Row[], mode: string): number 
   else if(matches(text(row.payMode))) received+=available;
   return received;
 }
+
+/** Print from the same filtered, sorted dataset that feeds the grid. */
+export type InvoicePrintScope="selected"|"page"|"filtered";
+export function scopedPrintRows(rows:Row[],selectedIds:string[],page:number,perPage:number,scope:InvoicePrintScope):Row[]{
+  if(scope==="selected")return summarizeSelection(rows,selectedIds).bills;
+  if(scope==="page")return rows.slice(Math.max(0,page-1)*perPage,Math.max(1,page)*perPage);
+  return rows;
+}
+export function printableGridColumns<T extends string>(columns:T[],invoice:T):T[]{const withoutActions=columns.filter(key=>key!=="actions");return withoutActions.length?withoutActions:[invoice];}

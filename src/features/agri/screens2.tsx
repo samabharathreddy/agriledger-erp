@@ -14,7 +14,7 @@ import officialUpiLogo from "./upi-official.svg";
 import "./muse-counter.css";
 import { MuseSelect, MuseDatePicker } from "./muse-controls";
 import { invoicePdfWithLogo, openInvoicePdf } from "./invoice-pdf";
-import { matchesInvoiceMode, isSplitPayment, summarizeSelection, receivedByMode } from "./invoice-grid-utils";
+import { matchesInvoiceMode, isSplitPayment, summarizeSelection, receivedByMode, scopedPrintRows, printableGridColumns } from "./invoice-grid-utils";
 
 interface PageProps extends ScreenProps {
   openNew?: boolean;
@@ -214,6 +214,7 @@ export function SalesInvoices(props: PageProps) {
     return () => { window.removeEventListener("resize", positionCalendar); window.removeEventListener("scroll", positionCalendar, true); };
   }, [calendarOpen, positionCalendar]);
   const [printPreview, setPrintPreview] = useState(false);
+  const [printScope,setPrintScope]=useState<"selected"|"page"|"filtered">("filtered");
   const [waFormatOpen, setWaFormatOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("wa") === "1");
   const [waFormat, setWaFormat] = useState(() => { try { const saved=localStorage.getItem("agri-wa-format")||""; return ["Photo Bill","Tax Invoice PDF","Ledger Bill","Compact Receipt","Message Only"].includes(saved)?saved:"Photo Bill"; } catch { return "Photo Bill"; } });
   const [waBillId, setWaBillId] = useState("");
@@ -345,11 +346,15 @@ export function SalesInvoices(props: PageProps) {
   const visibleRows = [...searchedRows].sort((a,b)=>{ const x=sortValue(a,sort.key),y=sortValue(b,sort.key);
     return (typeof x==="number"&&typeof y==="number" ? x-y : String(x).localeCompare(String(y))) * sort.dir; });
   // The same filtered rows feed the grid, print and export; cancelled bills stay excluded from financial totals.
-  const printRows = visibleRows;
   const pageCount = Math.max(1, Math.ceil(visibleRows.length/perPage));
   const safePage = Math.min(page,pageCount);
   const pageRows = visibleRows.slice((safePage-1)*perPage, safePage*perPage);
   const {bills:selectedBills,active:selectedLive,total:selectedTotal,balance:selectedBalance}=summarizeSelection(visibleRows,checked);
+  const printRows=scopedPrintRows(visibleRows,checked,safePage,perPage,printScope);
+  const printScopeLabel=printScope==="selected"?"Selected invoices":printScope==="page"?"Current grid page":"All filtered invoices";
+  const printColumns=printableGridColumns(columns,"invoice" as InvoiceColumn);
+  const printActive=live(printRows),printTotal=sum(printActive,r=>totalsOf(r).total),printPaid=sum(printActive,r=>Math.min(num(r.paid),totalsOf(r).total)),printBalance=sum(printActive,dueOf);
+  const printCancelled=printRows.length-printActive.length;
   const pageAllSelected = pageRows.length>0 && pageRows.every(row=>checked.includes(row.id));
   const pageSomeSelected = pageRows.some(row=>checked.includes(row.id)) && !pageAllSelected;
   useEffect(()=>{setChecked([]);setRemindersOpen(false);},[query,period,seasonKey,custom[0],custom[1],payMode,saleType,villageFilter,status,ageBucket,theme]);
@@ -697,42 +702,54 @@ export function SalesInvoices(props: PageProps) {
       )}
     </span>
   );
+  const printColName=(key:InvoiceColumn)=>INVOICE_COLUMNS.find(c=>c.key===key)?.label||key;
+  const printNumeric=(key:InvoiceColumn)=>["amount","paid","balance","gst"].includes(key);
+  const printCell=(r:Row,key:InvoiceColumn):string=>{
+    const customer=customerOf(r),t=totalsOf(r),cancelled=r.status==="Cancelled";
+    switch(key){
+      case "invoice": return [text(r.no),invoiceCategories(r).map(c=>c==="Unknown"?"?":c).join("/"),cancelled?"Cancelled":""].filter(Boolean).join(" · ");
+      case "products":return itemsSummary(r)||"—";
+      case "farmer":return [text(r.customer),!printColumns.includes("phone")?maskedPhone(customer?.phone):""].filter(Boolean).join(" · ");
+      case "phone":return maskedPhone(customer?.phone)||"—";
+      case "village":return text(customer?.village)||"—";
+      case "date":return date(r.date);
+      case "payment":return cancelled?"Cancelled":text(r.payMode)||"—";
+      case "amount":return money(t.total);
+      case "paid":return cancelled?"—":money(r.paid);
+      case "balance":return cancelled?"Not due":money(dueOf(r));
+      case "gst":return money(t.tax);
+      case "status":return text(r.status)||"—";
+      case "saleType":return text(r.saleType)||"—";
+      case "items":return linesOf(r).length+" items";
+      default:return "—";
+    }
+  };
+  const printHead=printColumns.map(printColName), printData=printRows.map(r=>printColumns.map(key=>printCell(r,key)));
+  const printPreviewCsv=()=>{const csv=[printHead,...printData].map(row=>row.map(v=>`"${v.replace(/"/g,'""')}"`).join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.download="sales-invoices-grid.csv";a.click();URL.revokeObjectURL(a.href);};
   const printListPreview = printPreview && (
-    <Modal title="Print list — preview" onClose={() => setPrintPreview(false)}
+    <Modal title="Print grid — preview" onClose={() => setPrintPreview(false)}
       footer={<>
-        <button className="ag-btn ag-btn-soft" onClick={()=>exportCsv(printRows)}>Export CSV</button>
+        <button className="ag-btn ag-btn-soft" onClick={printPreviewCsv} disabled={!printRows.length}>Export CSV</button>
         <button className="ag-btn ag-btn-soft" onClick={() => setPrintPreview(false)}>Close</button>
-        <button className="ag-btn ag-btn-primary" onClick={() => { setPrintPreview(false); const liveRows = printRows.filter((r) => r.status !== "Cancelled"); const cancelledCount = printRows.length - liveRows.length; const amt = sum(liveRows, (r) => totalsOf(r).total); const paidSum = sum(liveRows, (r) => Math.min(num(r.paid), totalsOf(r).total)); const balSum = sum(liveRows, dueOf); ui.print({
-          title: "Sales Invoices", date: today,
-          meta: [["Showing", label.replace(" to ", " – ")]],
-          table: {
-            head: ["Invoice", "Customer", "Date", "Paid by", "Amount", "Paid", "Balance", "Status"],
-            rows: printRows.map((r) => [text(r.no), text(r.customer), date(r.date), text(r.payMode) || "—", money(totalsOf(r).total), r.status === "Cancelled" ? "—" : money(Math.min(num(r.paid), totalsOf(r).total)), r.status === "Cancelled" ? "not due" : dueOf(r) > 0 ? money(dueOf(r)) : "₹ 0", text(r.status)]),
-            right: [4, 5, 6],
-            foot: ["Total", `${liveRows.length} invoices${cancelledCount ? ` · ${cancelledCount} cancelled excluded` : ""}`, "", "", money(amt), money(paidSum), money(balSum), ""],
-          },
-          summary: [["Invoices", String(liveRows.length)], ...(cancelledCount ? [["Cancelled (excluded from totals)", String(cancelledCount)] as [string, string]] : []), ["Total amount", money(amt)], ["Total paid", money(paidSum)], ["Balance due", money(balSum)]],
-          receiver: "Prepared by",
-        }); }}><Printer size={16} /> Print {printRows.length} invoices</button>
+        <button className="ag-btn ag-btn-primary" disabled={!printRows.length} onClick={() => {setPrintPreview(false);ui.print({
+          title:"Sales Invoices",date:today,meta:[["Scope",printScopeLabel],["Showing",label.replace(" to "," – ")]],
+          table:{head:printHead,rows:printData,right:printColumns.map((key,i)=>printNumeric(key)?i:-1).filter(i=>i>=0),
+            foot:printColumns.map((key,i)=>key==="amount"?money(printTotal):key==="paid"?money(printPaid):key==="balance"?money(printBalance):key==="gst"?money(sum(printActive,row=>totalsOf(row).tax)):i===0?"Total (active invoices)":"")},
+          summary:[["Invoices",String(printActive.length)],...(printCancelled?[["Cancelled (excluded)",String(printCancelled)] as [string,string]]:[]),["Total amount",money(printTotal)],["Total paid",money(printPaid)],["Balance due",money(printBalance)]],receiver:"Prepared by",
+        });}}><Printer size={16}/> Print {printRows.length} invoices</button>
       </>}>
       <div className="ag-print-preview">
-        <div className="ag-print-shop"><div><b>Sri Venkateswara Agro</b><small>Sales Invoices list · {label}</small></div><span>{new Date().toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"})}</span></div>
+        <div className="ag-print-shop"><div><b>{text((api.store.shop??[])[0]?.shopName)||"Your shop"}</b><small>Sales Invoices list · {label}</small></div><span>{date(today)}</span></div>
+        <div className="ag-print-grid-scope"><label>Print scope<select aria-label="Print scope" value={printScope} onChange={e=>setPrintScope(e.target.value as typeof printScope)}><option value="selected" disabled={!selectedBills.length}>Selected invoices ({selectedBills.length})</option><option value="page">Current grid page ({pageRows.length})</option><option value="filtered">All filtered invoices ({visibleRows.length})</option></select></label><small>{printColumns.length} visible columns · Same grid order and filters</small></div>
         <div className="ag-print-cards">
           <span><small>INVOICES</small><b>{printRows.length}</b></span>
-          <span><small>TOTAL</small><b>{money(total)}</b></span>
-          <span><small>RECEIVED</small><b className="ag-tone-good">{money(received)}</b></span>
-          <span><small>BALANCE</small><b className="ag-tone-bad">{money(balance)}</b></span>
+          <span><small>TOTAL</small><b>{money(printTotal)}</b></span>
+          <span><small>RECEIVED</small><b className="ag-tone-good">{money(printPaid)}</b></span>
+          <span><small>BALANCE</small><b className="ag-tone-bad">{money(printBalance)}</b></span>
         </div>
-        <table className="ag-table"><thead><tr><th>INVOICE</th><th>DATE</th><th>FARMER</th><th>PAYMENT</th><th className="ag-r">AMOUNT</th><th className="ag-r">PAID</th><th className="ag-r">BALANCE</th><th>STATUS</th></tr></thead>
-          <tbody>{printRows.map((r) => (
-            <tr key={r.id} className={r.status === "Cancelled" ? "ag-print-cancelled" : ""}><td className="ag-id ag-print-inv">{text(r.no)}{r.status === "Cancelled" ? <span className="ag-print-cancelled-tag">⦸ CANCELLED</span> : null}</td>
-              <td className="ag-print-date">{date(r.date)}</td>
-              <td><b>{text(r.customer)}</b><span className="ag-village"><span className="ag-village-pin"><MapPin size={11} fill="currentColor" /></span>{text(customerOf(r)?.village) || "—"}</span></td>
-              <td><span className={`ag-print-pay ag-print-pay-${text(r.payMode).toLowerCase().replace(/[^a-z]/g,"")}`}>{text(r.payMode) === "UPI" ? <UpiIcon size={14} /> : text(r.payMode) || "—"}</span></td>
-              <td className="ag-r ag-num">{money(totalsOf(r).total)}</td><td className="ag-r ag-num ag-tone-good">{r.status === "Cancelled" ? "—" : money(num(r.paid))}</td><td className="ag-r ag-num">{r.status === "Cancelled" ? "not due" : dueOf(r) > 0 ? money(dueOf(r)) : "₹0"}</td>
-              <td><span className={`ag-print-status ag-print-status-${text(r.status).toLowerCase()}`}>● {text(r.status)}</span></td></tr>))}
-            {printRows.length === 0 && <tr><td colSpan={8}>No invoices in this list.</td></tr>}
-          </tbody></table>
+        <div className="ag-print-grid-scroll"><table className="ag-table"><thead><tr>{printColumns.map(key=><th key={key} className={printNumeric(key)?"ag-r":""}>{printColName(key)}</th>)}</tr></thead>
+          <tbody>{printRows.map((r,index)=><tr key={r.id} className={r.status==="Cancelled"?"ag-print-cancelled":""}>{printColumns.map((key,i)=><td key={key} className={printNumeric(key)?"ag-r ag-num":key==="invoice"?"ag-id":""}>{printData[index][i]}</td>)}</tr>)}
+          {!printRows.length&&<tr><td colSpan={printColumns.length}>No invoices in this list.</td></tr>}</tbody></table></div>
       </div>
     </Modal>
   );
@@ -852,7 +869,7 @@ export function SalesInvoices(props: PageProps) {
             </span>}
           </span>
           <button className="ag-btn ag-wa-format-btn" onClick={() => setWaFormatOpen(true)}><WhatsAppIcon size={17} /> WhatsApp format</button>
-          <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={() => setPrintPreview(true)}><Printer size={17} /> Print</button>
+          <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={() => {setPrintScope(selectedBills.length?"selected":"filtered");setPrintPreview(true);}}><Printer size={17} /> Print</button>
           <button className="ag-btn ag-btn-soft ag-d4-btn" onClick={()=>exportCsv()}><Download size={17}/> Export</button>
           <button className="ag-btn ag-btn-primary ag-new-sale-top ag-d4-btn" onClick={() => go("new-sale")}><span className="ag-d4-plus"><Plus size={15} /></span> New Sale</button>
         </div>

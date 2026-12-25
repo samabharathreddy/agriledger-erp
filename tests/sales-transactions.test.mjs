@@ -10,7 +10,7 @@ registerHooks({resolve(specifier, context, next) {
 }});
 const {applyEffects}=await import("../src/features/agri/store.ts");
 const {totalsOf,dueOf,nextNumber}=await import("../src/features/agri/format.ts");
-const {matchesInvoiceMode,summarizeSelection,isSplitPayment,chronologicalReceipts,receivedByMode}=await import("../src/features/agri/invoice-grid-utils.ts");
+const {matchesInvoiceMode,summarizeSelection,isSplitPayment,chronologicalReceipts,receivedByMode,scopedPrintRows,printableGridColumns}=await import("../src/features/agri/invoice-grid-utils.ts");
 const line={product:"QA Fertilizer",batch:"QA-001",qty:2,rate:500,gst:5};
 const sale={id:"qa-sale",no:"RAB2627-FPS-0001",customer:"QA Farmer",date:"2026-12-25",lines:[line],paid:400,status:"Partial",payMode:"Split (Cash ₹200 + UPI ₹200 + Credit ₹650)"};
 const seed=()=>({products:[{id:"p",name:line.product,stock:10}],batches:[{id:"b",product:line.product,batchNo:line.batch,qty:10}],customers:[{id:"c",name:sale.customer,balance:0}],receipts:[],"sales-invoices":[sale],"sales-returns":[]});
@@ -22,3 +22,5 @@ test("Selection ignores hidden rows and excludes cancelled from financial totals
 test("Combined invoice counter advances without changing saved invoices",()=>{assert.equal(nextNumber([sale],"no","RAB2627-FPS"),"RAB2627-FPS-0002");assert.equal(sale.no,"RAB2627-FPS-0001");});
 test("Same-day billing receipt precedes collection and running balance remains chronological",()=>{const receipts=[{id:"later",no:"RC-0105",date:sale.date,notes:"QA collection",amount:250},{id:"initial",no:"RC-0104",date:sale.date,notes:"Received at billing",amount:400}];assert.deepEqual(chronologicalReceipts(receipts).map(r=>r.no),["RC-0104","RC-0105"]);});
 test("Split collections allocate billing cash and UPI, plus subsequent cash",()=>{const bill={...sale,paid:650,payments:{cash:200,upi:200,credit:650}};const receipts=[{id:"later",no:"RC-0105",date:sale.date,customer:sale.customer,againstInvoice:sale.no,mode:"Cash",amount:250},{id:"initial",no:"RC-0104",date:sale.date,notes:"Received at billing",customer:sale.customer,againstInvoice:sale.no,mode:sale.payMode,amount:400}];assert.equal(receivedByMode(bill,receipts,"Cash"),450);assert.equal(receivedByMode(bill,receipts,"UPI"),200);assert.equal(receivedByMode(bill,receipts,"Bank transfer"),0);});
+
+test("Grid print follows checked rows, current page, or full filtered list and column order",()=>{const rows=[sale,{...sale,id:"b"},{...sale,id:"c"},{...sale,id:"d"}];assert.deepEqual(scopedPrintRows(rows,["d","hidden","b"],1,2,"selected").map(r=>r.id),["b","d"]);assert.deepEqual(scopedPrintRows(rows,[],2,2,"page").map(r=>r.id),["c","d"]);assert.deepEqual(scopedPrintRows(rows,[],1,2,"filtered"),rows);assert.deepEqual(printableGridColumns(["village","invoice","actions","payment"],"invoice"),["village","invoice","payment"]);assert.deepEqual(printableGridColumns(["actions"],"invoice"),["invoice"]);});
