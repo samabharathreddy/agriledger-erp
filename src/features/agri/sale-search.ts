@@ -38,6 +38,35 @@ export function counterSeasonOptions(iso: string, selected?: string) {
   if(selected&&validSeason(selected))choices.add(selected);
   return [{value:'auto',label:`Automatic · ${counterSeasonLabel(current)}`}, ...[...choices].map(value=>({value,label:counterSeasonLabel(value),description:value}))];
 }
+/** Allocate only within the selected shop's exact season/category series.
+ * Saved and cancelled invoices (and reserved deleted numbers) remain consumed.
+ * Legacy short numbers count only in their bill's season. Do not infer any
+ * category counter from unrelated INV numbers or synthetic starting floors.
+ */
+export function nextCounterInvoiceNumber(rows: readonly Row[], season: string, category: string): string {
+  const code = category.toUpperCase();
+  const canonical = season.toUpperCase();
+  const prefix = `${code.length > 1 ? canonical.replace(/-/g, '') : canonical}-${code}`;
+  // Accept historical dashed/compact forms, but require the complete category
+  // code: F cannot consume FP/FPS, nor can another season consume this one.
+  const seasonPattern = canonical.split('-').join('-?');
+  const full = new RegExp(`^${seasonPattern}-?${code}-?(\\d+)$`);
+  const short = new RegExp(`^${code}-(\\d+)$`);
+  let highest = 0;
+  for (const row of rows) {
+    const value = String(row.no ?? '').trim().toUpperCase();
+    const rowDate = String(row.date ?? '');
+    const match = full.exec(value) ?? (
+      (!/^\d{4}-\d{2}-\d{2}$/.test(rowDate) || counterSeasonBase(rowDate) === canonical)
+        ? short.exec(value) : null
+    );
+    if (match) {
+      const number = Number(match[1]);
+      if (Number.isSafeInteger(number)) highest = Math.max(highest, number);
+    }
+  }
+  return `${prefix}-${String(highest + 1).padStart(4, '0')}`;
+}
 /** Popup stays on screen even when the operator scrolls or uses a narrow phone. */
 export function farmerPopupPlacement(rect: Pick<DOMRect,'left'|'top'|'bottom'|'width'>, viewportWidth: number, viewportHeight: number) {
   const pad=12, gap=6, width=Math.max(0,Math.min(405,viewportWidth-2*pad));

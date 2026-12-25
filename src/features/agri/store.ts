@@ -533,6 +533,11 @@ export function useAgriStore(): AgriStore {
         next=reverseReturn(next,target);
       }
       const done = { ...next, [moduleId]: (next[moduleId] ?? []).filter((row) => row.id !== id) };
+      // Keep invoice numbers consumed even if a saved invoice is deleted.
+      // Retain only the number and date, never the customer or financial data.
+      if (target && moduleId === "sales-invoices") {
+        done["sale-number-history"] = [...(next["sale-number-history"] ?? []), { id: target.id, no: target.no, date: target.date, firmId: target.firmId }];
+      }
       return target ? queueWhatsApp(done, moduleId, `${WA_EVENTS[moduleId] ?? "Record"} deleted`, target) : done;
     });
   }, []);

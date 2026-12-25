@@ -1,7 +1,7 @@
 import { invoiceReturnPrefill } from "./invoice-grid-utils";
 import { Banknote, CalendarDays, ChevronDown, Clock3, CreditCard, Minus, ImagePlus, Landmark, NotebookText, Plus, Printer, Save, Search, Settings, Share2, Smartphone, Trash2, UserPlus, X, Bell, BookOpen, Box, Building2, FileText, FlaskConical, IdCard, Layers, LayoutGrid, MapPin, Package, PackagePlus, Palette, PauseCircle, Phone, BadgeCheck, ScanBarcode, Sprout, UserRound, Wheat } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { counterSeasonOptions, effectiveCounterSeason, farmerInitials, farmerPopupPlacement, farmerSearchMatches, productSearchMatches, invoiceSearchMatches } from "./sale-search";
+import { counterSeasonOptions, effectiveCounterSeason, nextCounterInvoiceNumber, farmerInitials, farmerPopupPlacement, farmerSearchMatches, productSearchMatches, invoiceSearchMatches } from "./sale-search";
 import { date, daysUntil, inWords, istTime, linesOf, live, maskAadhaar, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
 import { GST_RATES, PAY_MODES, UNITS } from "./modules";
 import { buildDoc } from "./print";
@@ -366,11 +366,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   // remain included in the same bill (or the first category when splitting).
   const present = ["Fertilizer", "Pesticide", "Seed"].filter((kind) => items.some((item) => kindOf(item.product) === kind));
   const groups = items.length === 0 ? [] : editingRow ? [present[0]??"Fertilizer"] : split ? (present.length ? present : ["Fertilizer"]) : [present[0] ?? "Fertilizer"];
-  // Counter floors: old INV bills already used these numbers, so F/P/S never restart at 1.
-  const numbered: Row[] = [...invoices,
-    { id: "floor-f", no: `${seasonSeries}-F-0058` },
-    { id: "floor-p", no: `${seasonSeries}-P-0046` },
-    { id: "floor-s", no: `${seasonSeries}-S-0010` }];
+  // Each season and category starts at 0001 unless a real number is already used.
+  const numbered: Row[] = [...invoices, ...(store["sale-number-history"] ?? [])];
   const partsBase = groups.map((kind, groupIndex) => {
     const own = !split || editingRow
       ? items
@@ -384,8 +381,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     // e.g. RAB2627-FPS-0001. Each mixed series has its own consecutive counter.
     const season = mixed ? seasonSeries.replace(/-/g, "") : seasonSeries;
     const series = `${season}-${letterCode}`;
-    const seriesRows = mixed ? numbered.filter(row => text(row.no).trim().toUpperCase().startsWith(`${series}-`)) : numbered;
-    const no = editingRow ? text(editingRow.no) : nextNumber(seriesRows, "no", series);
+    const no = editingRow ? text(editingRow.no) : nextCounterInvoiceNumber(numbered, seasonSeries, letterCode);
     numbered.push({ id: no, no });
     const partGross = grossOf(own);
     const discount = gross > 0 ? round2((billDiscount * partGross) / gross) : 0;
@@ -627,7 +623,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     const selected=currentMode===mode;
     return <button key={mode} type="button" aria-pressed={selected} disabled={!!editingRow} className={`ag-payment-choice ag-payment-${mode.toLowerCase()} ${selected?"ag-on":""}`} onClick={()=>selectMode(mode)}><span className="ag-pay-choice-icon">{modeIcon(mode)}</span><span className="ag-pay-choice-text"><b>{mode==="Credit"&&compact?"Credit / Udhar":mode}</b><small>{compact?(mode==="Split"?"Mixed payment":mode==="UPI"?"Digital":mode==="Credit"?"Khata / due":"At counter"):sub}</small></span><span className="ag-pay-choice-check" aria-hidden="true">{selected?"✓":""}</span></button>;
   });
-  const previewNo = (letter: string) => nextNumber([...invoices, {id:"floor", no: `${seasonSeries}-${letter}-${letter === "F" ? "0058" : letter === "P" ? "0046" : "0010"}`}], "no", `${seasonSeries}-${letter}`).split("-").slice(-2).join("-");
+  const previewNo = (letter: string) => nextCounterInvoiceNumber([...invoices, ...(store["sale-number-history"] ?? [])], seasonSeries, letter).split("-").slice(-2).join("-");
   const clockLabel = clock.toLocaleTimeString("en-IN", {timeZone:"Asia/Kolkata", hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:true});
   const totalQty = items.reduce((sum, i) => sum + num(i.qty), 0);
   const attachImage=(file?:File)=>{if(!file)return;if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type)||file.size>2*1024*1024){notify("Choose a PNG, JPEG, WebP or GIF image under 2 MB.");return;}const reader=new FileReader();reader.onload=()=>{if(typeof reader.result!=="string")return;const img=new Image();img.onload=()=>{const scale=Math.min(1,1100/Math.max(img.width,img.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const ctx=canvas.getContext("2d");if(!ctx)return;ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);set({imageName:file.name,imageData:canvas.toDataURL("image/jpeg",.78)});};img.onerror=()=>notify("Unable to decode the image");img.src=reader.result;};reader.onerror=()=>notify("Unable to read the image");reader.readAsDataURL(file);};
