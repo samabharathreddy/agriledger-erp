@@ -10,7 +10,7 @@ export function saleSearchMatches(query: string, values: unknown[]): boolean {
   return terms.every(term => strings.some(v => v.includes(term)) || (compact(term).length > 0 && merged.some(v => v.includes(compact(term)))));
 }
 export const farmerSearchMatches = (query: string, row: Row) => saleSearchMatches(query, [row.name, row.phone, row.mobile, row.village, row.mandal, row.taluka, row.district, row.state, row.type, row.crops, row.crop, row.gstin, row.code, row.customerCode]);
-export const productSearchMatches = (query: string, row: Row) => saleSearchMatches(query, [row.name, row.brand, row.technical, row.npk, row.crop, row.hsn, row.barcode, row.category, row.code]);
+export const productSearchMatches = (query: string, row: Row, additional: unknown[] = []) => saleSearchMatches(query, [row.name, row.brand, row.technical, row.npk, row.crop, row.hsn, row.barcode, row.category, row.code, ...additional]);
 export const invoiceSearchMatches = (query: string, row: Row) => saleSearchMatches(query, [row.no, row.customer, row.billTo, row.phone, row.date, row.saleType, row.status]);
 export const farmerInitials = (name: string) => name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase() || 'F';
 

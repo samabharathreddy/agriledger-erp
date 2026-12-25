@@ -18,6 +18,10 @@ export interface Line {
   mfg?: string;
   company?: string;
   unit?: string;
+  description?: string;
+  /** Optional original display values; rate remains the authoritative net taxable rate. */
+  discountPercent?: number;
+  listedUnitPrice?: number;
 }
 
 export type FieldType =
