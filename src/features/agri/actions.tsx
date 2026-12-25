@@ -75,7 +75,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
       ? { label: `Print ${doc.title.toLowerCase()}`, icon: Printer, onSelect: () => ui.print(doc) }
       : { label: "Print details", icon: Printer, onSelect: () => ui.print(detailDoc(module, row)) },
   ];
-  const duplicate: Action = { label: "Duplicate", icon: Copy, onSelect: () => go(moduleId, true, duplicateOf(row)) };
+  const duplicate: Action = { label: "Duplicate", icon: Copy, onSelect: () => go(moduleId, true, moduleId==="receipts"?{...duplicateOf(row), ledgerAllocation:undefined, againstInvoice:""}:duplicateOf(row)) };
   const history: Action = { label: "View history", icon: History, onSelect: () => ui.history(row, `${module.singular} ${name}`) };
   const remove: Action = {
     label: "Delete",
@@ -83,7 +83,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
     danger: true,
     divider: true,
     onSelect: () =>
-      hasReturns?notify("Invoice has linked returns — reverse the credit notes before deleting."):returnRemovalProblem?notify(returnRemovalProblem):ui.confirm({
+      moduleId==="receipts"?notify("Posted receipts cannot be deleted without reversing the ledger allocation."):hasReturns?notify("Invoice has linked returns — reverse the credit notes before deleting."):returnRemovalProblem?notify(returnRemovalProblem):ui.confirm({
         title: `Delete ${module.singular} ${name}?`,
         body:
           moduleId === "sales-invoices" && !cancelled

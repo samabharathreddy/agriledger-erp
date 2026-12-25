@@ -1,3 +1,4 @@
+import { ledgerBillTotals } from "./farmer-ledger-model";
 import { Printer, Sprout } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, live, money, moneyShort, nextNumber, num, seasonOf, sum, text, todayIso, totalsOf } from "./format";
@@ -58,8 +59,8 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
       const unpaid = own.filter((r) => dueOf(r) > 0).sort((a, b) => (text(a.date) < text(b.date) ? -1 : 1));
       return {
         customer: c,
-        billed: sum(inSeason, (r) => totalsOf(r).total),
-        paid: sum((store.receipts ?? []).filter((r) => r.customer === c.name && seasonOf(text(r.date)) === season), (r) => num(r.amount)),
+        billed: ledgerBillTotals(inSeason).billed,
+        paid: ledgerBillTotals(inSeason).settled,
         oldest: unpaid[0],
       };
     })
@@ -78,7 +79,7 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
   const remaining = Math.max(0, owed - received - discount);
 
   const save = (thenPrint: boolean) => {
-    if (!form) return;
+    if (!form||!party||due<=0||!Number.isFinite(received)||received<0||discount<0||form.rate<0){notify("Enter valid settlement amounts.");return;}
     const no = nextNumber(settlements, "no", "ST");
     const input = { no, date: today, season, customer: form.customer, interest, received, mode: form.mode, discount, writeOff: form.writeOff, promiseDate: form.promiseDate, notes: form.notes.trim() };
     api.settleSeason(input);
@@ -111,7 +112,7 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
 
       <Stats
         stats={[
-          { label: "Still to collect", value: moneyShort(sum(customers, (c) => num(c.balance))), note: `${rows.length} customers`, tone: "warn" },
+          { label: "Still to collect", value: moneyShort(sum(customers, (c) => Math.max(0,num(c.balance)))), note: `${rows.length} customers`, tone: "warn" },
           { label: `Collected in settlements, ${season}`, value: moneyShort(sum(settlements.filter((s) => s.season === season), (s) => num(s.received))), tone: "good" },
           { label: "Carried forward with a promise date", value: moneyShort(sum(promised, (c) => num(c.balance))), note: `${promised.filter((c) => daysUntil(c.promiseDate) < 0).length} promises are overdue` },
           { label: "Discount and written off", value: moneyShort(sum(settlements, (s) => num(s.discount) + num(s.writtenOff))), tone: "bad" },

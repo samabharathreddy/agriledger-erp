@@ -40,3 +40,10 @@
 @media(max-width:1180px){.ag-fl .ag-fl-vd-top{grid-template-columns:minmax(220px,.7fr) minmax(0,1.3fr)!important}.ag-fl .ag-fl-vd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}.ag-fl .ag-fl-premium-grid-small{grid-template-columns:repeat(2,minmax(0,1fr))!important}.ag-fl .ag-fl-horizontal{grid-template-columns:1fr!important}.ag-fl .ag-fl-horizontal .ag-fl-premium-card{grid-template-columns:1fr 1fr!important}}
 @media(max-width:720px){.ag-fl .ag-fl-vd-top,.ag-fl .ag-fl-premium-grid-small,.ag-fl .ag-fl-horizontal .ag-fl-premium-card{grid-template-columns:1fr!important}.ag-fl .ag-fl-datepill{margin-left:0!important}.ag-fl-receipt-kpis{grid-template-columns:1fr 1fr}}
 .ag-fl-details-panel{display:grid;gap:12px;padding:12px;background:#f7f9fc}.ag-fl-details-panel article{background:#fff;border:1px solid #dce4ec;border-radius:12px;padding:14px}.ag-fl-details-panel h3{font-size:16px;color:#153c56;margin:0 0 12px;display:flex;justify-content:space-between}.ag-fl-details-panel p{font-size:13px;color:#34465b}.ag-fl-details-panel dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}.ag-fl-details-panel dl>div{padding:8px;background:#f2f6fa;border-radius:8px}.ag-fl-details-panel dt{font-size:11px;color:#556678;font-weight:700}.ag-fl-details-panel dd{margin:4px 0 0;font-size:13px;color:#233b50;overflow-wrap:anywhere;font-weight:700}.ag-fl-season-detail{display:grid;grid-template-columns:1fr 1fr 1fr auto;width:100%;gap:8px;padding:10px;border:0;border-bottom:1px solid #dae4eb;background:white;text-align:left;color:#153c56;cursor:pointer}.ag-fl-season-detail:hover{background:#eaf4f8}
+.ag-fl .ag-fl-vd-intro{padding:16px!important;gap:8px!important}
+.ag-fl .ag-fl-vd-intro h3{font-size:clamp(26px,2.55vw,36px)!important}
+.ag-fl .ag-fl-vd-overview{padding:10px!important;gap:7px!important}
+.ag-fl .ag-fl-vd-kpis>div{padding:8px!important;gap:3px!important}
+.ag-fl .ag-fl-trend{padding:8px!important;gap:5px!important}
+.ag-fl .ag-fl-trend-svg{height:88px!important}
+.ag-fl .ag-fl-trend-recon{font-size:10px!important;margin:4px 0!important}

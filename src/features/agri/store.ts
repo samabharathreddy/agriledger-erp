@@ -206,6 +206,47 @@ export interface SettlementInput {
   notes: string;
 }
 
+export function applySeasonSettlement(current:Store,input:SettlementInput):Store {
+      const name = input.customer,firm=text(input.firmId)||"main";
+      const dueBefore = num((current.customers ?? []).find((row) => row.name === name && returnFirmKey(row)===firm)?.balance);
+      if(dueBefore<=0 || !Number.isFinite(input.interest)||input.interest<0||!Number.isFinite(input.received)||input.received<0||!Number.isFinite(input.discount)||input.discount<0)return current;
+      const owed = dueBefore + input.interest;
+      const received = Math.min(owed, input.received);
+      const discount = Math.min(owed - received, input.discount);
+      const remaining = Math.max(0, owed - received - discount);
+      const writtenOff = input.writeOff ? remaining : 0;
+      const carried = remaining - writtenOff;
+
+      let next = adjustBalance(current, "customers", name, input.interest - received - discount - writtenOff,firm);
+      if (received > 0) {
+        const receipts = next.receipts ?? [];
+        next = {
+          ...next,
+          receipts: [
+            { id: uid(), firmId:firm, no: nextNumber(receipts.filter(r=>returnFirmKey(r)===firm), "no", "RC"), date: input.date, customer: name, amount: received, mode: input.mode, reference: "", againstInvoice: "", notes: `Season settlement ${input.no}, ${input.season}` },
+            ...receipts,
+          ],
+        };
+        next = allocate(next, name, received, "Payment received",firm);
+      }
+      if (discount > 0) next = allocate(next, name, discount, "Discount allowed",firm);
+      if (writtenOff > 0) next = allocate(next, name, writtenOff, "Written off",firm);
+      const settled: Row = { id: uid(), firmId:firm, no: input.no, date: input.date, customer: name, amount: received, mode: input.mode, notes: `Season ${input.season}` };
+      return queueWhatsApp({
+        ...next,
+        customers: (next.customers ?? []).map((row) =>
+          row.name === name && returnFirmKey(row)===firm
+            ? withHistory({ ...row, promiseDate: carried > 0 ? input.promiseDate : "", lastSettled: input.date }, `Season settled (${input.season}): received ₹ ${received.toLocaleString("en-IN")}, carried forward ₹ ${carried.toLocaleString("en-IN")}`)
+            : row,
+        ),
+        settlements: [
+          { id: uid(), firmId:firm, no: input.no, date: input.date, season: input.season, customer: name, dueBefore, interest: input.interest, received, mode: input.mode, discount, writtenOff, carried, promiseDate: carried > 0 ? input.promiseDate : "", notes: input.notes },
+          ...(next.settlements ?? []),
+        ],
+      }, "settlements", "Season settlement", settled);
+
+}
+
 /**
  * What else changes when a NEW record is saved. Editing an old record does not
  * re-run these, so stock and balances are never counted twice.
@@ -545,6 +586,13 @@ export function useAgriStore(): AgriStore {
             Math.max(0, totalsOf(row).total - num(row.paid) - num(row.returnedAmount)),firm);
         }
       }
+      if(moduleId==="cash-advances"){
+        const firm=returnFirmKey(before);
+        if(returnFirmKey(row)!==firm||num(row.amount)<=0)return current;
+        next=adjustBalance(next,"customers",text(before.customer),-num(before.amount),firm);
+        next=adjustBalance(next,"customers",text(row.customer),num(row.amount),firm);
+      }
+      if(moduleId==="receipts"&&["customer","amount","againstInvoice","firmId","no","date"].some(k=>text(before[k])!==text(row[k])))return current;
       if (moduleId === "sales-returns") {
         next=replaceSalesReturn(current,row);
         if(next===current)return current;
@@ -568,6 +616,8 @@ export function useAgriStore(): AgriStore {
       let next = current;
       // Deleting a live invoice must not leave its stock and due behind.
       if(target && moduleId==="sales-invoices" && hasLinkedReturns(current,target))return current;
+      if(target&&moduleId==="receipts")return current;
+      if(target&&moduleId==="cash-advances")next=adjustBalance(next,"customers",text(target.customer),-num(target.amount),returnFirmKey(target));
       if (target && moduleId === "sales-invoices" && target.status !== "Cancelled") next = reverseSale(next, target);
       if(target && moduleId==="sales-returns"){
         if(target.ledgerAmount===undefined || returnStockErrors(current,{},target)) return current;
@@ -605,46 +655,7 @@ export function useAgriStore(): AgriStore {
     setStore((current) => ({ ...current, [moduleId]: firmId?replaceFirmRows(current[moduleId]??[],rows,firmId):rows }));
   }, []);
 
-  const settleSeason = useCallback((input: SettlementInput) => {
-    setStore((current) => {
-      const name = input.customer,firm=text(input.firmId)||"main";
-      const dueBefore = num((current.customers ?? []).find((row) => row.name === name && returnFirmKey(row)===firm)?.balance);
-      const owed = dueBefore + input.interest;
-      const received = Math.min(owed, input.received);
-      const discount = Math.min(owed - received, input.discount);
-      const remaining = Math.max(0, owed - received - discount);
-      const writtenOff = input.writeOff ? remaining : 0;
-      const carried = remaining - writtenOff;
-
-      let next = adjustBalance(current, "customers", name, input.interest - received - discount - writtenOff,firm);
-      if (received > 0) {
-        const receipts = next.receipts ?? [];
-        next = {
-          ...next,
-          receipts: [
-            { id: uid(), firmId:firm, no: nextNumber(receipts.filter(r=>returnFirmKey(r)===firm), "no", "RC"), date: input.date, customer: name, amount: received, mode: input.mode, reference: "", againstInvoice: "", notes: `Season settlement ${input.no}, ${input.season}` },
-            ...receipts,
-          ],
-        };
-        next = allocate(next, name, received, "Payment received",firm);
-      }
-      if (discount > 0) next = allocate(next, name, discount, "Discount allowed",firm);
-      if (writtenOff > 0) next = allocate(next, name, writtenOff, "Written off",firm);
-      const settled: Row = { id: uid(), firmId:firm, no: input.no, date: input.date, customer: name, amount: received, mode: input.mode, notes: `Season ${input.season}` };
-      return queueWhatsApp({
-        ...next,
-        customers: (next.customers ?? []).map((row) =>
-          row.name === name && returnFirmKey(row)===firm
-            ? withHistory({ ...row, promiseDate: carried > 0 ? input.promiseDate : "", lastSettled: input.date }, `Season settled (${input.season}): received ₹ ${received.toLocaleString("en-IN")}, carried forward ₹ ${carried.toLocaleString("en-IN")}`)
-            : row,
-        ),
-        settlements: [
-          { id: uid(), no: input.no, date: input.date, season: input.season, customer: name, dueBefore, interest: input.interest, received, mode: input.mode, discount, writtenOff, carried, promiseDate: carried > 0 ? input.promiseDate : "", notes: input.notes },
-          ...(next.settlements ?? []),
-        ],
-      }, "settlements", "Season settlement", settled);
-    });
-  }, []);
+  const settleSeason = useCallback((input: SettlementInput) => {setStore(current=>applySeasonSettlement(current,input));}, []);
 
   const restoreBackup = useCallback((data: Store) => setStore(ensureFirmProfiles({ ...seedStore(), ...data })), []);
   const resetToSample = useCallback(() => setStore(seedStore()), []);
