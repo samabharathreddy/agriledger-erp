@@ -112,6 +112,7 @@ export function gReviewIssues(row:Row, source?:Row, store?:Store):GIssue[] {
   if (!gstinSyntax(row.sellerGstin)) add("sellerGstin","Seller GSTIN format is incomplete or invalid.");
   if (!gstinSyntax(row.buyerGstin)) add("buyerGstin","Buyer GSTIN format is incomplete or invalid for B2B.");
   if (clean(row.sellerGstin)&&upper(row.sellerGstin)===upper(row.buyerGstin)) add("buyerGstin","Buyer and seller GSTIN must not be the same for this review.");
+  if(store&&source&&gLookupSavedGstin(store,row.buyerGstin,"buyer",source).kind==="mismatch")add("buyerGstin","The entered GSTIN is linked to a different saved customer; review the original sale.");
   for (const side of ["seller","buyer"] as const) {
     const label=side==="seller"?"Seller":"Buyer";
     if (clean(row[side+"Name"]).length<3) add(side+"Name",label+" legal name is required.");
@@ -186,4 +187,19 @@ export function gReviewNumberProblem(store:Store,row:Row):string{
  const no=clean(row.no);if(!no||no.length>40||!/^[A-Za-z0-9][A-Za-z0-9/_-]*$/.test(no))return "Enter an internal review reference (letters, digits, slash, underscore or hyphen; maximum 40 characters).";
  if((store[G_MODULE]??[]).some(r=>r.id!==row.id&&clean(r.no).toUpperCase()===no.toUpperCase()&&(text(r.firmId)||"main")===(text(row.firmId)||"main")))return "This G-Invoice review reference already exists.";
  return "";
+}
+
+export function gLookupSavedGstin(store:Store,value:unknown,side:"seller"|"buyer",source?:Row){
+ const gstin=upper(value);const code=gstinSyntax(gstin)?gstin.slice(0,2):"";
+ if(!code)return {kind:"invalid" as const,fields:{},message:"Enter a valid-format 15-character GSTIN."};
+ const firm=text(source?.firmId)||"main";const pool=side==="seller"?(store.shop??[]):(store.customers??[]);
+ const exact=pool.filter(r=>upper(r.gstin)===gstin&&(text(r.firmId)||"main")===firm);
+ const stateFields={[side+"StateCode"]:code};
+ if(exact.length!==1)return {kind:exact.length>1?"ambiguous" as const:"unknown" as const,fields:stateFields,message:exact.length>1?"Multiple saved records have this GSTIN. Review the registered address manually.":"No saved GSTIN match. Verify registered details on the official portal and enter them manually."};
+ const row=exact[0];
+ if(side==="buyer"&&source&&(source.customerId?row.id!==source.customerId:clean(row.name)!==clean(source.customer)))return {kind:"mismatch" as const,fields:stateFields,message:"GSTIN belongs to a different saved customer. Review the original sale; no address was copied."};
+ const name=clean(row.gstLegalName||row.legalName||(side==="seller"?row.shopName:row.name)||row.name);
+ const address=clean(row.gstAddress||row.registeredAddress||row.address)||[row.village,row.mandal||row.taluka,row.district].map(clean).filter(Boolean).join(", ");
+ const city=clean(row.town||row.city||row.village),pin=clean(row.pin||row.pincode||row.pinCode);
+ return {kind:"matched" as const,fields:{...stateFields,[side+"Name"]:name,[side+"Address"]:address,[side+"City"]:city,[side+"Pin"]:pin},message:"Loaded from your saved party profile. Review against GST registration; not portal-verified."};
 }

@@ -7,3 +7,5 @@
 /* The invoice date popup must not sit in the header's stacking/overflow context. */
 .ag-small-cal.ag-ref-cal.ag-invoice-cal.ag-invoice-cal-portal{position:fixed!important;top:var(--ag-cal-top,12px)!important;left:var(--ag-cal-left,12px)!important;right:auto!important;bottom:auto!important;width:var(--ag-cal-width,352px)!important;max-width:var(--ag-cal-width,352px)!important;max-height:var(--ag-cal-height,420px)!important;z-index:11000!important;overflow:auto!important;font-family:var(--ag-font,Inter,Arial,sans-serif);box-shadow:0 16px 38px #163f4c3b!important}
 .ag-invoice-cal-portal .ag-ref-cal-holidays small{color:#264b4a!important;font-weight:650!important}.ag-invoice-cal-portal .ag-small-cal-days button.ag-dim{opacity:.65!important}
+
+.ag-side button[data-id="sales-invoices"] .ag-sale-today-count{background:#e0fff0!important;color:#075d40!important;border:1px solid #8dd2b1!important;min-width:25px;font-weight:850!important;border-radius:999px!important;box-shadow:0 2px 5px #064c4120}.ag-side[data-side-theme="white"] button[data-id="sales-invoices"] .ag-sale-today-count{background:#d6f5e3!important;color:#075d40!important}

@@ -84,3 +84,8 @@ export function invoiceCalendarPlacement(rect:{left:number;top:number;bottom:num
  const left=Math.max(12,Math.min(rect.left,vw-width-12));
  return {left:left/scale,top:top/scale,maxHeight:height/scale,width:width/scale};
 }
+
+/** Today's completed sale invoices for the active firm; returns do not create extra sales. */
+export function todayActiveInvoiceCount(rows:Row[],isoDay:string,firmId="main"):number{
+ return new Set(rows.filter(r=>text(r.date).slice(0,10)===isoDay&&(text(r.firmId)||"main")===firmId&&!["Cancelled","Draft"].includes(text(r.status))&&(!r.billKind||r.billKind==="sale")).map(r=>r.id)).size;
+}

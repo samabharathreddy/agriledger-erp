@@ -5,7 +5,7 @@ import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
 import { date, lineTax, lineTaxable, money, num, text } from "./format";
 import { buildDoc } from "./print";
-import { eligibleGSales, findGLinked, G_MODULE, G_STATES, G_STATUS, G_SUPPLY_TYPES, gBuildReviewPayload, gLinkedSaleSummary, gReviewNumberProblem, gHasReference, gIsArchived, gLines, gReferenceSyntax, gReviewIssues, gSourceChanged, gSourceProblem, gTaxBreakdown, makeGInvoice, resolveGSource } from "./ginvoice";
+import { eligibleGSales, findGLinked, G_MODULE, G_STATES, G_STATUS, G_SUPPLY_TYPES, gBuildReviewPayload, gLinkedSaleSummary, gReviewNumberProblem, gLookupSavedGstin, gHasReference, gIsArchived, gLines, gReferenceSyntax, gReviewIssues, gSourceChanged, gSourceProblem, gTaxBreakdown, makeGInvoice, resolveGSource } from "./ginvoice";
 import "./ginvoice-quality.css";
 
 type Props = ScreenProps & {openNew?:boolean;onOpened?:()=>void};
@@ -32,6 +32,7 @@ export function GInvoiceScreen({api,go,notify,ui,prefill,openNew,onOpened}:Props
   const [filter,setFilter]=useState("All");
   const [picker,setPicker]=useState(false);
   const [message,setMessage]=useState("");
+  const [lookupNotices,setLookupNotices]=useState<Record<string,{kind:string;message:string}>>({});
   const [dirty,setDirty]=useState(false);
   const [pending,setPending]=useState(false);
   const working=useRef(false);
@@ -69,14 +70,14 @@ export function GInvoiceScreen({api,go,notify,ui,prefill,openNew,onOpened}:Props
   },[pending,draft,savedRows]);
 
   function openRecord(record:Row){
-    setDraft({...record,lines:gLines(record).map(l=>({...l}))});setDirty(false);setPicker(false);setPending(false);working.current=false;setMessage("");
+    setLookupNotices({});setDraft({...record,lines:gLines(record).map(l=>({...l}))});setDirty(false);setPicker(false);setPending(false);working.current=false;setMessage("");
   }
   function openSource(row:Row){
     const problem=gSourceProblem(row);
     if(problem){setMessage(problem);notify(problem);return;}
     const linked=findGLinked(api.store,row);
     if(linked.length){openRecord(linked[0]);if(linked.length>1)setMessage("Multiple older reviews link to this source. No additional record was created. Review their history.");return;}
-    setDraft(makeGInvoice(api.store,row));setDirty(false);setPicker(false);setPending(false);working.current=false;setMessage("");
+    setLookupNotices({});setDraft(makeGInvoice(api.store,row));setDirty(false);setPicker(false);setPending(false);working.current=false;setMessage("");
   }
   function leaveForm(){
     const close=()=>{setDraft(null);setDirty(false);setPicker(false);setPending(false);working.current=false;setMessage("");};
@@ -88,6 +89,14 @@ export function GInvoiceScreen({api,go,notify,ui,prefill,openNew,onOpened}:Props
   }
   function patch(key:string,value:unknown){
     setDraft(prev=>prev?{...prev,[key]:value}:prev);setDirty(true);setMessage("");
+  }
+  function lookupGstin(side:"seller"|"buyer",value:string,force=false){
+    const normalized=value.toUpperCase().replace(/\s/g,"").slice(0,15);
+    if(!force&&normalized.length<15){patch(side+"Gstin",normalized);setLookupNotices(prev=>({...prev,[side]:{kind:"",message:""}}));return;}
+    const result=gLookupSavedGstin(api.store,normalized,side,source);
+    setDraft(prev=>prev?{...prev,[side+"Gstin"]:normalized,...result.fields}:prev);setDirty(true);
+    setLookupNotices(prev=>({...prev,[side]:{kind:result.kind,message:result.message}}));
+    if(force)notify(result.kind==="matched"?"Saved GSTIN profile loaded. Review the registered details.":result.message);
   }
   function patchLine(index:number,key:"hsn"|"uqc",value:string){
     setDraft(prev=>prev?{...prev,lines:gLines(prev).map((l,i)=>i===index?{...l,[key]:value.toUpperCase()}:l)}:prev);setDirty(true);
@@ -156,8 +165,9 @@ export function GInvoiceScreen({api,go,notify,ui,prefill,openNew,onOpened}:Props
   const field=(key:string,label:string,opts:{placeholder?:string;kind?:string;required?:boolean;large?:boolean}={})=><label className={opts.large?"ag-gi-wide":""} key={key}><span>{label}{opts.required&&<em> *</em>}</span><input type={opts.kind||"text"} value={text(draft?.[key])} placeholder={opts.placeholder||""} disabled={disabled} onChange={e=>patch(key,key.endsWith("Gstin")||key==="vehicleNo"||key==="transporterId"?e.target.value.toUpperCase():e.target.value)} /></label>;
   const stateField=(key:string,label:string)=><label key={key}><span>{label} <em>*</em></span><select aria-label={label} value={text(draft?.[key])} disabled={disabled} onChange={e=>patch(key,e.target.value)}><option value="">Select state</option>{G_STATES.map(([code,name])=><option value={code} key={code}>{code} · {name}</option>)}</select></label>;
   const sideForm=(side:"seller"|"buyer")=><div className="ag-gi-fields">
+    <label className="ag-gi-wide"><span>GSTIN <em>*</em></span><div className="ag-gi-gstin-control"><input aria-label={side==="seller"?"Seller GSTIN":"Buyer GSTIN"} maxLength={15} value={text(draft?.[side+"Gstin"])} placeholder="Enter 15-character GSTIN" disabled={disabled} onChange={e=>lookupGstin(side,e.target.value)}/><button type="button" className="ag-gi-btn ag-gi-outline" disabled={disabled||text(draft?.[side+"Gstin"]).length!==15} onClick={()=>lookupGstin(side,text(draft?.[side+"Gstin"]),true)}><Search size={15}/> Find details</button></div></label>
+    <p className={`ag-gi-gstin-notice ag-gi-wide ${lookupNotices[side]?.kind==="matched"?"ag-gi-gstin-matched":lookupNotices[side]?.message?"ag-gi-gstin-warning":""}`} aria-live="polite">{lookupNotices[side]?.message||"Saved GSTIN details auto-fill. New GSTINs require GST portal lookup."} <a href="https://einvoice6.gst.gov.in/content/kb/tools/" target="_blank" rel="noreferrer">Official lookup guide</a></p>
     {field(side+"Name","Legal name",{required:true,large:true})}
-    {field(side+"Gstin","GSTIN",{placeholder:"15 characters",required:true,large:true})}
     {field(side+"Address","Registered address",{required:true,large:true})}
     {field(side+"City","City / locality",{required:true})}
     {field(side+"Pin","PIN code",{placeholder:"6 digits",required:true})}

@@ -1,10 +1,10 @@
-import { invoiceReturnPrefill } from "./invoice-grid-utils";
+import { invoiceReturnPrefill, todayActiveInvoiceCount } from "./invoice-grid-utils";
 import { ArrowLeftRight, BadgeCheck, Banknote, BookOpenText, Building2, Calculator, ClipboardList, FileCheck, FileSpreadsheet, HandCoins, MessageCircle, PackageCheck, PackageMinus, PackagePlus, Percent, ReceiptIndianRupee, ReceiptText, SlidersHorizontal, Tags, Undo2, UserCog, Wallet, Ban, ChartColumn, Check, ChevronDown, Clock, Home, Info, Lock, MapPin, Menu, Package, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, Settings as SettingsIcon, ShoppingCart, Sprout, Store, Trash2, TriangleAlert, Truck, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { notificationKind,notificationDuration } from "./notifications";
 import "./notification-and-calendar.css";
-import { daysUntil, num, stampText, text } from "./format";
+import { daysUntil, num, stampText, text, todayIso } from "./format";
 import { moduleById } from "./modules";
 import { PrintSheet } from "./print";
 import type { PrintDoc } from "./print";
@@ -308,20 +308,23 @@ export function AgriApp() {
     [],
   );
 
+  const activeFirmId = (() => { try { return window.localStorage.getItem("agriledger-active-firm") || "main"; } catch { return "main"; } })();
+  const [todayKey,setTodayKey]=useState(todayIso);
+  useEffect(()=>{const id=window.setInterval(()=>setTodayKey(todayIso()),30000);return()=>window.clearInterval(id);},[]);
   // Small counts beside menu items, so problems are visible from any screen.
   const badges = useMemo(() => {
     const batches = api.store.batches ?? [];
     const products = api.store.products ?? [];
     const licences = api.store.licences ?? [];
     return {
+      "sales-invoices":todayActiveInvoiceCount(api.store["sales-invoices"]??[],todayKey,activeFirmId),
       batches: batches.filter((b) => num(b.qty) > 0 && daysUntil(b.expiryDate) <= 30).length,
       stock: products.filter((p) => num(p.stock) <= num(p.reorder)).length,
       licences: licences.filter((l) => l.expiryDate && daysUntil(l.expiryDate) <= 60).length,
       estimates: (api.store.estimates ?? []).filter((e) => e.status === "Open").length, dues:(api.store.customers??[]).filter(c=>num(c.balance)>0).length, batches2:0,
     } as Record<string, number>;
-  }, [api.store]);
+  }, [api.store,todayKey,activeFirmId]);
 
-  const activeFirmId = (() => { try { return window.localStorage.getItem("agriledger-active-firm") || "main"; } catch { return "main"; } })();
   const firmApi = useMemo(() => {
     const keep = new Set(["shop","settings","users","firms"]);
     const store = Object.fromEntries(Object.entries(api.store).map(([k,v]) => [k, Array.isArray(v) && !keep.has(k) ? v.filter((r) => (text((r as Row).firmId) || "main") === activeFirmId) : v]));
@@ -354,9 +357,9 @@ export function AgriApp() {
             <div className="ag-nav-group" key={group.label}>
               <h2>{group.label}</h2>
               {group.modules.filter(can).map((id) => { const module=moduleById(id); const Icon=NAV_ICONS[id]||module.icon; return (
-                  <button key={id} data-id={id} title={SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
+                  <button key={id} data-id={id} title={id==="sales-invoices"?`Counter Sales · ${badges[id]??0} sales today`:SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${id==="sales-invoices"?`, ${badges[id]??0} sales today`:badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                     <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                    <span>{SIDE_LABELS[id] || module.title}</span>{badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
+                    <span>{SIDE_LABELS[id] || module.title}</span>{id==="sales-invoices"?<em className="ag-sale-today-count" title="Today’s sales invoices">{badges[id]??0}</em>:badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                   </button>);})}
             </div>))}
           <button className="ag-all-modules" aria-label="All modules" aria-expanded={allOpen} onClick={()=>setAllOpen(v=>!v)}>
@@ -367,9 +370,9 @@ export function AgriApp() {
             <div className="ag-nav-group ag-nav-children" key={group.label}>
               <h2>{group.label}</h2>
               {group.modules.filter(can).map((id)=>{const module=moduleById(id);const Icon=NAV_ICONS[id]||module.icon;return(
-                <button key={id} data-id={id} title={SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
+                <button key={id} data-id={id} title={id==="sales-invoices"?`Counter Sales · ${badges[id]??0} sales today`:SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${id==="sales-invoices"?`, ${badges[id]??0} sales today`:badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                   <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                  <span>{SIDE_LABELS[id]||module.title}</span>{badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
+                  <span>{SIDE_LABELS[id]||module.title}</span>{id==="sales-invoices"?<em className="ag-sale-today-count" title="Today’s sales invoices">{badges[id]??0}</em>:badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                 </button>);})}
             </div>))}
         </nav>

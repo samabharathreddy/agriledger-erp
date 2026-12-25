@@ -41,3 +41,15 @@ test("invoice calendar stays inside viewport on up/down scroll, narrow displays 
 test("warning and success notifications have distinct semantics and reading time",()=>{
  assert.equal(notificationKind("Return SR-0001 saved successfully · ₹1,350 credit note posted"),"saved");assert.equal(notificationKind("Return not saved. Review stock."),"warning");assert.equal(notificationKind("Invoice is cancelled — return cannot be created"),"warning");assert.equal(notificationKind("Return SR-001 updated successfully"),"edited");assert.equal(notificationKind("G-Invoice draft saved"),"saved");assert.equal(notificationDuration("Return not saved."),8000);assert.equal(notificationDuration("Return saved successfully"),5500);
 });
+
+test("GSTIN autofill uses exact same-firm saved profile and never invents external address",async()=>{
+ const {gLookupSavedGstin}=await import("../src/features/agri/ginvoice.ts");const st=seed();const result=gLookupSavedGstin(st,"36aaaba1111a1z1","buyer",sale);assert.equal(result.kind,"matched");assert.equal(result.fields.buyerAddress,"Farm Road");assert.equal(result.fields.buyerPin,"506002");assert.equal(result.fields.buyerStateCode,"36");assert.match(result.message,/not portal-verified/);
+ const seller=gLookupSavedGstin(st,"36AAACC1111A1Z1","seller",sale);assert.equal(seller.fields.sellerAddress,"Market Road");assert.equal(seller.fields.sellerCity,"Warangal");
+ const unknown=gLookupSavedGstin(st,"29AAABA1111A1Z1","buyer",sale);assert.equal(unknown.kind,"unknown");assert.deepEqual(unknown.fields,{buyerStateCode:"29"});
+ const duplicate={...st,customers:[...st.customers,{...st.customers[0],id:"dup"}]};assert.equal(gLookupSavedGstin(duplicate,"36AAABA1111A1Z1","buyer",sale).kind,"ambiguous");
+ const mismatch={...st,customers:[{...st.customers[0],name:"Other customer"}]};assert.equal(gLookupSavedGstin(mismatch,"36AAABA1111A1Z1","buyer",sale).kind,"mismatch");
+ assert.equal(gLookupSavedGstin(st,"INVALID","buyer",sale).kind,"invalid");
+});
+test("counter sales badge counts today's active sale invoices only for the selected firm",async()=>{
+ const {todayActiveInvoiceCount}=await import("../src/features/agri/invoice-grid-utils.ts");const day="2026-12-25";const rows=[{...sale,id:"1",date:day},{...sale,id:"2",date:day,returnedAmount:500},{...sale,id:"2",date:day},{...sale,id:"3",date:day,status:"Cancelled"},{...sale,id:"4",date:day,status:"Draft"},{...sale,id:"5",date:day,billKind:"g-invoice"},{...sale,id:"6",date:"2026-12-24"},{...sale,id:"7",date:day,firmId:"other"}];assert.equal(todayActiveInvoiceCount(rows,day),2);assert.equal(todayActiveInvoiceCount(rows,day,"other"),1);assert.equal(todayActiveInvoiceCount(rows,"2026-12-26"),0);
+});
