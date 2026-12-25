@@ -5,6 +5,7 @@ import { buildDoc, statementDoc, type PrintDoc } from "./print";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
 import { Empty, Modal } from "./ui";
+import { returnLedgerCredit, roundMoney } from "./return-plan";
 
 /* Inside one farmer's ledger — KhetBook reference structure.
    Money rule (Bharath): payments settle the OLDEST bills first; the pending
@@ -37,21 +38,33 @@ export function allocateOldestFirst(bills: Row[], receipts: Row[], returns: Row[
     return { bill, total, allocated: 0, pending: total, bags, pendingBags: bags, dueDate, overdueDays: 0 };
   });
   const receiptSplit = new Map<string, { no: string; amount: number }[]>();
-  const moneyIn = [
-    ...receipts.map((r) => ({ id: r.id, date: text(r.date), amount: num(r.amount) })),
-    ...returns.filter((r) => r.refundMode === "Adjust in ledger").map((r) => ({ id: r.id, date: text(r.date), amount: totalsOf(r).total })),
-  ].sort((a, b) => a.date.localeCompare(b.date));
-  let advance = 0;
-  moneyIn.forEach((pay) => {
-    let left = pay.amount;
-    const split: { no: string; amount: number }[] = [];
-    allocs.forEach((a) => {
-      if (left <= 0) return;
-      const take = Math.min(left, a.pending);
-      if (take > 0) { a.allocated += take; a.pending -= take; left -= take; split.push({ no: text(a.bill.no), amount: take }); }
+  type LedgerPayment={id:string;date:string;amount:number;target?:Row;carry?:number};
+  const moneyIn:LedgerPayment[]=[
+    ...receipts.map(r=>({id:r.id,date:text(r.date),amount:num(r.amount)})),
+    ...returns.filter(r=>r.status!=="Cancelled"&&r.ledgerAmount!==undefined).map(r=>({id:r.id,date:text(r.date),amount:num(r.dueReduction??Math.max(0,num(r.ledgerAmount)-num(r.creditAmount))),target:r,carry:num(r.creditAmount)})),
+    ...returns.filter(r=>r.ledgerAmount===undefined&&r.refundMode==="Adjust in ledger"&&r.status!=="Cancelled").map(r=>({id:r.id,date:text(r.date),amount:totalsOf(r).total})),
+  ].sort((a,b)=>a.date.localeCompare(b.date));
+  let advance=0;
+  moneyIn.forEach(pay=>{
+    let left=pay.amount;
+    const split:{no:string;amount:number}[]=[];
+    const candidates=pay.target?allocs.filter(a=>pay.target!.invoiceId?a.bill.id===pay.target!.invoiceId:text(a.bill.no)===text(pay.target!.invoiceNo)):allocs;
+    candidates.forEach(a=>{
+      if(left<=0)return;
+      const take=roundMoney(Math.min(left,a.pending));
+      if(take>0){a.allocated=roundMoney(a.allocated+take);a.pending=roundMoney(a.pending-take);left=roundMoney(left-take);split.push({no:text(a.bill.no),amount:take});}
     });
-    if (left > 0) { advance += left; split.push({ no: "Advance (Cr)", amount: left }); }
-    receiptSplit.set(pay.id, split);
+    // A linked return never gets applied to a different bill. Surplus credit remains on account.
+    const carry=roundMoney(Math.max(0,left)+num(pay.carry));
+    if(carry>0){advance=roundMoney(advance+carry);split.push({no:"Advance (Cr)",amount:carry});}
+    receiptSplit.set(pay.id,split);
+  });
+  // The store preserves posted invoice payment/return values. Show exact linked
+  // invoice due even when legacy oldest-first receipt allocation differs.
+  allocs.forEach(a=>{
+    if(returns.some(r=>r.ledgerAmount!==undefined&&r.status!=="Cancelled"&&(r.invoiceId?r.invoiceId===a.bill.id:text(r.invoiceNo)===text(a.bill.no)))){
+      a.pending=roundMoney(dueOf(a.bill));a.allocated=roundMoney(Math.max(0,a.total-a.pending));
+    }
   });
   allocs.forEach((a) => {
     a.pendingBags = a.total > 0 ? Math.round((a.bags * a.pending / a.total) * 10) / 10 : 0;
@@ -128,11 +141,11 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     }));
     returns.forEach((r) => list.push({
       id: `ret-${r.id}`, date: text(r.date), kind: "return", title: "Sales return",
-      sub: `Return ${text(r.no)} · against ${text(r.invoiceNo)}`, category: "Return",
+      sub: `Return ${text(r.no)} · against ${text(r.invoiceNo)}${num(r.refundAmount)>0?` · refund ${money(r.refundAmount)} (${text(r.refundMode)})`:""}${num(r.creditAmount)>0?` · credit ${money(r.creditAmount)}`:""}`, category: "Return",
       item: linesOf(r).map((l) => l.product).join(", ") || "—",
       qty: `${linesOf(r).reduce((s, l) => s + num(l.qty), 0)}`, rate: 0,
-      credit: r.refundMode === "Adjust in ledger" ? totalsOf(r).total : 0, debit: 0,
-      status: r.refundMode === "Adjust in ledger" ? "Adjusted" : "Refunded", statusTone: "pending",
+      credit:returnLedgerCredit(r),debit:0,
+      status:text(r.status)||"Adjusted",statusTone:"pending",
       row: r, season: seasonOf(text(r.date)),
     }));
     lent.forEach((r) => list.push({

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { linesOf, nextNumber, num, stamp, text, todayIso, totalsOf, uid, whatsappBillText, whatsappEventText, whatsappLink } from "./format";
 import { MODULES } from "./modules";
 import type { Row, Store } from "./types";
+import { prepareSalesReturn, returnInvoice, returnStockErrors, roundMoney, linkedReturns, returnFirmKey } from "./return-plan";
 
 /** Bump the suffix when the shape of saved data changes, so old data is not misread. */
 const STORAGE_KEY = "agriledger-data-v5";
@@ -49,7 +50,6 @@ const WA_EVENTS: Record<string, string> = {
   estimates: "Estimate",
   "cash-advances": "Cash advance",
   settlements: "Season settlement",
-  "e-invoices": "e-Invoice",
 };
 const queueWhatsApp = (store: Store, moduleId: string, event: string, row: Row): Store => {
   const shop = (store.shop ?? [])[0];
@@ -305,57 +305,100 @@ export const applyEffects = (input: Store, moduleId: string, row: Row): Store =>
  * the unpaid part leaves the farmer's ledger, only the paid part is refunded.
  * The split is stored on the return so edit/delete can reverse it exactly.
  */
-const applyReturn = (input: Store, row: Row): Store => {
-  let store = input;
-  const total = totalsOf(row).total;
-  if (row.restock) linesOf(row).forEach((line) => {
-    store = adjustStock(store, line.product, num(line.qty));
-    store = adjustBatch(store, line.product, line.batch, num(line.qty));
-  });
-  const invoice = (store["sales-invoices"] ?? []).find((r) => r.no === row.invoiceNo && r.status !== "Cancelled");
-  const dueBefore = invoice ? Math.max(0, totalsOf(invoice).total - num(invoice.paid) - num(invoice.returnedAmount)) : 0;
-  const ledgerAmount = invoice ? Math.min(total, dueBefore) : row.refundMode === "Adjust in ledger" ? total : 0;
-  const refundAmount = Math.max(0, total - ledgerAmount);
-  if (ledgerAmount > 0) store = adjustBalance(store, "customers", text(row.customer), -ledgerAmount);
-  if (invoice) {
-    store = { ...store, "sales-invoices": (store["sales-invoices"] ?? []).map((r) => {
-      if (r.id !== invoice.id) return r;
-      const returnedAmount = num(r.returnedAmount) + total;
-      const due = Math.max(0, totalsOf(r).total - num(r.paid) - returnedAmount);
-      const status = due <= 0 ? "Paid" : num(r.paid) > 0 ? "Partial" : "Credit";
-      return withHistory({ ...r, returnedAmount, status }, `Return ${text(row.no)} received`,
-        personOf(store), [`Returned qty: ${linesOf(row).reduce((a, l) => a + num(l.qty), 0)}`, `Returned amount: ${inr(total)}`,
-          `Ledger reduced: ${inr(ledgerAmount)}`, ...(refundAmount ? [`Refund to farmer: ${inr(refundAmount)} (${text(row.refundMode) || "Cash refund"})`] : []),
-          `Balance due now: ${inr(due)}`]);
-    }) };
-  }
-  return { ...store, "sales-returns": (store["sales-returns"] ?? []).map((r) =>
-    r.id === row.id ? { ...r, ledgerAmount, refundAmount } : r) };
+export const applyReturn = (input: Store, row: Row): Store => {
+  const plan=prepareSalesReturn(input,row,{requireDetails:false,isNew:true});
+  if(!plan.row || Object.keys(plan.errors).length) return input;
+  return applyPreparedReturn(input,plan.row);
 };
 
-/** Exact reverse of applyReturn, for editing or deleting a return. */
-const reverseReturn = (input: Store, row: Row): Store => {
-  let store = input;
-  const total = totalsOf(row).total;
-  if (row.restock) linesOf(row).forEach((line) => {
-    store = adjustStock(store, line.product, -num(line.qty));
-    store = adjustBatch(store, line.product, line.batch, -num(line.qty));
-  });
-  const ledgerAmount = num(row.ledgerAmount);
-  if (ledgerAmount > 0) store = adjustBalance(store, "customers", text(row.customer), ledgerAmount);
-  const invoice = (store["sales-invoices"] ?? []).find((r) => r.no === row.invoiceNo && r.status !== "Cancelled");
-  if (invoice) {
-    store = { ...store, "sales-invoices": (store["sales-invoices"] ?? []).map((r) => {
-      if (r.id !== invoice.id) return r;
-      const returnedAmount = Math.max(0, num(r.returnedAmount) - total);
-      const due = Math.max(0, totalsOf(r).total - num(r.paid) - returnedAmount);
-      const status = due <= 0 ? "Paid" : num(r.paid) > 0 ? "Partial" : "Credit";
-      return withHistory({ ...r, returnedAmount, status }, `Return ${text(row.no)} reversed`,
-        personOf(store), [`Returned amount removed: ${inr(total)}`, `Balance due now: ${inr(due)}`]);
-    }) };
+/** Reconcile the net inventory change without temporarily reducing stock below zero. */
+const reconcileReturnStock = (input:Store, before:Row|undefined, after:Row|undefined):Store => {
+  const firm=returnFirmKey(after??before);
+  const products=new Map<string,number>();
+  const batches=new Map<string,{product:string;batch:string;delta:number}>();
+  for(const [row,dir] of [[before,-1],[after,1]] as const){
+    if(!row?.restock)continue;
+    for(const line of linesOf(row)){
+      const delta=dir*num(line.qty);products.set(line.product,(products.get(line.product)??0)+delta);
+      if(line.batch){
+        const key=JSON.stringify([line.product,line.batch]);const prior=batches.get(key)?.delta??0;
+        batches.set(key,{product:line.product,batch:line.batch,delta:prior+delta});
+      }
+    }
+  }
+  let store=input;
+  store={...store,products:(store.products??[]).map(r=>{
+    const delta=returnFirmKey(r)===firm?products.get(text(r.name))??0:0;
+    return Math.abs(delta)>1e-6?{...r,stock:Math.max(0,num(r.stock)+delta)}:r;
+  }),batches:(store.batches??[]).map(r=>{
+    const key=JSON.stringify([text(r.product),text(r.batchNo)]);
+    const delta=returnFirmKey(r)===firm?batches.get(key)?.delta??0:0;
+    return Math.abs(delta)>1e-6?{...r,qty:Math.max(0,num(r.qty)+delta)}:r;
+  })};
+  return store;
+};
+
+const changeReturnLedger=(input:Store,row:Row,delta:number):Store=>({...input,customers:(input.customers??[]).map(c=>c.name===row.customer&&returnFirmKey(c)===returnFirmKey(row)?{...c,balance:roundMoney(num(c.balance)+delta)}:c)});
+const applyPreparedReturn = (input:Store,row:Row,includeStock=true):Store => {
+  const total=totalsOf(row).total;
+  let store=includeStock?reconcileReturnStock(input,undefined,row):input;
+  const ledgerAmount=num(row.ledgerAmount),dueReduction=num(row.dueReduction),creditAmount=num(row.creditAmount),refundAmount=num(row.refundAmount);
+  if(ledgerAmount>0)store=changeReturnLedger(store,row,-ledgerAmount);
+  const invoice=returnInvoice(store,row);
+  if(invoice){
+    store={...store,"sales-invoices":(store["sales-invoices"]??[]).map(r=>{
+      if(r.id!==invoice.id)return r;
+      const returnedAmount=roundMoney(num(r.returnedAmount)+total);
+      const due=roundMoney(Math.max(0,totalsOf(r).total-num(r.paid)-returnedAmount));
+      const status=due<=0?"Paid":num(r.paid)>0?"Partial":"Credit";
+      return withHistory({...r,returnedAmount,status},`Return ${text(row.no)} received`,personOf(store),[
+        `Returned qty: ${linesOf(row).reduce((a,l)=>a+num(l.qty),0)}`,
+        `Return credit note: ${inr(total)}`,
+        `Invoice due reduced: ${inr(dueReduction)}`,
+        ...(creditAmount>0?[`Credit carried on farmer account: ${inr(creditAmount)}`]:[]),
+        ...(refundAmount>0?[`Refund recorded: ${inr(refundAmount)} (${text(row.refundMode)})`]:[]),
+        `Balance due now: ${inr(due)}`]);
+    })};
+  }
+  return {...store,"sales-returns":(store["sales-returns"]??[]).map(r=>r.id===row.id?row:r)};
+};
+
+/** Reverse a saved credit note exactly; historic records without posting metadata are guarded. */
+export const reverseReturn = (input:Store,row:Row,includeStock=true):Store => {
+  if(row.ledgerAmount===undefined || (includeStock && returnStockErrors(input,{},row)))return input;
+  let store=includeStock?reconcileReturnStock(input,row,undefined):input;
+  const total=totalsOf(row).total;
+  const ledgerAmount=num(row.ledgerAmount);
+  if(ledgerAmount>0)store=changeReturnLedger(store,row,ledgerAmount);
+  const invoice=returnInvoice(store,row);
+  if(invoice && invoice.status!=="Cancelled"){
+    store={...store,"sales-invoices":(store["sales-invoices"]??[]).map(r=>{
+      if(r.id!==invoice.id)return r;
+      const returnedAmount=roundMoney(Math.max(0,num(r.returnedAmount)-total));
+      const due=roundMoney(Math.max(0,totalsOf(r).total-num(r.paid)-returnedAmount));
+      const status=due<=0?"Paid":num(r.paid)>0?"Partial":"Credit";
+      return withHistory({...r,returnedAmount,status},`Return ${text(row.no)} reversed`,personOf(store),[
+        `Returned amount removed: ${inr(total)}`,`Balance due now: ${inr(due)}`]);
+    })};
   }
   return store;
 };
+
+/** Apply edits as one atomic credit-note/stock reconciliation. */
+export function replaceSalesReturn(input:Store,row:Row):Store{
+  const before=(input["sales-returns"]??[]).find(r=>r.id===row.id);
+  if(!before)return input;
+  const plan=prepareSalesReturn(input,row);
+  if(!plan.row || Object.keys(plan.errors).length)return input;
+  let next=reverseReturn(input,before,false);
+  if(next===input && before.ledgerAmount===undefined)return input;
+  next=reconcileReturnStock(next,before,plan.row);
+  next={...next,"sales-returns":(next["sales-returns"]??[]).map(r=>r.id===row.id?plan.row!:r)};
+  return applyPreparedReturn(next,plan.row,false);
+}
+
+/** A sale with posted returns cannot be cancelled or deleted until its credit notes are reversed. */
+const hasLinkedReturns=(store:Store,row:Row)=>num(row.returnedAmount)>0 || linkedReturns(store,row).length>0;
 
 /** Undoes a sale: goods go back on the shelf and the unpaid part leaves the customer's due. */
 const reverseSale = (input: Store, row: Row): Store => {
@@ -420,6 +463,13 @@ export function useAgriStore(): AgriStore {
       ...(linesOf(input).length ? [`Items: ${linesOf(input).map((l) => `${l.product} × ${num(l.qty)}`).join(", ")}`, `Amount: ${inr(totalsOf(input).total)}`] : []),
     ]);
     setStore((current) => {
+      if(moduleId==="sales-returns"){
+        const plan=prepareSalesReturn(current,row,{isNew:true});
+        if(!plan.row || Object.keys(plan.errors).length)return current;
+        const saved=plan.row;
+        const next=applyPreparedReturn({...current,[moduleId]:[saved,...(current[moduleId]??[])]},saved);
+        return queueWhatsApp(next,moduleId,"Sales return saved",saved);
+      }
       const next = applyEffects({ ...current, [moduleId]: [row, ...(current[moduleId] ?? [])] }, moduleId, row);
       const saved = (next[moduleId] ?? []).find((r) => r.id === row.id) ?? row;
       return queueWhatsApp(next, moduleId, moduleId === "sales-invoices" ? "New bill" : `${WA_EVENTS[moduleId] ?? "Update"} saved`, saved);
@@ -434,6 +484,16 @@ export function useAgriStore(): AgriStore {
       // Editing a bill reconciles qty and money exactly: undo the old bill's
       // stock/due, then apply the new bill's. Cancelled bills hold neither.
       if (moduleId === "sales-invoices") {
+        // A linked credit note uses the original quantities, rates and customer.
+        // Editing identity or financial items would invalidate that source.
+        if(hasLinkedReturns(current,before) && (
+          text(before.customer)!==text(row.customer)||text(before.no)!==text(row.no)||
+          text(before.firmId)!==text(row.firmId)|| before.gstEnabled!==row.gstEnabled||
+          JSON.stringify(linesOf(before))!==JSON.stringify(linesOf(row))||
+          num(before.discount)!==num(row.discount)||num(before.freight)!==num(row.freight)||
+          num(before.interest)!==num(row.interest)||before.status!==row.status||
+          num(before.returnedAmount)!==num(row.returnedAmount)||num(before.paid)!==num(row.paid)
+        ))return current;
         if (before.status !== "Cancelled") next = reverseSale(next, before);
         if (row.status !== "Cancelled") {
           linesOf(row).forEach((line) => {
@@ -445,13 +505,11 @@ export function useAgriStore(): AgriStore {
         }
       }
       if (moduleId === "sales-returns") {
-        next = reverseReturn(next, before);
-        next = { ...next, [moduleId]: (next[moduleId] ?? []).map((r) => (r.id === row.id ? row : r)) };
-        next = applyReturn(next, row);
-        const applied = (next[moduleId] ?? []).find((r) => r.id === row.id) ?? row;
-        const done = { ...next, [moduleId]: (next[moduleId] ?? []).map((r) =>
-          r.id === row.id ? withHistory(applied, note, personOf(current), diffDetails(before, row)) : r) };
-        return queueWhatsApp(done, moduleId, "Sales return updated", applied);
+        next=replaceSalesReturn(current,row);
+        if(next===current)return current;
+        const applied=(next[moduleId]??[]).find(r=>r.id===row.id)??row;
+        const done={...next,[moduleId]:(next[moduleId]??[]).map(r=>r.id===row.id?withHistory(applied,note,personOf(current),diffDetails(before,applied)):r)};
+        return queueWhatsApp(done,moduleId,"Sales return updated",applied);
       }
       const done = {
         ...next,
@@ -468,8 +526,12 @@ export function useAgriStore(): AgriStore {
       const target = (current[moduleId] ?? []).find((row) => row.id === id);
       let next = current;
       // Deleting a live invoice must not leave its stock and due behind.
+      if(target && moduleId==="sales-invoices" && hasLinkedReturns(current,target))return current;
       if (target && moduleId === "sales-invoices" && target.status !== "Cancelled") next = reverseSale(next, target);
-      if (target && moduleId === "sales-returns") next = reverseReturn(next, target);
+      if(target && moduleId==="sales-returns"){
+        if(target.ledgerAmount===undefined || returnStockErrors(current,{},target)) return current;
+        next=reverseReturn(next,target);
+      }
       const done = { ...next, [moduleId]: (next[moduleId] ?? []).filter((row) => row.id !== id) };
       return target ? queueWhatsApp(done, moduleId, `${WA_EVENTS[moduleId] ?? "Record"} deleted`, target) : done;
     });
@@ -478,7 +540,7 @@ export function useAgriStore(): AgriStore {
   const cancelInvoice = useCallback((id: string) => {
     setStore((current) => {
       const target = (current["sales-invoices"] ?? []).find((row) => row.id === id);
-      if (!target || target.status === "Cancelled") return current;
+      if (!target || target.status === "Cancelled" || hasLinkedReturns(current,target)) return current;
       const next = reverseSale(current, target);
       return queueWhatsApp({
         ...next,

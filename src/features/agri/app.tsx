@@ -7,6 +7,7 @@ import { PrintSheet } from "./print";
 import type { PrintDoc } from "./print";
 import { FormScreen, RecordsScreen } from "./record-screen";
 import { SaleBill } from "./sale";
+import { GInvoiceScreen } from "./ginvoice-screen";
 import { Cashbook, Dashboard, Dues, GstSummary, Reports, StockOverview } from "./screens";
 import { Customers, SalesInvoices } from "./screens2";
 import { SeasonSettlement } from "./screens3";
@@ -26,6 +27,7 @@ const CUSTOM: Record<string, (props: PageProps) => React.ReactNode> = {
   dashboard: Dashboard,
   "new-sale": SaleBill,
   "sales-invoices": SalesInvoices,
+  "e-invoices": GInvoiceScreen,
   customers: Customers,
   season: SeasonSettlement,
   stock: StockOverview,
@@ -96,7 +98,7 @@ export function AgriApp() {
   const isOwner = !currentUser || currentUser.role === "Owner";
   const can = (id: string) => {
     if (isOwner) return true;
-    if (["new-sale", "sales-invoices", "customers", "dues", "receipts", "sales-returns", "estimates"].includes(id)) return Boolean(currentUser?.canBill);
+    if (["new-sale", "sales-invoices", "customers", "dues", "receipts", "sales-returns", "estimates", "e-invoices"].includes(id)) return Boolean(currentUser?.canBill);
     if (["purchase-bills", "purchase-orders", "goods-receipts", "suppliers", "supplier-payments", "purchase-returns"].includes(id)) return Boolean(currentUser?.canPurchase);
     if (["stock", "products", "batches", "stock-adjustments"].includes(id)) return Boolean(currentUser?.canEditStock) || Boolean(currentUser?.canBill);
     if (["gst", "reports", "cashbook", "season"].includes(id)) return Boolean(currentUser?.canSeeReports);

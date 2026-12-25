@@ -380,8 +380,9 @@ export function Dashboard({ api, go }: ScreenProps) {
   const balBy=(modes:string[])=>sum(allReceipts.filter(r=>modes.includes(text(r.mode))),r=>num(r.amount));
   const cashBal=balBy(["Cash"]), upiBal=balBy(["UPI"]), bankBal=Math.max(0,sum(allReceipts,r=>num(r.amount))-cashBal-upiBal);
   const totalBal=cashBal+upiBal+bankBal;
-  const moneyOutMonth=sum(bills.filter(inMonth),r=>num(r.paid))+monthExpenses;
-  const moneyOutAll=sum(bills,r=>num(r.paid))+sum(store.expenses??[],r=>num(r.amount));
+  const postedReturnRefunds=(store["sales-returns"]??[]).filter(r=>r.status==="Refunded"&&num(r.refundAmount)>0);
+  const moneyOutMonth=sum(bills.filter(inMonth),r=>num(r.paid))+monthExpenses+sum(postedReturnRefunds.filter(inMonth),r=>num(r.refundAmount));
+  const moneyOutAll=sum(bills,r=>num(r.paid))+sum(store.expenses??[],r=>num(r.amount))+sum(postedReturnRefunds,r=>num(r.refundAmount));
   const netBal=Math.max(0,totalBal-moneyOutAll);
   const gstCollected=sum(monthInvoices,r=>totalsOf(r).tax);
   const gstPaid=sum(bills.filter(inMonth),r=>totalsOf(r).tax);
@@ -917,6 +918,7 @@ export function Cashbook({ api, go }: ScreenProps) {
       [
         ...(store.receipts ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `Received from ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: num(r.amount), moneyOut: 0 })),
         ...(store["supplier-payments"] ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `Paid to ${text(r.supplier)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
+        ...(store["sales-returns"]??[]).filter(r=>r.status==="Refunded"&&num(r.refundAmount)>0).map(r=>({id:`refund-${r.id}`,date:text(r.date),what:`Recorded return refund to ${text(r.customer)}`,ref:`${text(r.no)} · ${text(r.invoiceNo)}`,mode:r.refundMode==="Cash refund"?"Cash":r.refundMode==="UPI refund"?"UPI":"Bank transfer",moneyIn:0,moneyOut:num(r.refundAmount)})),
         ...(store["cash-advances"] ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `Cash lent to ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
         ...(store.expenses ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `${text(r.category)}${r.paidTo ? `, ${text(r.paidTo)}` : ""}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
       ]
@@ -932,7 +934,7 @@ export function Cashbook({ api, go }: ScreenProps) {
       <header className="ag-page-head">
         <div>
           <h1>Cash and bank book</h1>
-          <p>Built from customer receipts, supplier payments and expenses. Nothing is typed here twice.</p>
+          <p>Built from customer receipts, supplier payments, recorded return refunds and expenses. Nothing is typed here twice.</p>
         </div>
         <div className="ag-actions ag-noprint">
           <PrintPageButton />

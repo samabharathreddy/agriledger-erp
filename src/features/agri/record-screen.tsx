@@ -1,13 +1,15 @@
-import { Minus, Plus, Printer, Search, Trash2, Undo2 } from "lucide-react";
+import { CheckCircle2, ClipboardList, Coins, Minus, PackageCheck, Plus, Printer, Search, Trash2, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { date as fmtDate, daysUntil, linesOf, money, nextNumber, num, text, totalsOf, uid } from "./format";
+import { date as fmtDate, daysUntil, linesOf, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
 import { actionsFor } from "./actions";
 import { buildDoc, listDoc } from "./print";
 import type { ScreenProps } from "./shell";
 import type { AgriStore } from "./store";
 import type { Field, Line, ModuleDef, Row, Section } from "./types";
 import { Cell, Drawer, Empty, FieldControl, RowMenu, Stats } from "./ui";
+import { prepareSalesReturn, returnAvailability, returnDraftLines, returnInvoice, returnStockErrors, roundMoney, RETURN_REASONS, RETURN_SETTLEMENTS, type ReturnLine } from "./return-plan";
+import "./return-quality.css";
 
 type Values = Record<string, unknown>;
 
@@ -107,188 +109,126 @@ function FormBody({
 /* Sales return — dedicated best screen (not the old generic form)     */
 /* ------------------------------------------------------------------ */
 
-const RETURN_REASONS = ["Bought extra", "Wrong item given", "Damaged pack", "Leaking pack", "Near expiry", "Other"];
-const RETURN_SETTLEMENTS = ["Adjust in ledger", "Cash refund", "UPI refund"];
-
-/** Qty already returned against an invoice, per product+batch, excluding one return. */
-const alreadyReturnedQty = (api: AgriStore, invoiceNo: string, excludeId: string) => {
-  const map = new Map<string, number>();
-  (api.store["sales-returns"] ?? [])
-    .filter((row) => text(row.invoiceNo) === invoiceNo && row.id !== excludeId)
-    .forEach((row) => linesOf(row).forEach((line) => {
-      const key = `${line.product}::${line.batch}`;
-      map.set(key, (map.get(key) ?? 0) + num(line.qty));
-    }));
-  return map;
-};
-
-function ReturnForm({ values, errors, onChange, api, isNew }: {
-  values: Values; errors: Record<string, string>;
-  onChange: (key: string, value: unknown) => void; api: AgriStore; isNew: boolean;
+function ReturnForm({values,errors,onChange,api,isNew}:{
+  values:Values; errors:Record<string,string>; onChange:(key:string,value:unknown)=>void; api:AgriStore; isNew:boolean;
 }) {
-  const invoices = (api.store["sales-invoices"] ?? []).filter((row) => row.status !== "Cancelled");
-  const invoice = invoices.find((row) => text(row.no) === text(values.invoiceNo));
-  const customer = (api.store.customers ?? []).find((row) => text(row.name) === text(values.customer));
-  const lines = linesOf(values);
-  const sold = invoice ? linesOf(invoice) : [];
-  const returned = alreadyReturnedQty(api, text(values.invoiceNo), text(values.id));
-  const original = !isNew ? (api.store["sales-returns"] ?? []).find((row) => row.id === values.id) : undefined;
-  const totals = totalsOf(values);
-  // Money logic mirrors the store exactly: unpaid part leaves the ledger,
-  // only the paid part is refunded. Editing adds the old return back first.
-  const dueBefore = invoice
-    ? Math.max(0, totalsOf(invoice).total - num(invoice.paid) - num(invoice.returnedAmount) + (original ? totalsOf(original).total : 0))
-    : 0;
-  const ledgerAmount = invoice ? Math.min(totals.total, dueBefore) : values.refundMode === "Adjust in ledger" ? totals.total : 0;
-  const refundAmount = Math.max(0, totals.total - ledgerAmount);
-  const dueAfter = Math.max(0, dueBefore - totals.total);
-  const returnQty = lines.reduce((sum, line) => sum + num(line.qty), 0);
-
-  const maxFor = (line: Line, index: number) => {
-    if (!invoice) return 9999;
-    const key = `${line.product}::${line.batch}`;
-    const soldQty = sold.filter((l) => `${l.product}::${l.batch}` === key).reduce((a, l) => a + num(l.qty), 0);
-    const others = lines.reduce((a, l, i) => (i !== index && `${l.product}::${l.batch}` === key ? a + num(l.qty) : a), 0);
-    return Math.max(0, soldQty - (returned.get(key) ?? 0) - others);
+  const invoices=(api.store["sales-invoices"]??[]).filter(r=>r.status!=="Cancelled"&&r.status!=="Draft"&&(!r.billKind||r.billKind==="sale"));
+  const invoice=returnInvoice(api.store,values);
+  const customer=(api.store.customers??[]).find(r=>text(r.name)===text(invoice?.customer||values.customer));
+  const historical=!isNew && values.ledgerAmount===undefined;
+  const lines=linesOf(values) as ReturnLine[];
+  const availability=invoice?returnAvailability(api.store,invoice,text(values.id)||undefined):[];
+  const quote=prepareSalesReturn(api.store,values,{requireDetails:false,validateStock:false,isNew});
+  const historicalTotals=historical?totalsOf(values):undefined;
+  const total=historicalTotals?.total??quote.total??0, gross=historicalTotals?historicalTotals.taxable+historicalTotals.tax:quote.gross??0, discount=historicalTotals?num(values.discount):quote.discount??0;
+  const dueBefore=quote.dueBefore??0,dueReduction=quote.dueReduction??0,dueAfter=quote.dueAfter??0,credit=quote.creditAmount??0,refund=quote.refundAmount??0;
+  const settlement=text(values.refundMode)||"Adjust in ledger";
+  const returnQty=lines.reduce((s,l)=>s+num(l.qty),0);
+  const selectedLines=lines.filter(l=>num(l.qty)>0).length;
+  const selectedInvoice=text(invoice?.id);
+  const fullyReturned=!!invoice && availability.every(a=>a.remaining<=0);
+  const changeLine=(index:number,qty:number)=>{
+    const max=availability.find(a=>a.index===Number(lines[index]?.sourceLineIndex))?.remaining??0;
+    onChange("lines",lines.map((l,i)=>i===index?{...l,qty:Math.round(Math.min(max,Math.max(0,qty))*1e6)/1e6}:l));
   };
-  const setLine = (index: number, patch: Partial<Line>) =>
-    onChange("lines", lines.map((line, i) => (i === index ? { ...line, ...patch } : line)));
-  const pickInvoice = (no: string) => {
-    const picked = invoices.find((row) => text(row.no) === no);
-    onChange("invoiceNo", no);
-    if (!picked) return;
-    onChange("customer", text(picked.customer));
-    const already = alreadyReturnedQty(api, no, text(values.id));
-    onChange("lines", linesOf(picked)
-      .map((line) => ({ ...line, qty: Math.max(0, num(line.qty) - (already.get(`${line.product}::${line.batch}`) ?? 0)) }))
-      .filter((line) => line.qty > 0));
+  const pickInvoice=(id:string)=>{
+    const picked=invoices.find(r=>r.id===id);
+    onChange("invoiceId",picked?.id??"");
+    onChange("invoiceNo",text(picked?.no));
+    onChange("customer",text(picked?.customer));
+    onChange("firmId",text(picked?.firmId));
+    onChange("lines",picked?returnDraftLines(api.store,picked):[]);
   };
-  const pickSettlement = (mode: string) => {
-    onChange("refundMode", mode);
-    onChange("status", mode === "Adjust in ledger" ? "Adjusted" : "Refunded");
+  const markAll=(all:boolean)=>onChange("lines",lines.map(l=>({...l,qty:all?(availability.find(a=>a.index===l.sourceLineIndex)?.remaining??0):0})));
+  const pickReason=(reason:string)=>{
+    onChange("reason",reason);
+    if(["Damaged pack","Leaking pack","Expired stock"].includes(reason))onChange("restock",false);
   };
-
+  const err=(key:string)=>errors[key]?<em className="ag-field-error">{errors[key]}</em>:null;
   return (
-    <div className="ag-return">
+    <div className="ag-return ag-return-quality">
       <section className="ag-return-hero">
-        <span className="ag-return-hero-icon"><Undo2 size={22} /></span>
-        <div className="ag-return-hero-main">
-          <b>{invoice ? `Return against ${text(invoice.no)}` : "Sales return / credit note"}</b>
-          <small>{text(values.customer) || "Choose the farmer"}{customer?.village ? ` · ${text(customer.village)}` : ""}{customer?.phone ? ` · ${text(customer.phone)}` : ""}</small>
+        <span className="ag-return-hero-icon"><Undo2 size={26}/></span>
+        <div className="ag-return-hero-main"><small>SALES RETURN • CREDIT NOTE</small>
+          <b>{invoice?text(invoice.no):"Select an original invoice"}</b>
+          <span>{text(invoice?.customer||values.customer)||"Choose a farmer's sale"}{customer?.village? ` · ${text(customer.village)}`:""}{customer?.phone? ` · ${text(customer.phone)}`:""}</span>
         </div>
-        <div className="ag-return-hero-total"><small>Return value</small><b>{money(totals.total)}</b><small>{returnQty} qty</small></div>
+        <div className="ag-return-hero-total"><small>NET RETURN CREDIT</small><b>{money(total)}</b><small>{selectedLines} line{selectedLines===1?"":"s"} · {returnQty} qty</small></div>
       </section>
-
-      {invoice && (
-        <section className="ag-return-bill">
-          <div><small>Bill total</small><b>{money(totalsOf(invoice).total)}</b></div>
-          <div><small>Paid</small><b>{money(invoice.paid)}</b></div>
-          <div><small>Already returned</small><b>{money(num(invoice.returnedAmount) - (original ? totalsOf(original).total : 0))}</b></div>
-          <div><small>Due before return</small><b className="ag-return-due">{money(dueBefore)}</b></div>
-          <div><small>Bill date</small><b>{fmtDate(invoice.date)}</b></div>
-        </section>
-      )}
-
+      <div className="ag-rq-steps" aria-label="Return steps"><span><i>1</i> Original invoice</span><span><i>2</i> Return quantities</span><span><i>3</i> Settlement & review</span></div>
+      {historical&&<p className="ag-rq-warning" role="alert">Historical return — posting details are unavailable. You can view and print it; changing or deleting it requires reconciliation first.</p>}
+      {invoice&&<section className="ag-return-bill">
+        <div><small>Original bill</small><b>{money(totalsOf(invoice).total)}</b><small>{fmtDate(invoice.date)}</small></div>
+        <div><small>Paid</small><b>{money(invoice.paid)}</b><small>Against original sale</small></div>
+        <div><small>Earlier credit notes</small><b>{money(quote.priorCredit??0)}</b><small>Already returned</small></div>
+        <div><small>Invoice balance before</small><b className="ag-return-due">{money(dueBefore)}</b><small>Due before this credit note</small></div>
+      </section>}
       <section className="ag-return-card">
-        <h3>Return details</h3>
+        <div className="ag-rq-card-title"><span><ClipboardList size={18}/></span><div><h3>Return details</h3><small>Original customer and bill are kept linked throughout.</small></div></div>
         <div className="ag-return-grid">
-          <label>Original invoice
-            <select value={text(values.invoiceNo)} onChange={(e) => pickInvoice(e.target.value)}>
-              <option value="">Select invoice…</option>
-              {invoices.map((row) => <option key={row.id} value={text(row.no)}>{text(row.no)} · {text(row.customer)} · {money(totalsOf(row).total)}</option>)}
-            </select>
+          <label>Original invoice <strong>*</strong>
+            <select value={selectedInvoice} disabled={!isNew||historical} onChange={e=>pickInvoice(e.target.value)}>
+              <option value="">Select invoice…</option>{invoices.map(r=><option key={r.id} value={r.id}>{text(r.no)} · {text(r.customer)} · {money(totalsOf(r).total)}</option>)}
+            </select>{err("invoiceNo")}
           </label>
-          <label>Farmer
-            <select value={text(values.customer)} onChange={(e) => onChange("customer", e.target.value)}>
-              <option value="">Select farmer…</option>
-              {(api.store.customers ?? []).map((row) => <option key={row.id} value={text(row.name)}>{text(row.name)}{row.village ? ` · ${text(row.village)}` : ""}</option>)}
-            </select>
-            {errors.customer && <em className="ag-field-error">{errors.customer}</em>}
-          </label>
-          <label>Return number<input value={text(values.no)} onChange={(e) => onChange("no", e.target.value)} /></label>
-          <label>Return date<input type="date" value={text(values.date)} onChange={(e) => onChange("date", e.target.value)} /></label>
+          <label>Farmer / customer<input value={text(invoice?.customer||values.customer)} readOnly placeholder="Loaded from invoice" />{err("customer")}</label>
+          <label>Credit note number <strong>*</strong><input value={text(values.no)} onChange={e=>onChange("no",e.target.value)} disabled={historical}/>{err("no")}</label>
+          <label>Return date <strong>*</strong><input type="date" min={text(invoice?.date).slice(0,10)||undefined} max={todayIso()} value={text(values.date)} onChange={e=>onChange("date",e.target.value)} disabled={historical}/>{err("date")}</label>
         </div>
+        <p className="ag-rq-label">Reason for return <strong>*</strong></p>
         <div className="ag-return-reasons" role="group" aria-label="Return reason">
-          {RETURN_REASONS.map((reason) => (
-            <button key={reason} type="button" className={values.reason === reason ? "ag-on" : ""} onClick={() => onChange("reason", reason)}>{reason}</button>
-          ))}
-        </div>
+          {RETURN_REASONS.map(reason=><button key={reason} type="button" disabled={historical} aria-pressed={values.reason===reason} className={values.reason===reason?"ag-on":""} onClick={()=>pickReason(reason)}>{reason}</button>)}
+        </div>{err("reason")}
+        <label className="ag-rq-note-label">Notes / condition <textarea value={text(values.notes)} onChange={e=>onChange("notes",e.target.value)} disabled={historical} placeholder="Optional details about item condition or reason..." rows={2}/></label>
       </section>
-
-      <section className="ag-return-card">
-        <div className="ag-return-card-head"><h3>Items returned</h3><span>Qty cannot go above sold − already returned</span></div>
-        {errors.lines && <p className="ag-field-error" role="alert">{errors.lines}</p>}
+      <section className="ag-return-card ag-rq-items">
+        <div className="ag-return-card-head"><div className="ag-rq-card-title"><span><PackageCheck size={18}/></span><div><h3>Items to return</h3><small>Original batch and price are locked. Choose only the quantity received.</small></div></div>
+          <div className="ag-rq-bulk"><button type="button" disabled={!invoice||fullyReturned||historical} onClick={()=>markAll(true)}>Return all remaining</button><button type="button" disabled={!invoice||historical} onClick={()=>markAll(false)}>Clear quantities</button></div>
+        </div>
+        {errors.lines&&<p className="ag-field-error" role="alert">{errors.lines}</p>}
+        {fullyReturned&&<p className="ag-rq-warning">All original items have already been returned. No further quantity is available.</p>}
         <div className="ag-return-lines">
-          {lines.map((line, index) => {
-            const max = maxFor(line, index);
-            const key = `${line.product}::${line.batch}`;
-            const soldQty = sold.filter((l) => `${l.product}::${l.batch}` === key).reduce((a, l) => a + num(l.qty), 0);
-            const amount = num(line.qty) * num(line.rate) * (1 + num(line.gst) / 100);
-            return (
-              <article className={`ag-return-line ${num(line.qty) <= 0 ? "ag-return-line-off" : ""}`} key={index}>
-                <div className="ag-return-product">
-                  {invoice ? <b>{line.product}</b> : (
-                    <select value={line.product} onChange={(e) => {
-                      const product = (api.store.products ?? []).find((row) => text(row.name) === e.target.value);
-                      setLine(index, { product: e.target.value, rate: num(product?.sellPrice), gst: num(product?.gst) });
-                    }}>
-                      <option value="">Select product…</option>
-                      {(api.store.products ?? []).map((row) => <option key={row.id} value={text(row.name)}>{text(row.name)}</option>)}
-                    </select>
-                  )}
-                  <small>
-                    {line.batch ? `Batch ${line.batch}` : "No batch"}
-                    {line.expiry ? ` · Exp ${fmtDate(line.expiry)}` : ""}
-                    {invoice ? ` · Sold ${soldQty} · Already returned ${returned.get(key) ?? 0} · Can return ${max}` : ""}
-                  </small>
-                </div>
-                <div className="ag-return-rate"><small>Price/Unit</small><b>{money(line.rate)}</b>{num(line.gst) > 0 && <small>+ GST {num(line.gst)}%</small>}</div>
-                <div className="ag-return-qty">
-                  <small>Return qty</small>
-                  <span>
-                    <button type="button" aria-label="Less qty" onClick={() => setLine(index, { qty: Math.max(0, num(line.qty) - 1) })}><Minus size={15} /></button>
-                    <input type="number" min={0} max={max} value={num(line.qty)} aria-label={`Return qty for ${line.product}`}
-                      onChange={(e) => setLine(index, { qty: Math.min(max, Math.max(0, num(e.target.value))) })} />
-                    <button type="button" aria-label="More qty" disabled={num(line.qty) >= max} onClick={() => setLine(index, { qty: Math.min(max, num(line.qty) + 1) })}><Plus size={15} /></button>
-                  </span>
-                  {invoice && num(line.qty) >= max && max > 0 && <small className="ag-return-max">Full balance qty</small>}
-                </div>
-                <div className="ag-return-amount"><small>Amount</small><b>{money(amount)}</b></div>
-                <button type="button" className="ag-return-remove" aria-label={`Remove ${line.product}`}
-                  onClick={() => onChange("lines", lines.filter((_, i) => i !== index))}><Trash2 size={16} /></button>
-              </article>
-            );
+          {lines.map((line,index)=>{
+            const avail=availability.find(a=>a.index===line.sourceLineIndex),max=avail?.remaining??0;
+            const amount=roundMoney(num(line.qty)*num(line.rate)*(1+num(line.gst)/100));
+            return <article className={`ag-return-line ${num(line.qty)>0?"ag-rq-line-active":""}`} key={line.sourceLineIndex??index}>
+              <div className="ag-return-product"><b>{line.product}</b><small>{line.batch?`Batch ${line.batch}`:"No batch"}{line.expiry?` · Exp ${fmtDate(line.expiry)}`:""}{line.unit?` · ${line.unit}`:""}</small>
+                <div className="ag-rq-quantity-meta"><span>Sold <b>{avail?.sold??0}</b></span><span>Returned <b>{avail?.returned??0}</b></span><span>Available <b>{max}</b></span></div>
+              </div>
+              <div className="ag-return-rate"><small>Original rate</small><b>{money(line.rate)}</b>{num(line.gst)>0&&<small>+ GST {num(line.gst)}%</small>}</div>
+              <div className="ag-return-qty"><small>Return qty</small><span>
+                <button type="button" aria-label={`Decrease return qty for ${line.product}`} disabled={historical||num(line.qty)<=0} onClick={()=>changeLine(index,num(line.qty)-1)}><Minus size={15}/></button>
+                <input aria-label={`Return qty for ${line.product}`} type="number" step="any" min={0} max={max} disabled={historical||max<=0} value={num(line.qty)} onChange={e=>changeLine(index,num(e.target.value))}/>
+                <button type="button" aria-label={`Increase return qty for ${line.product}`} disabled={historical||num(line.qty)>=max} onClick={()=>changeLine(index,num(line.qty)+1)}><Plus size={15}/></button>
+              </span><button type="button" className="ag-rq-max" disabled={historical||max<=0} onClick={()=>changeLine(index,max)}>Use {max}</button></div>
+              <div className="ag-return-amount"><small>Gross value</small><b>{money(amount)}</b></div>
+              <button type="button" disabled={historical||num(line.qty)<=0} className="ag-return-remove" aria-label={`Clear return quantity for ${line.product}`} onClick={()=>changeLine(index,0)}><Trash2 size={16}/></button>
+            </article>;
           })}
-          {lines.length === 0 && <p className="ag-return-empty">Select the original invoice above — its items will load here with sold qty.</p>}
+          {!lines.length&&<p className="ag-return-empty">Choose an original invoice to load the items, batches, rates and available quantities.</p>}
         </div>
-        {!invoice && (
-          <button type="button" className="ag-btn ag-btn-soft" onClick={() => onChange("lines", [...lines, { product: "", batch: "", qty: 1, rate: 0, gst: 0 }])}>
-            <Plus size={16} /> Add item
-          </button>
-        )}
       </section>
-
       <section className="ag-return-card">
-        <h3>Settlement</h3>
-        <div className="ag-return-settle" role="group" aria-label="How the return is settled">
-          {RETURN_SETTLEMENTS.map((mode) => (
-            <button key={mode} type="button" className={values.refundMode === mode ? "ag-on" : ""} onClick={() => pickSettlement(mode)}>
-              <b>{mode}</b>
-              <small>{mode === "Adjust in ledger" ? "Reduces farmer due" : mode === "Cash refund" ? "Cash back to farmer" : "UPI back to farmer"}</small>
-            </button>
-          ))}
-        </div>
-        <label className="ag-return-restock">
-          <span><b>Put back into saleable stock</b><small>Product + batch stock both increase. Switch off for opened, leaking or expired packs.</small></span>
-          <button type="button" role="switch" aria-checked={Boolean(values.restock)} className={values.restock ? "ag-on" : ""}
-            onClick={() => onChange("restock", !values.restock)}><i /></button>
-        </label>
+        <div className="ag-rq-card-title"><span><Coins size={18}/></span><div><h3>Settlement & stock</h3><small>Invoice due is reduced first. Only the paid portion becomes a refund or carried credit.</small></div></div>
+        <div className="ag-return-settle" role="group" aria-label="Return settlement mode">
+          {RETURN_SETTLEMENTS.map(mode=><button key={mode} type="button" disabled={historical} aria-pressed={settlement===mode} className={settlement===mode?"ag-on":""} onClick={()=>onChange("refundMode",mode)}><b>{mode}</b><small>{mode==="Adjust in ledger"?"Keep excess as farmer credit":"Record excess as "+mode.toLowerCase()}</small></button>)}
+        </div>{err("refundMode")}
+        {refund>0&&settlement!=="Cash refund"&&<label className="ag-rq-note-label">Refund reference <input value={text(values.refundReference)} onChange={e=>onChange("refundReference",e.target.value)} disabled={historical} placeholder="UPI / bank transaction reference (optional)" /></label>}
+        <div className="ag-return-restock"><span><b>Return to saleable stock</b><small>Increases product and original batch stock. Leave off for damaged, opened or expired items.</small></span>
+          <button type="button" role="switch" aria-label="Return to saleable stock" aria-checked={Boolean(values.restock)} disabled={historical} className={values.restock?"ag-on":""} onClick={()=>onChange("restock",!values.restock)}><i/></button>
+        </div>{err("restock")}
         <dl className="ag-return-summary">
-          <div><dt>Return total ({returnQty} qty)</dt><dd>{money(totals.total)}</dd></div>
-          <div><dt>Ledger / due reduced</dt><dd>− {money(ledgerAmount)}</dd></div>
-          <div><dt>Refund to farmer</dt><dd>{money(refundAmount)}</dd></div>
-          {invoice && <div className="ag-return-summary-due"><dt>Farmer due after return</dt><dd>{money(dueAfter)}</dd></div>}
+          <div><dt>Gross returned item value</dt><dd>{money(gross)}</dd></div>
+          {Math.abs(discount)>0.001&&<div><dt>Original discount / rounding share</dt><dd>{discount>=0?"− ":"+ "}{money(Math.abs(discount))}</dd></div>}
+          <div className="ag-rq-total"><dt>Net credit note value</dt><dd>{money(total)}</dd></div>
+          {historical?<div><dt>Historical settlement allocation</dt><dd>Not recorded</dd></div>:<>
+            <div><dt>Invoice due reduced</dt><dd>− {money(dueReduction)}</dd></div>
+            <div><dt>Credit carried to farmer ledger</dt><dd>{money(credit)}</dd></div>
+            <div><dt>Refund to record</dt><dd>{money(refund)}</dd></div>
+            {invoice&&<div className="ag-return-summary-due"><dt>Original invoice due after return</dt><dd>{money(dueAfter)}</dd></div>}
+          </>}
         </dl>
+        <p className="ag-rq-foot-tip"><CheckCircle2 size={16}/> The return is posted only after Save return. Previewing or changing quantities does not change stock or balances.</p>
       </section>
     </div>
   );
@@ -370,7 +310,12 @@ export function RecordsScreen(props: RecordsScreenProps) {
     const blank = blankValues(module, api.store[module.id] ?? []);
     const given = Object.fromEntries(Object.entries(prefill ?? {}).filter(([, value]) => value !== undefined));
     setErrors({});
-    setEditing({ values: { ...blank, ...given }, isNew: true });
+    const values={...blank,...given};
+    if(module.id==="sales-returns"){
+      const source=returnInvoice(api.store,values);
+      Object.assign(values,{lines:source?returnDraftLines(api.store,source):[], ...(source?{invoiceId:source.id,invoiceNo:source.no,customer:source.customer,firmId:source.firmId}:{}),reason:"",status:"Pending"});
+    }
+    setEditing({ values, isNew: true });
     onOpened?.();
     // Runs only when the shortcut flag flips; the other values are read once on purpose.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -378,7 +323,11 @@ export function RecordsScreen(props: RecordsScreenProps) {
 
   useEffect(() => {
     const target = openEditId ? (api.store[module.id] ?? []).find((row) => row.id === openEditId) : undefined;
-    if (target) setEditing({ values: { ...blankValues(module, []), ...target }, isNew: false });
+    if(target){
+      const values={...blankValues(module,[]),...target};
+      if(module.id==="sales-returns"){const source=returnInvoice(api.store,values);if(source)Object.assign(values,{invoiceId:source.id,...(target.ledgerAmount!==undefined?{lines:returnDraftLines(api.store,source,target)}:{})});}
+      setEditing({values,isNew:false});
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openEditId]);
 
@@ -413,7 +362,8 @@ export function RecordsScreen(props: RecordsScreenProps) {
   // Tab counts follow the outer filter, so "Paid 12" means 12 in the chosen period.
   const scoped = filter ? rows.filter(filter) : rows;
   const hasLines = (module.sections ?? []).some((section) => section.fields.some((field) => field.type === "lines"));
-  const totals = editing ? totalsOf(editing.values) : null;
+  const returnQuote=editing&&module.id==="sales-returns"?prepareSalesReturn(api.store,editing.values,{requireDetails:false,validateStock:false,isNew:editing.isNew}):undefined;
+  const totals = editing ? module.id==="sales-returns" && (editing.isNew||editing.values.ledgerAmount!==undefined) ? {total:returnQuote?.total??0} : totalsOf(editing.values) : null;
 
   const startNew = () => {
     setErrors({});
@@ -423,31 +373,27 @@ export function RecordsScreen(props: RecordsScreenProps) {
   const startEdit = (row: Row) => {
     setErrors({});
     setConfirmDelete(false);
-    setEditing({ values: { ...blankValues(module, rows), ...row }, isNew: false });
+    const values={...blankValues(module,rows),...row};
+    if(module.id==="sales-returns"){
+      const source=returnInvoice(api.store,values);
+      if(source)Object.assign(values,{invoiceId:source.id,...(row.ledgerAmount!==undefined?{lines:returnDraftLines(api.store,source,row)}:{})});
+    }
+    setEditing({values,isNew:false});
   };
   const close = () => setEditing(null);
 
-  const save = () => {
+  const save = (printAfter=false) => {
     if (!editing) return;
-    if (module.id === "sales-returns") {
-      // Zero-qty rows are just "not returning this item" — drop them, then
-      // cap every line at sold qty minus what earlier returns already took.
-      const kept = linesOf(editing.values).filter((line) => num(line.qty) > 0);
-      editing.values = { ...editing.values, lines: kept };
-      const invoice = (api.store["sales-invoices"] ?? []).find((row) => text(row.no) === text(editing.values.invoiceNo));
-      if (invoice?.status === "Cancelled") { setErrors({ lines: "This invoice is cancelled — a return cannot be created against it." }); return; }
-      if (invoice) {
-        const already = alreadyReturnedQty(api, text(invoice.no), text(editing.values.id));
-        const wanted = new Map<string, number>();
-        kept.forEach((line) => wanted.set(`${line.product}::${line.batch}`, (wanted.get(`${line.product}::${line.batch}`) ?? 0) + num(line.qty)));
-        for (const [key, qty] of wanted) {
-          const soldQty = linesOf(invoice).filter((l) => `${l.product}::${l.batch}` === key).reduce((a, l) => a + num(l.qty), 0);
-          if (qty > Math.max(0, soldQty - (already.get(key) ?? 0))) {
-            setErrors({ lines: `Return qty is more than the balance qty for ${key.split("::")[0]}. Reduce the qty.` });
-            return;
-          }
-        }
-      }
+    if(module.id==="sales-returns"){
+      const id=editing.isNew?uid():text(editing.values.id);
+      const plan=prepareSalesReturn(api.store,{...editing.values,id},{isNew:editing.isNew});
+      setErrors(plan.errors);
+      if(!plan.row||Object.keys(plan.errors).length)return;
+      if(editing.isNew)api.create(module.id,plan.row);else api.update(module.id,plan.row);
+      notify(editing.isNew?"Return saved — stock and credit note posted":"Return updated");
+      close();
+      if(printAfter){const doc=buildDoc(module.id,plan.row,api.store);if(doc)ui.print(doc);}
+      return;
     }
     const found = validate(module, editing.values);
     setErrors(found);
@@ -471,6 +417,11 @@ export function RecordsScreen(props: RecordsScreenProps) {
 
   const remove = () => {
     if (!editing || editing.isNew) return;
+    if(module.id==="sales-returns"){
+      const old=(api.store["sales-returns"]??[]).find(r=>r.id===editing.values.id);
+      if(!old || old.ledgerAmount===undefined){notify("Historical return: reconcile posting details before deletion.");return;}
+      const error=returnStockErrors(api.store,{},old);if(error){notify(error);return;}
+    }
     api.remove(module.id, text(editing.values.id));
     notify(`${capital(module.singular)} deleted`);
     close();
@@ -654,7 +605,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
           onClose={close}
           footer={
             <>
-              {!editing.isNew &&
+              {!editing.isNew && !(module.id==="sales-returns"&&editing.values.ledgerAmount===undefined) &&
                 (confirmDelete ? (
                   <span className="ag-confirm">
                     Delete this {module.singular}? It cannot be undone.
@@ -686,7 +637,8 @@ export function RecordsScreen(props: RecordsScreenProps) {
                   <button className="ag-btn ag-btn-cancel" onClick={close}>
                     Cancel
                   </button>
-                  <button className="ag-btn ag-btn-primary" onClick={save}>
+                  {module.id==="sales-returns"&&<button className="ag-btn ag-btn-outline" disabled={(!editing.isNew&&editing.values.ledgerAmount===undefined)||!(returnQuote?.total!==undefined&&linesOf(editing.values).some(l=>num(l.qty)>0))} onClick={()=>save(true)}><Printer size={15}/> Save &amp; preview</button>}
+                  <button className="ag-btn ag-btn-primary" disabled={module.id==="sales-returns"&&((!editing.isNew&&editing.values.ledgerAmount===undefined)||!linesOf(editing.values).some(l=>num(l.qty)>0))} onClick={()=>save()}>
                     {module.id === "sales-returns" ? "Save return" : `Save ${module.singular}`}
                   </button>
                 </>

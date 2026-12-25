@@ -26,6 +26,7 @@ import { moduleById } from "./modules";
 import { buildDoc, detailDoc, statementDoc } from "./print";
 import { openInvoicePdf } from "./invoice-pdf";
 import { chronologicalReceipts } from "./invoice-grid-utils";
+import { linkedReturns,returnAvailability,returnStockErrors } from "./return-plan";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
 import type { Action } from "./ui";
@@ -64,6 +65,8 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
   const name = text(row[module.numberKey ?? (module.columns ?? [])[0]?.key ?? "id"]);
   const doc = buildDoc(moduleId, row, api.store);
   const cancelled = row.status === "Cancelled";
+  const hasReturns=moduleId==="sales-invoices"&&(num(row.returnedAmount)>0||linkedReturns(api.store,row).length>0);
+  const returnRemovalProblem=moduleId==="sales-returns"?(row.ledgerAmount===undefined?"Historical return must be reconciled before it can be deleted.":returnStockErrors(api.store,{},row)):undefined;
 
   const edit: Action = { label: "View or edit", icon: Pencil, onSelect: ctx.edit };
   // Every row can be printed: its own document where it has one, a details page where it does not.
@@ -80,7 +83,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
     danger: true,
     divider: true,
     onSelect: () =>
-      ui.confirm({
+      hasReturns?notify("Invoice has linked returns — reverse the credit notes before deleting."):returnRemovalProblem?notify(returnRemovalProblem):ui.confirm({
         title: `Delete ${module.singular} ${name}?`,
         body:
           moduleId === "sales-invoices" && !cancelled
@@ -116,7 +119,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
         // (buyer/seller GSTIN, supply type, place of supply, transport,
         // e-way, IRN/Ack) before the portal JSON is downloaded.
         go("e-invoices", true, {
-          invoiceNo: row.no, date: row.date, customer: row.customer,
+          sourceInvoiceId: row.id, invoiceNo: row.no, date: row.date, customer: row.customer,
           buyerGstin: text(customer?.gstin), sellerGstin: text(shop?.gstin),
           supplyType: customer?.gstin ? "B2B" : "B2C",
           placeOfSupply: text(row.placeOfSupply) || text(shop?.state) || "Telangana",
@@ -124,7 +127,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
           lines: copyLines(row), discount: num(row.discount), freight: num(row.freight),
           paid: num(row.paid), notes: text(row.notes), status: "Draft",
         });
-        notify(customer?.gstin ? `e-Invoice for ${name} — check fields and save` : `e-Invoice for ${name} — add buyer GSTIN for B2B`);
+        notify(`G-Invoice for ${name} — review the source invoice and prepare a draft; no portal filing occurs.`);
       };
       const paymentHistory = () => {
         const receipts = chronologicalReceipts((api.store.receipts ?? []).filter((r) => text(r.againstInvoice) === text(row.no) && text(r.customer) === text(row.customer)));
@@ -161,12 +164,12 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
       return [
         { label: "View/Edit", icon: Pencil, onSelect: ctx.edit },
         { label: "G-Invoice", icon: FileText, onSelect: generateEInvoice },
-        { label: "Convert To Return", icon: Undo2, onSelect: () => cancelled ? notify(`Invoice ${name} is cancelled — return cannot be created`) : go("sales-returns", true, { customer: row.customer, invoiceNo: row.no, lines: copyLines(row) }) },
-        { label: "Preview Delivery Challan", icon: Truck, onSelect: () => challan ? ui.print(challan) : notify("Delivery challan is not available") },
+        { label: "Convert To Return", icon: Undo2, onSelect: () => cancelled ? notify(`Invoice ${name} is cancelled — return cannot be created`) : !returnAvailability(api.store,row).some(l=>l.remaining>0) ? notify(`All goods on ${name} have already been returned`) : go("sales-returns", true, { customer: row.customer, invoiceNo: row.no, invoiceId: row.id }) },
+        { label: "Preview Delivery Challan", icon: Truck, onSelect: () => cancelled ? notify(`Invoice ${name} is cancelled — dispatch is not allowed`) : challan ? ui.print(challan) : notify("Delivery challan is not available") },
         { label: "Payment History", icon: HandCoins, onSelect: paymentHistory },
         {
           label: "Cancel Invoice", icon: Ban, danger: true, divider: true,
-          onSelect: () => cancelled ? notify(`Invoice ${name} is already cancelled`) : ui.confirm({
+          onSelect: () => cancelled ? notify(`Invoice ${name} is already cancelled`) : hasReturns ? notify("Invoice has linked returns — reverse the credit notes before cancellation.") : ui.confirm({
             title: `Cancel invoice ${name}?`,
             body: `The invoice stays on the list clearly marked CANCELLED. Its stock goes back on the shelf and ${money(due)} leaves the customer's due.${num(row.paid) > 0 ? ` ${money(row.paid)} already received stays in the cash book, so refund it or keep it as an advance.` : ""}`,
             action: "Cancel invoice", danger: true,
@@ -183,35 +186,10 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
       ];
     }
     case "e-invoices": {
-      const totals = totalsOf(row);
-      const shop = (api.store.shop ?? [])[0];
-      const downloadJson = () => {
-        if (cancelled) return notify("This e-Invoice is cancelled — JSON cannot be generated");
-        if (!text(row.buyerGstin) && text(row.supplyType) === "B2B") return notify("Add buyer GSTIN first — B2B e-Invoice needs it");
-        if (!text(row.sellerGstin) && !text(shop?.gstin)) return notify("Add seller GSTIN in Settings / Shop Profile first");
-        const payload = {
-          Version: "1.1",
-          TranDtls: { TaxSch: "GST", SupTyp: text(row.supplyType) || "B2B", RegRev: row.reverseCharge ? "Y" : "N" },
-          DocDtls: { Typ: "INV", No: text(row.invoiceNo) || text(row.no), Dt: date(row.date) },
-          SellerDtls: { Gstin: text(row.sellerGstin) || text(shop?.gstin), LglNm: text(shop?.shopName) || text(shop?.name), Addr1: text(shop?.address), Loc: text(shop?.town) || text(shop?.city), Pin: num(shop?.pin) || undefined, Stcd: text(shop?.stateCode) },
-          BuyerDtls: { Gstin: text(row.buyerGstin) || "URP", LglNm: text(row.customer), Pos: text(row.placeOfSupply) },
-          ItemList: linesOf(row).map((line, i) => ({ SlNo: String(i + 1), PrdDesc: line.product, HsnCd: text((line as unknown as Row).hsn), Qty: num(line.qty), Unit: text(line.unit) || "NOS", UnitPrice: num(line.rate), TotAmt: num(line.qty) * num(line.rate), GstRt: num(line.gst), Batch: line.batch || undefined, ExpDt: line.expiry || undefined })),
-          ValDtls: { AssVal: totals.taxable, CgstVal: totals.tax / 2, SgstVal: totals.tax / 2, TotInvVal: totals.total },
-          ...(text(row.transporter) || text(row.vehicleNo) ? { EwbDtls: { TransId: text(row.transporterId), TransName: text(row.transporter), Distance: num(row.distanceKm) || undefined, VehNo: text(row.vehicleNo), EwbNo: text(row.ewayBillNo) || undefined } } : {}),
-        };
-        const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
-        const a = document.createElement("a");
-        a.href = url; a.download = `e-invoice-${text(row.invoiceNo || row.no).replace(/[^\w-]+/g, "-")}.json`; a.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-        if (text(row.status) === "Draft") api.update(moduleId, { ...row, status: "JSON ready" }, "e-Invoice JSON downloaded");
-        notify("e-Invoice JSON downloaded — upload on GST portal, then save IRN here");
-      };
       return [
-        edit,
-        { label: "Download portal JSON", icon: FileDown, onSelect: downloadJson },
+        {label:"Review G-Invoice",icon:FileText,onSelect:()=>go("e-invoices",true,{gRecordId:row.id})},
         ...print,
         history,
-        remove,
       ];
     }
     case "estimates":

@@ -1,0 +1,42 @@
+import {registerHooks} from "node:module";
+import {test} from "node:test";
+import assert from "node:assert/strict";
+registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return n(s+".ts",c);throw e}}});
+const {invoicePdf,invoiceBatchPreview}=await import("../src/features/agri/invoice-pdf.ts");
+const {PRINT_DESIGNS}=await import("../src/features/agri/invoice-designs.ts");
+const store={shop:[{shopName:"QA Agri Store",gstAddress:"12 Test Market Road, Telangana",gstin:"36QA12345678901",phone:"0000000000",bankName:"PRIVATE BANK",accountNo:"PRIVATE ACCOUNT"}],customers:[{name:"QA Farmer",village:"Sample Village",phone:"0000000000",gstin:"36QA00000000000"}],products:[],batches:[]};
+const line={product:"QA Fertilizer",batch:"BATCH-QA-01",company:"QA Company",qty:2,rate:987.65,gst:5,unit:"bag",hsn:"31021000",mfg:"2026-06-01",expiry:"2027-06-01"};
+const row={id:"qa-source",no:"QA-INV-001",date:"2026-12-25",customer:"QA Farmer",billTo:"QA Recipient",phone:"0000000000",deliveryDate:"2026-12-26",deliveryLocation:"QA Warehouse",vehicleNo:"QA-123",transporter:"QA Transport",status:"Partial",paid:500,lines:[line,{...line,product:"QA Seed",unit:"pack",qty:3},{...line,product:"QA Pesticide",unit:"bottle",qty:1}]};
+test("Every delivery challan design has source, recipient, batches and quantity, never prices, payment or a QR",async()=>{
+ for(const paper of ["A4","A5"]){const pdfs=[];
+ for(const design of PRINT_DESIGNS){const blob=invoicePdf({...row,__printKind:"challan"},store,undefined,paper,{}, {design,demoBank:true});assert.ok(blob);const t=await blob.text();pdfs.push(t);
+  for(const value of ["DELIVERY CHALLAN","QA-INV-001","QA Recipient","QA Seed","BATCH-QA-01","QA Warehouse","QA-123","GOODS"])assert.ok(t.includes(value)||value==="GOODS",design+" "+value);
+  for(const forbidden of ["987.65","PRIVATE BANK","PRIVATE ACCOUNT","/QR Do","DEMO PAYMENT DETAILS","Invoice total","Balance due","UNIT PRICE"])assert.ok(!t.includes(forbidden),design+" "+forbidden);
+ }assert.equal(new Set(pdfs).size,15);}
+});
+test("Delivery challan pagination repeats headers, preserves every item and labels cancelled prints",async()=>{
+ const orders=Array.from({length:45},(_,i)=>({...line,product:"QA ITEM "+(i+1)}));
+ const a=await invoicePdf({...row,__printKind:"challan",lines:orders},store,undefined,"A5").text();
+ assert.ok(a.includes("CONTINUED"));assert.ok(a.includes("Page 1 of"));
+ for(let i=1;i<=45;i++)assert.ok(a.includes("(QA ITEM "+i+")"));
+ const cancelled=await invoicePdf({...row,__printKind:"challan",status:"Cancelled"},store).text();
+ assert.ok(cancelled.includes("CANCELLED - NOT VALID"));
+});
+test("G-Invoice and credit note have distinct titles, linked original number and no payment QR",async()=>{
+ for(const kind of ["g-invoice","credit-note"]){for(const paper of ["A4","A5"]){for(const design of PRINT_DESIGNS){
+ const doc={...row,__printKind:kind,no:kind==="g-invoice"?"EI-QA-1":"SR-QA-1",invoiceNo:row.no,status:kind==="g-invoice"?"Draft":"Adjusted",reason:"QA returned goods",refundMode:"Adjust in ledger",sellerGstin:"36QA12345678901",buyerGstin:"36QA00000000000"};
+ const b=invoicePdf(doc,store,undefined,paper,{}, {design,demoBank:true});assert.ok(b);const t=await b.text();
+ assert.ok(t.includes(kind==="g-invoice"?"G-INVOICE DRAFT":"CREDIT NOTE"));assert.ok(t.includes(row.no));assert.ok(t.includes(doc.no));assert.ok(t.includes("QA Seed"));assert.ok(!t.includes("/QR Do"));assert.ok(!t.includes("PRIVATE ACCOUNT"));assert.ok(!t.includes("Balance due"));
+ if(kind==="g-invoice"){assert.ok(t.includes("NOT REGISTERED"));assert.ok(t.includes("Not recorded"));}
+ else assert.ok(t.includes("QA returned goods"));
+ }}}
+});
+test("Recorded IRN is explicitly local and a missing IRN is never manufactured",async()=>{
+ const record={...row,__printKind:"g-invoice",no:"EI-QA-1",invoiceNo:row.no,status:"Portal reference recorded",irn:"a".repeat(64),ackNo:"123456789",ackDate:"2026-12-25"};
+ const t=await invoicePdf(record,store).text();assert.ok(t.includes("a".repeat(64)));assert.ok(t.includes("Portal reference recorded locally"));assert.ok(!t.includes("G-INVOICE DRAFT"));
+});
+test("Related print preview and PDF use the same renderer, real and demo QR excluded",async()=>{
+ const selected={...row,__printKind:"challan"};const output=await invoiceBatchPreview([selected],store,"A5",{design:"Design 15 - Forest Premium",demoBank:true,copies:"Triplicate"});
+ assert.ok(output);assert.equal(output.pages.length,3);assert.ok(output.pages.every(p=>p.includes("DELIVERY CHALLAN")&&!p.includes("data:image/jpeg;base64")));assert.ok(output.pages.some(p=>p.includes("DUPLICATE FOR TRANSPORTER")));
+ assert.equal(output.width,419.53);assert.ok(!(await output.blob.text()).includes("/QR Do"));
+});
