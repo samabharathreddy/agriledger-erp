@@ -5,7 +5,6 @@ import { date, daysUntil, inWords, istTime, linesOf, live, maskAadhaar, money, n
 import { GST_RATES, PAY_MODES, UNITS } from "./modules";
 import { buildDoc } from "./print";
 import type { PrintDoc } from "./print";
-import { openInvoicePdf } from "./invoice-pdf";
 import type { ScreenProps } from "./shell";
 import type { Line, Row } from "./types";
 import { Empty, Modal, productSubline } from "./ui";
@@ -567,7 +566,6 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
         : `${rows.length} bills saved successfully · ${rows.map((row) => text(row.no)).join(" + ")} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`));
     if (editingRow) returnToInvoices();
     if (thenPrint) {
-      if(!gInvoice&&rows.length===1&&openInvoicePdf(rows[0],store,false,true))return;
       const docs = rows.map((row) => buildDoc("sales-invoices", row, store)).filter((doc): doc is PrintDoc => Boolean(doc));
       if (docs.length) ui.print(docs);
     }

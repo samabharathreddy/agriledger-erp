@@ -21,3 +21,23 @@ test("A5 repeats the table header for a long bill without losing product rows",a
 test("Settings paper override preserves A4 and A5 copies and cancelled status",async()=>{const a4=await (invoicePdf(row,{...a5Store,settings:[{id:"settings",printPaperSize:"A4"}]})).text();assert.match(a4,/MediaBox \[0 0 595\.28 841\.89\]/);const pdf=await a5Text({...row,status:"Cancelled",copies:"Triplicate"});assert.match(pdf,/\/Count 3 >>/);assert.ok(pdf.includes("CANCELLED - NOT DUE"));assert.ok(pdf.includes("DUPLICATE FOR TRANSPORTER"));assert.ok(pdf.includes("TRIPLICATE FOR SUPPLIER"));});
 
 test("A5 PDF includes configured logo, bank QR and signature resources, but suppresses QR on cancellations",async()=>{const mark={width:1,height:1,hex:"FFD8FFD9"};const pdf=await invoicePdf(row,a5Store,mark,"A5",{qr:mark,signature:mark}).text();assert.match(pdf,/\/Logo \d+ 0 R/);assert.match(pdf,/\/QR \d+ 0 R/);assert.match(pdf,/\/Signature \d+ 0 R/);const cancelled=await invoicePdf({...row,status:"Cancelled"},a5Store,mark,"A5",{qr:mark,signature:mark}).text();assert.ok(!cancelled.includes("/QR Do"));});
+
+test("All six invoice designs generate distinct A5 PDFs containing the same data",async()=>{
+ const {PRINT_DESIGNS}=await import("../src/features/agri/invoice-designs.ts");
+ assert.equal(PRINT_DESIGNS.length,6);
+ const pdfs=await Promise.all(PRINT_DESIGNS.map(design=>invoicePdf(row,a5Store,undefined,"A5",{}, {design}).text()));
+ assert.equal(new Set(pdfs).size,6);
+ for(const pdf of pdfs){assert.match(pdf,/MediaBox \[0 0 419\.53 595\.28\]/);assert.match(pdf,/\/Count 1 >>/);assert.ok(pdf.includes(row.no));assert.ok(pdf.includes(item.product));}
+});
+test("Batch PDF has each selected invoice and the selected design",async()=>{
+ const {invoiceBatchPdf}=await import("../src/features/agri/invoice-pdf.ts");
+ const blob=await invoiceBatchPdf([row,{...row,no:"QA-SECOND"}],a5Store,"A5",{design:"design-6"});
+ assert.ok(blob);const pdf=await blob.text();
+ assert.match(pdf,/\/Count 2 >>/);assert.ok(pdf.includes(row.no));assert.ok(pdf.includes("QA-SECOND"));
+});
+test("Print options hide optional header and footer, while retaining invoice details",async()=>{
+ const mark={width:1,height:1,hex:"FFD8FFD9"};
+ const pdf=await invoicePdf(row,a5Store,mark,"A5",{qr:mark,signature:mark},{showLogo:false,showBankQr:false,showSignature:false,showTerms:false,showAddress:false,showPhone:false,showEmail:false,showLicences:false}).text();
+ for(const value of ["QA test terms","12 Market Road","9000000000","qa@example.com","QA-F-1","/Logo Do","/QR Do","/Signature Do"])assert.ok(!pdf.includes(value),value);
+ assert.ok(pdf.includes(row.no));assert.ok(pdf.includes(item.product));
+});

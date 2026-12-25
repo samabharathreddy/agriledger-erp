@@ -1,3 +1,4 @@
+import { PRINT_DESIGNS, PRINT_DESIGN_LABELS } from "./invoice-designs";
 import { useState } from "react";
 import { ReceiptText, Settings2, Store } from "lucide-react";
 import { General } from "./settings-general";
@@ -118,7 +119,7 @@ export function Settings({ api, go, notify }: ScreenProps) {
         {tab === "Print" && <section className="ag-settings-card"><h2>Print details — add / edit here</h2><p className="ag-settings-description">Logo, shop, bank QR, phone and licences below print on every bill, PDF and WhatsApp bill. Bank QR auto-generates from UPI ID with the bill amount; uploaded QR overrides it. Press Save settings.</p><div className="ag-settings-grid">
           {[["shopName","Shop name"],["phone","Phone"],["email","Email"],["gstin","GSTIN"],["gstLegalName","GST registered legal name"],["gstAddress","GST registered full address"],["address","Shop address"],["town","Town"],["district","District"],["state","State"],["pin","PIN code"],["fertilizerLicence","Fertilizer licence no."],["insecticideLicence","Insecticide licence no."],["seedLicence","Seed licence no."],["bankName","Bank name"],["bankBranch","Bank branch"],["accountName","Account name"],["accountNo","Bank account no."],["ifsc","IFSC code"],["upiId","UPI ID (auto QR)"],["terms","Terms printed at bottom"]].map(([k,label]) => <label key={k} className="ag-setting-field"><span>{label}</span><input value={String(shopValues[k] ?? "")} onChange={(e) => setShop(k, e.target.value)} /></label>)}
           {[["logo","Shop logo photo"],["bankQr","Bank / UPI QR photo (optional)"],["signature","Authorised signature photo"]].map(([k,label]) => <label key={k} className="ag-setting-field"><span>{label}</span>{shopValues[k] ? <img src={String(shopValues[k])} alt={label} style={{width:64,height:64,objectFit:"contain"}} /> : null}<input type="file" accept="image/*" onChange={uploadShop(k)} /></label>)}
-          <label className="ag-setting-field"><span>Print design</span><select value={String(shopValues.printDesign ?? "Design 1 - Classic")} onChange={(e) => setShop("printDesign", e.target.value)}>{["Design 1 - Classic","Design 2 - Modern","Design 3 - Compact","Design 4 - Ledger"].map((d) => <option key={d}>{d}</option>)}</select></label>
+          <label className="ag-setting-field"><span>Print design</span><select value={String(shopValues.printDesign ?? "Design 1 - Classic")} onChange={(e) => setShop("printDesign", e.target.value)}>{PRINT_DESIGNS.map((d,i) => <option key={d} value={d}>{PRINT_DESIGN_LABELS[i]}</option>)}</select></label>
         </div></section>}
         {(GROUPS[tab] ?? []).map(([title, keys]) => <section key={title} className="ag-settings-card"><h2>{title}</h2><div className="ag-settings-grid">{keys.map(field)}</div></section>)}</div>}
     </main></div>;

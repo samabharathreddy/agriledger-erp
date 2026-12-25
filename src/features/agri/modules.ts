@@ -1,3 +1,4 @@
+import { PRINT_DESIGNS } from "./invoice-designs";
 import {
   ArrowLeftRight,
   BadgeIndianRupee,
@@ -1237,11 +1238,11 @@ export const MODULES: ModuleDef[] = [
       },
       {
         title: "Logo, bank and print details",
-        description: "These details print on every bill, PDF and WhatsApp bill. Upload the shop logo once; bank QR auto-generates from UPI ID. All 4 print designs preview together in print preview (See all 4 designs), with edit options there.",
+        description: "These details print on every bill, PDF and WhatsApp bill. Upload the shop logo once; bank QR auto-generates from UPI ID. All 6 print designs preview together in print preview (See all 4 designs), with edit options there.",
         fields: [
           { key: "logo", label: "Shop logo photo", type: "image", span: 3, hint: "Shows at the top-left of every print." },
           { key: "signature", label: "Authorised signature photo", type: "image", span: 3 },
-          { key: "printDesign", label: "Print design", type: "segment", options: ["Design 1 - Classic", "Design 2 - Modern", "Design 3 - Compact", "Design 4 - Ledger"], span: 6, hint: "All four are clean white designs with complete details. You can also switch design in print preview." },
+          { key: "printDesign", label: "Print design", type: "segment", options: [...PRINT_DESIGNS], span: 6, hint: "Six distinct invoice designs with complete details. You can also switch design in print preview." },
           { key: "fertilizerLicence", label: "Fertilizer licence no.", type: "text", span: 2 },
           { key: "insecticideLicence", label: "Insecticide licence no.", type: "text", span: 2 },
           { key: "seedLicence", label: "Seed licence no.", type: "text", span: 2 },
