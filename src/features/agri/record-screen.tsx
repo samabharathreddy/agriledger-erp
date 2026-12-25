@@ -1,7 +1,7 @@
 import { CheckCircle2, ClipboardList, Coins, Minus, PackageCheck, Plus, Printer, Search, Trash2, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { date as fmtDate, daysUntil, linesOf, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
+import { date as fmtDate, daysUntil, lineTax, lineTaxable, linesOf, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
 import { actionsFor } from "./actions";
 import { buildDoc, listDoc } from "./print";
 import type { ScreenProps } from "./shell";
@@ -109,8 +109,8 @@ function FormBody({
 /* Sales return — dedicated best screen (not the old generic form)     */
 /* ------------------------------------------------------------------ */
 
-function ReturnForm({values,errors,onChange,api,isNew}:{
-  values:Values; errors:Record<string,string>; onChange:(key:string,value:unknown)=>void; api:AgriStore; isNew:boolean;
+function ReturnForm({values,errors,onChange,api,isNew,onSave,onClose}:{
+  values:Values; errors:Record<string,string>; onChange:(key:string,value:unknown)=>void; api:AgriStore; isNew:boolean; onSave:(preview?:boolean)=>void; onClose:()=>void;
 }) {
   const invoices=(api.store["sales-invoices"]??[]).filter(r=>r.status!=="Cancelled"&&r.status!=="Draft"&&(!r.billKind||r.billKind==="sale"));
   const invoice=returnInvoice(api.store,values);
@@ -125,6 +125,9 @@ function ReturnForm({values,errors,onChange,api,isNew}:{
   const settlement=text(values.refundMode)||"Adjust in ledger";
   const returnQty=lines.reduce((s,l)=>s+num(l.qty),0);
   const selectedLines=lines.filter(l=>num(l.qty)>0).length;
+  const grossTaxable=roundMoney(lines.reduce((sum,line)=>sum+lineTaxable(line),0));
+  const grossTax=roundMoney(lines.reduce((sum,line)=>sum+lineTax(line),0));
+  const canSave=!historical&&selectedLines>0;
   const selectedInvoice=text(invoice?.id);
   const fullyReturned=!!invoice && availability.every(a=>a.remaining<=0);
   const changeLine=(index:number,qty:number)=>{
@@ -145,25 +148,7 @@ function ReturnForm({values,errors,onChange,api,isNew}:{
     if(["Damaged pack","Leaking pack","Expired stock"].includes(reason))onChange("restock",false);
   };
   const err=(key:string)=>errors[key]?<em className="ag-field-error">{errors[key]}</em>:null;
-  return (
-    <div className="ag-return ag-return-quality">
-      <section className="ag-return-hero">
-        <span className="ag-return-hero-icon"><Undo2 size={26}/></span>
-        <div className="ag-return-hero-main"><small>SALES RETURN • CREDIT NOTE</small>
-          <b>{invoice?text(invoice.no):"Select an original invoice"}</b>
-          <span>{text(invoice?.customer||values.customer)||"Choose a farmer's sale"}{customer?.village? ` · ${text(customer.village)}`:""}{customer?.phone? ` · ${text(customer.phone)}`:""}</span>
-        </div>
-        <div className="ag-return-hero-total"><small>NET RETURN CREDIT</small><b>{money(total)}</b><small>{selectedLines} line{selectedLines===1?"":"s"} · {returnQty} qty</small></div>
-      </section>
-      <div className="ag-rq-steps" aria-label="Return steps"><span><i>1</i> Original invoice</span><span><i>2</i> Return quantities</span><span><i>3</i> Settlement & review</span></div>
-      {historical&&<p className="ag-rq-warning" role="alert">Historical return — posting details are unavailable. You can view and print it; changing or deleting it requires reconciliation first.</p>}
-      {invoice&&<section className="ag-return-bill">
-        <div><small>Original bill</small><b>{money(totalsOf(invoice).total)}</b><small>{fmtDate(invoice.date)}</small></div>
-        <div><small>Paid</small><b>{money(invoice.paid)}</b><small>Against original sale</small></div>
-        <div><small>Earlier credit notes</small><b>{money(quote.priorCredit??0)}</b><small>Already returned</small></div>
-        <div><small>Invoice balance before</small><b className="ag-return-due">{money(dueBefore)}</b><small>Due before this credit note</small></div>
-      </section>}
-      <section className="ag-return-card">
+  const detailCard=(<section className="ag-return-card ag-rq-details">
         <div className="ag-rq-card-title"><span><ClipboardList size={18}/></span><div><h3>Return details</h3><small>Original customer and bill are kept linked throughout.</small></div></div>
         <div className="ag-return-grid">
           <label>Original invoice <strong>*</strong>
@@ -180,8 +165,30 @@ function ReturnForm({values,errors,onChange,api,isNew}:{
           {RETURN_REASONS.map(reason=><button key={reason} type="button" disabled={historical} aria-pressed={values.reason===reason} className={values.reason===reason?"ag-on":""} onClick={()=>pickReason(reason)}>{reason}</button>)}
         </div>{err("reason")}
         <label className="ag-rq-note-label">Notes / condition <textarea value={text(values.notes)} onChange={e=>onChange("notes",e.target.value)} disabled={historical} placeholder="Optional details about item condition or reason..." rows={2}/></label>
-      </section>
-      <section className="ag-return-card ag-rq-items">
+      </section>);
+  return (
+    <div className="ag-return ag-return-quality" data-new={isNew}>
+      <div className="ag-rq-workspace">
+        <div className="ag-rq-workmain">
+          <section className="ag-rq-source">
+            <div className="ag-return-hero">
+              <span className="ag-return-hero-icon"><Undo2 size={26}/></span>
+              <div className="ag-return-hero-main"><small>ORIGINAL SALE / SALES RETURN</small>
+                <b>{text(invoice?.customer||values.customer)||"Select original invoice"}</b>
+                <span>{invoice?text(invoice.no)+" · "+fmtDate(invoice.date):"Choose a farmer’s sale"}{customer?.village? ` · ${text(customer.village)}`:""}{customer?.phone? ` · ${text(customer.phone)}`:""}</span>
+              </div>
+              {invoice&&<span className="ag-rq-source-status">{text(invoice.status)||"Original sale"}</span>}
+            </div>
+            {invoice&&<section className="ag-return-bill">
+        <div><small>Original bill</small><b>{money(totalsOf(invoice).total)}</b><small>{fmtDate(invoice.date)}</small></div>
+        <div><small>Paid</small><b>{money(invoice.paid)}</b><small>Against original sale</small></div>
+        <div><small>Earlier credit notes</small><b>{money(quote.priorCredit??0)}</b><small>Already returned</small></div>
+        <div><small>Invoice balance before</small><b className="ag-return-due">{money(dueBefore)}</b><small>Due before this credit note</small></div>
+      </section>}
+          </section>
+          {historical&&<p className="ag-rq-warning" role="alert">Historical return — posting details are unavailable. You can view and print it; changing or deleting it requires reconciliation first.</p>}
+          {!invoice&&detailCard}
+          <section className="ag-return-card ag-rq-items">
         <div className="ag-return-card-head"><div className="ag-rq-card-title"><span><PackageCheck size={18}/></span><div><h3>Items to return</h3><small>Original batch and price are locked. Choose only the quantity received.</small></div></div>
           <div className="ag-rq-bulk"><button type="button" disabled={!invoice||fullyReturned||historical} onClick={()=>markAll(true)}>Return all remaining</button><button type="button" disabled={!invoice||historical} onClick={()=>markAll(false)}>Clear quantities</button></div>
         </div>
@@ -208,7 +215,8 @@ function ReturnForm({values,errors,onChange,api,isNew}:{
           {!lines.length&&<p className="ag-return-empty">Choose an original invoice to load the items, batches, rates and available quantities.</p>}
         </div>
       </section>
-      <section className="ag-return-card">
+          {invoice&&detailCard}
+          <section className="ag-return-card ag-rq-settlement">
         <div className="ag-rq-card-title"><span><Coins size={18}/></span><div><h3>Settlement & stock</h3><small>Invoice due is reduced first. Only the paid portion becomes a refund or carried credit.</small></div></div>
         <div className="ag-return-settle" role="group" aria-label="Return settlement mode">
           {RETURN_SETTLEMENTS.map(mode=><button key={mode} type="button" disabled={historical} aria-pressed={settlement===mode} className={settlement===mode?"ag-on":""} onClick={()=>onChange("refundMode",mode)}><b>{mode}</b><small>{mode==="Adjust in ledger"?"Keep excess as farmer credit":"Record excess as "+mode.toLowerCase()}</small></button>)}
@@ -216,20 +224,25 @@ function ReturnForm({values,errors,onChange,api,isNew}:{
         {refund>0&&settlement!=="Cash refund"&&<label className="ag-rq-note-label">Refund reference <input value={text(values.refundReference)} onChange={e=>onChange("refundReference",e.target.value)} disabled={historical} placeholder="UPI / bank transaction reference (optional)" /></label>}
         <div className="ag-return-restock"><span><b>Return to saleable stock</b><small>Increases product and original batch stock. Leave off for damaged, opened or expired items.</small></span>
           <button type="button" role="switch" aria-label="Return to saleable stock" aria-checked={Boolean(values.restock)} disabled={historical} className={values.restock?"ag-on":""} onClick={()=>onChange("restock",!values.restock)}><i/></button>
-        </div>{err("restock")}
-        <dl className="ag-return-summary">
-          <div><dt>Gross returned item value</dt><dd>{money(gross)}</dd></div>
+        </div>{err("restock")}</section>
+        </div>
+        <aside className="ag-return-card ag-rq-summary-panel" aria-label="Return summary">
+          <div className="ag-rq-summary-heading"><span className="ag-rq-summary-icon"><Coins size={21}/></span><div><small>LIVE CALCULATION</small><h3>Return summary</h3></div><span className="ag-rq-reference">{text(values.no)||"New return"}</span></div>
+          <dl className="ag-return-summary">
+          <div><dt>Items returning</dt><dd>{selectedLines} {selectedLines===1?"item":"items"} · {returnQty} qty</dd></div><div><dt>Taxable value (before adjustments)</dt><dd>{money(grossTaxable)}</dd></div><div><dt>GST (before adjustments)</dt><dd>{money(grossTax)}</dd></div><div><dt>Gross returned value</dt><dd>{money(gross)}</dd></div>
           {Math.abs(discount)>0.001&&<div><dt>Original discount / rounding share</dt><dd>{discount>=0?"− ":"+ "}{money(Math.abs(discount))}</dd></div>}
-          <div className="ag-rq-total"><dt>Net credit note value</dt><dd>{money(total)}</dd></div>
+          <div className="ag-rq-total"><dt>NET CREDIT NOTE <small>{selectedLines?"Ready to review":"Select return quantity"}</small></dt><dd>{money(total)}</dd></div>
           {historical?<div><dt>Historical settlement allocation</dt><dd>Not recorded</dd></div>:<>
             <div><dt>Invoice due reduced</dt><dd>− {money(dueReduction)}</dd></div>
             <div><dt>Credit carried to farmer ledger</dt><dd>{money(credit)}</dd></div>
             <div><dt>Refund to record</dt><dd>{money(refund)}</dd></div>
-            {invoice&&<div className="ag-return-summary-due"><dt>Original invoice due after return</dt><dd>{money(dueAfter)}</dd></div>}
+            {!historical&&<div className="ag-rq-stock"><dt>Stock after posting</dt><dd>{values.restock?`+ ${returnQty} saleable qty`:"No saleable restock"}</dd></div>}{invoice&&<div className="ag-return-summary-due"><dt>Original invoice due after return</dt><dd>{money(dueAfter)}</dd></div>}
           </>}
         </dl>
-        <p className="ag-rq-foot-tip"><CheckCircle2 size={16}/> The return is posted only after Save return. Previewing or changing quantities does not change stock or balances.</p>
-      </section>
+          <p className="ag-rq-foot-tip"><CheckCircle2 size={16}/> Nothing is posted until you save. Invoice, stock and ledger update together.</p>
+          {isNew&&<div className="ag-rq-summary-actions"><button type="button" className="ag-rq-save" disabled={!canSave} onClick={()=>onSave()}><Undo2 size={18}/> Save return <b>{money(total)}</b></button><div><button type="button" className="ag-rq-print" disabled={!canSave} onClick={()=>onSave(true)}><Printer size={16}/> Save &amp; preview</button><button type="button" className="ag-rq-cancel" onClick={onClose}>Cancel</button></div></div>}
+        </aside>
+      </div>
     </div>
   );
 }
@@ -663,6 +676,8 @@ export function RecordsScreen(props: RecordsScreenProps) {
               errors={errors}
               api={api}
               isNew={editing.isNew}
+              onSave={save}
+              onClose={close}
               onChange={(key, value) => setEditing((current) => (current ? { ...current, values: { ...current.values, [key]: value } } : current))}
             />
           ) : (
