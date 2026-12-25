@@ -551,7 +551,7 @@ export function SalesInvoices(props: PageProps) {
     return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>{due>0 && row.status!=="Cancelled" && <button type="button" className="ag-collect-btn" aria-label={`Collect payment ${money(due)}`} title={`Collect payment ${money(due)}`} onClick={()=>openCollect(row)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.2" strokeWidth="1.7"/><path d="M8.2 7.3h7.6M8.2 10.2h7.6M9 7.3h2.2c3.9 0 3.9 5.7 0 5.7H8.7l6.2 4.1" strokeWidth="1.8"/></svg><span>Collect</span></button>}
       {wa ? <button type="button" className="ag-wa-only" aria-label="WhatsApp bill" title="WhatsApp bill" onClick={() => openWhatsapp(row)}><WhatsAppIcon size={20}/></button> : <span className="ag-wa-only ag-wa-off" aria-hidden="true"><WhatsAppIcon size={20}/></span>}
       <button type="button" aria-label={`Print ${text(row.no)}`} title="Print"
-        onClick={()=>{ if(!openInvoicePdf(row,api.store,false,true)){const doc=buildDoc("sales-invoices",row,api.store);if(doc)ui.print(doc);} }}><Printer size={16}/></button>
+        onClick={()=>{const doc=buildDoc("sales-invoices",row,api.store);if(doc)ui.print(doc);else props.notify("Print preview is not available");}}><Printer size={16}/></button>
       <RowMenu label={`More actions for ${text(row.no)}`} actions={invoiceActions(row)} />
     </span>;
   };

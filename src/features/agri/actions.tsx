@@ -155,7 +155,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
         if (!openInvoicePdf(row,api.store,true,true)) { if(doc)ui.print(doc);else notify("PDF is not available for this invoice"); }
         else notify(`PDF opened and downloaded for ${name}`);
       };
-      const printPdf = () => { if(!openInvoicePdf(row,api.store,false,true)){if(doc)ui.print(doc);else notify("Print is not available");} };
+      const printPdf = () => { if(doc)ui.print(doc);else notify("Print preview is not available"); };
       // Exact 3-dots menu from the reference: every function stays visible and
       // works; cancelled bills clearly block return / e-Invoice / re-cancel.
       return [
