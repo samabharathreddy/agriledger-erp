@@ -1,3 +1,4 @@
+import { LiveIstClock } from "./live-clock";
 import { dailySalesSummary } from "./invoice-grid-utils";
 import { ArrowDown, ArrowDownRight, ChartColumn, ChartPie, Check, List, LocateFixed, Sunset, TriangleAlert, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, GripVertical, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, PartyPopper, Plus, Printer, Search, ShoppingBag, Sprout, Store, ArrowUp, Sun, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
 import { SmallCalendar } from "./new-farmer";
@@ -111,8 +112,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const [placeSearching,setPlaceSearching]=useState(false);
   const [placeStatus,setPlaceStatus]=useState<{kind:""|"loading"|"error"|"ok";msg:string}>({kind:"",msg:""});
   const [weatherStatus,setWeatherStatus]=useState<{kind:string;msg:string}>({kind:"",msg:""});
-  const [nowIst,setNowIst]=useState(()=>istTime());
-  useEffect(()=>{const tick=()=>setNowIst(istTime());tick();const id=setInterval(tick,1000);return()=>clearInterval(id)},[]);
+
   const placeAutoTried=useRef(false);
   const placeWrapRef=useRef<HTMLSpanElement>(null);
   const placePopRef=useRef<HTMLSpanElement>(null);
@@ -514,7 +514,7 @@ export function Dashboard({ api, go }: ScreenProps) {
                 <span className="ag-place-nearby"><small>Nearby towns · near {place.name.split(",")[0]}</small><span className="ag-place-chips">{[...NEARBY_TOWNS].sort((a,b)=>kmBetween(place,a)-kmBetween(place,b)).slice(0,5).map((p)=><button key={p.name} type="button" className={p.name===place.name?"ag-place-chip-on":""} onClick={()=>choosePlace({...p,source:"manual"})}>{p.name.split(",")[0]} <span>{fmtKm(kmBetween(place,p))}</span></button>)}</span></span>
               </span>}
             </span>
-            <span className="ag-dashd-updated" role="timer" aria-label={`Live time ${nowIst} IST`} title={weather.updated?`Weather last refreshed ${weather.updated} IST`:"Weather loading"}><span className="ag-dashd-live-line"><i aria-hidden="true" /><b>Live</b><time>{nowIst} IST</time></span><small>{weatherStatus.kind==="loading"?"Refreshing weather…":weatherStatus.kind==="error"?"· Weather retry":`· Weather ${weather.updated || "…"}`}</small></span>
+            <span className="ag-dashd-updated" role="timer" aria-label="Live India time" title={weather.updated?`Weather last refreshed ${weather.updated} IST`:"Weather loading"}><span className="ag-dashd-live-line"><i aria-hidden="true" /><b>Live</b><LiveIstClock seconds/></span><small>{weatherStatus.kind==="loading"?"Refreshing weather…":weatherStatus.kind==="error"?"· Weather retry":`· Weather ${weather.updated || "…"}`}</small></span>
           </div>
           <h2>{season.name.split(" ")[0]} Season in <em>Full Swing</em></h2>
           <p className="ag-dashd-hero-sub">Wheat • Gram • Mustard • Vegetables thriving — irrigation on track.</p>

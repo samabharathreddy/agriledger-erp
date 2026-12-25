@@ -1170,6 +1170,7 @@ export const MODULES: ModuleDef[] = [
   { id: "tax-settings", title: "Taxes & GST", singular: "", description: "Configure GST settings, tax rates and tax groups.", icon: Percent, kind: "custom" },
 
   /* ---------------- Reports ---------------- */
+  { id: "vyapar-archive", title: "Vyapar History", singular: "", description: "Read-only local history import for reconciliation.", icon: FileSpreadsheet, kind: "custom" },
   { id: "reports", title: "Reports", singular: "", description: "Profit, sales by category and best sellers.", icon: ChartColumn, kind: "custom" },
 
   {
@@ -1384,7 +1385,7 @@ export const NAV: NavGroup[] = [
   { label: "Purchases", modules: ["purchase-orders", "goods-receipts", "purchase-bills", "purchase-returns", "suppliers"] },
   { label: "Stock", modules: ["products", "stock", "batches", "stock-adjustments"] },
   { label: "Money", modules: ["receipts", "cash-advances", "season", "supplier-payments", "expenses", "dues", "cashbook", "whatsapp-queue"] },
-  { label: "Compliance and reports", modules: ["e-invoices", "licences", "gst", "reports"] },
+  { label: "Compliance and reports", modules: ["e-invoices", "licences", "gst", "reports", "vyapar-archive"] },
   { label: "Setup", modules: ["settings", "shop", "users", "brands", "tax-rates", "tax-settings"] },
 ];
 

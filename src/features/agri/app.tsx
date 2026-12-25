@@ -1,6 +1,7 @@
+import { VyaparArchive } from "./vyapar-archive-screen";
 import { invoiceReturnPrefill, dailySalesSummary } from "./invoice-grid-utils";
 import { ArrowLeftRight, BadgeCheck, Banknote, BookOpenText, Building2, Calculator, ClipboardList, FileCheck, FileSpreadsheet, HandCoins, MessageCircle, PackageCheck, PackageMinus, PackagePlus, Percent, ReceiptIndianRupee, ReceiptText, SlidersHorizontal, Tags, Undo2, UserCog, Wallet, Ban, ChartColumn, Check, ChevronDown, Clock, Home, Info, Lock, MapPin, Menu, Package, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, Settings as SettingsIcon, ShoppingCart, Sprout, Store, Trash2, TriangleAlert, Truck, Users, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo,useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { notificationKind,notificationDuration } from "./notifications";
 import { date, daysUntil, money, num, stampText, text, todayIso } from "./format";
@@ -39,8 +40,14 @@ const CUSTOM: Record<string, (props: PageProps) => React.ReactNode> = {
   "tax-settings": TaxSettings,
   settings: Settings,
   reports: Reports,
+  "vyapar-archive": VyaparArchive,
 };
 
+const ModuleContent=memo(function ModuleContent({id,page,allowed,userLabel}:{id:string;page:PageProps;allowed:boolean;userLabel:string}){
+ const active=moduleById(id),Custom=CUSTOM[active.id];
+ if(!allowed)return <p className="ag-loading">No permission for {userLabel}. Ask the owner to enable it under Staff and access.</p>;
+ return Custom?<Custom {...page}/>:active.kind==="form"?<FormScreen module={active} api={page.api} notify={page.notify}/>:<RecordsScreen module={active} {...page}/>;
+});
 /** 7 distinct side-menu designs; dashboard colours stay fixed. */
 const THEMES=[
  {"id":"classic","label":"Classic Teal","description":"Pill rows, round icons","dots":["var(--muse-color-0b656c)","var(--muse-color-c26b30)","var(--muse-color-fff4e0)"]},
@@ -57,7 +64,7 @@ const THEME_KEY="agriledger-side-theme-v1";
 const SIDE_GROUPS=[
  {label:"MAIN",modules:["dashboard","sales-invoices","customers","dues"]},
  {label:"STOCK & PURCHASE",modules:["stock","purchase-bills","batches"]},
- {label:"MORE",modules:["reports","shop"]},
+ {label:"MORE",modules:["reports","vyapar-archive","shop"]},
  {label:"SETUP",modules:["settings"]},
 ];
 const ALL_MODULE_GROUPS=[
@@ -101,6 +108,7 @@ export function AgriApp() {
   const isOwner = !currentUser || currentUser.role === "Owner";
   const can = (id: string) => {
     if (isOwner) return true;
+    if(id==="vyapar-archive")return false;
     if (["new-sale", "sales-invoices", "customers", "dues", "receipts", "sales-returns", "estimates", "e-invoices"].includes(id)) return Boolean(currentUser?.canBill);
     if (["purchase-bills", "purchase-orders", "goods-receipts", "suppliers", "supplier-payments", "purchase-returns"].includes(id)) return Boolean(currentUser?.canPurchase);
     if (["stock", "products", "batches", "stock-adjustments"].includes(id)) return Boolean(currentUser?.canEditStock) || Boolean(currentUser?.canBill);
@@ -131,7 +139,7 @@ export function AgriApp() {
     setVisit((count) => count + 1);
     setMenuOpen(false);
     setThemeOpen(false);
-    mainRef.current?.scrollTo({ top: 0 });
+    mainRef.current?.scrollTo({ top: 0,behavior:"instant" });
   }, []);
 
   const notify=useCallback((message:string)=>{const value=message.trim();if(value){const notice={id:++noticeId.current,message:value,expiresAt:Date.now()+notificationDuration(value)};setNotices(items=>[...items,notice].slice(-6));}},[]);
@@ -340,11 +348,12 @@ export function AgriApp() {
       replace: (m:string,rows:Row[]) => api.replace(m,rows,keep.has(m)?undefined:activeFirmId),
       settleSeason: (input:SettlementInput) => api.settleSeason({...input,firmId:activeFirmId}),
     };
-  }, [api, activeFirmId, visit, selectFirm]);
+  }, [api, activeFirmId, selectFirm]);
   const active = moduleById(activeId);
   const shop = (firmApi.store.shop ?? [])[0];
   const Custom = CUSTOM[active.id];
-  const page: PageProps = { api: firmApi, go, notify, ui, prefill, openNew, onOpened: () => setOpenNew(false) };
+  const onOpened=useCallback(()=>setOpenNew(false),[]);
+  const page: PageProps = useMemo(()=>({api:firmApi,go,notify,ui,prefill,openNew,onOpened}),[firmApi,go,notify,ui,prefill,openNew,onOpened]);
   const entries = history && Array.isArray(history.row.history) ? (history.row.history as HistoryEntry[]) : [];
 
   return (
@@ -451,13 +460,7 @@ export function AgriApp() {
             <p className="ag-loading">Opening your shop…</p>
           ) : (
             <div className="ag-page" key={`${active.id}-${visit}-${activeFirmId}`}>
-              {!can(active.id) ? (<p className="ag-loading">No permission for {text(currentUser?.name)} ({text(currentUser?.role)}). Ask the owner to enable it under Staff and access.</p>) : Custom ? (
-                <Custom {...page} />
-              ) : active.kind === "form" ? (
-                <FormScreen module={active} api={firmApi} notify={notify} />
-              ) : (
-                <RecordsScreen module={active} {...page} />
-              )}
+              <ModuleContent id={active.id} page={page} allowed={can(active.id)} userLabel={`${text(currentUser?.name)} (${text(currentUser?.role)})`}/>
             </div>
           )}
         </main>

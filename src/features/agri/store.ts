@@ -1,5 +1,5 @@
 import { oldestLedgerBills, usableAdvance, settlementRecovery, receiptReversalProblem, receiptPostingProblem, settlementReversalProblem, invoiceCashReceived, type SettlementAllocation, type PostedReceiptAllocation } from "./farmer-ledger-model";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { linesOf, nextNumber, num, stamp, text, todayIso, totalsOf, uid, whatsappBillText, whatsappEventText, whatsappLink } from "./format";
 import { MODULES } from "./modules";
 import { DEMO_COUNTER_OPENINGS } from "./sale-search";
@@ -734,5 +734,5 @@ export function useAgriStore(): AgriStore {
   const restoreBackup = useCallback((data: Store) => setStore(ensureFirmProfiles({ ...seedStore(), ...data })), []);
   const resetToSample = useCallback(() => setStore(seedStore()), []);
 
-  return { store, ready, create, update, remove, replace, settleSeason, cancelInvoice, restoreBackup, resetToSample };
+  return useMemo(()=>({ store, ready, create, update, remove, replace, settleSeason, cancelInvoice, restoreBackup, resetToSample }),[store,ready,create,update,remove,replace,settleSeason,cancelInvoice,restoreBackup,resetToSample]);
 }

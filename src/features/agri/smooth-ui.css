@@ -1,0 +1,17 @@
+/* One lightweight shared motion layer. No transforming page ancestors: fixed
+   popovers, modals, calendar and print coordinates remain intact. */
+@keyframes ag-module-enter{from{opacity:.72}to{opacity:1}}
+@keyframes ag-overlay-enter{from{opacity:.4}to{opacity:1}}
+@keyframes ag-panel-enter{from{opacity:.85;translate:0 4px}to{opacity:1;translate:0 0}}
+@media screen and (prefers-reduced-motion:no-preference){
+ .ag-app .ag-page{animation:ag-module-enter 140ms ease-out}
+ .ag-modal-layer,.ag-drawer-layer{animation:ag-overlay-enter 110ms ease-out}
+ .ag-modal,.ag-drawer{animation:ag-panel-enter 150ms cubic-bezier(.2,.7,.25,1)}
+ .ag-app :is(button,a,input,select,textarea){transition-property:background-color,border-color,color,box-shadow;transition-duration:120ms;transition-timing-function:ease-out}
+ .ag-app :is(button,a):focus-visible{outline-offset:2px}
+}
+.ag-app .ag-content{overscroll-behavior:contain;scrollbar-gutter:stable}
+.ag-app :is(.ag-table-scroll,.ag-il-gridscroll,.ag-sales-scroll,.ag-fl-tablewrap,.ag-drawer-body,.ag-modal-body){overscroll-behavior:contain;scrollbar-gutter:stable}
+.ag-app time{font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){.ag-app .ag-page,.ag-modal-layer,.ag-drawer-layer,.ag-modal,.ag-drawer{animation:none!important}.ag-app :is(button,a,input,select,textarea){transition:none!important}.ag-app .ag-side nav{scroll-behavior:auto!important}}
+@media print{.ag-app .ag-page,.ag-modal-layer,.ag-drawer-layer,.ag-modal,.ag-drawer{animation:none!important}}
