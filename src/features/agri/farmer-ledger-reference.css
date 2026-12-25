@@ -1,0 +1,42 @@
+/* Farmer Ledger: compact two-band navigation and distinct financial colors. */
+.ag-fl .ag-fl-headbar{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;padding:8px 12px!important;background:#fff!important;border:1px solid #dbe4da!important;border-radius:12px!important}
+.ag-fl .ag-fl-datepill{display:inline-flex!important;margin-left:auto!important;font-size:12px!important;white-space:nowrap}
+.ag-fl .ag-fl-bell{order:0!important;margin-left:0!important}
+.ag-fl .ag-fl-newfarmer{background:#b94b08!important;color:white!important;border-color:#b94b08!important;padding:9px 13px!important;font-weight:800!important;margin-left:0!important}
+.ag-fl>.ag-fl-nav{display:flex!important;gap:5px!important;overflow-x:auto;width:max-content;max-width:100%;margin:4px 0 8px!important;border-radius:10px!important}
+.ag-fl .ag-fl-vd-top{grid-template-columns:minmax(265px,.75fr) minmax(0,1.25fr)!important;background:#f8f4e8!important;padding:8px!important;gap:10px!important;border:1px solid #e7e3d7!important}
+.ag-fl .ag-fl-vd-intro{align-content:center!important;padding:20px!important;gap:12px!important}
+.ag-fl .ag-fl-vd-intro h3{font-size:clamp(27px,3.2vw,43px)!important;line-height:1.07!important;color:#163f32!important}
+.ag-fl .ag-fl-vd-kpis{gap:7px!important;grid-template-columns:repeat(4,minmax(0,1fr))!important}
+.ag-fl .ag-fl-vd-kpis>div{padding:10px 8px!important;min-width:0;border:0!important;border-radius:11px!important;color:white!important;box-shadow:0 4px 10px #0f172a14!important}
+.ag-fl .ag-fl-vd-kpis>div:nth-child(1){background:linear-gradient(135deg,#075ba6,#087ab7)!important}
+.ag-fl .ag-fl-vd-kpis>div:nth-child(2){background:linear-gradient(135deg,#126c46,#168e65)!important}
+.ag-fl .ag-fl-vd-kpis>div:nth-child(3){background:linear-gradient(135deg,#a8430b,#df6b20)!important}
+.ag-fl .ag-fl-vd-kpis>div:nth-child(4){background:linear-gradient(135deg,#5037a5,#7653c6)!important}
+.ag-fl .ag-fl-vd-kpis>div :is(b,small,em){color:#fff!important;text-shadow:none!important;overflow-wrap:anywhere}
+.ag-fl .ag-fl-vd-kpis>div b{font-size:clamp(15px,1.6vw,23px)!important;line-height:1.2}
+.ag-fl .ag-fl-vd-kpis>div em{font-size:10px!important;opacity:.96}
+.ag-fl .ag-fl-toolbar{background:#fff!important;padding:9px!important;border-radius:12px!important;border:1px solid #e0e7e2!important;margin-bottom:0!important}
+.ag-fl .ag-fl-village-chips{background:#fff!important;padding:8px!important;margin-top:2px!important;border-radius:10px!important;border:1px solid #e0e7e2!important}
+.ag-fl .ag-fl-premium-grid-small{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px!important}
+.ag-fl .ag-fl-premium-card{border-top:4px solid #d97706!important;padding:11px!important;gap:9px!important;box-shadow:0 3px 10px #0f172a09!important}
+.ag-fl .ag-fl-premium-card.ag-fl-clear{border-top-color:#16865b!important}
+.ag-fl .ag-fl-premium-money>span{border-radius:8px;padding:7px 6px;background:#eff6ff;color:#174b94}
+.ag-fl .ag-fl-premium-money>span:nth-child(2){background:#eaf8ef;color:#18704c}
+.ag-fl .ag-fl-premium-money>span:nth-child(3){background:#fff2e8;color:#a34611}
+.ag-fl .ag-fl-premium-money small{font-weight:700;color:inherit!important}
+.ag-fl .ag-fl-actions .ag-fl-collect{background:#bd500d!important;color:white!important}
+.ag-fl .ag-fl-actions .ag-fl-collect:disabled{opacity:.45;cursor:not-allowed}
+.ag-fl .ag-fl-horizontal{grid-template-columns:1fr!important}
+.ag-fl .ag-fl-horizontal .ag-fl-premium-card{display:grid!important;grid-template-columns:minmax(180px,1.2fr) minmax(140px,.8fr) minmax(200px,1.1fr) auto!important;align-items:center;gap:9px!important}
+.ag-fl .ag-fl-horizontal .ag-fl-premium-credit,.ag-fl .ag-fl-horizontal .ag-fl-cashnote{display:none}
+.ag-fl .ag-fl-horizontal .ag-fl-premium-money{border:0;padding:0}
+.ag-fl .ag-fl-horizontal .ag-fl-actions{flex-wrap:wrap}
+.ag-fl-receipt-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.ag-fl-receipt-kpis span{background:#eef5fc;border-radius:9px;padding:9px;display:grid;gap:4px;color:#154a85;overflow-wrap:anywhere}
+.ag-fl-receipt-kpis span:nth-child(3){background:#e8f8ed;color:#176a3a}.ag-fl-receipt-kpis span:nth-child(4){background:#fff1df;color:#a34808}
+.ag-fl-receipt-kpis small{font-weight:700}.ag-fl-receipt-kpis b{font-size:15px}.ag-fl-required{color:#c42929}
+.ag-fl-quickpay{display:flex;flex-wrap:wrap;gap:6px}.ag-fl-quickpay button{border:1px solid #cbd5e1;border-radius:7px;padding:7px 9px;background:#f8fafc;color:#334155;font-weight:700;cursor:pointer}.ag-fl-quickpay .ag-fl-chip-on{background:#0f766e;color:white}
+@media(max-width:1180px){.ag-fl .ag-fl-vd-top{grid-template-columns:minmax(220px,.7fr) minmax(0,1.3fr)!important}.ag-fl .ag-fl-vd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}.ag-fl .ag-fl-premium-grid-small{grid-template-columns:repeat(2,minmax(0,1fr))!important}.ag-fl .ag-fl-horizontal{grid-template-columns:1fr!important}.ag-fl .ag-fl-horizontal .ag-fl-premium-card{grid-template-columns:1fr 1fr!important}}
+@media(max-width:720px){.ag-fl .ag-fl-vd-top,.ag-fl .ag-fl-premium-grid-small,.ag-fl .ag-fl-horizontal .ag-fl-premium-card{grid-template-columns:1fr!important}.ag-fl .ag-fl-datepill{margin-left:0!important}.ag-fl-receipt-kpis{grid-template-columns:1fr 1fr}}
+.ag-fl-details-panel{display:grid;gap:12px;padding:12px;background:#f7f9fc}.ag-fl-details-panel article{background:#fff;border:1px solid #dce4ec;border-radius:12px;padding:14px}.ag-fl-details-panel h3{font-size:16px;color:#153c56;margin:0 0 12px;display:flex;justify-content:space-between}.ag-fl-details-panel p{font-size:13px;color:#34465b}.ag-fl-details-panel dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}.ag-fl-details-panel dl>div{padding:8px;background:#f2f6fa;border-radius:8px}.ag-fl-details-panel dt{font-size:11px;color:#556678;font-weight:700}.ag-fl-details-panel dd{margin:4px 0 0;font-size:13px;color:#233b50;overflow-wrap:anywhere;font-weight:700}.ag-fl-season-detail{display:grid;grid-template-columns:1fr 1fr 1fr auto;width:100%;gap:8px;padding:10px;border:0;border-bottom:1px solid #dae4eb;background:white;text-align:left;color:#153c56;cursor:pointer}.ag-fl-season-detail:hover{background:#eaf4f8}

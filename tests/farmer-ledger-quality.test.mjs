@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {registerHooks} from "node:module";
+registerHooks({resolve(specifier,context,next){try{return next(specifier,context)}catch(e){if(specifier.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return next(specifier+".ts",context);throw e;}}});
+const {ledgerBill,ledgerBillTotals,collectionPlan,printAccountAdjustment}=await import("../src/features/agri/farmer-ledger-model.ts");
+const {applyEffects}=await import("../src/features/agri/store.ts");
+const bill=(id,amount,paid=0,more={})=>({id,no:id,customer:"QA Farmer",date:"2026-12-25",paid,lines:[{product:"QA F",qty:1,rate:amount,gst:0}],...more});
+test("Net bill collection excludes cancelled invoices and returns, never exceeds billed",()=>{const r=ledgerBillTotals([bill("F1",1000,500,{returnedAmount:200}),bill("F2",1000,0,{status:"Cancelled"}),bill("F3",100,500)]);assert.deepEqual(r,{gross:1100,returned:200,billed:900,settled:600,due:300});});
+test("Oldest-first allocation previews cash lent/opening separately and true advance",()=>{const r=collectionPlan([bill("F2",500,0),bill("F1",1000,200)],1800,2000);assert.deepEqual(r.split.map(p=>[p.no,p.amount]),[["F1",800],["F2",500]]);assert.equal(r.other,500);assert.equal(r.advance,200);assert.equal(r.after,-200);});
+test("Receipt posted to firm matches allocation preview, skips cancelled and foreign firm",()=>{const invoices=[bill("F2",500),bill("F1",1000,200),bill("F3",200,0,{status:"Cancelled"}),bill("OTHER",1000,0,{firmId:"other"})];const st={customers:[{id:"C",name:"QA Farmer",balance:1800}], "sales-invoices":invoices,receipts:[]};const p=collectionPlan(invoices.filter(r=>!r.firmId),1800,1300);const after=applyEffects(st,"receipts",{id:"rc",customer:"QA Farmer",amount:1300});assert.equal(after.customers[0].balance,p.after);assert.equal(after["sales-invoices"][0].paid,500);assert.equal(after["sales-invoices"][1].paid,1000);assert.equal(after["sales-invoices"][3].paid,0);});
+test("All-season print reconciles net non-bill balance once, not gross cash lent",()=>{assert.equal(1000+printAccountAdjustment(1250,1000,true,"all"),1250);assert.equal(1000+printAccountAdjustment(800,1000,true,"pending"),800);assert.equal(printAccountAdjustment(1250,1000,false,"all"),0);assert.equal(printAccountAdjustment(1250,1000,true,"paid"),0);});

@@ -5,7 +5,9 @@ import { createPortal } from "react-dom";
 import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappLink } from "./format";
 import { FirmSetupDialog } from "./firm-setup";
 import { NewFarmerEntry, RangeCalendar } from "./new-farmer";
-import { InsideLedger } from "./inside-ledger";
+import { ledgerBill, ledgerBillTotals } from "./farmer-ledger-model";
+import "./farmer-ledger-reference.css";
+import { InsideLedger, CollectModal } from "./inside-ledger";
 import { PAY_MODES, moduleById } from "./modules";
 import { buildDoc, statementDoc, statementEntries } from "./print";
 import { RecordsScreen } from "./record-screen";
@@ -1000,6 +1002,7 @@ type LedgerDesign = (typeof LEDGER_DESIGNS)[number]["id"];
 export function Customers(props: PageProps) {
   const { api, go } = props;
   const [openId, setOpenId] = useState(text(props.prefill?.openId));
+  const [collectId,setCollectId]=useState("");
   const [editId, setEditId] = useState("");
   const [ledgerDesign, setLedgerDesign] = useState<LedgerDesign>(() => {
     try { const saved = window.localStorage.getItem("agriledger-farmer-ledger-design"); return LEDGER_DESIGNS.some((d) => d.id === saved) ? (saved as LedgerDesign) : "khataPremium"; } catch { return "khataPremium"; }
@@ -1068,14 +1071,14 @@ export function Customers(props: PageProps) {
 
   const bought = useMemo(() => {
     const map = new Map<string, number>();
-    invoices.forEach((row) => map.set(text(row.customer), (map.get(text(row.customer)) ?? 0) + totalsOf(row).total));
+    invoices.forEach((row) => map.set(text(row.customer), (map.get(text(row.customer)) ?? 0) + ledgerBill(row).billed));
     return map;
   }, [invoices]);
   const paidMap = useMemo(() => {
     const map = new Map<string, number>();
-    (api.store.receipts ?? []).filter(inFirm).forEach((row) => map.set(text(row.customer), (map.get(text(row.customer)) ?? 0) + num(row.amount)));
+    invoices.forEach((row) => map.set(text(row.customer), (map.get(text(row.customer)) ?? 0) + ledgerBill(row).settled));
     return map;
-  }, [api.store.receipts]);
+  }, [invoices]);
   const billCountMap = useMemo(() => {
     const map = new Map<string, number>();
     invoices.forEach((row) => map.set(text(row.customer), (map.get(text(row.customer)) ?? 0) + 1));
@@ -1116,7 +1119,7 @@ export function Customers(props: PageProps) {
     .filter((c) => !ledgerQuery.trim() || `${text(c.name)} ${text(c.village)} ${text(c.phone)} ${text(c.crops)}`.toLowerCase().includes(ledgerQuery.trim().toLowerCase()))
     .filter((c) => ledgerStatus === "All" || (ledgerStatus === "Due" && num(c.balance) > 0) || (ledgerStatus === "Clear" && num(c.balance) <= 0)
       || (ledgerStatus === "Over-limit" && num(c.creditLimit) > 0 && num(c.balance) > num(c.creditLimit))
-      || (ledgerStatus === "Overdue" && num(c.balance) > 0 && invoices.some((r) => r.customer === c.name && dueOf(r) > 0 && -daysUntil(r.date, today) > 30)))
+      || (ledgerStatus === "Overdue" && num(c.balance) > 0 && invoices.some((r) => r.customer === c.name && dueOf(r) > 0 && -daysUntil(r.date, today) > num(c.creditDays))))
     .sort((a, b) => ledgerSort === "Name A-Z" ? text(a.name).localeCompare(text(b.name))
       : ledgerSort === "Village" ? text(a.village).localeCompare(text(b.village)) || num(b.balance) - num(a.balance)
       : ledgerSort === "Bought high" ? (bought.get(text(b.name)) ?? 0) - (bought.get(text(a.name)) ?? 0)
@@ -1128,7 +1131,7 @@ export function Customers(props: PageProps) {
   ].map((bucket) => ({ ...bucket, value: sum(invoices.filter((r) => { const age = -daysUntil(r.date, today); return age >= bucket.from && age <= bucket.to; }), dueOf) }));
   const farmerActions = (c: Row) => (
     <span className="ag-fl-actions">
-      {num(c.balance) > 0 && <button className="ag-fl-collect" onClick={() => go("receipts", true, { customer: text(c.name), amount: num(c.balance) })}><HandCoins size={14} /> Collect</button>}
+      <button className="ag-fl-collect" disabled={num(c.balance)<=0} onClick={() => setCollectId(c.id)}><HandCoins size={14} /> Collect</button>
       {text(c.phone) && <a className="ag-fl-icon ag-fl-wa" title="WhatsApp" target="_blank" rel="noreferrer" href={whatsappLink(c.phone, `Namaste ${text(c.name)}, your balance due is ${money(c.balance)}. Please pay when possible.`)}><WhatsAppIcon size={16} /></a>}
       {text(c.phone) && <a className="ag-fl-icon ag-fl-call" title="Call" href={`tel:${text(c.phone).replace(/\s/g, "")}`}><Phone size={14} /></a>}
       <button className="ag-fl-icon ag-fl-ledger" title="Ledger" onClick={() => setOpenId(c.id)}><BookOpen size={14} /> Ledger</button>
@@ -1138,7 +1141,7 @@ export function Customers(props: PageProps) {
   const farmerMeta = (c: Row) => [text(c.phone), text(c.crops), text(c.gstin) ? `GSTIN ${text(c.gstin)}` : ""].filter(Boolean).join(" · ");
   const villageBadge = (c: Row) => text(c.village) ? <span className="ag-fl-village-badge"><MapPin size={13} />{text(c.village)}</span> : <span className="ag-fl-village-badge ag-fl-village-missing"><MapPin size={13} />Village not added</span>;
   const creditMeter = (c: Row) => {
-    const used = num(c.creditLimit) > 0 ? Math.min(100, (num(c.balance) / num(c.creditLimit)) * 100) : 0;
+    const used = num(c.creditLimit) > 0 ? Math.max(0,Math.min(100, (num(c.balance) / num(c.creditLimit)) * 100)) : 0;
     return <span className="ag-fl-meter"><i style={{ width: `${used}%` }} /><small>{num(c.creditLimit) > 0 ? `${Math.round(used)}% of ${money(c.creditLimit)} limit` : "No credit limit"}</small></span>;
   };
   const farmerCard = (c: Row) => (
@@ -1151,19 +1154,6 @@ export function Customers(props: PageProps) {
       {creditMeter(c)}
       <div className="ag-fl-card-foot"><small>Bought {money(bought.get(text(c.name)) ?? 0)} · Paid {money(paidMap.get(text(c.name)) ?? 0)} · {billCountMap.get(text(c.name)) ?? 0} bills{(cashMap.get(text(c.name)) ?? 0) > 0 ? ` · incl. cash lent ${money(cashMap.get(text(c.name)) ?? 0)}` : ""}</small>{farmerActions(c)}</div>
     </article>
-  );
-  const farmerTable = (
-    <div className="ag-fl-tablewrap"><table className="ag-fl-table">
-      <thead><tr><th>Farmer / Party</th><th>Village</th><th>Phone</th><th>Bought</th><th>Credit limit</th><th>Balance due</th><th>Actions</th></tr></thead>
-      <tbody>{ledgerRows.map((c) => (
-        <tr key={c.id} className={num(c.balance) > 0 ? "ag-fl-rowdue" : ""}>
-          <td><button className="ag-link ag-link-plain" onClick={() => setOpenId(c.id)}><b>{text(c.name)}</b><small>{text(c.type)}{text(c.crops) ? ` · ${text(c.crops)}` : ""}</small></button></td>
-          <td>{villageBadge(c)}</td><td>{text(c.phone) || "-"}</td>
-          <td className="ag-num">{money(bought.get(text(c.name)) ?? 0)}</td>
-          <td>{num(c.creditLimit) > 0 ? money(c.creditLimit) : "-"}</td>
-          <td className="ag-num"><b>{money(c.balance)}</b></td><td>{farmerActions(c)}</td>
-        </tr>))}</tbody>
-    </table>{ledgerRows.length === 0 && <Empty title="No farmer found" />}</div>
   );
   const miniLedger = selectedFarmer ? (
     <section className="ag-card ag-fl-mini">
@@ -1195,12 +1185,12 @@ export function Customers(props: PageProps) {
   // cards reconcile instead of differing by the walk-in amount.
   const namedNames = new Set(named.map((c) => text(c.name)));
   const overviewBought = sum(named, (c) => bought.get(text(c.name)) ?? 0);
+  const overviewReceipts=sum(receiptsAll.filter(r=>namedNames.has(text(r.customer))),r=>num(r.amount));
   const overviewCollected = sum(named, (c) => paidMap.get(text(c.name)) ?? 0);
   const trendInvoices = invoices.filter((r) => namedNames.has(text(r.customer)) && inTrend(text(r.date)));
   const trendReceipts = receiptsAll.filter((r) => namedNames.has(text(r.customer)) && inTrend(text(r.date)));
-  const trendTotal = sum(trendInvoices, (r) => totalsOf(r).total);
-  const trendCollected = sum(trendReceipts, (r) => num(r.amount));
-  const trendDue = Math.max(0, trendTotal - trendCollected);
+  const trendSummary=ledgerBillTotals(trendInvoices);
+  const trendTotal=trendSummary.billed,trendCollected=trendSummary.settled,trendDue=trendSummary.due;
   // Continuous month axis (zero months included) so the chart is never a
   // flat/empty line: season months up to today, custom range months, or
   // first-to-last data month for All seasons.
@@ -1233,7 +1223,7 @@ export function Customers(props: PageProps) {
     }
     return keys;
   })();
-  const trendMonths = monthKeys.map((mk) => ({ mk, label: new Date(`${mk}-02`).toLocaleDateString("en-IN",{month:"short",year:"2-digit"}), collected: sum(trendReceipts.filter((r) => text(r.date).slice(0,7) === mk), (r) => num(r.amount)), billed: sum(trendInvoices.filter((r) => text(r.date).slice(0,7) === mk), (r) => totalsOf(r).total) }));
+  const trendMonths = monthKeys.map((mk) => ({ mk, label: new Date(`${mk}-02`).toLocaleDateString("en-IN",{month:"short",year:"2-digit"}), collected: ledgerBillTotals(trendInvoices.filter((r) => text(r.date).slice(0,7) === mk)).settled, billed: ledgerBillTotals(trendInvoices.filter((r) => text(r.date).slice(0,7) === mk)).billed }));
   // Nice axis scale: round the peak up to a 1/2/5 step so gridlines land on
   // readable amounts (e.g. peak 4,40,877 -> axis 0..5,00,000 in 1,25,000s
   // is avoided; step 1,00,000, top 5,00,000).
@@ -1250,7 +1240,7 @@ export function Customers(props: PageProps) {
   const clearCount = named.filter((c) => num(c.balance) <= 0).length;
   const lastPaidOf = (c: Row) => [...receiptsAll.filter((r) => r.customer === c.name)].sort((a, b) => (text(a.date) < text(b.date) ? 1 : -1))[0];
   const dueAgeOf = (c: Row) => { const rows = invoices.filter((r) => r.customer === c.name && dueOf(r) > 0); return rows.length ? Math.max(...rows.map((r) => -daysUntil(r.date, today))) : 0; };
-  const agePill = (c: Row) => { const a = dueAgeOf(c); if (num(c.balance) <= 0) return <span className="ag-fl-pill ag-fl-pill-ok">Cleared</span>; if (a <= 0) return <span className="ag-fl-pill ag-fl-pill-warn">Due now</span>; return <span className={`ag-fl-pill ${a > 60 ? "ag-fl-pill-bad" : a > 30 ? "ag-fl-pill-warn" : "ag-fl-pill-warn"}`}>{a} {a === 1 ? "day" : "days"} overdue</span>; };
+  const agePill = (c: Row) => { const a = Math.max(0,dueAgeOf(c)-num(c.creditDays)); if (num(c.balance) <= 0) return <span className="ag-fl-pill ag-fl-pill-ok">Cleared</span>; if (a <= 0) return <span className="ag-fl-pill ag-fl-pill-warn">Due now</span>; return <span className={`ag-fl-pill ${a > 60 ? "ag-fl-pill-bad" : a > 30 ? "ag-fl-pill-warn" : "ag-fl-pill-warn"}`}>{a} {a === 1 ? "day" : "days"} overdue</span>; };
   const villageFull = villageDues.map((row) => { const mine = named.filter((c) => text(c.village) === row.village); const billedV = sum(mine, (c) => bought.get(text(c.name)) ?? 0); const collectedV = sum(mine, (c) => paidMap.get(text(c.name)) ?? 0); const cashV = sum(mine, (c) => cashMap.get(text(c.name)) ?? 0); return { ...row, billed: billedV, collected: collectedV, cash: cashV, pct: billedV ? Math.round((collectedV / billedV) * 100) : 100, farmers: mine.length }; });
   const ageingTotal = Math.max(1, ageing.reduce((s,b)=>s+b.value,0));
   const ageingColors = ["var(--ag-good)", "var(--ag-warn)", "var(--ag-pesticide)", "var(--ag-bad)"];
@@ -1289,14 +1279,7 @@ export function Customers(props: PageProps) {
             )}
           </div>
           {addFirmOpen&&<FirmSetupDialog existingNames={firms.map(f=>text(f.shopName))} onClose={()=>setAddFirmOpen(false)} onSave={profile=>{const id=uid();api.create("firms",{...profile,id});setAddFirmOpen(false);setFirmId(id);props.notify(`${text(profile.shopName)} firm added successfully · Shop profile saved`);}}/>}
-          <nav className="ag-fl-nav" aria-label="Ledger sections">
-            <button type="button" onClick={() => go("dashboard")}>Dashboard</button>
-            <button type="button" className="ag-fl-nav-on">Ledger</button>
-            <button type="button" onClick={() => go("stock")}>Stock</button>
-            <button type="button" onClick={() => go("sales-invoices")}>Sales</button>
-            <button type="button" onClick={() => go("receipts")}>Payments</button>
-            <button type="button" onClick={() => go("reports")}>Reports</button>
-          </nav>
+
           <span className="ag-fl-datepill"><CalendarDays size={14} /> {date(today)} · {seasonOf(today)}</span>
           <label className="ag-fl-design" title="Change Farmers Ledger theme"><LayoutGrid size={15} /><span>Theme</span>
             <select aria-label="Farmers Ledger theme" value={ledgerDesign} onChange={(e) => setLedgerDesign(e.target.value as LedgerDesign)}>
@@ -1306,7 +1289,16 @@ export function Customers(props: PageProps) {
           <button type="button" className="ag-fl-bell" title="Notifications" onClick={() => go("dues")}><Bell size={17} />{debtors.length > 0 && <i>{debtors.length}</i>}</button>
           <button type="button" className="ag-fl-newfarmer" onClick={() => setFarmerForm("new")}><Plus size={16} /> New Farmer Entry</button>
         </header>
-        <div className="ag-fl-tools ag-fl-toolbar">
+        {collectId && customers.find(c=>c.id===collectId) && <CollectModal {...props} customer={customers.find(c=>c.id===collectId)!} balance={num(customers.find(c=>c.id===collectId)!.balance)} onClose={()=>setCollectId("")}/>}
+          <nav className="ag-fl-nav" aria-label="Ledger sections">
+            <button type="button" onClick={() => go("dashboard")}>Dashboard</button>
+            <button type="button" className="ag-fl-nav-on">Ledger</button>
+            <button type="button" onClick={() => go("stock")}>Stock</button>
+            <button type="button" onClick={() => go("sales-invoices")}>Sales</button>
+            <button type="button" onClick={() => go("receipts")}>Payments</button>
+            <button type="button" onClick={() => go("reports")}>Reports</button>
+          </nav>
+        {ledgerDesign !== "khataPremium" && (<div className="ag-fl-tools ag-fl-toolbar">
           <label className="ag-fl-search"><Search size={15} /><input value={ledgerQuery} onChange={(e) => setLedgerQuery(e.target.value)} placeholder="Search farmer, village, phone, crop..." /></label>
           <span className="ag-fl-statuschips">{["All", "Due", "Overdue", "Clear", "Over-limit"].map((st) => (
             <button key={st} type="button" className={ledgerStatus === st ? "ag-fl-chip-on" : ""} onClick={() => setLedgerStatus(st)}>{st}</button>))}</span>
@@ -1318,7 +1310,7 @@ export function Customers(props: PageProps) {
             <button type="button" title="List view" className={ledgerView === "list" ? "ag-fl-chip-on" : ""} onClick={() => setLedgerView("list")}><List size={15} /></button>
           </span>
           <span className="ag-fl-total">Total due <b>{money(totalDue)}</b></span>
-        </div>
+        </div>)}
         {ledgerDesign === "khataPremium" && (<>
           <div className="ag-fl-vd-top">
             <div className="ag-fl-vd-intro">
@@ -1334,13 +1326,13 @@ export function Customers(props: PageProps) {
             <section className="ag-fl-vd-overview" aria-label="Village dues overview">
               <header><span className="ag-fl-vd-home"><Building2 size={20} /></span><span className="ag-grow"><b>Village Dues Overview</b><small><MapPin size={12} /> {ledgerVillage === "All villages" ? "All villages" : ledgerVillage} · Updated today</small></span><span className="ag-fl-vd-live">● Live Ledger</span></header>
               <div className="ag-fl-vd-kpis">
-                <div className="ag-fl-kpi-total"><span className="ag-fl-vd-ic ag-fl-vd-ic-b">₹</span><small>TOTAL BOUGHT (ALL BILLS)</small><b>{money(overviewBought)}</b><em>{sum(named,(c)=>billCountMap.get(text(c.name))??0)} bills · all seasons, same as farmer cards</em></div>
-                <div className="ag-fl-kpi-collected"><span className="ag-fl-vd-ic ag-fl-vd-ic-g"><CheckCircle2 size={16} /></span><small>COLLECTED (RECEIPTS)</small><b>{money(overviewCollected)}</b><em>same Paid as farmer cards</em></div>
+                <div className="ag-fl-kpi-total"><span className="ag-fl-vd-ic ag-fl-vd-ic-b">₹</span><small>NET BILLED</small><b>{money(overviewBought)}</b><em>{sum(named,(c)=>billCountMap.get(text(c.name))??0)} bills · excluding returns</em></div>
+                <div className="ag-fl-kpi-collected"><span className="ag-fl-vd-ic ag-fl-vd-ic-g"><CheckCircle2 size={16} /></span><small>BILLS SETTLED</small><b>{money(overviewCollected)}</b><em>Receipts on account: {money(overviewReceipts)}</em></div>
                 <div className="ag-fl-kpi-due"><span className="ag-fl-vd-ic ag-fl-vd-ic-o"><Clock3 size={16} /></span><small>DUE (INCL. CASH LENT)</small><b>{money(totalDue)}</b><em>{debtors.length} farmers owing · incl. cash lent {money(sum(named,(c)=>cashMap.get(text(c.name))??0))}</em></div>
-                <div className="ag-fl-kpi-rate"><span className="ag-fl-vd-ic ag-fl-vd-ic-v"><Target size={16} /></span><small>COLLECTION RATE</small><b>{overviewBought ? Math.round((overviewCollected/overviewBought)*100) : 100}%</b><em>{named.length} farmers · {villages.length} villages</em></div>
+                <div className="ag-fl-kpi-rate"><span className="ag-fl-vd-ic ag-fl-vd-ic-v"><Target size={16} /></span><small>COLLECTION RATE</small><b>{overviewBought ? Math.round((overviewCollected/overviewBought)*100) : 0}%</b><em>{named.length} farmers · {villages.length} villages</em></div>
               </div>
               <section className="ag-fl-trend" aria-label="Collection trend">
-                <header><b>Collection Trend</b><span className="ag-fl-trend-views">{(["line","bars","lollipop","donut"] as const).map((v) => <button key={v} type="button" className={trendView===v?"ag-fl-chip-on":""} onClick={() => setTrendView(v)}>{v[0].toUpperCase()+v.slice(1)}</button>)}</span></header>
+                <header><b>Bill Collection by Invoice Date</b><span className="ag-fl-trend-views">{(["line","bars","lollipop","donut"] as const).map((v) => <button key={v} type="button" className={trendView===v?"ag-fl-chip-on":""} onClick={() => setTrendView(v)}>{v[0].toUpperCase()+v.slice(1)}</button>)}</span></header>
                 <div className="ag-fl-trend-filters">
                   <select aria-label="Season" value={trendSeason} onChange={(e) => setTrendSeason(e.target.value)}><option>All seasons</option>{trendSeasons.map((x) => <option key={x}>{x}</option>)}</select>
                   <span className="ag-fl-rangecalwrap">
@@ -1376,11 +1368,11 @@ export function Customers(props: PageProps) {
                     </div>
                   </div>
                 )}
-                <p className="ag-fl-meta"><i className="ag-fl-dot" style={{background:"var(--ag-good)"}} /> Collected · <i className="ag-fl-dot" style={{background:"var(--ag-info)"}} /> Billed · {trendSeason}{trendFrom||trendTo ? ` · ${trendFrom||"…"} to ${trendTo||"…"}` : ""} · Named farmers only (Walk-in excluded, same as cards)</p>
+                <p className="ag-fl-meta"><i className="ag-fl-dot" style={{background:"var(--ag-good)"}} /> Settled · <i className="ag-fl-dot" style={{background:"var(--ag-info)"}} /> Billed · {trendSeason}{trendFrom||trendTo ? ` · ${trendFrom||"…"} to ${trendTo||"…"}` : ""} · Named farmers only (Walk-in excluded, same as cards)</p>
                 <div className="ag-fl-trend-totals" aria-label="Collection trend totals">
                   <span><small>Billed ({trendMonths.map((m) => m.label.split(" ")[0]).join(" + ") || trendSeason})</small><b>{money(trendTotal)}</b></span>
-                  <span><small>Collected</small><b>{money(trendCollected)}</b></span>
-                  <span><small>Due in period</small><b>{money(trendDue)}</b></span>
+                  <span><small>Settled</small><b>{money(trendCollected)}</b></span>
+                  <span><small>Bill due in period</small><b>{money(trendDue)}</b></span>
                   <span><small>Collection rate</small><b>{trendRate}%</b></span>
                 </div>
                 <p className="ag-fl-meta ag-fl-trend-recon">{trendSeason === "All seasons" && !trendFrom && !trendTo
@@ -1389,6 +1381,19 @@ export function Customers(props: PageProps) {
               </section>
             </section>
           </div>
+        <div className="ag-fl-tools ag-fl-toolbar">
+          <label className="ag-fl-search"><Search size={15} /><input value={ledgerQuery} onChange={(e) => setLedgerQuery(e.target.value)} placeholder="Search farmer, village, phone, crop..." /></label>
+          <span className="ag-fl-statuschips">{["All", "Due", "Overdue", "Clear", "Over-limit"].map((st) => (
+            <button key={st} type="button" className={ledgerStatus === st ? "ag-fl-chip-on" : ""} onClick={() => setLedgerStatus(st)}>{st}</button>))}</span>
+          <select value={ledgerSort} onChange={(e) => setLedgerSort(e.target.value)} aria-label="Sort farmers">
+            {["Due first", "Name A-Z", "Village", "Bought high"].map((o) => <option key={o}>{o}</option>)}
+          </select>
+          <span className="ag-fl-viewtoggle" role="group" aria-label="Grid or list view">
+            <button type="button" title="Grid view" className={ledgerView === "grid" ? "ag-fl-chip-on" : ""} onClick={() => setLedgerView("grid")}><LayoutGrid size={15} /></button>
+            <button type="button" title="List view" className={ledgerView === "list" ? "ag-fl-chip-on" : ""} onClick={() => setLedgerView("list")}><List size={15} /></button>
+          </span>
+          <span className="ag-fl-total">Total due <b>{money(totalDue)}</b></span>
+        </div>
           <div className="ag-fl-village-chips" aria-label="Villages">
             <button className={ledgerVillage === "All villages" ? "ag-fl-chip-on" : ""} onClick={() => setLedgerVillage("All villages")}><MapPin size={14} /> All Villages <b>{named.length}</b></button>
             {villageFull.slice(0, 5).map((row) => <button key={row.village} className={ledgerVillage === row.village ? "ag-fl-chip-on" : ""} onClick={() => setLedgerVillage(row.village)}><MapPin size={14} /> {row.village} <b>{row.farmers}</b></button>)}
@@ -1413,10 +1418,10 @@ export function Customers(props: PageProps) {
               </span>
             )}
           </div>
-          <p className="ag-fl-meta">Showing {ledgerRows.length} farmers · Sorted: <b>Due first</b>{ledgerVillage !== "All villages" ? <> · Village: <b>{ledgerVillage}</b></> : null}</p>
-          {ledgerView === "list" ? farmerTable : (
-          <div className="ag-fl-premium-grid ag-fl-premium-grid-small">{ledgerRows.map((c) => { const boughtAmt = bought.get(text(c.name)) ?? 0; const paidAmt = paidMap.get(text(c.name)) ?? 0; const usedPct = num(c.creditLimit) > 0 ? Math.min(100, Math.round((num(c.balance) / num(c.creditLimit)) * 100)) : 0; const lp = lastPaidOf(c); const billCount = invoices.filter((r) => r.customer === c.name).length; const creditLeft = Math.max(0, num(c.creditLimit) - num(c.balance)); return (
-            <article key={c.id} className="ag-fl-premium-card ag-fl-card-small">
+          <p className="ag-fl-meta">Showing {ledgerRows.length} farmers · Sorted: <b>{ledgerSort}</b> · {ledgerView==="grid"?"Grid":"List"} view{ledgerVillage !== "All villages" ? <> · Village: <b>{ledgerVillage}</b></> : null}</p>
+          {(
+          <div className={`ag-fl-premium-grid ag-fl-premium-grid-small ${ledgerView==="list"?"ag-fl-horizontal":""}`}>{ledgerRows.map((c) => { const boughtAmt = bought.get(text(c.name)) ?? 0; const paidAmt = paidMap.get(text(c.name)) ?? 0; const usedPct = num(c.creditLimit) > 0 ? Math.max(0,Math.min(100, Math.round((num(c.balance) / num(c.creditLimit)) * 100))) : 0; const lp = lastPaidOf(c); const billCount = invoices.filter((r) => r.customer === c.name).length; const creditLeft = Math.max(0, num(c.creditLimit) - num(c.balance)); return (
+            <article key={c.id} className={`ag-fl-premium-card ag-fl-card-small ${num(c.balance)>0?"ag-fl-due":"ag-fl-clear"}`}>
               <div className="ag-fl-premium-top">{text(c.photo) ? <img className="ag-fl-cardphoto" src={text(c.photo)} alt="" /> : <span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span>}
                 <span className="ag-grow"><b>{text(c.name)}</b>
                   <span className="ag-fl-cardmeta">{villageBadge(c)}{text(c.mandal) ? <small>{text(c.mandal)}</small> : null}<small>{text(c.type)}</small></span>
@@ -1430,7 +1435,7 @@ export function Customers(props: PageProps) {
               <div className="ag-fl-premium-credit"><span>Credit {num(c.creditDays) > 0 ? `· ${num(c.creditDays)} days` : ""}</span>
                 <small>{num(c.creditLimit) > 0 ? `${usedPct}% used · ${money(creditLeft)} left of ${money(c.creditLimit)}` : "No credit limit"}</small>
                 <span className="ag-fl-meter"><i style={{ width: `${usedPct}%` }} /></span></div>
-              {(cashMap.get(text(c.name)) ?? 0) > 0 && <small className="ag-fl-cashnote">Balance incl. cash lent {money(cashMap.get(text(c.name)) ?? 0)} (not in Bought)</small>}<div className="ag-fl-premium-money"><span><small>Bought</small><b>{money(boughtAmt)}</b></span><span><small>Paid</small><b>{money(paidAmt)}</b></span><span><small>Balance Due</small><b className={num(c.balance) > 0 ? "ag-fl-red" : "ag-fl-green"}>{money(c.balance)}</b></span></div>
+              {(cashMap.get(text(c.name)) ?? 0) > 0 && <small className="ag-fl-cashnote">Balance incl. cash lent {money(cashMap.get(text(c.name)) ?? 0)} (not in Bought)</small>}<div className="ag-fl-premium-money"><span><small>Bought</small><b>{money(boughtAmt)}</b></span><span><small>Bill settled</small><b>{money(paidAmt)}</b></span><span><small>Balance Due</small><b className={num(c.balance) > 0 ? "ag-fl-red" : "ag-fl-green"}>{money(c.balance)}</b></span></div>
               {farmerActions(c)}
             </article>); })}{ledgerRows.length === 0 && <Empty title="No farmer found" />}</div>)}
         </>)}
@@ -1445,7 +1450,7 @@ export function Customers(props: PageProps) {
             <section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2><MapPin size={17} className="ag-fl-icon-orange" /> Village Dues</h2><button className="ag-link" onClick={() => setLedgerVillage("All villages")}>All Villages ›</button></header>
               <ul className="ag-mini">{villageFull.map((row) => (<li key={row.village}><button className={`ag-mini-open ag-fl-villagerow ${ledgerVillage === row.village ? "ag-fl-on" : ""}`} onClick={() => setLedgerVillage(ledgerVillage === row.village ? "All villages" : row.village)}><span className="ag-grow"><span className="ag-fl-village-badge"><MapPin size={13} />{row.village}</span><small>{row.farmers} farmers · {row.pct}% collected</small><span className="ag-fl-meter"><i style={{ width: `${row.pct}%` }} /></span><small>Collected {money(row.collected)} / Bought {money(row.billed)}{row.cash>0?` · due incl. cash lent ${money(row.cash)}`:""}</small></span><b className="ag-num">{money(row.due)}</b></button></li>))}</ul>
               <p className="ag-fl-meta">{villages.length} Villages · {named.length} Farmers · Total <b>{money(totalDue)}</b></p></section>
-            <section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>{ledgerVillage === "All villages" ? "All Villages" : ledgerVillage}</h2><small>{ledgerRows.length} Farmers</small></header>{farmerTable}<p className="ag-fl-meta">Showing {ledgerRows.length} farmers · Village Total Due <b>{money(sum(ledgerRows, (c) => num(c.balance)))}</b></p></section>
+            <section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>{ledgerVillage === "All villages" ? "All Villages" : ledgerVillage}</h2><small>{ledgerRows.length} Farmers</small></header>{<div className="ag-fl-cards">{ledgerRows.map(farmerCard)}</div>}<p className="ag-fl-meta">Showing {ledgerRows.length} farmers · Village Total Due <b>{money(sum(ledgerRows, (c) => num(c.balance)))}</b></p></section>
             <div className="ag-fl-side">{ageingDonut}{topDues}{targetPanel}</div>
           </div></>)}
         {ledgerDesign === "collection" && (<>
@@ -1457,12 +1462,12 @@ export function Customers(props: PageProps) {
         </>)}
         {ledgerDesign === "pro1" && (<>
           {kpiRow([["TOTAL DUES OUTSTANDING", money(totalDue), `Across ${debtors.length} farmers`], ["COLLECTED THIS MONTH", money(collectedMonth), "payments received"], ["OVERDUE (60+ DAYS)", money(overdue60), "Needs follow-up"], ["COLLECTION RATE", `${targetPct}%`, `Target ${money(target)}`]])}
-          <div className="ag-fl-collection"><section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>Ageing Analysis — Collect by Bucket</h2></header><div className="ag-fl-buckets">{ageing.map((b, i) => (<div key={b.label} className="ag-fl-bucket"><span><i className="ag-fl-dot" style={{ background: ageingColors[i] }} />{b.label.toUpperCase()}</span><b>{money(b.value)}</b><small>{Math.round((b.value / ageingTotal) * 100)}% of ageing due</small></div>))}</div>{farmerTable}</section>
+          <div className="ag-fl-collection"><section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>Ageing Analysis — Collect by Bucket</h2></header><div className="ag-fl-buckets">{ageing.map((b, i) => (<div key={b.label} className="ag-fl-bucket"><span><i className="ag-fl-dot" style={{ background: ageingColors[i] }} />{b.label.toUpperCase()}</span><b>{money(b.value)}</b><small>{Math.round((b.value / ageingTotal) * 100)}% of ageing due</small></div>))}</div>{<div className="ag-fl-cards">{ledgerRows.map(farmerCard)}</div>}</section>
           <div className="ag-fl-side">{ageingDonut}{topDues}{targetPanel}</div></div>
         </>)}
         {ledgerDesign === "pro2" && (<>
           {kpiRow([["TOTAL FARMERS", String(named.length), `${debtors.length} with dues`], ["TOTAL LEDGER DUES", money(totalDue), `to collect from ${debtors.length} farmers`], ["COLLECTED THIS MONTH", money(collectedMonth), `Target ${money(target)}`], ["BIGGEST DUE", debtors[0] ? money(debtors[0].balance) : "₹0", debtors[0] ? `${text(debtors[0].name)} · ${text(debtors[0].village)}` : "All clear"]])}
-          <div className="ag-fl-collection"><section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>Farmer Ledger Collection</h2><small>{named.length} Farmers</small></header>{farmerTable}</section>
+          <div className="ag-fl-collection"><section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>Farmer Ledger Collection</h2><small>{named.length} Farmers</small></header>{<div className="ag-fl-cards">{ledgerRows.map(farmerCard)}</div>}</section>
           <div className="ag-fl-side">{topDues}{miniLedger}</div></div>
         </>)}
         {ledgerDesign === "pro3" && (<>
@@ -1470,7 +1475,7 @@ export function Customers(props: PageProps) {
           <section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>Dues Ageing</h2><small>Outstanding by days overdue</small></header>
             <div className="ag-fl-agebar">{ageing.map((b, i) => <span key={b.label} style={{ flex: Math.max(b.value, 1), background: ageingColors[i] }} title={`${b.label}: ${money(b.value)}`} />)}</div>
             <div className="ag-fl-agebar-labels">{ageing.map((b) => <span key={b.label}>{b.label}<b>{money(b.value)}</b></span>)}</div></section>
-          <section className="ag-card ag-fl-panel">{farmerTable}</section>
+          <section className="ag-card ag-fl-panel">{<div className="ag-fl-cards">{ledgerRows.map(farmerCard)}</div>}</section>
         </>)}
       </section>
     </>

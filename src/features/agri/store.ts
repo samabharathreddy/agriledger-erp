@@ -1,3 +1,4 @@
+import { oldestLedgerBills } from "./farmer-ledger-model";
 import { useCallback, useEffect, useState } from "react";
 import { linesOf, nextNumber, num, stamp, text, todayIso, totalsOf, uid, whatsappBillText, whatsappEventText, whatsappLink } from "./format";
 import { MODULES } from "./modules";
@@ -166,10 +167,7 @@ const settleBill = (store: Store, module: string, no: unknown, amount: number, p
 /** Spreads money over a customer's unpaid bills, oldest bill first. */
 const allocate = (store: Store, customer: string, amount: number, word: string, firm = "main"): Store => {
   let left = amount;
-  const order = (store["sales-invoices"] ?? [])
-    .filter((row) => returnFirmKey(row)===firm && row.customer === customer && row.status !== "Cancelled" && totalsOf(row).total - num(row.paid) - num(row.returnedAmount) > 0)
-    .sort((a, b) => (text(a.date) < text(b.date) ? -1 : 1))
-    .map((row) => row.id);
+  const order=oldestLedgerBills((store["sales-invoices"]??[]).filter(row=>returnFirmKey(row)===firm&&row.customer===customer)).map(row=>row.id);
   const share = new Map<string, number>();
   order.forEach((id) => {
     const row = (store["sales-invoices"] ?? []).find((entry) => entry.id === id);

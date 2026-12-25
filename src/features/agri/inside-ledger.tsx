@@ -1,10 +1,12 @@
 import { ArrowLeft, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, Ellipsis, HandCoins, Landmark, MapPin, Pencil, Phone, Plus, Printer, Scale, Search, Settings2, Sprout, Tractor, Wallet, X } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
-import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, seasonOf, sum, text, todayIso, totalsOf, uid } from "./format";
+import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, sum, text, todayIso, totalsOf, uid } from "./format";
 import { buildDoc, statementDoc, type PrintDoc } from "./print";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
 import { Empty, Modal } from "./ui";
+import { collectionPlan, ledgerBill, printAccountAdjustment } from "./farmer-ledger-model";
+import { MuseDatePicker, MuseSelect } from "./muse-controls";
 import { returnLedgerCredit, roundMoney } from "./return-plan";
 
 /* Inside one farmer's ledger — KhetBook reference structure.
@@ -38,34 +40,19 @@ export function allocateOldestFirst(bills: Row[], receipts: Row[], returns: Row[
     return { bill, total, allocated: 0, pending: total, bags, pendingBags: bags, dueDate, overdueDays: 0 };
   });
   const receiptSplit = new Map<string, { no: string; amount: number }[]>();
-  type LedgerPayment={id:string;date:string;amount:number;target?:Row;carry?:number};
-  const moneyIn:LedgerPayment[]=[
-    ...receipts.map(r=>({id:r.id,date:text(r.date),amount:num(r.amount)})),
-    ...returns.filter(r=>r.status!=="Cancelled"&&r.ledgerAmount!==undefined).map(r=>({id:r.id,date:text(r.date),amount:num(r.dueReduction??Math.max(0,num(r.ledgerAmount)-num(r.creditAmount))),target:r,carry:num(r.creditAmount)})),
-    ...returns.filter(r=>r.ledgerAmount===undefined&&r.refundMode==="Adjust in ledger"&&r.status!=="Cancelled").map(r=>({id:r.id,date:text(r.date),amount:totalsOf(r).total})),
-  ].sort((a,b)=>a.date.localeCompare(b.date));
-  let advance=0;
-  moneyIn.forEach(pay=>{
-    let left=pay.amount;
-    const split:{no:string;amount:number}[]=[];
-    const candidates=pay.target?allocs.filter(a=>pay.target!.invoiceId?a.bill.id===pay.target!.invoiceId:text(a.bill.no)===text(pay.target!.invoiceNo)):allocs;
-    candidates.forEach(a=>{
-      if(left<=0)return;
-      const take=roundMoney(Math.min(left,a.pending));
-      if(take>0){a.allocated=roundMoney(a.allocated+take);a.pending=roundMoney(a.pending-take);left=roundMoney(left-take);split.push({no:text(a.bill.no),amount:take});}
-    });
-    // A linked return never gets applied to a different bill. Surplus credit remains on account.
-    const carry=roundMoney(Math.max(0,left)+num(pay.carry));
-    if(carry>0){advance=roundMoney(advance+carry);split.push({no:"Advance (Cr)",amount:carry});}
-    receiptSplit.set(pay.id,split);
-  });
-  // The store preserves posted invoice payment/return values. Show exact linked
-  // invoice due even when legacy oldest-first receipt allocation differs.
-  allocs.forEach(a=>{
-    if(returns.some(r=>r.ledgerAmount!==undefined&&r.status!=="Cancelled"&&(r.invoiceId?r.invoiceId===a.bill.id:text(r.invoiceNo)===text(a.bill.no)))){
-      a.pending=roundMoney(dueOf(a.bill));a.allocated=roundMoney(Math.max(0,a.total-a.pending));
+  // Posted invoice balances are authoritative. Historical receipts without an
+  // allocation record must not invent an invoice link or an advance.
+  for(const r of receipts){
+    if(r.status==="Cancelled")continue;
+    if(Array.isArray(r.ledgerAllocation)){
+      const parts=r.ledgerAllocation as {no:string;amount:number}[];
+      receiptSplit.set(r.id,parts);
+    }else if(text(r.againstInvoice)){
+      receiptSplit.set(r.id,[{no:text(r.againstInvoice)+(r.excessOnAccount?" (incl. on-account amount)":""),amount:num(r.amount)}]);
     }
-  });
+  }
+  const advance=0; // actual advance is the signed customer account balance
+  allocs.forEach(a=>{const amounts=ledgerBill(a.bill);a.total=amounts.billed;a.pending=amounts.due;a.allocated=amounts.settled;});
   allocs.forEach((a) => {
     a.pendingBags = a.total > 0 ? Math.round((a.bags * a.pending / a.total) * 10) / 10 : 0;
     a.overdueDays = a.pending > 0 && a.dueDate < today ? -daysUntil(a.dueDate, today) : 0;
@@ -86,8 +73,8 @@ const DEFAULT_COLS: ColKey[] = ["date", "entry", "category", "item", "qty", "rat
 const COLS_KEY = "agriledger-inside-ledger-columns";
 const PRINT_KEY = "agriledger-print-all-bills-options";
 
-interface PrintOpts { season: string; scope: string; itemWise: boolean; payments: boolean; interestOn: boolean; rate: string; customRate: string; method: string; months: string; tillDate: string; perBag: string }
-const defaultPrintOpts = (): PrintOpts => ({ season: presentSeason(), scope: "all", itemWise: true, payments: true, interestOn: true, rate: "2", customRate: "", method: "months", months: "3", tillDate: addDays(todayIso(), 90), perBag: "20" });
+interface PrintOpts { season: string; scope: string; showCancelled:boolean; itemWise: boolean; payments: boolean; interestOn: boolean; rate: string; customRate: string; method: string; months: string; tillDate: string; perBag: string }
+const defaultPrintOpts = (): PrintOpts => ({ season: presentSeason(), scope: "all", showCancelled:false, itemWise: true, payments: true, interestOn: false, rate: "2", customRate: "", method: "months", months: "3", tillDate: addDays(todayIso(), 90), perBag: "20" });
 
 export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () => void; onEdit: () => void }) {
   const { api, go, ui, notify, customer, onBack, onEdit } = props;
@@ -104,9 +91,10 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const lent = useMemo(() => (store["cash-advances"] ?? []).filter((r) => r.customer === name), [store, name]);
   const settlements = useMemo(() => (store.settlements ?? []).filter((r) => r.customer === name), [store, name]);
 
-  const { allocs, receiptSplit, advance } = useMemo(
+  const { allocs, receiptSplit } = useMemo(
     () => allocateOldestFirst(invoices, receipts, returns, creditDays, text(customer.promiseDate)),
     [invoices, receipts, returns, creditDays, customer.promiseDate]);
+  const advance=Math.max(0,-balance);
   const allocById = useMemo(() => new Map(allocs.map((a) => [a.bill.id, a])), [allocs]);
   const cancelled = invoices.filter((r) => r.status === "Cancelled");
   const overdueAllocs = allocs.filter((a) => a.overdueDays > 0);
@@ -160,12 +148,13 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     });
     list.sort((a, b) => a.date.localeCompare(b.date) || b.debit - a.debit);
     const net = list.reduce((s, e) => s + e.debit - e.credit, 0);
-    return { entries: list, opening: Math.round(balance - net) };
+    return { entries: list, opening: roundMoney(balance - net) };
   }, [invoices, receipts, returns, lent, settlements, allocById, receiptSplit, balance]);
 
   const seasons = useMemo(() => [...new Set([presentSeason(), ...entries.map((e) => e.season)])].sort().reverse(), [entries]);
   const [season, setSeason] = useState(presentSeason());
-  const [tab, setTab] = useState<"all" | "bills" | "payments">("all");
+  const [tab, setTab] = useState<"all" | "bills" | "details">("all");
+  const [entryType,setEntryType]=useState("all");
   const [logicFilter, setLogicFilter] = useState("");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState("");
@@ -187,11 +176,12 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const carried = opening + entries.filter((e) => season !== "All seasons" && e.date < seasonStart).reduce((s, e) => s + e.debit - e.credit, 0);
   const withBalance = useMemo(() => {
     let running = opening;
-    return entries.map((e) => { running += e.debit - e.credit; return { ...e, balance: Math.round(running) }; });
+    return entries.map((e) => { running += e.debit - e.credit; return { ...e, balance: roundMoney(running) }; });
   }, [entries, opening]);
 
   const visible = withBalance.filter((e) => season === "All seasons" || e.season === season)
-    .filter((e) => tab === "all" || (tab === "bills" ? e.kind === "bill" : e.kind === "payment"))
+    .filter((e) => tab !== "bills" || e.kind === "bill")
+    .filter(e=>entryType==="all" || (entryType==="settlement"?e.kind==="interest"||e.kind==="discount":e.kind===entryType))
     .filter((e) => !logicFilter || (logicFilter === "overdue" ? (e.overdueDays ?? 0) > 0 : logicFilter === "cancelled" ? e.cancelled : logicFilter === "advance" ? e.kind === "payment" && (receiptSplit.get(e.row?.id ?? "") ?? []).some((s) => s.no.startsWith("Advance")) : logicFilter === "billwise" ? e.kind === "payment" : true))
     .filter((e) => !query.trim() || `${e.title} ${e.sub} ${e.item} ${e.category} ${e.status}`.toLowerCase().includes(query.trim().toLowerCase()));
   const sortValue = (e: (typeof visible)[number], key: ColKey): string | number =>
@@ -205,8 +195,8 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const pageCredit = sum(pageRows as unknown as Row[], (r) => num((r as unknown as Entry).credit));
   const pageDebit = sum(pageRows as unknown as Row[], (r) => num((r as unknown as Entry).debit));
 
-  const totalDebit = sum(live(invoices), (r) => totalsOf(r).total) + sum(lent, (r) => num(r.amount));
-  const totalCredit = sum(receipts, (r) => num(r.amount));
+  const totalDebit = entries.reduce((v,e)=>v+e.debit,0)+Math.max(0,opening);
+  const totalCredit = entries.reduce((v,e)=>v+e.credit,0)+Math.max(0,-opening);
   const monthKey = today.slice(0, 7);
   /* Same entries as the December rows in the grid, so card = rows. */
   const thisMonthBilled = sum(entries.filter((e) => e.kind === "bill" && !e.cancelled && e.date.slice(0, 7) === monthKey) as unknown as Row[], (r) => num((r as unknown as Entry).debit));
@@ -292,9 +282,9 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     if (e.kind === "payment" && e.row) {
       const split = receiptSplit.get(e.row.id) ?? [];
       return (
-        <div className="ag-il-expand"><p className="ag-il-expand-head">This payment settled (oldest bill first):</p>
+        <div className="ag-il-expand"><p className="ag-il-expand-head">Recorded receipt allocation:</p>
           <ul className="ag-il-split">{split.map((s, i) => <li key={i}><span>{s.no}</span><b>{money(s.amount)}</b></li>)}
-            {split.length === 0 && <li><span>On account</span><b>{money(e.credit)}</b></li>}</ul>
+            {split.length === 0 && <li><span>On account · historical allocation not recorded</span><b>{money(e.credit)}</b></li>}</ul>
         </div>);
     }
     return null;
@@ -373,9 +363,10 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       <section className="ag-il-gridwrap">
         <div className="ag-il-toolbar">
           <span className="ag-il-tabs">
-            {([["all", "All Entries"], ["bills", "Bills"], ["payments", "Payments"]] as const).map(([key, label]) => (
-              <button key={key} type="button" className={tab === key ? "ag-il-tab-on" : ""} onClick={() => { setTab(key); setPage(1); }}>{label}</button>))}
+            {([["all", `Ledger (${entries.length})`], ["bills", `Bills (${invoices.length})`], ["details", "Details & Due"]] as const).map(([key, label]) => (
+              <button key={key} type="button" className={tab === key ? "ag-il-tab-on" : ""} onClick={() => { setTab(key); setEntryType("all");setLogicFilter("");setPage(1); }}>{label}</button>))}
           </span>
+          {tab==="all"&&<select aria-label="Entry type" value={entryType} onChange={e=>{setEntryType(e.target.value);setPage(1);}}>{[["all","All Entries"],["bill","Bills"],["payment","Payments"],["return","Returns"],["cash","Cash lent"],["settlement","Settlements"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>}
           <label className="ag-il-season"><CalendarDays size={14} />
             <select aria-label="Season" value={season} onChange={(ev) => { setSeason(ev.target.value); setPage(1); }}>
               <option value={presentSeason()}>Season: {seasonLabel(today)} (present)</option>
@@ -397,6 +388,11 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
           </span>
         </div>
 
+        {tab==="details"?<div className="ag-fl-details-panel">
+          <article><h3>Due ageing</h3><div className="ag-fl-receipt-kpis">{[[0,30],[31,60],[61,90],[91,99999]].map(([f,t])=><span key={f}><small>{t===99999?"90+ days":`${f}–${t} days`}</small><b>{money(allocs.filter(a=>{const age=Math.max(0,-daysUntil(a.bill.date,today));return age>=f&&age<=t;}).reduce((v,a)=>v+a.pending,0))}</b></span>)}</div><p>Invoice due {money(allocs.reduce((v,a)=>v+a.pending,0))} · Account due {money(Math.max(0,balance))} · Account credit {money(advance)}</p><p>Cash lent (historical) {money(sum(lent,r=>num(r.amount)))} · Cancelled bills {cancelled.length} · Opening/carry-forward {money(opening)}</p></article>
+          <article><h3>Season history</h3>{seasons.map(s=>{const aa=allocs.filter(a=>seasonOf(a.bill.date as string)===s);const billed=aa.reduce((v,a)=>v+a.total,0);const paid=aa.reduce((v,a)=>v+a.allocated,0);return <button className="ag-fl-season-detail" key={s} onClick={()=>{setSeason(s);setTab("all");setEntryType("all");setPage(1);}}><b>{s}</b><span>Net billed {money(billed)}</span><span>Settled {money(paid)}</span><span>{billed?Math.round(100*paid/billed):0}%</span></button>})}</article>
+          <article><h3>Farmer details <button className="ag-link" onClick={onEdit}>Edit</button></h3><dl>{[["Name",customer.name],["Mobile",customer.phone],["Village",customer.village],["Mandal",customer.mandal],["District",customer.district],["State",customer.state],["Crops",customer.crops],["Land",customer.acres??customer.land],["GSTIN",customer.gstin],["Credit days",customer.creditDays],["Credit limit",money(limit)],["Aadhaar",customer.aadhaar?maskAadhaar(customer.aadhaar):"Not added"]].map(([l,v])=><div key={String(l)}><dt>{String(l)}</dt><dd>{text(v)||"—"}</dd></div>)}</dl></article>
+        </div>:<>
         <div className="ag-il-gridscroll">
           <table className="ag-il-grid">
             <thead><tr>
@@ -469,14 +465,15 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
             <button type="button" aria-label="Next page" disabled={safePage >= pageCount} onClick={() => setPage(safePage + 1)}><ChevronRight size={15} /></button>
           </span>
         </footer>
+        </>}
       </section>
 
       {collectOpen && (
-        <CollectModal {...props} customer={customer} allocs={pendingBills} balance={balance}
+        <CollectModal {...props} customer={customer} balance={balance}
           onClose={() => setCollectOpen(false)} />
       )}
       {printOpen && (
-        <PrintAllBillsModal {...props} customer={customer} allocs={allocs} receipts={receipts}
+        <PrintAllBillsModal {...props} customer={customer} allocs={allocs} cancelled={cancelled} receipts={receipts}
           receiptSplit={receiptSplit} opening={opening} cashLent={sum(lent, (r) => num(r.amount))} balance={balance} onClose={() => setPrintOpen(false)} />
       )}
       <p className="ag-il-foot-note"><MapPin size={12} /> {text(customer.village) || "—"} · Last updated {date(today)} · Sample data on the public URL is browser-local and not synced.</p>
@@ -484,78 +481,82 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   );
 }
 
-function CollectModal(props: ScreenProps & { customer: Row; allocs: BillAlloc[]; balance: number; onClose: () => void }) {
-  const { api, notify, customer, allocs, balance, onClose } = props;
-  const [amount, setAmount] = useState(String(Math.max(0, balance) || ""));
-  const [mode, setMode] = useState("Cash");
-  const value = num(amount);
-  let left = value;
-  const split = allocs.map((a) => { const take = Math.min(left, a.pending); left -= take; return { no: text(a.bill.no), take, pendingAfter: a.pending - take }; }).filter((s) => s.take > 0);
-  const advanceLeft = Math.max(0, left);
-  const save = () => {
-    if (value <= 0) { notify("Enter the amount received"); return; }
-    api.create("receipts", {
-      id: uid(), no: nextNumber(api.store.receipts ?? [], "no", "RC"), date: todayIso(),
-      customer: customer.name, amount: value, mode, reference: "", againstInvoice: "",
-      notes: advanceLeft > 0 ? `Oldest bills first; ${money(advanceLeft)} kept as advance` : "Oldest bills first",
-    });
-    notify(advanceLeft > 0 ? `Collected ${money(value)} — ${money(advanceLeft)} kept as Advance (Cr)` : `Collected ${money(value)}`);
-    onClose();
+export function CollectModal(props: ScreenProps & { customer: Row; balance: number; onClose: () => void }) {
+  const { api, notify, customer, balance, onClose } = props;
+  const [amount,setAmount]=useState(String(Math.max(0,balance)||""));
+  const [mode,setMode]=useState("Cash");
+  const [receiptDate,setReceiptDate]=useState(todayIso());
+  const [note,setNote]=useState("");
+  const [reference,setReference]=useState("");
+  const [saved,setSaved]=useState(false);
+  const [shareSummary,setShareSummary]=useState({amount:0,after:0});
+  const value=Number(amount),valid=Number.isFinite(value)&&value>0&&Math.abs(value*100-Math.round(value*100))<0.00001&&receiptDate<=todayIso()&&!!receiptDate;
+  const bills=(api.store["sales-invoices"]??[]).filter(r=>r.customer===customer.name);
+  const plan=collectionPlan(bills,balance,valid?value:0);
+  const summary=ledgerBillTotalsForCollect(bills);
+  const phone=text(customer.phone).replace(/\D/g,"");
+  const save=(whatsapp:boolean)=>{
+    if(!valid||saved)return;
+    setSaved(true);
+    setShareSummary({amount:value,after:plan.after});
+    const ledgerAllocation=[...plan.split.map(p=>({no:p.no,amount:p.amount})),...(plan.other>0?[{no:"Opening / other due",amount:plan.other}]:[]),...(plan.advance>0?[{no:"Advance (Cr)",amount:plan.advance}]:[])];
+    api.create("receipts",{id:uid(),no:nextNumber(api.store.receipts??[],"no","RC"),date:receiptDate,customer:customer.name,amount:value,mode,reference,againstInvoice:"",ledgerAllocation,notes:note||"Oldest outstanding bills first"});
+    notify(`Collected ${money(value)} · ${plan.after>=0?`${money(plan.after)} due`:`${money(-plan.after)} account credit`}`);
+    if(whatsapp){setShare(true);}else onClose();
   };
-  return (
-    <Modal title={`Collect payment — ${text(customer.name)}`} onClose={onClose}>
-      <div className="ag-il-form">
-        <label><span>Amount received (₹)</span><input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))} /></label>
-        <label><span>Mode</span><select value={mode} onChange={(e) => setMode(e.target.value)}>{["Cash", "UPI", "Bank transfer", "Cheque"].map((m) => <option key={m}>{m}</option>)}</select></label>
-        <div className="ag-il-preview">
-          <b>Bill-wise split (oldest bill first)</b>
-          {split.length === 0 && <p>No pending bill — full amount will be kept as Advance (Cr).</p>}
-          <ul>{split.map((s) => <li key={s.no}><span>{s.no}</span><b>{money(s.take)}</b><small>{s.pendingAfter > 0 ? `${money(s.pendingAfter)} still pending` : "fully paid"}</small></li>)}
-            {advanceLeft > 0 && <li><span>Advance (Cr)</span><b>{money(advanceLeft)}</b><small>auto-adjusts in the next bill</small></li>}</ul>
-        </div>
-        <footer className="ag-il-formfoot">
-          <button type="button" className="ag-btn ag-btn-cancel" onClick={onClose}><X size={15} /> Cancel</button>
-          <button type="button" className="ag-btn ag-il-newentry" onClick={save}><Check size={15} /> Save payment</button>
-        </footer>
-      </div>
-    </Modal>
-  );
+  const [share,setShare]=useState(false);
+  return <Modal title={`Collect payment — ${text(customer.name)}`} onClose={onClose}>
+    <div className="ag-il-form ag-fl-collectform">
+    {share?<><div className="ag-il-preview"><b>Receipt saved</b><p>Received {money(shareSummary.amount)} · {mode}</p><p>Remaining balance {money(Math.max(0,shareSummary.after))}</p></div><a className="ag-btn ag-il-newentry" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.length===10?"91"+phone:phone}?text=${encodeURIComponent(`Namaste ${customer.name}, payment of ${money(shareSummary.amount)} received. Balance due ${money(Math.max(0,shareSummary.after))}.`)}`}>Open WhatsApp draft</a><button className="ag-btn" onClick={onClose}>Done</button></>:<>
+      <div className="ag-fl-receipt-kpis"><span><small>Farmer</small><b>{text(customer.name)}</b></span><span><small>Net billed</small><b>{money(summary.billed)}</b></span><span><small>Bill settled</small><b>{money(summary.settled)}</b></span><span><small>Account due</small><b>{money(Math.max(0,balance))}</b></span></div>
+      <label><span>Amount received (₹) <strong className="ag-fl-required">*</strong></span><input inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value.replace(/[^0-9.]/g,""))}/></label>
+      <div className="ag-fl-quickpay">{[["Full",Math.max(0,balance)],["Half",roundMoney(Math.max(0,balance)/2)],["₹1k",1000],["₹5k",5000],["₹10k",10000],["Full + ₹5k",Math.max(0,balance)+5000]].map(([label,n])=><button type="button" key={label} className={value===n?"ag-fl-chip-on":""} onClick={()=>setAmount(String(n))}>{label}</button>)}</div>
+      <div className="ag-il-formgrid"><label><span>Receipt date *</span><MuseDatePicker label="Receipt date" value={receiptDate} onChange={setReceiptDate}/></label><label><span>Payment mode *</span><MuseSelect label="Payment mode" value={mode} options={["Cash","UPI","Card","Bank transfer","Cheque"]} onChange={setMode}/></label></div>
+      <label><span>Reference / transaction ID</span><input value={reference} onChange={e=>setReference(e.target.value)}/></label>
+      <label><span>Note</span><input value={note} onChange={e=>setNote(e.target.value)}/></label>
+      <div className="ag-il-preview"><b>Bill-wise allocation · oldest outstanding first</b><ul>{plan.split.map(p=><li key={p.id}><span>{p.no}</span><b>{money(p.amount)}</b><small>{p.pendingAfter>0?`${money(p.pendingAfter)} still due`:"Settled"}</small></li>)}{plan.other>0&&<li><span>Opening / other due</span><b>{money(plan.other)}</b></li>}{plan.advance>0&&<li><span>Advance (account credit)</span><b>{money(plan.advance)}</b></li>}<li><span>Account after receipt</span><b>{money(Math.abs(plan.after))} {plan.after<0?"Cr":"Dr"}</b></li></ul></div>
+      <footer className="ag-il-formfoot"><button className="ag-btn ag-btn-cancel" onClick={onClose}>Cancel</button><button className="ag-btn" disabled={!valid||saved||phone.length<10} onClick={()=>save(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button><button className="ag-btn ag-il-newentry" disabled={!valid||saved} onClick={()=>save(false)}><Check size={15}/> Save receipt</button></footer>
+    </>}
+    </div>
+  </Modal>;
 }
+function ledgerBillTotalsForCollect(bills:Row[]){return bills.reduce((a,r)=>{const t=ledgerBill(r);return {billed:a.billed+t.billed,settled:a.settled+t.settled};},{billed:0,settled:0});}
 
-function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAlloc[]; receipts: Row[]; receiptSplit: Map<string, { no: string; amount: number }[]>; opening: number; cashLent: number; balance: number; onClose: () => void }) {
-  const { ui, customer, allocs, receipts, receiptSplit, opening, cashLent, balance, onClose } = props;
+function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAlloc[]; cancelled:Row[]; receipts: Row[]; receiptSplit: Map<string, { no: string; amount: number }[]>; opening: number; cashLent: number; balance: number; onClose: () => void }) {
+  const { ui, customer, allocs, cancelled, receipts, receiptSplit, opening, cashLent, balance, onClose } = props;
   const [opts, setOpts] = useState<PrintOpts>(() => {
-    try { const saved = JSON.parse(window.localStorage.getItem(PRINT_KEY) ?? "null") as PrintOpts | null; return saved ? { ...defaultPrintOpts(), ...saved } : defaultPrintOpts(); } catch { return defaultPrintOpts(); }
+    try { const saved = JSON.parse(window.localStorage.getItem(PRINT_KEY) ?? "null") as PrintOpts | null; return saved ? { ...defaultPrintOpts(), ...saved, interestOn:false } : defaultPrintOpts(); } catch { return defaultPrintOpts(); }
   });
   const set = (patch: Partial<PrintOpts>) => setOpts((o) => { const next = { ...o, ...patch }; try { window.localStorage.setItem(PRINT_KEY, JSON.stringify(next)); } catch { /* ignore */ } return next; });
   const rate = opts.rate === "custom" ? num(opts.customRate) : num(opts.rate);
   const months = Math.max(0, num(opts.months));
   const interestOf = (a: BillAlloc): number => {
     if (!opts.interestOn || a.pending <= 0) return 0;
-    if (opts.method === "bag") return Math.round(a.pendingBags * num(opts.perBag) * months);
+    if (opts.method === "bag") return Math.round(a.pendingBags * Math.max(0,num(opts.perBag)) * months);
     if (opts.method === "date") {
       const days = Math.max(0, daysUntil(opts.tillDate, a.dueDate));
-      return Math.round(a.pending * (rate / 100) * (days / 30));
+      return Math.round(a.pending * (Math.max(0,rate) / 100) * (days / 30));
     }
-    return Math.round(a.pending * (rate / 100) * months);
+    return Math.round(a.pending * (Math.max(0,rate) / 100) * months);
   };
   const bills = allocs.filter((a) => opts.season === "All seasons" || seasonOf(text(a.bill.date)) === opts.season)
     .filter((a) => opts.scope === "all" || (opts.scope === "pending" ? a.pending > 0 : a.pending <= 0));
   const totalBilled = sum(bills as unknown as Row[], (r) => num((r as unknown as BillAlloc).total));
   const totalPaid = sum(bills as unknown as Row[], (r) => num((r as unknown as BillAlloc).allocated));
   const totalPending = sum(bills as unknown as Row[], (r) => num((r as unknown as BillAlloc).pending));
+  const scopedBillNos=new Set(bills.map(a=>text(a.bill.no)));
+  const printReceipts=receipts.filter(r=>opts.season==="All seasons"&&opts.scope==="all" || (receiptSplit.get(r.id)??[]).some(p=>scopedBillNos.has(p.no)));
   const totalInterest = bills.reduce((s, a) => s + interestOf(a), 0);
-  const openingDue = opts.scope === "paid" ? 0 : Math.max(0, opening);
-  /* Cash lent is in ledger balance but not in bills — show it as its own
-     line so print pending reconciles with inside-ledger balance. */
-  const cashDue = opts.scope === "paid" ? 0 : Math.max(0, cashLent);
-  const payable = totalPending + openingDue + cashDue + totalInterest;
-  const itemRows = bills.reduce((s, a) => s + (opts.itemWise ? linesOf(a.bill).length : 0) + 1, 0) + (opts.payments ? receipts.length + 1 : 0);
+  const accountAdjustment=printAccountAdjustment(balance,allocs.reduce((v,a)=>v+a.pending,0),opts.season==="All seasons",opts.scope);
+  const openingDue=accountAdjustment;
+  const cashDue=0;
+  const payable=Math.max(0,roundMoney(totalPending+accountAdjustment+totalInterest));
+  const itemRows = bills.reduce((s, a) => s + (opts.itemWise ? linesOf(a.bill).length : 0) + 1, 0) + (opts.payments ? printReceipts.length + 1 : 0);
   const pages = Math.max(1, Math.ceil(itemRows / 34));
 
   const print = () => {
     const rows: string[][] = [];
-    if (openingDue > 0) rows.push(["", "Opening / carried-forward balance", "", "", money(openingDue), "", money(openingDue)]);
+    if (openingDue !== 0) rows.push(["", "Net non-bill account balance / credit", "", "", money(openingDue), "", money(openingDue)]);
     if (cashDue > 0) rows.push(["", "Cash lent (in ledger balance, not in bills)", "", "", money(cashDue), "", money(cashDue)]);
     bills.forEach((a) => {
       const status = a.pending <= 0 ? "PAID" : a.allocated > 0 ? "PART PAID" : "PENDING";
@@ -563,9 +564,10 @@ function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAl
       if (opts.itemWise) linesOf(a.bill).forEach((l, i) => rows.push(["", `  ${i + 1}. ${l.product}${l.batch ? ` (${l.batch})` : ""}`, `${num(l.qty)}${l.unit ? ` ${l.unit}` : " bags"}`, money(Math.round(num(l.rate) * (1 + num(l.gst) / 100))), money(Math.round(lineTaxable(l) + lineTax(l))), "", ""]));
       if (interestOf(a) > 0) rows.push(["", `  Interest on pending ${money(a.pending)}${opts.method === "bag" ? ` · ${a.pendingBags} pending bags × ${money(num(opts.perBag))} × ${months} months` : ` · ₹${rate} per ₹100/month${opts.method === "date" ? ` till ${date(opts.tillDate)}` : ` × ${months} months`}`}`, "", "", "", "", money(interestOf(a))]);
     });
+    if(opts.showCancelled&&opts.scope==="all")cancelled.filter(r=>opts.season==="All seasons"||seasonOf(text(r.date))===opts.season).forEach(r=>rows.push([date(r.date),`CANCELLED · ${text(r.no)} (not counted)`,"","","","",""]));
     if (opts.payments) {
-      rows.push(["", "Payments received (oldest bill first)", "", "", "", "", ""]);
-      receipts.slice().sort((x, y) => text(x.date).localeCompare(text(y.date))).forEach((r) => {
+      rows.push(["", "Payments received (recorded allocations)", "", "", "", "", ""]);
+      printReceipts.slice().sort((x, y) => text(x.date).localeCompare(text(y.date))).forEach((r) => {
         const split = (receiptSplit.get(r.id) ?? []).map((s) => `${s.no} ${money(s.amount)}`).join(", ");
         rows.push([date(r.date), `Receipt ${text(r.no)} · ${text(r.mode)}${split ? ` → ${split}` : ""}`, "", "", "", money(r.amount), ""]);
       });
@@ -583,7 +585,7 @@ function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAl
         foot: ["", "Total", "", "", money(totalBilled), money(totalPaid), money(totalPending)],
       },
       total: payable,
-      note: `Summary: Opening balance ${money(openingDue)} + Cash lent ${money(cashDue)} + Total billed ${money(totalBilled)} − Paid ${money(totalPaid)} (oldest bill first) = Pending ${money(totalPending + openingDue + cashDue)} + Interest ${money(totalInterest)} = Total to pay ${money(payable)}. Ledger balance ${money(balance)}. ${inWords(payable)}.`,
+      note: `Summary: Net non-bill account balance/credit ${money(openingDue)} + Net billed ${money(totalBilled)} − Settled ${money(totalPaid)} = Pending ${money(totalPending + openingDue + cashDue)} + Interest ${money(totalInterest)} = Total to pay ${money(payable)}. Ledger balance ${money(balance)}. ${inWords(payable)}.`,
       receiver: "Farmer signature",
     };
     ui.print(doc);
@@ -602,6 +604,7 @@ function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAl
             <option value="all">All bills</option><option value="pending">Only pending</option><option value="paid">Only paid</option></select></label>
           <label className="ag-il-checkline"><input type="checkbox" checked={opts.itemWise} onChange={(e) => set({ itemWise: e.target.checked })} /> Item-wise lines</label>
           <label className="ag-il-checkline"><input type="checkbox" checked={opts.payments} onChange={(e) => set({ payments: e.target.checked })} /> Payments list</label>
+          <label className="ag-il-checkline"><input type="checkbox" checked={opts.showCancelled} onChange={e=>set({showCancelled:e.target.checked})}/> Show cancelled (not counted)</label>
         </div>
         <fieldset className="ag-il-interest">
           <legend>Interest on pending amount / bags</legend>
@@ -627,12 +630,12 @@ function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAl
           <b>{bills.length} bills · about {pages} A4 page{pages > 1 ? "s" : ""}</b>
           <ul>
             <li><span>Total billed ({opts.season}, bills only)</span><b>{money(totalBilled)}</b></li>
-            <li><span>Paid (oldest bill first)</span><b>− {money(totalPaid)}</b></li>
-            <li><span>Opening balance</span><b>+ {money(openingDue)}</b></li>{cashDue > 0 && <li><span>Cash lent (not in bills)</span><b>+ {money(cashDue)}</b></li>}<li><span>Pending (carries to next crop)</span><b>{money(totalPending + openingDue + cashDue)}</b></li><li><span>Ledger balance</span><b>{money(balance)}</b></li>
+            <li><span>Bill settled</span><b>− {money(totalPaid)}</b></li>
+            <li><span>Net non-bill balance / credit</span><b>{money(openingDue)}</b></li>{cashDue > 0 && <li><span>Cash lent (not in bills)</span><b>+ {money(cashDue)}</b></li>}<li><span>Pending (carries to next crop)</span><b>{money(totalPending + openingDue + cashDue)}</b></li><li><span>Ledger balance</span><b>{money(balance)}</b></li>
             <li><span>Interest</span><b>+ {money(totalInterest)}</b></li>
             <li><span>Total to pay</span><b>{money(payable)}</b></li>
           </ul>
-          <small>Print shows {opts.season} bills only; farmer card Bought/Paid is all seasons gross, so totals differ by season. {moneyShort(payable)} · {inWords(payable)}</small>
+          <small>Print shows {opts.season} net bills. Non-bill account balance is included only for All seasons. {moneyShort(payable)} · {inWords(payable)}</small>
         </div>
         <footer className="ag-il-formfoot">
           <button type="button" className="ag-btn ag-btn-cancel" onClick={onClose}><X size={15} /> Cancel</button>
