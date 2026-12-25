@@ -13,7 +13,7 @@ import { Empty, Modal, productSubline } from "./ui";
 import { FirmSetupDialog } from "./firm-setup";
 import { NewFarmerEntry } from "./new-farmer";
 import "./muse-sale.css";
-import { saleLineValueProblem, digitalTenderProblem, saleMasterProblem, saleBatchSafetyProblem, saleGstinValid, SALE_GRID_FIELDS, normalizedSaleGridFields, standardSaleGridFields, remainingSaleStock, saleBatchStockProblem, lowStockAfterDraft, categoryInvoiceGroups, separateCounterSaleInvoices, allocateCategoryAmount, allocateCategoryPayments, billingWhatsAppNumber, farmerCreditProfile, sellableSaleQuantity, draftSaleLineAmounts, type SaleGridFields, type SaleGridKey } from "./sale-workflow";
+import { saleInterestProblem, saleInterestAmount, patchSaleDraftAttachment, saleLineValueProblem, digitalTenderProblem, saleMasterProblem, saleBatchSafetyProblem, saleGstinValid, SALE_GRID_FIELDS, normalizedSaleGridFields, standardSaleGridFields, remainingSaleStock, saleBatchStockProblem, lowStockAfterDraft, categoryInvoiceGroups, separateCounterSaleInvoices, allocateCategoryAmount, allocateCategoryPayments, billingWhatsAppNumber, farmerCreditProfile, sellableSaleQuantity, draftSaleLineAmounts, type SaleGridFields, type SaleGridKey } from "./sale-workflow";
 import { MuseSelect, MuseDatePicker } from "./muse-controls";
 import upiLogo from "./upi-official.svg";
 
@@ -171,6 +171,10 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const savedGridPreferences=()=>{try{return normalizedSaleGridFields(JSON.parse(window.localStorage.getItem(gridPreferenceKey)||"null"))}catch{return standardSaleGridFields()}};
   const invoices = store["sales-invoices"] ?? [];
   const bills = (store[OPEN] ?? []) as unknown as Bill[];
+  const latestBills=useRef(bills); latestBills.current=bills;
+  const attachmentRequests=useRef(new Map<string,symbol>());
+  const mounted=useRef(true);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;attachmentRequests.current.clear();}},[]);
 
   const [activeId, setActiveId] = useState("");
   const [query, setQuery] = useState("");
@@ -246,7 +250,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     roundOffOn: true,
     extraCols: savedGridPreferences(),
   });
-  const write = (next: Bill[]) => api.replace(OPEN, next as unknown as Row[]);
+  const write = (next: Bill[]) => {latestBills.current=next;api.replace(OPEN, next as unknown as Row[]);};
 
   // There is always at least one bill open. Coming from a customer's page starts a bill for them.
   const started = useRef(false);
@@ -399,7 +403,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
    * series; the bill discount is shared between them in proportion to value.
    */
   const freightAmt=Math.max(0,num(bill.freight));
-  const interestAmt = bill.interestKind === "%" ? round2(((gross - billDiscount) * num(bill.interest)) / 100) : bill.interestKind === "₹" ? num(bill.interest) : 0;
+  const interestAmt = saleInterestAmount(gross-billDiscount,bill.interestKind,Number(bill.interest??0));
   // Ordinary counter sales always create independent category invoices, even when
   // the shop's previous combined-invoice preference is still stored.
   const {present,groups}=categoryInvoiceGroups(items,item=>kindOf(item.product),split,!!editingRow);
@@ -545,6 +549,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     if(editingRow&&(num(editingRow.returnedAmount)>0||linkedReturns(store,editingRow).length>0))return "This invoice has linked returns. Open the original invoice and review its returns before making changes.";
     const masterProblem=saleMasterProblem(products,customers,bill.customer,items);if(masterProblem)return masterProblem;
     const valueProblem=saleLineValueProblem(items,num(bill.discountValue),bill.discountKind,gross);if(valueProblem)return valueProblem;
+    const interestProblem=saleInterestProblem(bill.interestKind,Number(bill.interest??0));if(interestProblem)return interestProblem;
     if(tenderProblem)return tenderProblem;
     if(!editingRow&&gstEnabled&&!saleGstinValid(shop?.gstin))return "Shop GSTIN is missing or invalid. Turn off GST for a non-GST bill or complete Shop Profile.";
     const batchSafety=saleBatchSafetyProblem(store.batches??[],items,originalLines,today);if(batchSafety)return batchSafety;
@@ -660,7 +665,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     if(!entry.items.length)return 0;
     const g=grossOf(entry.items);
     const d=Math.min(g,entry.discountKind==="%"?g*Math.min(100,num(entry.discountValue))/100:num(entry.discountValue));
-    const interest=entry.interestKind==="%"?round2((g-d)*num(entry.interest)/100):entry.interestKind==="₹"?num(entry.interest):0;
+    const interest=saleInterestAmount(g-d,entry.interestKind,Number(entry.interest??0));
     const grouped=categoryInvoiceGroups(entry.items,item=>kindOf(item.product),separateCounterSaleInvoices(entry.billKind==="g-invoice",shop?.splitInvoices),!!entry.editingInvoiceId).groups;
     const weights=grouped.map(group=>grossOf(group.items));
     const discounts=allocateCategoryAmount(d,weights), interests=allocateCategoryAmount(interest,weights), freight=allocateCategoryAmount(Math.max(0,num(entry.freight)),weights);
@@ -713,7 +718,34 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
 
   const clockLabel = clock.toLocaleTimeString("en-IN", {timeZone:"Asia/Kolkata", hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:true});
   const totalQty = items.reduce((sum, i) => sum + num(i.qty), 0);
-  const attachImage=(file?:File)=>{if(!file)return;if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type)||file.size>2*1024*1024){notify("Choose a PNG, JPEG, WebP or GIF image under 2 MB.");return;}const reader=new FileReader();reader.onload=()=>{if(typeof reader.result!=="string")return;const img=new Image();img.onload=()=>{const scale=Math.min(1,1100/Math.max(img.width,img.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));const ctx=canvas.getContext("2d");if(!ctx)return;ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);set({imageName:file.name,imageData:canvas.toDataURL("image/jpeg",.78)});notify("Bill image added");};img.onerror=()=>notify("Unable to decode the image");img.src=reader.result;};reader.onerror=()=>notify("Unable to read the image");reader.readAsDataURL(file);};
+  const attachImage=(file?:File)=>{
+    if(!file)return;
+    if(!/^image\/(png|jpeg|webp|gif)$/.test(file.type)||file.size>2*1024*1024){notify("Choose a PNG, JPEG, WebP or GIF image under 2 MB.");return;}
+    const id=bill.id, token=Symbol();attachmentRequests.current.set(id,token);
+    const current=()=>mounted.current&&attachmentRequests.current.get(id)===token;
+    const fail=(message:string)=>{if(current()){attachmentRequests.current.delete(id);notify(message);}};
+    const reader=new FileReader();
+    reader.onload=()=>{
+      if(!current()||typeof reader.result!=="string")return;
+      const img=new Image();
+      img.onload=()=>{
+        if(!current())return;
+        const scale=Math.min(1,1100/Math.max(img.width,img.height));
+        const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+        const ctx=canvas.getContext("2d");if(!ctx){fail("Unable to prepare the attachment");return;}
+        ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        const next=patchSaleDraftAttachment(latestBills.current,id,{imageName:file.name,imageData:canvas.toDataURL("image/jpeg",.78)});
+        attachmentRequests.current.delete(id);
+        if(next){write(next);notify("Bill image attached");}
+      };
+      img.onerror=()=>fail("Unable to decode the image");img.src=reader.result;
+    };
+    reader.onerror=()=>fail("Unable to read the image");reader.readAsDataURL(file);
+  };
+  const removeBillAttachment=()=>{
+    attachmentRequests.current.delete(bill.id);
+    set({imageName:"",imageData:""});notify("Bill image removed");
+  };
   const weightKg = items.reduce((sum,i)=>{const pack=text(find(i.product)?.packSize).match(/([\d.]+)\s*(kg|g)\b/i);return sum+(pack?num(pack[1])*num(i.qty)*(pack[2].toLowerCase()==="g"?.001:1):0)},0);
   const globalNeedle=globalQuery.trim().toLowerCase();
   const globalProducts=globalNeedle?products.filter(row=>productSearchMatches(globalNeedle,row,(store.batches??[]).filter(b=>b.product===row.name).flatMap(b=>[b.batchNo,b.lotNo,b.rack]))).slice(0,6):[];
@@ -1523,7 +1555,32 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
           </div>
         </div>
       </section>
-      {!gInvoice && <section className="ag-muse-details"><button type="button" aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(!detailsOpen)}><span className="ag-muse-icon amber"><Settings size={17}/></span> Bill details &amp; settings <small>Cases · Lot · Mfg · Interest · Copies · Share</small><span className="ag-grow"/><ChevronDown size={16}/></button>{detailsOpen && <div className="ag-muse-settings"><div className="ag-muse-settings-grid"><label>Phone No.<input value={bill.phone??""} placeholder="Phone No." onChange={e=>set({phone:e.target.value})}/></label><label>Biller’s Name<input value={bill.biller??""} placeholder="BILLER’S NAME" onChange={e=>set({biller:e.target.value})}/></label><label>Bill Date<MuseDatePicker label="Bill date in settings" value={bill.date} max={today} onChange={v=>set({date:v,dateManuallySelected:true})}/></label><label>Time (IST)<span><input type="time" value={/^\d{2}:\d{2}/.test(bill.time??"")?bill.time:istTime()} onChange={e=>set({time:e.target.value})}/><button type="button" onClick={()=>set({time:istTime()})}>Now IST</button></span></label><label>Interest<span><input type="number" min="0" value={bill.interest||""} placeholder="0" onChange={e=>set({interest:Math.max(0,num(e.target.value))})}/><MuseSelect label="Interest type" value={bill.interestKind||"NONE"} options={["NONE","₹","%"]} compact onChange={v=>set({interestKind:v})}/></span></label><label>No. of copies<MuseSelect label="No. of copies" value={bill.copies||"Original"} options={["Original","Duplicate","Triplicate","Original + Duplicate"]} onChange={v=>set({copies:v})}/></label><label>GST (Optional)<button type="button" className="ag-muse-toggle" aria-pressed={gstEnabled} onClick={()=>set({gstEnabled:!gstEnabled,gstManuallySelected:true,...(gstEnabled?{priceMode:"with" as const}:{})})}>{gstEnabled?"● On — GST bill":"○ Off — No GST"}</button></label><label>Round Off<button type="button" className="ag-muse-toggle" aria-pressed={bill.roundOffOn!==false} onClick={()=>set({roundOffOn:bill.roundOffOn===false})}>{bill.roundOffOn!==false?`● On (${roundOff.toFixed(2)})`:"○ Off"}</button></label><label>Payment mode<MuseSelect label="Payment mode" value={currentMode} options={[...new Set([...PAY_MODES,"Credit","Split"])]} onChange={selectMode}/></label><label>Sale type<MuseSelect label="Sale type" value={bill.saleType} options={["Retail","Wholesale"]} onChange={v=>set({saleType:v})}/></label><label>Place of supply<MuseSelect label="Place of supply" value={bill.place} options={[...new Set([homeState,...STATES])]} onChange={v=>set({place:v})}/></label></div><div className="ag-muse-settings-actions"><label className="ag-btn ag-btn-outline"><ImagePlus size={15}/> {bill.imageName||"Add Image"}<input type="file" accept="image/*" hidden onChange={e=>attachImage(e.target.files?.[0])}/></label>{bill.imageData&&<div className="ag-muse-attachment"><img src={bill.imageData} alt="Bill attachment"/><button type="button" className="ag-btn ag-btn-outline" onClick={()=>{set({imageName:"",imageData:""});notify("Bill image removed");}}><X size={14}/> Remove</button></div>}<div className="ag-bl-sharewrap"><button className="ag-btn ag-btn-outline" onClick={()=>setShareOpen(!shareOpen)}>WhatsApp bill <ChevronDown size={14}/></button>{shareOpen && <div className="ag-bl-sharemenu"><a href={farmerPhone?`https://wa.me/${farmerPhone.digits}?text=${encodeURIComponent(shareText)}`:undefined} aria-disabled={!farmerPhone} target="_blank" rel="noreferrer">WhatsApp message</a><button type="button" onClick={()=>{void navigator.clipboard?.writeText(shareText);notify("Bill summary copied");setShareOpen(false)}}>Copy summary</button></div>}</div><span className="ag-grow"/><button className="ag-btn ag-btn-outline" onClick={()=>{setPlusOpen(false);setMoreOpen(true)}}>Grid fields (Cases, Lot, Mfg…)</button></div></div>}</section>}
+      {!gInvoice && <section className="ag-muse-details ag-sale-advanced">
+        <button type="button" aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(!detailsOpen)}>
+          <span className="ag-muse-icon amber"><Settings size={17}/></span> Bill Details &amp; Settings
+          <small>Time · Sale type · Interest · Print copies · Attachment</small><span className="ag-grow"/><ChevronDown size={16}/>
+        </button>
+        {detailsOpen && <div className="ag-muse-settings">
+          <div className="ag-muse-settings-grid">
+            <label><Clock3 size={14}/> Bill time (IST)<span><input aria-label="Bill time (IST)" type="time" value={/^\d{2}:\d{2}/.test(bill.time??"")?bill.time:istTime()} onChange={e=>set({time:e.target.value})}/><button type="button" onClick={()=>set({time:istTime()})}>Now IST</button></span></label>
+            <label><Package size={14}/> Sale type<MuseSelect label="Sale type" value={bill.saleType} options={["Retail","Wholesale"]} onChange={v=>set({saleType:v})}/></label>
+            <label><MapPin size={14}/> Place of supply<MuseSelect label="Place of supply" value={bill.place} options={[...new Set([homeState,...STATES])]} onChange={v=>set({place:v})}/></label>
+            <label><Banknote size={14}/> Interest <span>
+              <input aria-label="Interest amount" type="number" min="0" max={bill.interestKind==="%"?100:undefined} step="0.01" disabled={!bill.interestKind||bill.interestKind==="NONE"} value={bill.interestKind==="NONE"?0:bill.interest??0} onChange={e=>set({interest:Number(e.target.value)})}/>
+              <MuseSelect label="Interest type" value={bill.interestKind||"NONE"} options={[{value:"NONE",label:"None"},{value:"₹",label:"₹ fixed"},{value:"%",label:"% rate"}]} compact onChange={v=>{if(v!==bill.interestKind)set({interestKind:v,interest:0});}}/>
+            </span>{saleInterestProblem(bill.interestKind,Number(bill.interest??0))?<small role="status" className="ag-advanced-error">{saleInterestProblem(bill.interestKind,Number(bill.interest??0))}</small>:<small>Interest charge: {money(interestAmt)}</small>}</label>
+            <label><ReceiptText size={14}/> Round off<button type="button" className="ag-muse-toggle" aria-pressed={bill.roundOffOn!==false} onClick={()=>set({roundOffOn:bill.roundOffOn===false})}>{bill.roundOffOn!==false?`On (${roundOff.toFixed(2)})`:"Off — exact paise"}</button></label>
+            <label><Printer size={14}/> Print copies<MuseSelect label="No. of copies" value={bill.copies||"Original"} options={[{value:"Original",label:"Original · 1 copy"},{value:"Duplicate",label:"Duplicate · 1 copy"},{value:"Original + Duplicate",label:"Original + Duplicate · 2 copies"},{value:"Triplicate",label:"Triplicate · 3 copies"}]} onChange={v=>set({copies:v})}/></label>
+          </div>
+          <div className="ag-muse-settings-actions">
+            <label className="ag-btn ag-btn-outline ag-advanced-attach"><ImagePlus size={17}/> {bill.imageName||"Attach image"}<input type="file" aria-label="Attach bill image" accept="image/*" hidden onChange={e=>{attachImage(e.target.files?.[0]);e.currentTarget.value="";}}/></label>
+            {bill.imageData&&<div className="ag-muse-attachment"><img src={bill.imageData} alt="Bill attachment"/><button type="button" className="ag-btn ag-btn-outline" onClick={removeBillAttachment}><X size={14}/> Remove</button></div>}
+            <span className="ag-grow"/>
+            <button type="button" className="ag-btn ag-btn-outline ag-advanced-copy" onClick={async()=>{try{await navigator.clipboard.writeText(shareText);notify("Draft summary copied");}catch{notify("Unable to copy the draft summary. Try again.");}}}><FileText size={16}/> Copy draft summary</button>
+            {farmerPhone?<a className="ag-btn ag-btn-outline ag-advanced-share" href={`https://wa.me/${farmerPhone.digits}?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noopener noreferrer"><Share2 size={16}/> WhatsApp draft</a>:<button type="button" className="ag-btn ag-btn-outline ag-advanced-share" disabled title="Enter a valid mobile number to share"><Share2 size={16}/> WhatsApp draft</button>}
+          </div>
+        </div>}
+      </section>}
       {!gInvoice&&draftLowStock.length>0&&<div className="ag-sale-low-stock" role="status"><b>Low stock after this bill</b><span>{draftLowStock.map(p=>`${p.name} — ${p.remaining} ${p.unit} left (reorder ${p.reorder})`).join(" · ")}</span></div>}
       {addFirmOpen&&<FirmSetupDialog existingNames={billingFirms.map(f=>f.label)} onClose={()=>setAddFirmOpen(false)} onSave={addBillingFirm}/>}
       {moreOpen&&<Modal title="Configure grid fields" onClose={()=>setMoreOpen(false)} footer={<><button type="button" className="ag-btn ag-btn-outline" onClick={()=>{changeGridFields(gInvoice?{}:standardSaleGridFields());notify("Standard grid fields restored");}}>Reset to standard fields</button><button type="button" className="ag-btn ag-btn-primary" onClick={()=>setMoreOpen(false)}>Done</button></>}><div className="ag-sale-field-settings"><div className="ag-sale-fields-head"><span><Layers size={19}/></span><div><b>Make your billing grid work for you</b><small>Choose fields to display. Preferences are saved for this firm.</small></div><strong>{gridFieldCount}/{gridFields.length} on</strong></div><div className="ag-sale-field-options">{gridFields.map(([key,label])=>{const checked=key==="batch"?showBatchColumn:Boolean(extra[key]);const required=key==="batch"&&items.some(item=>!text(item.batch).trim());return <label className={checked?"ag-on":""} key={key}><input type="checkbox" checked={checked} disabled={required} onChange={e=>changeGridField(key,e.target.checked)}/><b>{label}</b><small>{required?"Required":checked?"In grid":"Add"}</small></label>})}</div></div></Modal>}

@@ -167,3 +167,23 @@ export function saleBatchSafetyProblem(batches:Row[],draft:readonly {product:str
 export function saleGstinValid(value:unknown):boolean{
  return /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/i.test(String(value??"").trim());
 }
+
+/** Optional explicit interest is charged against the amount after bill discount. */
+export function saleInterestProblem(kind: string | undefined, value: number): string {
+  if (!kind || kind === "NONE") return "";
+  if (kind !== "%" && kind !== "₹") return "Choose a valid interest type.";
+  if (!Number.isFinite(value) || value < 0) return "Enter a non-negative interest amount.";
+  if (kind === "%" && value > 100) return "Interest percentage must be between 0% and 100%.";
+  return "";
+}
+export function saleInterestAmount(net: number, kind: string | undefined, value: number): number {
+  if (!kind || kind === "NONE" || saleInterestProblem(kind,value)) return 0;
+  return Math.round((kind === "%" ? Math.max(0,net)*value/100 : value)*100)/100;
+}
+/** An asynchronous attachment may only modify a draft that still exists. */
+export function patchSaleDraftAttachment<T extends {id:string;imageName?:string;imageData?:string}>(
+  current: T[], id: string, attachment: {imageName:string;imageData:string},
+): T[] | null {
+  if (!current.some(b=>b.id===id)) return null;
+  return current.map(b=>b.id===id?{...b,...attachment}:b);
+}
