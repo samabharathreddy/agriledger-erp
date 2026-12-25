@@ -47,3 +47,17 @@ test('split amounts preserve every paisa and payments are allocated once across 
  assert.deepEqual(allocateCategoryPayments([1350,360,1850],400,null,null,500).map(r=>r.previousBalance),[500,1450,1810]);
  assert.deepEqual(allocateCategoryPayments([10,20],50,40,10,0).map(r=>r.payments),[{cash:10,upi:0,credit:0},{cash:20,upi:0,credit:0}]);
 });
+
+test("farmer billing contact normalizes only valid mobile numbers and leaves missing numbers unavailable",async()=>{
+ const {billingWhatsAppNumber}=await import("../src/features/agri/sale-workflow.ts");
+ assert.deepEqual(billingWhatsAppNumber("98480 12345"),{digits:"919848012345",display:"+91 98480 12345"});
+ assert.equal(billingWhatsAppNumber("+91 98480 12345").digits,"919848012345");
+ assert.equal(billingWhatsAppNumber("09848012345").digits,"919848012345");
+ for(const n of ["",null,"123","1111111111","abc9848012345","+14155552671"])assert.equal(billingWhatsAppNumber(n),null);
+});
+test("farmer credit metrics use actual limit and due; missing settings are not displayed as zero",async()=>{
+ const {farmerCreditProfile}=await import("../src/features/agri/sale-workflow.ts");
+ assert.deepEqual(farmerCreditProfile({id:"c",creditLimit:100000,balance:17600,creditDays:120},600),{limit:100000,used:17600,available:82400,after:81800,days:120,percent:18});
+ const unknown=farmerCreditProfile(undefined);assert.equal(unknown.limit,null);assert.equal(unknown.available,null);assert.equal(unknown.days,null);
+ assert.equal(farmerCreditProfile({id:"c",creditLimit:1000,balance:1200}).available,0);
+});

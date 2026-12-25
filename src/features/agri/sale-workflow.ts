@@ -82,3 +82,24 @@ export function allocateCategoryPayments(totals:readonly number[], received:numb
   return result;
  });
 }
+
+/** Only a valid Indian mobile can be used for a one-click WhatsApp chat.
+ * A formatted number is not proof the contact is registered with WhatsApp. */
+export function billingWhatsAppNumber(value:unknown):{digits:string;display:string}|null{
+ const raw=String(value??'').trim();
+ if(!raw||!/^\+?[\d\s().-]+$/.test(raw))return null;
+ let digits=raw.replace(/\D/g,'');
+ if(/^91[6-9]\d{9}$/.test(digits))digits=digits.slice(2);
+ else if(/^0[6-9]\d{9}$/.test(digits))digits=digits.slice(1);
+ if(!/^[6-9]\d{9}$/.test(digits))return null;
+ return {digits:'91'+digits,display:`+91 ${digits.slice(0,5)} ${digits.slice(5)}`};
+}
+export function farmerCreditProfile(row:Row|undefined, currentDue=0){
+ const limit=Number(row?.creditLimit), balance=Number(row?.balance), days=Number(row?.creditDays);
+ const validLimit=Number.isFinite(limit)&&limit>0;
+ const knownBalance=row?.balance!==null&&row?.balance!==undefined&&String(row.balance).trim()!==''&&Number.isFinite(balance);
+ const used=knownBalance?Math.max(0,balance):null;
+ const available=validLimit&&used!==null?Math.max(0,Math.round((limit-used)*100)/100):null;
+ const after=available!==null?Math.max(0,Math.round((limit-(used??0)-Math.max(0,currentDue))*100)/100):null;
+ return {limit:validLimit?limit:null,used,available,after,days:Number.isFinite(days)&&days>0?days:null,percent:validLimit&&used!==null?Math.min(100,Math.round(100*used/limit)):null};
+}

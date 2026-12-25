@@ -460,3 +460,57 @@
 @media(max-width:850px){.ag-sb.ag-bl.ag-muse-sale .ag-sale-grid-toolbar .ag-sale-category-cards button.ag-sale-category-card{gap:4px!important;padding:4px 6px!important;min-height:30px!important;height:30px!important;}.ag-sb.ag-bl.ag-muse-sale .ag-bl-productsbar{flex-wrap:wrap;}}
 /* Remove the surrounding page's default gutters for Counter Sale only. */
 .ag-content .ag-page:has(> .ag-muse-sale){padding:0!important;margin:0!important;}
+
+/* Rich, compact season chooser: clear season icons, distinct automatic option,
+   sticky search and independent option scroll. */
+.ag-sale-season-pop.ag-muse-pop{padding:0!important;border-radius:17px!important;border-color:#cbded3!important;background:#fff!important;display:flex!important;flex-direction:column;overflow:hidden!important;box-shadow:0 14px 40px #183d3150!important;}
+.ag-sale-season-pop .ag-muse-pop-title{flex:none;padding:13px 14px!important;background:linear-gradient(120deg,#0c5145,#147047);font:850 12px/1.2 "Hanken Grotesk","Segoe UI",sans-serif!important;color:#fff!important;letter-spacing:.05em;}
+.ag-sale-season-pop .ag-muse-pop-search{flex:none;margin:9px 10px 7px!important;border:1px solid #c3dbca!important;box-shadow:none!important;background:#f8fbf8!important;min-height:36px;}
+.ag-sale-season-pop .ag-muse-pop-options{display:grid!important;gap:5px!important;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:0 9px 8px;}
+.ag-sale-season-pop .ag-muse-pop-options button{min-height:46px!important;padding:6px 7px!important;border-radius:11px!important;border:1px solid #e4ece5!important;background:#fbfdfb!important;color:#203c2f!important;gap:8px!important;}
+.ag-sale-season-pop .ag-muse-pop-options button.ag-on{background:#e8f6eb!important;border-color:#86c39d!important;box-shadow:inset 3px 0 #19874a;color:#17663c!important;}
+.ag-sale-season-pop .ag-muse-pop-options button.ag-active:not(.ag-on),.ag-sale-season-pop .ag-muse-pop-options button:hover{background:#f0f6f1!important;border-color:#b8dcca!important;}
+.ag-sale-season-pop .ag-muse-pop-options button>span.ag-sale-season-icon{display:grid!important;place-items:center;flex:0 0 33px!important;width:33px;height:33px;border-radius:9px;color:#3c71bb;background:#e0ecff;}
+.ag-sale-season-pop .ag-muse-pop-options button>span.ag-season-rabi{color:#238447;background:#e0f4df;}
+.ag-sale-season-pop .ag-muse-pop-options button>span.ag-season-kharif{color:#157c9e;background:#e0f3f8;}
+.ag-sale-season-pop .ag-muse-pop-options button>span.ag-season-summer{color:#ae6c18;background:#fff0cf;}
+.ag-sale-season-pop .ag-muse-pop-options button b{font:850 14px/1.15 "Hanken Grotesk",sans-serif!important;}
+.ag-sale-season-pop .ag-muse-pop-options button small{font:650 11px/1.25 "Hanken Grotesk",sans-serif!important;color:#587365;}
+.ag-sale-season-pop .ag-muse-pop-options button .ag-muse-option-check{width:20px;height:20px;flex-basis:20px;}
+.ag-sale-season-pop footer{flex:none;margin:0!important;padding:7px!important;background:#f2f8f2!important;color:#4b715e!important;}
+
+/* Farmer details: use the previously empty center for account/contact information
+   tied to the selected farmer and the current draft, not placeholder statistics. */
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-party{grid-template-rows:auto auto auto minmax(min-content,1fr) auto;gap:8px 10px;}
+.ag-sb.ag-bl.ag-muse-sale .ag-sale-farmer-insights{grid-column:1/-1;display:flex;flex-direction:column;justify-content:center;align-self:stretch;gap:6px;min-width:0;background:#f5faf6;border:1px solid #e0ede2;border-radius:12px;padding:8px;}
+.ag-sale-insights-head{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:0 1px;}
+.ag-sale-insights-head>span{display:flex;align-items:center;gap:5px;color:#285d41;font:850 13px/1.1 "Hanken Grotesk",sans-serif;}
+.ag-sale-insights-head>small{font:650 10.5px/1.15 "Hanken Grotesk",sans-serif;color:#637d6c;text-align:right;}
+.ag-sale-insight-cards{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr) minmax(0,.88fr);gap:6px;}
+.ag-sale-insight{--ic-ink:#18774a;--ic-bg:#dff3e4;position:relative;min-width:0;display:flex;align-items:flex-start;gap:6px;background:#fff;border:1px solid #deebe0;border-radius:10px;padding:8px;}
+.ag-sale-insight-credit{--ic-ink:#215fa4;--ic-bg:#e5effe;}
+.ag-sale-insight-terms{--ic-ink:#8c621b;--ic-bg:#fff0d0;}
+.ag-sale-insight-icon{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border-radius:8px;background:var(--ic-bg);color:var(--ic-ink);}
+.ag-sale-insight>div:not(.ag-sale-credit-meter){min-width:0;flex:1;display:grid;gap:3px;}
+.ag-sale-insight>div>small{color:#526e60;font:750 11px/1.15 "Hanken Grotesk",sans-serif;}
+.ag-sale-insight>div>b{color:#1f3d2c;font:900 14px/1.2 "Hanken Grotesk","Segoe UI",sans-serif;white-space:normal;overflow-wrap:anywhere;}
+.ag-sale-insight>div>span{display:flex;align-items:center;gap:4px;color:#658072;font:650 10px/1.2 "Hanken Grotesk",sans-serif;}
+.ag-sale-insight-contact>div>b{color:#166c40;font-size:13px;}
+.ag-sale-chat-btn{display:grid;place-items:center;width:23px;height:23px;border:1px solid #c3e7ce;border-radius:7px;flex:none;background:#e5f7e9;color:#14743a!important;text-decoration:none;}
+.ag-sale-chat-btn:hover{background:#187b46;color:#fff!important;}
+.ag-sale-insight-credit{flex-wrap:wrap;}
+.ag-sale-insight-credit>div:not(.ag-sale-credit-meter){flex:1 1 calc(100% - 37px);}
+.ag-sale-credit-meter{display:block;height:5px;width:100%;border-radius:8px;background:#e0ebf7;overflow:hidden;margin-top:0;}
+.ag-sale-credit-meter>span{display:block;height:100%;max-width:100%;background:linear-gradient(90deg,#5c9fe2,#2b72bc);border-radius:8px;}
+.ag-sale-credit-after{color:#386995;font:750 10px/1.2 "Hanken Grotesk",sans-serif;width:100%;}
+.ag-sale-usual-products{display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap;}
+.ag-sale-usual-products>span{display:flex;gap:4px;align-items:center;color:#2d6a48;font:800 11px/1.2 "Hanken Grotesk",sans-serif;}
+.ag-sale-usual-products button{display:inline-flex;gap:4px;align-items:center;max-width:160px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;border:1px solid #cfe4d1;background:#fff;color:#236740;border-radius:8px;padding:4px 6px;font:750 11px/1.2 "Hanken Grotesk",sans-serif;}
+.ag-sale-usual-products button:hover{background:#e1f2e3;border-color:#91d0a1;}
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-facts{align-self:end;margin-top:0!important;gap:5px!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-facts>div{padding:7px!important;min-height:42px!important;}
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-facts small{display:flex!important;align-items:center;gap:4px;color:#4e6c5c!important;font-size:10px!important;white-space:normal;}
+.ag-sb.ag-bl.ag-muse-sale .ag-muse-facts small svg{color:#438c60;flex:none;}
+.ag-sb.ag-bl.ag-muse-sale .ag-bl-sharemenu a[aria-disabled=true]{opacity:.45;pointer-events:none;}
+@media(max-width:1150px){.ag-sale-insight-cards{grid-template-columns:repeat(2,minmax(0,1fr));}.ag-sale-insight-terms{grid-column:1/-1;}}
+@media(max-width:600px){.ag-sb.ag-bl.ag-muse-sale .ag-bl-party{grid-template-rows:auto!important;}.ag-sale-insight-cards{grid-template-columns:1fr;}.ag-sale-insight-terms{grid-column:auto;}}
