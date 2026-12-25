@@ -1,0 +1,104 @@
+/* Invoice grid legibility and alignment, scoped to the Sales Invoices table. */
+.ag-sales-grid-card .ag-sales-grid {table-layout:fixed!important;border-collapse:separate!important;border-spacing:0!important;}
+.ag-sales-grid-card .ag-sales-grid thead th{
+ height:50px!important;padding:9px 8px!important;vertical-align:middle!important;
+ font-size:12px!important;font-weight:750!important;letter-spacing:.025em!important;
+ line-height:1.2!important;white-space:nowrap!important;
+}
+.ag-sales-grid-card .ag-sales-grid thead th:not(.ag-check-col):not(.ag-th-actions){padding-right:9px!important;}
+.ag-sales-grid-card .ag-sales-grid thead th .ag-sort-btn{font-size:inherit!important;line-height:1.2!important;gap:4px!important;min-width:0}
+.ag-sales-grid-card .ag-sales-grid tbody tr{height:auto!important;min-height:65px}
+.ag-sales-grid-card .ag-sales-grid tbody td{
+ height:65px!important;padding:8px 8px!important;vertical-align:middle!important;box-sizing:border-box!important;
+ font-size:13.5px!important;font-weight:550!important;line-height:1.3!important;text-align:left!important;
+ white-space:normal!important;word-break:normal!important;overflow-wrap:normal!important;
+}
+.ag-sales-grid-card .ag-sales-grid thead th.ag-r .ag-sort-btn{justify-content:flex-end!important}
+.ag-sales-grid-card .ag-sales-grid tbody td.ag-r{
+ text-align:right!important;white-space:nowrap!important;font-variant-numeric:tabular-nums;
+}
+.ag-sales-grid-card .ag-sales-grid td.ag-cell-amount b,.ag-sales-grid-card .ag-sales-grid td.ag-cell-balance .ag-num,
+.ag-sales-grid-card .ag-sales-grid td.ag-cell-paid .ag-num,.ag-sales-grid-card .ag-sales-grid td.ag-cell-gst .ag-num,
+.ag-sales-grid-card .ag-sales-grid td.ag-cell-amount .ag-amount-cancelled{font-size:13.5px!important;line-height:1.3!important;letter-spacing:-.18px;font-weight:750!important;white-space:nowrap!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-farmer-cell{display:flex!important;align-items:center!important;gap:7px!important;min-width:0!important;width:100%;}
+.ag-sales-grid-card .ag-sales-grid .ag-farmer-avatar{width:32px!important;height:32px!important;flex:0 0 32px!important;font-size:12px!important;line-height:1}
+.ag-sales-grid-card .ag-sales-grid .ag-farmer-cell .ag-two{flex:1 1 auto;min-width:0!important;gap:3px!important;align-items:flex-start!important}
+.ag-sales-grid-card .ag-sales-grid .ag-farmer-cell b{
+ font-size:13px!important;line-height:1.24!important;font-weight:700!important;white-space:normal!important;
+ word-break:normal!important;overflow-wrap:break-word!important;overflow:visible!important;text-overflow:clip!important;
+}
+.ag-sales-grid-card .ag-sales-grid .ag-farmer-cell small{
+ font-size:11.5px!important;font-weight:550!important;line-height:1.15!important;white-space:nowrap!important;
+ overflow:visible!important;text-overflow:clip!important;font-variant-numeric:tabular-nums;
+}
+.ag-sales-grid-card .ag-sales-grid .ag-village{
+ display:flex!important;align-items:center!important;gap:6px!important;width:100%;min-width:0!important;
+ font-size:13px!important;font-weight:650!important;line-height:1.24!important;white-space:normal!important;
+}
+.ag-sales-grid-card .ag-sales-grid .ag-village-pin{width:22px!important;height:22px!important;flex:0 0 22px!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-village-pin svg{width:14px!important;height:14px!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-village-name{
+ display:block!important;flex:1 1 auto;min-width:0!important;white-space:normal!important;
+ word-break:normal!important;overflow-wrap:normal!important;overflow:visible!important;
+}
+.ag-sales-grid-card .ag-sales-grid .ag-products-cell{
+ display:block!important;width:100%;font-size:13px!important;font-weight:550!important;line-height:1.35!important;
+ white-space:normal!important;word-break:normal!important;overflow-wrap:break-word!important;
+}
+.ag-sales-grid-card .ag-sales-grid td.ag-cell-date,.ag-sales-grid-card .ag-sales-grid td.ag-cell-phone{
+ font-size:13px!important;line-height:1.25!important;font-weight:550!important;white-space:nowrap!important;font-variant-numeric:tabular-nums;
+}
+.ag-sales-grid-card .ag-sales-grid .ag-masked-phone{display:inline-block!important;white-space:nowrap!important;font-size:12.5px!important;font-variant-numeric:tabular-nums}
+.ag-sales-grid-card .ag-sales-grid thead th.ag-th-payment .ag-sort-btn,.ag-sales-grid-card .ag-sales-grid thead th.ag-th-status .ag-sort-btn{
+ justify-content:center!important;
+}
+.ag-sales-grid-card .ag-sales-grid tbody td.ag-cell-payment,.ag-sales-grid-card .ag-sales-grid tbody td.ag-cell-status{
+ text-align:center!important;white-space:nowrap!important;padding-inline:4px!important;
+}
+.ag-sales-grid-card .ag-sales-grid .ag-pay-pill,.ag-sales-grid-card .ag-sales-grid .ag-status-pill{
+ min-width:0!important;max-width:100%!important;box-sizing:border-box!important;height:auto!important;min-height:27px!important;
+ padding:5px 8px!important;gap:4px!important;white-space:nowrap!important;font-size:12px!important;font-weight:700!important;
+ line-height:1.15!important;align-items:center!important;justify-content:center!important;
+}
+.ag-sales-grid-card .ag-sales-grid .ag-status-pill:not(.ag-status-cancelled)::before{width:6px!important;height:6px!important}
+.ag-sales-grid-card .ag-sales-grid .ag-status-pill.ag-cancelled-stamp{
+ min-height:27px!important;padding-inline:6px!important;font-size:12px!important;letter-spacing:0!important;
+ text-transform:none!important;transform:none!important;
+}
+.ag-sales-grid-card .ag-sales-grid .ag-pay-pill svg{width:15px!important;height:15px!important}
+.ag-sales-grid-card .ag-sales-grid .ag-pay-pill.ag-pay-upi{min-height:31px!important;padding:4px 8px!important}
+.ag-sales-grid-card .ag-sales-grid .ag-upi-official-logo{width:53px!important;height:auto!important}
+.ag-sales-grid-card .ag-sales-grid .ag-invoice-ref-cell{gap:4px!important}
+.ag-sales-grid-card .ag-sales-grid .ag-id{
+ font-size:13px!important;line-height:1.25!important;font-weight:750!important;overflow-wrap:break-word!important;word-break:normal!important;
+}
+.ag-sales-grid-card .ag-sales-grid .ag-invoice-cancelled em{
+ font-size:10.5px!important;line-height:1.1!important;letter-spacing:0!important;transform:none!important;
+ border-width:1px!important;padding:3px 5px!important;white-space:nowrap!important;
+}
+.ag-sales-grid-card .ag-sales-grid .ag-cancelled-balance{align-items:flex-end!important;gap:3px!important;font-size:13px!important;line-height:1.25!important}
+.ag-sales-grid-card .ag-sales-grid .ag-cancelled-balance small{font-size:11px!important;white-space:nowrap!important;font-weight:550!important}
+.ag-sales-grid-card .ag-sales-grid td.ag-cell-actions{
+ text-align:right!important;padding:6px 7px!important;vertical-align:middle!important;position:sticky!important;right:0!important;
+}
+.ag-sales-grid-card .ag-sales-grid thead th.ag-th-actions .ag-sort-btn{
+ justify-content:center!important;font-size:12px!important;gap:5px!important;
+}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions{
+ width:100%!important;min-width:0!important;max-width:100%!important;min-height:34px!important;
+ display:flex!important;justify-content:flex-end!important;align-items:center!important;gap:5px!important;flex-wrap:nowrap!important;
+}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions>button,
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions>.ag-wa-only,
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-collect-btn,
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-row-menu>button{
+ flex:0 0 34px!important;width:34px!important;min-width:34px!important;max-width:34px!important;height:34px!important;
+ border-radius:8px!important;padding:0!important;display:grid!important;place-items:center!important;box-sizing:border-box!important;
+}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-row-menu{flex:0 0 34px!important}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions>button:not(.ag-collect-btn) svg,
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-row-menu>button svg{width:18px!important;height:18px!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-wa-only svg{width:22px!important;height:22px!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-collect-btn svg{width:21px!important;height:21px!important;}
+.ag-sales-grid-card .ag-sales-grid .ag-check-col{padding-inline:3px!important;text-align:center!important}
+.ag-sales-grid-card .ag-sales-grid .ag-check-col input{width:15px!important;height:15px!important;vertical-align:middle}

@@ -67,12 +67,17 @@ const DEFAULT_INVOICE_COLUMNS: InvoiceColumn[] = ["invoice","farmer","village","
 // re-aligns existing columns — extra fields extend the table and the side
 // scrollbar moves across them.
 const INVOICE_COLUMN_WIDTHS: Record<InvoiceColumn, number> = {
-  invoice:122, products:150, farmer:148, village:108, phone:95, date:106, payment:104,
-  amount:94, paid:78, balance:86, status:84, saleType:80, items:64, gst:78, actions:190,
+  invoice:128, products:195, farmer:154, village:132, phone:116, date:106, payment:104,
+  amount:98, paid:98, balance:98, status:106, saleType:100, items:78, gst:98, actions:170,
 };
 const INVOICE_COLUMNS_KEY = "agriledger-sales-grid-columns";
 const INVOICE_WIDTHS_KEY = "agriledger-sales-grid-widths";
-const clampInvoiceWidth = (value:number) => Math.min(600, Math.max(64, Math.round(value)));
+// Protect the content's legibility, even when loading older saved custom widths.
+const INVOICE_MIN_WIDTHS: Record<InvoiceColumn, number> = {
+  invoice:118, products:160, farmer:142, village:128, phone:108, date:100, payment:98,
+  amount:90, paid:90, balance:92, status:100, saleType:90, items:72, gst:90, actions:170,
+};
+const clampInvoiceWidth = (key:InvoiceColumn,value:number) => Math.min(600, Math.max(INVOICE_MIN_WIDTHS[key], Math.round(value)));
 const initialsOf = (name:string) => name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase() || "?";
 const avatarTone = (name:string) => [...name].reduce((a,c)=>a+c.charCodeAt(0),0)%6;
 const maskedPhone = (phone:unknown) => { const d=text(phone).replace(/\D/g,""); return d.length>=6 ? `${d.slice(0,6)}xxxx` : text(phone); };
@@ -172,7 +177,7 @@ export function SalesInvoices(props: PageProps) {
       const widths: Partial<Record<InvoiceColumn,number>> = {};
       for (const col of INVOICE_COLUMNS) {
         const val = raw[col.key];
-        if (col.key !== "actions" && typeof val === "number" && Number.isFinite(val)) widths[col.key] = clampInvoiceWidth(val);
+        if (col.key !== "actions" && typeof val === "number" && Number.isFinite(val)) widths[col.key] = clampInvoiceWidth(col.key,val);
       }
       return widths;
     } catch { return {}; }
@@ -180,7 +185,7 @@ export function SalesInvoices(props: PageProps) {
   const resizeColumn = useRef<{ key: InvoiceColumn; x: number; width: number } | null>(null);
   const widthOfColumn = (key:InvoiceColumn) => key === "actions" ? INVOICE_COLUMN_WIDTHS.actions : columnWidths[key] ?? INVOICE_COLUMN_WIDTHS[key];
   const setInvoiceColumnWidth = (key:InvoiceColumn, value:number) => {
-    if (key !== "actions" && Number.isFinite(value)) setColumnWidths(prev => ({...prev,[key]:clampInvoiceWidth(value)}));
+    if (key !== "actions" && Number.isFinite(value)) setColumnWidths(prev => ({...prev,[key]:clampInvoiceWidth(key,value)}));
   };
   useEffect(() => { window.localStorage.setItem(INVOICE_WIDTHS_KEY, JSON.stringify(columnWidths)); }, [columnWidths]);
   const [gridSettings, setGridSettings] = useState(false);
@@ -517,7 +522,7 @@ export function SalesInvoices(props: PageProps) {
   const gridSettingsPanel = gridSettings && (
     <div className="ag-grid-settings ag-columns-panel" role="dialog" aria-label="Columns">
       <header><b>Columns</b><span><button onClick={()=>setColumns(INVOICE_COLUMNS.map(c=>c.key))}>Select all</button><button onClick={()=>{setColumns(DEFAULT_INVOICE_COLUMNS);setColumnWidths({});}}>Reset</button></span></header>
-      <p>Tick fields to show — extra fields scroll sideways under the frozen Actions column, alignment never squeezes. Drag a heading to reorder, its right edge to resize. Actions stays frozen at the right. Saved automatically.</p>
+      <p>Tick fields to show. Extra columns scroll horizontally without squeezing existing fields. Drag a heading to reorder or its right edge to resize. Actions stays frozen at the right. Minimum widths protect text readability. Saved automatically.</p>
       <div className="ag-grid-field-list">
         {INVOICE_COLUMNS.map(col=>(
           <label key={col.key}><input type="checkbox" checked={columns.includes(col.key)} onChange={()=>toggleColumn(col.key)}/> <span>{col.label}</span>
@@ -545,22 +550,22 @@ export function SalesInvoices(props: PageProps) {
       case "invoice": {
         const categories = invoiceCategories(row);
         return <div className="ag-invoice-ref-cell">
-          {row.status==="Cancelled" ? <span className="ag-id ag-invoice-cancelled"><s>{text(row.no)}</s><em>⦸ CANCELLED</em></span> : <span className="ag-id">{text(row.no)}</span>}
+          {row.status==="Cancelled" ? <span className="ag-id ag-invoice-cancelled"><s>{text(row.no)}</s><em>⦸ Cancelled</em></span> : <span className="ag-id">{text(row.no)}</span>}
           <span className="ag-invoice-categories" aria-label={categories.map(code=>categoryLabels[code]).join(", ")}>
             {categories.map(code => <span key={code} className={`ag-invoice-category ag-invoice-category-${code.toLowerCase()}`} title={categoryLabels[code]}>{code === "Unknown" ? "?" : code}</span>)}
           </span>
         </div>;
       }
-      case "products": return <span className="ag-products-cell">{itemsSummary(row)||"—"}</span>;
-      case "farmer": return <span className="ag-farmer-cell"><span className={`ag-farmer-avatar ag-av-${avatarTone(text(row.customer))}`}>{initialsOf(text(row.customer))}</span><span className="ag-two"><b>{text(row.customer)}</b><small>{maskedPhone(customer?.phone)}</small></span></span>;
-      case "village": return <span className="ag-village"><span className="ag-village-pin"><MapPin size={16} strokeWidth={2.6} fill="currentColor"/></span><span className="ag-village-name">{text(customer?.village)||"—"}</span></span>;
-      case "phone": return maskedPhone(customer?.phone)||"—";
+      case "products": return <span className="ag-products-cell" title={itemsSummary(row)||"—"}>{itemsSummary(row)||"—"}</span>;
+      case "farmer": return <span className="ag-farmer-cell"><span className={`ag-farmer-avatar ag-av-${avatarTone(text(row.customer))}`}>{initialsOf(text(row.customer))}</span><span className="ag-two"><b title={text(row.customer)}>{text(row.customer)}</b><small title={maskedPhone(customer?.phone)}>{maskedPhone(customer?.phone)}</small></span></span>;
+      case "village": return <span className="ag-village"><span className="ag-village-pin"><MapPin size={16} strokeWidth={2.6} fill="currentColor"/></span><span className="ag-village-name" title={text(customer?.village)||"—"}>{text(customer?.village)||"—"}</span></span>;
+      case "phone": return <span className="ag-masked-phone" title={maskedPhone(customer?.phone)||"—"}>{maskedPhone(customer?.phone)||"—"}</span>;
       case "date": return <span>{date(row.date)}</span>;
       case "payment": return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><img className="ag-upi-official-logo" src={officialUpiLogo} alt="UPI" /></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)==="Cash"?<CashIcon size={20}/>:text(row.payMode)==="Card"?<CreditCard size={16}/>:text(row.payMode)==="Bank transfer"?<BankIcon size={18}/>:text(row.payMode)==="Credit"?<HandCoins size={16}/>:null}{text(row.payMode)==="Bank transfer"?"Bank":text(row.payMode)||"—"}</span>;
       case "amount": return row.status==="Cancelled" ? <s className="ag-num ag-amount-cancelled">{money(totals.total)}</s> : <b className="ag-num">{money(totals.total)}</b>;
       case "paid": return <span className="ag-num">{money(row.paid)}</span>;
       case "balance": return row.status==="Cancelled" ? <span className="ag-two ag-cancelled-balance"><s>{money(totals.total - num(row.paid))}</s><small>not due</small></span> : <span className={`ag-num ${due>0?"ag-tone-bad":""}`}>{due>0?money(due):"₹0"}</span>;
-      case "status": return row.status==="Cancelled" ? <span className="ag-status-pill ag-status-cancelled ag-cancelled-stamp">⦸ CANCELLED</span> : <span className={`ag-status-pill ag-status-${text(row.status).toLowerCase()}`}>{text(row.status)}</span>;
+      case "status": return row.status==="Cancelled" ? <span className="ag-status-pill ag-status-cancelled ag-cancelled-stamp">⦸ Cancelled</span> : <span className={`ag-status-pill ag-status-${text(row.status).toLowerCase()}`}>{text(row.status)}</span>;
       case "saleType": return text(row.saleType)||"—";
       case "items": return `${linesOf(row).length} items`;
       case "gst": return <span className="ag-num">{money(totals.tax)}</span>;
@@ -577,7 +582,7 @@ export function SalesInvoices(props: PageProps) {
           {columns.map(k=>INVOICE_COLUMNS.find(c=>c.key===k)!).filter(Boolean).map(col=>(
             <th key={col.key} draggable={col.key!=="actions"} title={col.key==="actions"?"Actions frozen at the right":"Drag to reorder column · drag right edge to resize"} onDragStart={e=>{if(col.key==="actions"||resizeColumn.current){e.preventDefault();return;}setDragCol(col.key);e.dataTransfer.effectAllowed="move";}} onDragOver={e=>{if(dragCol&&col.key!=="actions")e.preventDefault();}} onDrop={e=>{e.preventDefault(); if(!dragCol||dragCol===col.key||col.key==="actions")return; setColumns(prev=>{const rest=prev.filter(c=>c!=="actions"&&c!==dragCol); const i=rest.indexOf(col.key); rest.splice(i,0,dragCol); return prev.includes("actions")?[...rest,"actions" as InvoiceColumn]:rest;}); setDragCol(null);}} onDragEnd={()=>setDragCol(null)} className={`${col.right?"ag-r ":""}ag-th-${col.key}${dragCol===col.key?" ag-th-dragging":""}`}><button className="ag-sort-btn" onClick={()=>setSort(prev=>({key:col.key,dir:prev.key===col.key?(prev.dir===1?-1:1):1}))}>
               {col.label}{sort.key===col.key?<i className="ag-sort-arrow" aria-hidden="true">{sort.dir===1?"▲":"▼"}</i>:null}</button>
-              {col.key!=="actions" && <span className="ag-invoice-resize-handle" role="separator" aria-label={`Resize ${col.label} column`} aria-orientation="vertical" aria-valuemin={64} aria-valuemax={600} aria-valuenow={widthOfColumn(col.key)} tabIndex={0} title="Drag to resize"
+              {col.key!=="actions" && <span className="ag-invoice-resize-handle" role="separator" aria-label={`Resize ${col.label} column`} aria-orientation="vertical" aria-valuemin={INVOICE_MIN_WIDTHS[col.key]} aria-valuemax={600} aria-valuenow={widthOfColumn(col.key)} tabIndex={0} title="Drag to resize"
                 draggable={false}
                 onDragStart={e=>{e.preventDefault();e.stopPropagation();}}
                 onClick={e=>e.stopPropagation()}
