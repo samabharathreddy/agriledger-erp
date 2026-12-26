@@ -1,13 +1,14 @@
+import { FarmerAllBillsDialog } from "./farmer-all-bills-dialog";
 import { billDueDate } from "./farmer-ledger-analytics";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import { ArrowLeft, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, Ellipsis, HandCoins, Landmark, MapPin, Pencil, Phone, Plus, Printer, Scale, Search, Settings2, Sprout, Tractor, Wallet, X } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, stampText, sum, text, todayIso, totalsOf, uid } from "./format";
-import { buildDoc, statementDoc, type PrintDoc } from "./print";
+import { buildDoc, statementDoc } from "./print";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
 import { Empty, Modal } from "./ui";
-import { collectionPlan, ledgerBill, printAccountAdjustment, ledgerChronologicalCompare, ledgerPostingTime, receiptReversalProblem } from "./farmer-ledger-model";
+import { collectionPlan, ledgerBill, ledgerChronologicalCompare, ledgerPostingTime, receiptReversalProblem } from "./farmer-ledger-model";
 import { MuseDatePicker, MuseSelect } from "./muse-controls";
 import { returnLedgerCredit, roundMoney } from "./return-plan";
 
@@ -73,11 +74,6 @@ const COLUMNS: { key: ColKey; label: string; width: number; right?: boolean }[] 
 ];
 const DEFAULT_COLS: ColKey[] = ["date", "entry", "category", "item", "qty", "rate", "credit", "debit", "balance", "status"];
 const COLS_KEY = "agriledger-inside-ledger-columns";
-const PRINT_KEY = "agriledger-print-all-bills-options";
-
-interface PrintOpts { season: string; scope: string; showCancelled:boolean; itemWise: boolean; payments: boolean; interestOn: boolean; rate: string; customRate: string; method: string; months: string; tillDate: string; perBag: string }
-const defaultPrintOpts = (): PrintOpts => ({ season: presentSeason(), scope: "all", showCancelled:false, itemWise: true, payments: true, interestOn: false, rate: "2", customRate: "", method: "months", months: "3", tillDate: addDays(todayIso(), 90), perBag: "20" });
-
 export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () => void; onEdit: () => void }) {
   const { api, go, ui, notify, customer, onBack, onEdit } = props;
   const store = api.store;
@@ -479,8 +475,8 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
           onClose={() => setCollectOpen(false)} />
       )}
       {printOpen && (
-        <PrintAllBillsModal {...props} customer={customer} allocs={allocs} cancelled={cancelled} receipts={receipts}
-          receiptSplit={receiptSplit} opening={opening} cashLent={sum(lent, (r) => num(r.amount))} balance={balance} onClose={() => setPrintOpen(false)} />
+        <FarmerAllBillsDialog {...props} customer={customer} bills={[...allocs.map(a=>a.bill),...cancelled]} receipts={receipts}
+          onClose={() => setPrintOpen(false)} />
       )}
       <p className="ag-il-foot-note"><MapPin size={12} /> {text(customer.village) || "—"} · Last updated {date(today)} · Sample data on the public URL is browser-local and not synced.</p>
     </section>
@@ -529,126 +525,3 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
 }
 function ledgerBillTotalsForCollect(bills:Row[]){return bills.reduce((a,r)=>{const t=ledgerBill(r);return {billed:a.billed+t.billed,settled:a.settled+t.settled};},{billed:0,settled:0});}
 
-function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAlloc[]; cancelled:Row[]; receipts: Row[]; receiptSplit: Map<string, { no: string; amount: number }[]>; opening: number; cashLent: number; balance: number; onClose: () => void }) {
-  const { ui, customer, allocs, cancelled, receipts, receiptSplit, opening, cashLent, balance, onClose } = props;
-  const [opts, setOpts] = useState<PrintOpts>(() => {
-    try { const saved = JSON.parse(window.localStorage.getItem(PRINT_KEY) ?? "null") as PrintOpts | null; return saved ? { ...defaultPrintOpts(), ...saved, interestOn:false } : defaultPrintOpts(); } catch { return defaultPrintOpts(); }
-  });
-  const set = (patch: Partial<PrintOpts>) => setOpts((o) => { const next = { ...o, ...patch }; try { window.localStorage.setItem(PRINT_KEY, JSON.stringify(next)); } catch { /* ignore */ } return next; });
-  const rate = opts.rate === "custom" ? num(opts.customRate) : num(opts.rate);
-  const months = Math.max(0, num(opts.months));
-  const interestOf = (a: BillAlloc): number => {
-    if (!opts.interestOn || a.pending <= 0) return 0;
-    if (opts.method === "bag") return Math.round(a.pendingBags * Math.max(0,num(opts.perBag)) * months);
-    if (opts.method === "date") {
-      const days = a.dueDate?Math.max(0, daysUntil(opts.tillDate, a.dueDate)):0;
-      return Math.round(a.pending * (Math.max(0,rate) / 100) * (days / 30));
-    }
-    return Math.round(a.pending * (Math.max(0,rate) / 100) * months);
-  };
-  const bills = allocs.filter((a) => opts.season === "All seasons" || seasonOf(text(a.bill.date)) === opts.season)
-    .filter((a) => opts.scope === "all" || (opts.scope === "pending" ? a.pending > 0 : a.pending <= 0));
-  const totalBilled = sum(bills as unknown as Row[], (r) => num((r as unknown as BillAlloc).total));
-  const totalPaid = sum(bills as unknown as Row[], (r) => num((r as unknown as BillAlloc).allocated));
-  const totalPending = sum(bills as unknown as Row[], (r) => num((r as unknown as BillAlloc).pending));
-  const scopedBillNos=new Set(bills.map(a=>text(a.bill.no)));
-  const printReceipts=receipts.filter(r=>opts.season==="All seasons"&&opts.scope==="all" || (receiptSplit.get(r.id)??[]).some(p=>scopedBillNos.has(p.no)));
-  const totalInterest = bills.reduce((s, a) => s + interestOf(a), 0);
-  const accountAdjustment=printAccountAdjustment(balance,allocs.reduce((v,a)=>v+a.pending,0),opts.season==="All seasons",opts.scope);
-  const openingDue=accountAdjustment;
-  const cashDue=0;
-  const payable=Math.max(0,roundMoney(totalPending+accountAdjustment+totalInterest));
-  const itemRows = bills.reduce((s, a) => s + (opts.itemWise ? linesOf(a.bill).length : 0) + 1, 0) + (opts.payments ? printReceipts.length + 1 : 0);
-  const pages = Math.max(1, Math.ceil(itemRows / 34));
-
-  const print = () => {
-    const rows: string[][] = [];
-    if (openingDue !== 0) rows.push(["", "Net non-bill account balance / credit", "", "", money(openingDue), "", money(openingDue)]);
-    if (cashDue > 0) rows.push(["", "Cash lent (in ledger balance, not in bills)", "", "", money(cashDue), "", money(cashDue)]);
-    bills.forEach((a) => {
-      const status = a.pending <= 0 ? "PAID" : a.allocated > 0 ? "PART PAID" : "PENDING";
-      rows.push([date(a.bill.date), `Bill ${text(a.bill.no)} — ${status}`, "", "", money(a.total), money(a.allocated), money(a.pending)]);
-      if (opts.itemWise) linesOf(a.bill).forEach((l, i) => rows.push(["", `  ${i + 1}. ${l.product}${l.batch ? ` (${l.batch})` : ""}`, `${num(l.qty)}${l.unit ? ` ${l.unit}` : " bags"}`, money(Math.round(num(l.rate) * (1 + num(l.gst) / 100))), money(Math.round(lineTaxable(l) + lineTax(l))), "", ""]));
-      if (interestOf(a) > 0) rows.push(["", `  Interest on pending ${money(a.pending)}${opts.method === "bag" ? ` · ${a.pendingBags} pending bags × ${money(num(opts.perBag))} × ${months} months` : ` · ₹${rate} per ₹100/month${opts.method === "date" ? ` till ${date(opts.tillDate)}` : ` × ${months} months`}`}`, "", "", "", "", money(interestOf(a))]);
-    });
-    if(opts.showCancelled&&opts.scope==="all")cancelled.filter(r=>opts.season==="All seasons"||seasonOf(text(r.date))===opts.season).forEach(r=>rows.push([date(r.date),`CANCELLED · ${text(r.no)} (not counted)`,"","","","",""]));
-    if (opts.payments) {
-      rows.push(["", "Payments received (recorded allocations)", "", "", "", "", ""]);
-      printReceipts.slice().sort((x, y) => text(x.date).localeCompare(text(y.date))).forEach((r) => {
-        const split = (receiptSplit.get(r.id) ?? []).map((s) => `${s.no} ${money(s.amount)}`).join(", ");
-        rows.push([date(r.date), `Receipt ${text(r.no)} · ${text(r.mode)}${split ? ` → ${split}` : ""}`, "", "", "", money(r.amount), ""]);
-      });
-    }
-    const doc: PrintDoc = {
-      title: "All bills — farmer ledger",
-      date: todayIso(),
-      partyLabel: "Farmer",
-      partyName: text(customer.name),
-      partyLines: [[customer.village, customer.mandal, customer.district].map(text).filter(Boolean).join(", "), customer.phone ? `Phone ${text(customer.phone)}` : ""].filter(Boolean),
-      meta: [["Season", opts.season === "All seasons" ? "All seasons" : opts.season.replace("-", "–")], ["Bills", `${bills.length} (${opts.scope})`], ["Interest", opts.interestOn ? (opts.method === "bag" ? `${money(num(opts.perBag))} per pending bag/month × ${months} months` : `₹${rate} per ₹100 per month${opts.method === "date" ? ` till ${date(opts.tillDate)}` : ` × ${months} months till next crop`}`) : "No interest"]],
-      table: {
-        head: ["Date", "Bill / Item", "Qty / Bags", "Rate", "Amount", "Paid", "Pending"],
-        rows, right: [2, 3, 4, 5, 6],
-        foot: ["", "Total", "", "", money(totalBilled), money(totalPaid), money(totalPending)],
-      },
-      total: payable,
-      note: `Summary: Net non-bill account balance/credit ${money(openingDue)} + Net billed ${money(totalBilled)} − Settled ${money(totalPaid)} = Pending ${money(totalPending + openingDue + cashDue)} + Interest ${money(totalInterest)} = Total to pay ${money(payable)}. Ledger balance ${money(balance)}. ${inWords(payable)}.`,
-      receiver: "Farmer signature",
-    };
-    ui.print(doc);
-    onClose();
-  };
-
-  const seasons = [...new Set([presentSeason(), ...allocs.map((a) => seasonOf(text(a.bill.date)))])].sort().reverse();
-  return (
-    <Modal title={`Print all bills — ${text(customer.name)}`} onClose={onClose}>
-      <div className="ag-il-form ag-il-printform">
-        <div className="ag-il-formgrid">
-          <label><span>Season</span><select value={opts.season} onChange={(e) => set({ season: e.target.value })}>
-            {seasons.map((s) => <option key={s} value={s}>{s.replace("-", "–")}{s === presentSeason() ? " (present)" : ""}</option>)}
-            <option value="All seasons">All Seasons</option></select></label>
-          <label><span>Bills</span><select value={opts.scope} onChange={(e) => set({ scope: e.target.value })}>
-            <option value="all">All bills</option><option value="pending">Only pending</option><option value="paid">Only paid</option></select></label>
-          <label className="ag-il-checkline"><input type="checkbox" checked={opts.itemWise} onChange={(e) => set({ itemWise: e.target.checked })} /> Item-wise lines</label>
-          <label className="ag-il-checkline"><input type="checkbox" checked={opts.payments} onChange={(e) => set({ payments: e.target.checked })} /> Payments list</label>
-          <label className="ag-il-checkline"><input type="checkbox" checked={opts.showCancelled} onChange={e=>set({showCancelled:e.target.checked})}/> Show cancelled (not counted)</label>
-        </div>
-        <fieldset className="ag-il-interest">
-          <legend>Interest on pending amount / bags</legend>
-          <label className="ag-il-checkline"><input type="checkbox" checked={opts.interestOn} onChange={(e) => set({ interestOn: e.target.checked })} /> Add interest</label>
-          {opts.interestOn && (<>
-            <div className="ag-il-formgrid">
-              <label><span>Rate (₹ per ₹100 / month)</span><select value={opts.rate} onChange={(e) => set({ rate: e.target.value })}>
-                {["1", "1.5", "2", "2.5", "3"].map((r) => <option key={r} value={r}>₹{r}{r === "2" ? " (default)" : ""}</option>)}
-                <option value="custom">Custom</option></select></label>
-              {opts.rate === "custom" && <label><span>Custom rate</span><input inputMode="decimal" value={opts.customRate} onChange={(e) => set({ customRate: e.target.value.replace(/[^0-9.]/g, "") })} /></label>}
-              <label><span>Method</span><select value={opts.method} onChange={(e) => set({ method: e.target.value })}>
-                <option value="months">Pending × months till next crop</option>
-                <option value="date">Bill / due date to picked date</option>
-                <option value="bag">Per pending bag per month</option></select></label>
-              {opts.method !== "date" && <label><span>Months</span><select value={opts.months} onChange={(e) => set({ months: e.target.value })}>
-                {["1", "2", "3", "4", "5", "6", "9", "12"].map((m) => <option key={m} value={m}>{m} months</option>)}</select></label>}
-              {opts.method === "date" && <label><span>Calculate till</span><input type="date" value={opts.tillDate} onChange={(e) => set({ tillDate: e.target.value })} /></label>}
-              {opts.method === "bag" && <label><span>₹ per pending bag / month</span><input inputMode="numeric" value={opts.perBag} onChange={(e) => set({ perBag: e.target.value.replace(/[^0-9.]/g, "") })} /></label>}
-            </div>
-          </>)}
-        </fieldset>
-        <div className="ag-il-preview">
-          <b>{bills.length} bills · about {pages} A4 page{pages > 1 ? "s" : ""}</b>
-          <ul>
-            <li><span>Total billed ({opts.season}, bills only)</span><b>{money(totalBilled)}</b></li>
-            <li><span>Bill settled</span><b>− {money(totalPaid)}</b></li>
-            <li><span>Net non-bill balance / credit</span><b>{money(openingDue)}</b></li>{cashDue > 0 && <li><span>Cash lent (not in bills)</span><b>+ {money(cashDue)}</b></li>}<li><span>Pending (carries to next crop)</span><b>{money(totalPending + openingDue + cashDue)}</b></li><li><span>Ledger balance</span><b>{money(balance)}</b></li>
-            <li><span>Interest</span><b>+ {money(totalInterest)}</b></li>
-            <li><span>Total to pay</span><b>{money(payable)}</b></li>
-          </ul>
-          <small>Print shows {opts.season} net bills. Non-bill account balance is included only for All seasons. {moneyShort(payable)} · {inWords(payable)}</small>
-        </div>
-        <footer className="ag-il-formfoot">
-          <button type="button" className="ag-btn ag-btn-cancel" onClick={onClose}><X size={15} /> Cancel</button>
-          <button type="button" className="ag-btn ag-il-newentry" onClick={print}><Printer size={15} /> Print</button>
-        </footer>
-      </div>
-    </Modal>
-  );
-}

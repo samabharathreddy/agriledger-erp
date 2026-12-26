@@ -1,3 +1,5 @@
+import { FarmerAllBillsSheet } from "./farmer-all-bills-sheet";
+import type { FarmerBillsPrintModel } from "./farmer-all-bills-print";
 import { returnLedgerCredit } from "./return-plan";
 import { invoiceCashReceived, invoiceAccountAfter, ledgerChronologicalCompare } from "./farmer-ledger-model";
 import { Printer, X } from "lucide-react";
@@ -19,6 +21,8 @@ export { PRINT_DESIGNS } from "./invoice-designs";
 export interface PrintDoc {
   title: string;
   sourceInvoice?: Row;
+  /** Read-only ledger bill pack, displayed and printed from the same projection. */
+  farmerBills?: FarmerBillsPrintModel;
   documentKind?: "challan" | "g-invoice" | "credit-note";
   number?: string;
   date?: string;
@@ -335,7 +339,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
   const show = (key:string,opt?:boolean)=>opt===undefined?cfg[key]!==false:opt;
   const cancelled = /cancelled/i.test(doc.title);
   const payable = cancelled ? 0 : doc.outstanding ?? (doc.total !== undefined && doc.paid !== undefined ? Math.max(0, doc.total - doc.paid) : doc.total);
-  const qrSrc = cancelled || doc.documentKind ? "" : options?.demoBank?DEMO_QR_DATA:text(shop?.bankQr) || autoQrUrl(shop, payable, doc.number);
+  const qrSrc = cancelled || doc.documentKind || doc.farmerBills?.historical || (doc.farmerBills&&!(Number(payable)>0)) ? "" : options?.demoBank?DEMO_QR_DATA:text(shop?.bankQr) || autoQrUrl(shop, payable, doc.number);
   const bankLines = doc.documentKind ? [] : [
     shop?.bankName ? `Bank: ${text(shop.bankName)}${shop?.bankBranch ? `, ${text(shop.bankBranch)}` : ""}` : "",
     shop?.accountName ? `Account name: ${text(shop.accountName)}` : "",
@@ -366,7 +370,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
   const partyMeta=(doc.meta??[]).filter(([key,val])=>val&&val!=="—"&&(!taxHeader||(!invoiceMetaKeys.has(key)&&key!=="Copy")));
 
   return (
-    <article data-logo-size={options?.logoSize||"72"} data-thermal-width={text(cfg.printThermalWidth)||"3 inch"} className={`ag-sheet ag-sheet-${size.split(" ")[0].toLowerCase()}${doc.table&&doc.table.head.length>9&&size.startsWith("A4")?" ag-sheet-landscape":""} ag-sheet-design-${designNo}${/cancelled/i.test(doc.title) ? " ag-sheet-cancelled" : ""}`}>
+    <article data-logo-size={options?.logoSize||"72"} data-thermal-width={text(cfg.printThermalWidth)||"3 inch"} className={`ag-sheet ag-sheet-${size.split(" ")[0].toLowerCase()}${doc.farmerBills?" ag-sheet-farmer-bills":""}${doc.table&&doc.table.head.length>9&&size.startsWith("A4")?" ag-sheet-landscape":""} ag-sheet-design-${designNo}${/cancelled/i.test(doc.title) ? " ag-sheet-cancelled" : ""}`}>
       {/cancelled/i.test(doc.title) && <div className="ag-sheet-cancelled-stamp" aria-hidden="true">CANCELLED</div>}
       <header className={`ag-sheet-head${taxHeader?" ag-tax-invoice-head":""}`}>
         {taxHeader&&<div className="ag-invoice-title-band"><strong>{doc.title}</strong><span>{copyLabel}</span></div>}
@@ -566,6 +570,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
         </section>
       )}
 
+      {doc.farmerBills&&<FarmerAllBillsSheet report={doc.farmerBills}/>}
       {doc.table && (
         <table className="ag-sheet-table">
           <thead>
@@ -635,7 +640,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
           </span>
         </footer>
       )}
-      {!doc.documentKind&&options?.demoBank&&<p className="ag-demo-bank-warning">{DEMO_PAYMENT_LABEL}</p>}<footer className="ag-sheet-pagefoot"><span>{text(shop?.shopName) || "Shop"} · {doc.title}</span><span className="ag-sheet-pageno">Page 1</span></footer>
+      {!doc.documentKind&&options?.demoBank&&<p className="ag-demo-bank-warning">{DEMO_PAYMENT_LABEL}</p>}<footer className="ag-sheet-pagefoot"><span>{text(shop?.shopName) || "Shop"} · {doc.title}</span>{!doc.farmerBills&&<span className="ag-sheet-pageno">Page 1</span>}</footer>
     </article>
   );
 }

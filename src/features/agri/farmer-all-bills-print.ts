@@ -1,0 +1,144 @@
+import type { Line, Row } from "./types";
+import { date, daysUntil, lineTax, lineTaxable, linesOf, money, num, seasonOf, text } from "./format";
+import { ledgerBill, ledgerBillTotals, printAccountAdjustment } from "./farmer-ledger-model";
+import { billDueDate, isValidLedgerDate } from "./farmer-ledger-analytics";
+import { roundMoney } from "./return-plan";
+
+export type AllBillsOptions={
+  season:string;scope:"all"|"pending"|"paid";showCancelled:boolean;itemWise:boolean;payments:boolean;
+  interestOn:boolean;method:"months"|"date"|"bag";rate:string;customRate:string;months:string;
+  customMonths:string;tillDate:string;dateBasis:"bill"|"due";perBag:string;
+};
+export const defaultAllBillsOptions=(today:string):AllBillsOptions=>({
+  season:seasonOf(today),scope:"all",showCancelled:false,itemWise:true,payments:true,interestOn:false,
+  method:"months",rate:"2",customRate:"",months:"3",customMonths:"",tillDate:today,dateBasis:"due",perBag:"20",
+});
+export type PrintBillAllocation={bill:Row;total:number;allocated:number;pending:number;dueDate:string};
+type PaymentAllocation={label:string;amount:number;invoiceId?:string;no?:string};
+export type FarmerBillPrintBlock={bill:Row;netBilled:number;settled:number;pending:number;interest:number;status:"Paid"|"Partial"|"Pending"|"Cancelled";dueDate:string|null;knownBags:number|null;lines:Line[];};
+export type FarmerPaymentPrintRow={receipt:Row;allocation:PaymentAllocation[];scopedAmount:number|null;received:number};
+export type FarmerBillsPrintModel={
+  options:AllBillsOptions;blocks:FarmerBillPrintBlock[];payments:FarmerPaymentPrintRow[];
+  totalBilled:number;settled:number;pending:number;accountAdjustment:number;amountDue:number;interest:number;payable:number;
+  paidCount:number;partialCount:number;pendingCount:number;cancelledCount:number;billCount:number;itemCount:number;
+  pendingBags:number|null;unlinkedPayments:number;excludedCancelled:number;explanation:string;problem:string;historical:boolean;
+  pageEstimate:number;reportDate:string;scopeLabel:string;
+}
+const isCancelled=(row:Row)=>["cancelled","canceled","void","reversed"].includes(text(row.status).trim().toLowerCase());
+const validNumeric=(raw:string)=>raw.trim()!==""&&Number.isFinite(Number(raw))&&Number(raw)>=0;
+const asPositive=(raw:string)=>validNumeric(raw)&&Number(raw)>0?Number(raw):null;
+const isBag=(unit:unknown)=>/^bags?$/i.test(text(unit).trim());
+
+/** Only count saved bag quantities; no estimated pro-rata "bags" from money settled. */
+export function exactPendingBags(bill:Row):number|null{
+  const a=ledgerBill(bill);
+  if(a.due<=0)return 0;
+  if(a.settled>0||a.returned>0)return null; // money/bill-level allocation is not quantity-level allocation
+  const lines=linesOf(bill);
+  if(!lines.length||lines.some(l=>!text(l.unit).trim()||!Number.isFinite(Number(l.qty))||num(l.qty)<=0))return null;
+  return roundMoney(lines.filter(l=>isBag(l.unit)).reduce((n,l)=>n+num(l.qty),0));
+}
+
+export function interestPreview(block:FarmerBillPrintBlock,opt:AllBillsOptions,farmer:Row):{interest:number;problem:string}{
+  if(!opt.interestOn||block.pending<=0||block.status==="Cancelled")return {interest:0,problem:""};
+  const months=asPositive(opt.months==="custom"?opt.customMonths:opt.months);
+  if(opt.method==="bag"){
+    const rate=asPositive(opt.perBag);
+    if(rate===null||months===null)return {interest:0,problem:"Enter a valid positive bag rate and duration."};
+    if(block.knownBags===null)return {interest:0,problem:`Bill ${text(block.bill.no)||block.bill.id} has no verified pending bag quantity. Choose an amount-based method.`};
+    return {interest:roundMoney(block.knownBags*rate*months),problem:""};
+  }
+  const rate=asPositive(opt.rate==="custom"?opt.customRate:opt.rate);
+  if(rate===null)return {interest:0,problem:"Enter a valid positive interest rate."};
+  if(opt.method==="date"){
+    if(!isValidLedgerDate(opt.tillDate))return {interest:0,problem:"Choose a valid calculation date."};
+    const start=opt.dateBasis==="bill"?(isValidLedgerDate(block.bill.date)?block.bill.date:null):billDueDate(farmer,block.bill);
+    if(!start)return {interest:0,problem:`Bill ${text(block.bill.no)||block.bill.id} has no verified ${opt.dateBasis} date. Choose another method.`};
+    const days=Math.max(0,daysUntil(opt.tillDate,start));
+    return {interest:roundMoney(block.pending*(rate/100)*(days/30)),problem:""};
+  }
+  if(months===null)return {interest:0,problem:"Enter a valid positive duration in months."};
+  return {interest:roundMoney(block.pending*(rate/100)*months),problem:""};
+}
+
+function recordedPaymentAllocations(receipt:Row,allBills:Row[]):PaymentAllocation[]{
+  const numbers=new Map<string,Row[]>();
+  for(const bill of allBills){const no=text(bill.no);if(no)numbers.set(no,[...(numbers.get(no)??[]),bill]);}
+  const byNo=(no:string)=>numbers.get(no)?.length===1?numbers.get(no)?.[0].id:undefined;
+  if(Array.isArray(receipt.postedAllocations)){
+    const posted=(receipt.postedAllocations as Record<string,unknown>[]).filter(p=>Number.isFinite(Number(p.amount))&&num(p.amount)>0);
+    const allocations:PaymentAllocation[]=posted.map(p=>({label:text(p.no)||"Posted invoice",amount:roundMoney(num(p.amount)),invoiceId:text(p.invoiceId)||undefined,no:text(p.no)||undefined}));
+    // The actual non-bill allocation remains explicit, but never match it as a bill.
+    if(Array.isArray(receipt.ledgerAllocation)){
+      for(const p of receipt.ledgerAllocation as Record<string,unknown>[]){
+        const no=text(p.no);
+        if(!numbers.has(no)&&/opening|other due|advance/i.test(no)&&num(p.amount)>0)allocations.push({label:no,amount:roundMoney(num(p.amount))});
+      }
+    }
+    return allocations;
+  }
+  if(Array.isArray(receipt.ledgerAllocation)){
+    return (receipt.ledgerAllocation as Record<string,unknown>[]).filter(p=>num(p.amount)>0).map(p=>{
+      const no=text(p.no);return {label:no||"Unspecified recorded allocation",no,invoiceId:byNo(no),amount:roundMoney(num(p.amount))};
+    });
+  }
+  // An against-invoice reference alone is not an allocation snapshot. A receipt may include excess on-account.
+  // Show the receipt and its reference in the whole account report, not a guessed scoped amount.
+  return [];
+}
+export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:Row[],opts:AllBillsOptions,today:string):FarmerBillsPrintModel{
+  const matchesSeason=(r:Row)=>opts.season==="All seasons"||(isValidLedgerDate(r.date)&&seasonOf(r.date)===opts.season);
+  const active=allBills.filter(b=>!isCancelled(b));
+  const seasonCancelled=allBills.filter(b=>isCancelled(b)&&matchesSeason(b));
+  const filtered=active.filter(matchesSeason).filter(b=>opts.scope==="all"||(opts.scope==="pending"?ledgerBill(b).due>0:ledgerBill(b).due<=0));
+  const ordered=filtered.slice().sort((a,b)=>text(a.date).localeCompare(text(b.date))||text(a.no).localeCompare(text(b.no))||a.id.localeCompare(b.id));
+  let problem="";
+  const blocks:FarmerBillPrintBlock[]=ordered.map(b=>{
+    const a=ledgerBill(b);
+    const block:FarmerBillPrintBlock={bill:b,netBilled:a.billed,settled:a.settled,pending:a.due,interest:0,status:a.due<=0?"Paid":a.settled>0?"Partial":"Pending",dueDate:billDueDate(customer,b),knownBags:exactPendingBags(b),lines:linesOf(b)};
+    const result=interestPreview(block,opts,customer);
+    if(result.problem&&!problem)problem=result.problem;
+    block.interest=result.interest;
+    return block;
+  });
+  if(opts.showCancelled&&opts.scope==="all")for(const b of seasonCancelled)blocks.push({bill:b,netBilled:0,settled:0,pending:0,interest:0,status:"Cancelled",dueDate:null,knownBags:0,lines:[]});
+  const totals=ledgerBillTotals(filtered),interest=roundMoney(blocks.reduce((n,b)=>n+b.interest,0));
+  const pending=totals.due;
+  const accountAdjustment=printAccountAdjustment(num(customer.balance),ledgerBillTotals(active).due,opts.season==="All seasons",opts.scope);
+  const amountDue=roundMoney(pending+accountAdjustment);
+  const payable=Math.max(0,roundMoney(amountDue+interest));
+  const ids=new Set(ordered.map(b=>b.id));
+  const whole=opts.season==="All seasons"&&opts.scope==="all";
+  let unlinkedPayments=0;
+  const paymentRows:FarmerPaymentPrintRow[]=opts.payments?receipts.filter(r=>!isCancelled(r)&&num(r.amount)>0).flatMap(r=>{
+    const alloc=recordedPaymentAllocations(r,active);
+    const selected=alloc.filter(a=>!!a.invoiceId&&ids.has(a.invoiceId));
+    const actual=roundMoney(num(r.amount));
+    const recordedTotal=roundMoney(alloc.reduce((s,a)=>s+a.amount,0));
+    // A malformed legacy snapshot is displayed as unallocated, not as extra payments.
+    const valid=recordedTotal<=actual+0.005;
+    if(!valid||!alloc.length||alloc.some(a=>a.no&&!a.invoiceId))unlinkedPayments++;
+    if(whole)return [{receipt:r,allocation:valid?alloc:[],scopedAmount:actual,received:actual}];
+    if(!valid||!selected.length){
+      // Legacy receipt references can be listed in the filtered report when
+      // they identify a single selected bill. Do not assume the referenced
+      // bill received the entire amount; the scoped allocation is unknown.
+      const ref=text(r.againstInvoice);
+      const candidates=ref?active.filter(b=>text(b.no)===ref):[];
+      return candidates.length===1&&ids.has(candidates[0].id)?[{receipt:r,allocation:[],scopedAmount:null,received:actual}]:[];
+    }
+    const scoped=roundMoney(selected.reduce((s,a)=>s+a.amount,0));
+    return [{receipt:r,allocation:selected,scopedAmount:scoped,received:actual}];
+  }).sort((a,b)=>text(a.receipt.date).localeCompare(text(b.receipt.date))||text(a.receipt.no).localeCompare(text(b.receipt.no))):[];
+  const paidCount=blocks.filter(b=>b.status==="Paid").length,partialCount=blocks.filter(b=>b.status==="Partial").length,pendingCount=blocks.filter(b=>b.status==="Pending").length,cancelledCount=blocks.filter(b=>b.status==="Cancelled").length;
+  const pendingBags=blocks.some(b=>b.pending>0&&b.knownBags===null)?null:roundMoney(blocks.reduce((s,b)=>s+(b.knownBags??0),0));
+  const itemCount=ordered.reduce((s,r)=>s+linesOf(r).length,0);
+  const pageEstimate=Math.max(1,Math.ceil((9+blocks.length*4+(opts.itemWise?itemCount:0)+(opts.payments?paymentRows.length+2:0))/40));
+  const rate=opts.rate==="custom"?opts.customRate:opts.rate,months=opts.months==="custom"?opts.customMonths:opts.months;
+  const explanation=!opts.interestOn?"No interest added.":opts.method==="bag"?`₹${opts.perBag} per verified pending bag/month × ${months} months.`:opts.method==="date"?`₹${rate} per ₹100/month from recorded ${opts.dateBasis} date to ${date(opts.tillDate)} (30-day months).`:`₹${rate} per ₹100/month × ${months} months till next crop.`;
+  return {options:opts,blocks,payments:paymentRows,totalBilled:totals.billed,settled:totals.settled,pending,accountAdjustment,amountDue,interest,payable,paidCount,partialCount,pendingCount,cancelledCount,billCount:ordered.length,itemCount,pendingBags,unlinkedPayments,excludedCancelled:seasonCancelled.length-cancelledCount,explanation,problem,historical:customer.sourceImport===true,reportDate:today,scopeLabel:opts.scope==="all"?"All bills":opts.scope==="pending"?"Pending & partial bills":"Paid bills",pageEstimate};
+}
+export function printLineValue(line:Line){
+  const qty=Number(line.qty);
+  return {qty:Number.isFinite(qty)&&qty>0?`${qty}${text(line.unit)?` ${text(line.unit)}`:""}`:"Not recorded",rate:Number.isFinite(Number(line.rate))?money(line.rate):"Not recorded",amount:money(roundMoney(lineTaxable(line)+lineTax(line)))};
+}

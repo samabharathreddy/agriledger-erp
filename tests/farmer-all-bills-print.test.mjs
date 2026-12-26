@@ -1,0 +1,74 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {registerHooks} from "node:module";
+registerHooks({resolve(specifier,context,next){try{return next(specifier,context)}catch(e){if(specifier.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return next(specifier+".ts",context);throw e;}}});
+const {buildFarmerBillsPrintModel,defaultAllBillsOptions,exactPendingBags,printLineValue}=await import("../src/features/agri/farmer-all-bills-print.ts");
+const today="2026-12-26";
+const opts=(extra={})=>({...defaultAllBillsOptions(today),...extra});
+const person=(extra={})=>({id:"f",name:"QA farmer",balance:1700,creditDays:30,...extra});
+const bill=(id,rate,paid=0,extra={})=>({id,no:id,date:"2026-11-25",customer:"QA farmer",paid,lines:[{product:"Fertilizer",qty:2,unit:"Bag",batch:"B1",expiry:"2028-01-01",gst:0,rate}],...extra});
+test("selection, actual paid/partial/pending, exclusions and account difference tally",()=>{
+ const bills=[bill("paid",500,1000),bill("partial",500,400),bill("pending",500),bill("cancelled",2000,100,{status:"Cancelled"}),bill("other",100,0,{date:"2026-08-01"})];
+ const r=buildFarmerBillsPrintModel(person(),bills,[],opts({showCancelled:true}),today);
+ assert.deepEqual([r.billCount,r.paidCount,r.partialCount,r.pendingCount,r.cancelledCount,r.itemCount],[3,1,1,1,1,3]);
+ assert.deepEqual([r.totalBilled,r.settled,r.pending,r.accountAdjustment,r.interest,r.payable],[3000,1400,1600,0,0,1600]);
+ const pending=buildFarmerBillsPrintModel(person(),bills,[],opts({scope:"pending",showCancelled:true}),today);
+ assert.equal(pending.billCount,2);assert.equal(pending.cancelledCount,0);
+ const paid=buildFarmerBillsPrintModel(person(),bills,[],opts({scope:"paid",season:"All seasons"}),today);
+ assert.equal(paid.payable,0);assert.equal(paid.accountAdjustment,0);
+ const all=buildFarmerBillsPrintModel(person(),bills,[],opts({season:"All seasons"}),today);
+ assert.equal(all.accountAdjustment,-100);assert.equal(all.payable,1700);
+});
+test("amount interest is round-to-paisa and print only",()=>{
+ const b=bill("pending",500.25,0,{interestIncluded:true,roundOffOn:false});
+ const original=JSON.stringify(b);
+ const r=buildFarmerBillsPrintModel(person({balance:1000.5}),[b],[],opts({interestOn:true,method:"months",rate:"2.5",months:"6"}),today);
+ assert.equal(r.interest,150.08);assert.equal(r.payable,1150.58);
+ assert.equal(JSON.stringify(b),original);assert.equal(r.problem,"");
+ const custom=buildFarmerBillsPrintModel(person(),[b],[],opts({interestOn:true,method:"months",rate:"custom",customRate:"3",months:"custom",customMonths:"1.5"}),today);
+ assert.equal(custom.interest,45.02);
+});
+test("bill-date and due-date methods differ, honor promise and reject missing terms",()=>{
+ const b=bill("pending",500);
+ const due=buildFarmerBillsPrintModel(person(),[b],[],opts({interestOn:true,method:"date",dateBasis:"due",tillDate:"2027-01-24"}),today);
+ const byBill=buildFarmerBillsPrintModel(person(),[b],[],opts({interestOn:true,method:"date",dateBasis:"bill",tillDate:"2027-01-24"}),today);
+ assert.equal(due.interest,20);assert.equal(byBill.interest,40);
+ const promised=buildFarmerBillsPrintModel(person({promiseDate:"2027-01-30"}),[b],[],opts({interestOn:true,method:"date",dateBasis:"due",tillDate:"2027-01-24"}),today);
+ assert.equal(promised.interest,0);
+ const missing=buildFarmerBillsPrintModel(person({creditDays:undefined,sourceImport:true}),[b],[],opts({interestOn:true,method:"date",dateBasis:"due",tillDate:"2027-01-24"}),today);
+ assert.match(missing.problem,/no verified due date/);
+});
+test("bag interest only verified unpaid quantities; never pro-rata estimate from money",()=>{
+ const unpaid=bill("bag",500),partial=bill("part",500,300),unknown=bill("unknown",500,0,{lines:[{qty:2,rate:500,product:"Fertilizer",gst:0}]}),returned=bill("ret",500,0,{returnedAmount:500});
+ assert.equal(exactPendingBags(unpaid),2);assert.equal(exactPendingBags(partial),null);assert.equal(exactPendingBags(unknown),null);assert.equal(exactPendingBags(returned),null);
+ const r=buildFarmerBillsPrintModel(person(),[unpaid],[],opts({interestOn:true,method:"bag",perBag:"20",months:"3"}),today);
+ assert.equal(r.interest,120);assert.equal(r.pendingBags,2);assert.equal(r.problem,"");
+ const invalid=buildFarmerBillsPrintModel(person(),[partial],[],opts({interestOn:true,method:"bag",perBag:"20",months:"3"}),today);
+ assert.match(invalid.problem,/no verified pending bag/);assert.equal(invalid.pendingBags,null);
+});
+test("selected receipt amounts use actual invoice-ID allocations, not receipt totals or guessing",()=>{
+ const a=bill("a",500,500),b=bill("b",500,100,{date:"2026-08-01"}),legacy=bill("c",500,0,{no:"duplicate"}),legacy2=bill("d",500,0,{no:"duplicate"});
+ const receipts=[
+ {id:"recorded",no:"RC1",date:"2026-12-26",amount:1000,postedAllocations:[{invoiceId:"a",no:"a",amount:500},{invoiceId:"b",no:"b",amount:100}],ledgerAllocation:[{no:"a",amount:999},{no:"Advance (Cr)",amount:400}]},
+ {id:"unverified",no:"RC2",amount:50,againstInvoice:"a"},
+ {id:"duplicate",no:"RC3",amount:100,ledgerAllocation:[{no:"duplicate",amount:100}]},
+ {id:"reversed",no:"RC4",status:"Reversed",amount:999,ledgerAllocation:[{no:"a",amount:999}]}
+ ];
+ const scope=buildFarmerBillsPrintModel(person(),[a,b,legacy,legacy2],receipts,opts(),today);
+ assert.equal(scope.payments.length,2);
+ const posted=scope.payments.find(p=>p.receipt.id==="recorded");
+ assert.equal(posted.scopedAmount,500);assert.equal(posted.received,1000);
+ assert.deepEqual(posted.allocation.map(p=>p.label),["a"]);
+ const referenced=scope.payments.find(p=>p.receipt.id==="unverified");
+ assert.equal(referenced.received,50);assert.equal(referenced.scopedAmount,null);
+ assert.deepEqual(referenced.allocation,[]); // actual reference shown, not an inferred allocation
+ assert.equal(scope.payments.some(p=>p.receipt.id==="duplicate"),false);
+ const all=buildFarmerBillsPrintModel(person(),[a,b,legacy,legacy2],receipts,opts({season:"All seasons"}),today);
+ assert.equal(all.payments.length,3);assert.ok(all.unlinkedPayments>=2);
+ assert.deepEqual(all.payments.find(p=>p.receipt.id==="unverified").allocation,[]);
+});
+test("unknown line quantity is printed as unrecorded, exact decimals retained",()=>{
+ const p=printLineValue({product:"A",qty:2,rate:10.125,gst:0,batch:"B",unit:"Bag"});
+ assert.equal(p.qty,"2 Bag");assert.match(p.amount,/20\.25/);
+ assert.equal(printLineValue({qty:0,rate:0,gst:0,product:"Unknown"}).qty,"Not recorded");
+});
