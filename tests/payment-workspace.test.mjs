@@ -83,7 +83,7 @@ test("Invoice-date grid quote shows 30-day monthly or annual interest on pending
  assert.equal(collectionGridInterestEstimate(row,{mode:"fixed",value:"200"},"2026-12-27").amount,200);
  assert.equal(collectionGridInterestEstimate(row,{mode:"monthly",value:""},"2026-12-27").amount,null);
  assert.equal(collectionGridInterestEstimate(row,{mode:"monthly",value:"101"},"2026-12-27").amount,null);
- assert.equal(collectionGridInterestEstimate({...row,category:"Mixed"},{mode:"fixed",value:"200"},"2026-12-27").amount,null);
+ assert.equal(collectionGridInterestEstimate({...row,category:"Mixed"},{mode:"fixed",value:"200"},"2026-12-27").amount,200);
 });
 test("Grid quote uses verified payment dates and blocks duplicate assessed period",async()=>{
  const {collectionGridInterestQuote}=await import("../src/features/agri/payment-workspace.ts");
@@ -97,4 +97,12 @@ test("Grid quote uses verified payment dates and blocks duplicate assessed perio
  assert.equal(estimate.amount,120);assert.equal(estimate.label,"Current due estimate");
  const already=collectionGridInterestQuote(row,t,"2026-12-27",b,customer,[r],[{id:"settled",customer:"QA",firmId:"main",date:"2026-12-20",interest:50,interestBillBreakdown:[{id:"f",interest:50}]}],[]);
  assert.equal(already.amount,null);assert.match(already.problem,/Already assessed/);
+});
+test("Historical checkbox is available for an individually verified original bill even if account allocation is unreconciled",async()=>{
+ const {collectionGridInterestAllowed,collectionGridInterestQuote}=await import("../src/features/agri/payment-workspace.ts");
+ const b=bill("old","F-1","2026-11-27",10000,4000,{sourceImport:true,sourceTotal:10000,sourceDue:6000}),row=collectionWorkspaceRows([b],receiptAllocationPreview([],500,0),false,"Rabi 2026-27")[0];
+ assert.equal(collectionGridInterestAllowed(row,b,true),true);
+ assert.equal(collectionGridInterestAllowed(row,{...b,sourceDue:500},true),false);
+ assert.equal(collectionGridInterestAllowed(row,{...b,sourceDue:undefined},true),false);
+ assert.equal(collectionGridInterestQuote({...row,category:"Mixed"},{mode:"fixed",value:"200"},"2026-12-27",b,{id:"c",name:"QA"},[],[],[]).label,"Manual whole-bill estimate");
 });

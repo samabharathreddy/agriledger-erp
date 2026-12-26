@@ -64,6 +64,12 @@ export function collectionViewTotals(rows:CollectionBillRow[]){
  const sum=(k:"billed"|"settled"|"due"|"applied"|"after")=>active.some(r=>r[k]===null)?null:round(active.reduce((n,r)=>n+(r[k]??0),0));
  return {billed:sum("billed"),settled:sum("settled"),due:sum("due"),applied:sum("applied"),after:sum("after"),closing:active.filter(r=>r.due>0&&r.after===0).length,partial:active.filter(r=>(r.applied??0)>0&&(r.after??0)>0).length,remaining:active.filter(r=>(r.after??0)>0).length};
 }
+/** Original bill due can support a labelled interest quote even when the
+ * whole historical account does not reconcile for hypothetical allocation. */
+export function collectionGridInterestAllowed(row:CollectionBillRow,bill:Row|undefined,historical:boolean){
+ if(row.cancelled||row.due<=0||!bill||!isValidLedgerDate(row.date))return false;
+ return !historical||typeof bill.sourceDue==="number"&&Number.isFinite(bill.sourceDue)&&Math.abs(bill.sourceDue-row.due)<0.005;
+}
 export function collectionInterestSelected(row:CollectionBillRow,policy:InterestPolicy,ids:string[]){
  if(row.cancelled||row.due<=0||row.category==="Mixed"||row.category==="Unclassified")return false;
  return policy[row.category]==="all"||policy[row.category]==="select"&&ids.includes(row.id);
@@ -89,7 +95,7 @@ export type CollectionInterestInput={mode:CollectionInterestMode;value:string};
 /** Quote from recorded invoice date to the current date. The current-due
  * estimate is explicitly separate from a verified retrospective assessment. */
 export function collectionGridInterestEstimate(row:CollectionBillRow,input:CollectionInterestInput,today:string){
- if(row.cancelled||row.due<=0||row.category==="Mixed"||row.category==="Unclassified")return {days:0,amount:null,problem:"Not eligible"};
+ if(row.cancelled||row.due<=0)return {days:0,amount:null,problem:"Not eligible"};
  if(!isValidLedgerDate(row.date)||!isValidLedgerDate(today)||row.date>today)return {days:0,amount:null,problem:"Review bill date"};
  const days=Math.round((Date.parse(today+"T00:00:00Z")-Date.parse(row.date+"T00:00:00Z"))/86400000);
  const value=Number(input.value);
@@ -103,7 +109,7 @@ export function collectionGridInterestEstimate(row:CollectionBillRow,input:Colle
  * never double-count a previously assessed interval. */
 export function collectionGridInterestQuote(row:CollectionBillRow,input:CollectionInterestInput,today:string,bill:Row|undefined,customer:Row,receipts:Row[],settlements:Row[],products:Row[]){
  const base=collectionGridInterestEstimate(row,input,today);
- const label=input.mode==="fixed"?"Fixed quote":"Current due estimate";
+ const label=row.category==="Mixed"||row.category==="Unclassified"?"Manual whole-bill estimate":input.mode==="fixed"?"Fixed quote":"Current due estimate";
  if(base.amount===null||!bill||row.category==="Mixed"||row.category==="Unclassified"||input.mode==="fixed")return {...base,label};
  const quote=pendingBillInterest([bill],receipts,settlements,{rate:Number(input.value),period:input.mode==="annual"?"Annual":"Monthly",start:row.date,end:today,scope:"all",season:"All seasons",policy:{...NO_INTEREST_POLICY,[row.category]:"select"},selectedIds:[bill.id]},today,customer,products);
  const result=quote.rows.find(r=>r.id===row.id);

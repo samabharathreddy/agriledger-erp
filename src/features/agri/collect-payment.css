@@ -131,3 +131,15 @@
 .ag-cp-interest-input select{max-width:83px!important}.ag-cp-interest-input input{width:53px!important}
 .ag-cp-interest-cell small{white-space:normal;max-width:145px;font-size:9px;color:#795d38}
 .ag-cp-interest-estimate{color:#895313;font-size:11px}
+/* Preserve a usable invoice grid at short heights instead of overlaying rows. */
+.ag-cp-bills-panel{overflow:auto}
+.ag-cp-full-table{min-height:180px;flex:1 0 180px}
+.ag-cp-full-table tfoot th{position:static;bottom:auto}
+.ag-cp-workfoot{max-height:45%;overflow:auto;flex-shrink:0}
+.ag-cp-reconcile-collapse>summary{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;list-style:none;padding:7px 9px;background:#e8f2fa;color:#234b6a;cursor:pointer;font-size:11px}
+.ag-cp-reconcile-collapse>summary::-webkit-details-marker{display:none}
+.ag-cp-reconcile-collapse>summary b{display:flex;gap:4px;align-items:center;white-space:nowrap}
+.ag-cp-reconcile-collapse>summary strong{margin-left:auto;color:#174b6a;font-size:11px}
+.ag-cp-reconcile-collapse[open]>summary svg:last-child{transform:rotate(180deg)}
+.ag-cp-workbar .ag-cp-category-filter{flex-direction:row!important}
+.ag-cp-category-filter>span{display:none}
