@@ -1,3 +1,4 @@
+import { interestEligibility, type InterestPolicy } from "./interest-policy";
 import { pendingBillInterest } from "./ledger-interest";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import type { Line, Row } from "./types";
@@ -9,7 +10,7 @@ import { roundMoney } from "./return-plan";
 export type AllBillsOptions={
   season:string;scope:"all"|"pending"|"paid";showCancelled:boolean;itemWise:boolean;payments:boolean;
   interestOn:boolean;method:"months"|"date"|"bag";rate:string;customRate:string;months:string;
-  customMonths:string;tillDate:string;dateBasis:"bill"|"due";perBag:string;
+  customMonths:string;tillDate:string;dateBasis:"bill"|"due";perBag:string;interestPolicy?:InterestPolicy;interestSelectedIds?:string[];
 };
 export const defaultAllBillsOptions=(today:string):AllBillsOptions=>({
   season:seasonOf(today),scope:"all",showCancelled:false,itemWise:true,payments:true,interestOn:false,
@@ -71,6 +72,7 @@ function recordedPaymentAllocations(receipt:Row,allBills:Row[]):PaymentAllocatio
   if(Array.isArray(receipt.postedAllocations)){
     const posted=(receipt.postedAllocations as Record<string,unknown>[]).filter(p=>Number.isFinite(Number(p.amount))&&num(p.amount)>0);
     const allocations:PaymentAllocation[]=posted.map(p=>({label:text(p.no)||"Posted invoice",amount:roundMoney(num(p.amount)),invoiceId:text(p.invoiceId)||undefined,no:text(p.no)||undefined}));
+    if(Array.isArray(receipt.postedInterestAllocations))for(const p of receipt.postedInterestAllocations as Record<string,unknown>[]){if(num(p.amount)>0)allocations.push({label:"Interest · "+text(p.no),amount:roundMoney(num(p.amount)),invoiceId:text(p.invoiceId)||undefined,no:text(p.no)||undefined});}
     // The actual non-bill allocation remains explicit, but never match it as a bill.
     if(Array.isArray(receipt.ledgerAllocation)){
       for(const p of receipt.ledgerAllocation as Record<string,unknown>[]){
@@ -89,7 +91,7 @@ function recordedPaymentAllocations(receipt:Row,allBills:Row[]):PaymentAllocatio
   // Show the receipt and its reference in the whole account report, not a guessed scoped amount.
   return [];
 }
-export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:Row[],opts:AllBillsOptions,today:string,settlements:Row[]=[]):FarmerBillsPrintModel{
+export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:Row[],opts:AllBillsOptions,today:string,settlements:Row[]=[],products:Row[]=[]):FarmerBillsPrintModel{
   const matchesSeason=(r:Row)=>opts.season==="All seasons"||(isValidLedgerDate(r.date)&&seasonOf(r.date)===opts.season);
   const active=allBills.filter(b=>!isCancelled(b));
   const seasonCancelled=allBills.filter(b=>isCancelled(b)&&matchesSeason(b));
@@ -99,7 +101,8 @@ export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:
   const blocks:FarmerBillPrintBlock[]=ordered.map(b=>{
     const a=ledgerBill(b);
     const block:FarmerBillPrintBlock={bill:b,netBilled:a.billed,settled:a.settled,pending:a.due,interest:0,status:a.due<=0?"Paid":a.settled>0?"Partial":"Pending",dueDate:billDueDate(customer,b),knownBags:exactPendingBags(b),lines:linesOf(b)};
-    const result=interestPreview(block,opts,customer,receipts,today,settlements);
+    const eligible=!opts.interestPolicy||interestEligibility(b,products,opts.interestPolicy,opts.interestSelectedIds??[]).eligible;
+    const result=eligible?interestPreview(block,opts,customer,receipts,today,settlements):{interest:0,problem:""};
     if(result.problem&&!problem)problem=result.problem;
     block.interest=result.interest;
     return block;
@@ -148,7 +151,7 @@ export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:
   const pageEstimate=Math.max(1,Math.ceil((9+blocks.length*4+(opts.itemWise?itemCount:0)+(opts.payments?paymentRows.length+2:0))/40));
   const rate=opts.rate==="custom"?opts.customRate:opts.rate,months=opts.months==="custom"?opts.customMonths:opts.months;
   const explanation=!opts.interestOn?"No interest added.":opts.method==="bag"?`₹${opts.perBag} per verified pending bag/month × ${months} months.`:opts.method==="date"?`₹${rate} per ₹100/month from recorded ${opts.dateBasis} date to ${date(opts.tillDate)} (30-day months, verified reducing principal).`:`₹${rate} per ₹100/month × ${months} months, prospective estimate assuming no further repayment.`;
-  return {options:opts,blocks,payments:paymentRows,totalBilled:totals.billed,settled:totals.settled,pending,accountAdjustment,amountDue,interest,payable,paidCount,partialCount,pendingCount,cancelledCount,billCount:ordered.length,itemCount,pendingBags,unlinkedPayments,excludedCancelled:seasonCancelled.length-cancelledCount,explanation,problem,historical:customer.sourceImport===true,reportDate:today,scopeLabel:opts.scope==="all"?"All bills":opts.scope==="pending"?"Pending & partial bills":"Paid bills",pageEstimate};
+  return {options:opts,blocks,payments:paymentRows,totalBilled:totals.billed,settled:totals.settled,pending,accountAdjustment,amountDue,interest,payable,paidCount,partialCount,pendingCount,cancelledCount,billCount:ordered.length,itemCount,pendingBags,unlinkedPayments,excludedCancelled:seasonCancelled.length-cancelledCount,explanation:explanation+(opts.interestOn&&opts.interestPolicy?" Only eligible category/selected bills included.":""),problem,historical:customer.sourceImport===true,reportDate:today,scopeLabel:opts.scope==="all"?"All bills":opts.scope==="pending"?"Pending & partial bills":"Paid bills",pageEstimate};
 }
 export function printLineValue(line:Line){
   const qty=Number(line.qty);

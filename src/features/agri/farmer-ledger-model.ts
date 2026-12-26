@@ -1,3 +1,4 @@
+import { duplicatePaymentReference, eligibleReceiptBills, paymentModes, receiptFirm } from "./payment-receipt";
 import { dueOf, num, text, totalsOf, todayIso, seasonOf } from "./format";
 import type { Row } from "./types";
 const round=(n:number)=>Math.round(n*100)/100;
@@ -13,17 +14,19 @@ export function ledgerBillTotals(rows:Row[]){
 export function oldestLedgerBills(rows:Row[]){
   return rows.filter(r=>dueOf(r)>0).slice().sort((a,b)=>text(a.date).localeCompare(text(b.date))||text(a.no).localeCompare(text(b.no))||a.id.localeCompare(b.id));
 }
-export function collectionPlan(rows:Row[],balance:number,amount:number){
+export function collectionPlan(rows:Row[],balance:number,amount:number,firstInvoiceId?:string){
   let left=round(Math.max(0,amount));
-  const split=oldestLedgerBills(rows).flatMap(r=>{const take=round(Math.min(left,dueOf(r)));left=round(left-take);return take>0?[{id:r.id,no:text(r.no),amount:take,pendingAfter:round(dueOf(r)-take)}]:[];});
+  const sorted=oldestLedgerBills(rows);
+  const ordered=firstInvoiceId?[...sorted.filter(r=>r.id===firstInvoiceId),...sorted.filter(r=>r.id!==firstInvoiceId)]:sorted;
+  const split=ordered.flatMap(r=>{const take=round(Math.min(left,dueOf(r)));left=round(left-take);return take>0?[{id:r.id,no:text(r.no),amount:take,pendingAfter:round(dueOf(r)-take)}]:[];});
   const applied=round(split.reduce((s,r)=>s+r.amount,0));
   const other=round(Math.min(left,Math.max(0,balance-applied)));
   const advance=round(left-other);
   return {split,other,advance,after:round(balance-amount)};
 }
 /** Exact oldest-first receipt outcome including untouched outstanding bills. */
-export function receiptAllocationPreview(rows:Row[],balance:number,amount:number){
- const plan=collectionPlan(rows,balance,amount),map=new Map(plan.split.map(p=>[p.id,p]));
+export function receiptAllocationPreview(rows:Row[],balance:number,amount:number,firstInvoiceId?:string){
+ const plan=collectionPlan(rows,balance,amount,firstInvoiceId),map=new Map(plan.split.map(p=>[p.id,p]));
  const bills=oldestLedgerBills(rows).map(r=>{
   const b=ledgerBill(r),p=map.get(r.id),applied=p?.amount??0,after=p?.pendingAfter??b.due;
   return {id:r.id,no:text(r.no),date:text(r.date),season:seasonOf(text(r.date)),billed:b.billed,settledBefore:b.settled,dueBefore:b.due,applied,dueAfter:after,status:after<=0?"Closed":applied>0?"Part-paid":b.settled>0?"Partial · unchanged":"Unpaid · unchanged"};
@@ -84,6 +87,7 @@ export function settlementReversalProblem(store:import("./types").Store,row:Row)
   const firm=text(row.firmId)||"main";
   const latest=(store.settlements??[]).find(r=>r.customer===row.customer&&(text(r.firmId)||"main")===firm);
   if(latest?.id!==row.id)return "Reverse the latest settlement first.";
+  if((store.receipts??[]).some(r=>r.id!==row.receiptId&&r.customer===row.customer&&(text(r.firmId)||"main")===firm&&Array.isArray(r.postedInterestAllocations)&&r.postedInterestAllocations.some(a=>a.settlementId===row.id)))return "Reverse payments applied to this settlement interest first.";
   if(num(row.received)>0&&!(store.receipts??[]).some(r=>r.id===row.receiptId&&(text(r.firmId)||"main")===firm))return "Linked receipt is missing. Reconcile before reversal.";
   if(!(store.customers??[]).some(c=>c.name===row.customer&&(text(c.firmId)||"main")===firm))return "Farmer account missing.";
   for(const a of row.postedAllocations as SettlementAllocation[]){
@@ -96,15 +100,19 @@ export function settlementReversalProblem(store:import("./types").Store,row:Row)
 export function receiptPostingProblem(store:import("./types").Store,r:Row):string{
   if(r.sourceImport===true)return "Historical source Payment-In records cannot be posted as live receipts.";
   if(!Number.isFinite(Number(r.amount))||num(r.amount)<=0||Math.abs(num(r.amount)*100-Math.round(num(r.amount)*100))>0.00001)return "Enter a positive receipt amount with up to two decimal places.";
+  if(r.mode!==undefined&&!paymentModes.includes(text(r.mode)))return "Choose a valid payment mode.";
+  if(duplicatePaymentReference(store,r))return "This payment reference is already recorded in this firm. Check for a duplicate receipt.";
   if(r.date){
     const d=text(r.date),parsed=Date.parse(d+"T00:00:00Z");
     if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(parsed)||new Date(parsed).toISOString().slice(0,10)!==d||d>todayIso())return "Enter a valid receipt date, not in the future.";
     const firm=text(r.firmId)||"main";
     if(["sales-invoices","receipts","sales-returns","cash-advances","settlements"].some(module=>(store[module]??[]).some(x=>x.id!==r.id&&x.customer===r.customer&&(text(x.firmId)||"main")===firm&&x.status!=="Cancelled"&&x.status!=="Reversed"&&text(x.date)>d)))return "A later transaction already exists. Reconcile it before posting a backdated receipt.";
   }
+  if(r.againstInvoiceId&&!r.againstInvoice)return "Select an active invoice for this farmer.";
   if(r.againstInvoice){
     const firm=text(r.firmId)||"main";
-    const invoice=(store["sales-invoices"]??[]).find(b=>b.no===r.againstInvoice&&b.customer===r.customer&&(text(b.firmId)||"main")===firm&&b.status!=="Cancelled");
+    const matches=eligibleReceiptBills(store,r.customer,firm).filter(b=>r.againstInvoiceId?b.id===r.againstInvoiceId&&b.no===r.againstInvoice:b.no===r.againstInvoice);
+    const invoice=matches.length===1?matches[0]:undefined;
     if(!invoice)return "Select an active invoice for this farmer.";
     if(num(r.amount)>dueOf(invoice)+.005&&r.excessOnAccount!==true)return "Amount exceeds this bill's due. Use Collect Payment with excess-on-account or create an on-account receipt.";
   }

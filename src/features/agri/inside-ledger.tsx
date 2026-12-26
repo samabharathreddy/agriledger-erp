@@ -1,3 +1,7 @@
+import { firmInterestPolicy, type InterestPolicy } from "./interest-policy";
+import { InterestPolicyFields } from "./interest-policy-fields";
+import { receiptNumber, type ReceiptAttachment } from "./payment-receipt";
+import { ReceiptDocuments } from "./receipt-documents";
 import { FarmerAllBillsDialog } from "./farmer-all-bills-dialog";
 import { billDueDate,farmerAgeingBucket,isValidLedgerDate } from "./farmer-ledger-analytics";
 import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerBillClass, ledgerBillTitle, ledgerLineClass, ledgerProductClassIndex, insideCategoryPurchases, ledgerCategoryItems, type LedgerCategoryItem, type LedgerProductClass, ledgerGridColumn, ledgerSeasonTrend, ledgerPageTokens, ledgerLineRate, ledgerRateSummary, ledgerVisibleColumns, ledgerScopedBillEntries, ledgerSeasonStart,ledgerCarriedBill,ledgerBillState,ledgerBillFilterMatches,ledgerBillScopeSummary,type LedgerBillScope,type LedgerBillFilter, ledgerBillPresetRange, type BillDatePreset, type LedgerRateSummary, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
@@ -7,9 +11,9 @@ import { farmerPostingProblem } from "./farmer-safeguards";
 import { historicalPaymentImportInfo, isHistoricalPaymentIn } from "./vyapar-test-data";
 import { historicalDirectPayments } from "./vyapar-direct-payments";
 import { cashLentInterestEstimate } from "./cash-lent-model";
-import { pendingBillInterest,type InterestBillScope } from "./ledger-interest";
+import { pendingBillInterest,openInterestCharges,allocateInterestCharges,type InterestBillScope } from "./ledger-interest";
 import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HandCoins, Landmark, MapPin, Palette, Pencil, Phone, Plus, Printer, ReceiptText, Scale, Search, Settings2, Sprout, Tractor, Wallet, X, Undo2, Clock3, Package, BadgeIndianRupee, FileText, CalendarClock, CreditCard, CircleHelp, MessageCircle, IndianRupee, BookOpen, Users, TrendingUp, TrendingDown, Leaf, Copy, ShieldCheck, Wheat, Layers, ChevronDown, FlaskConical } from "lucide-react";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, stampText, sum, text, todayIso, totalsOf, uid } from "./format";
 import { buildDoc, statementDoc } from "./print";
 import type { ScreenProps } from "./shell";
@@ -356,6 +360,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
             {e.cancelled&&<div className="ag-il-amount-tile ag-il-tile-cancelled"><span className="ag-il-tile-icon"><X size={19}/></span><div><small>Cancelled</small><b>Zero effect on due</b></div></div>}
           </div>
           {direct.byBill.has(e.row.id)&&<p className="ag-il-history-detail-note"><b>Recorded direct bill payment: </b>Cash {money(num(direct.byBill.get(e.row.id)?.cash))} · UPI {money(num(direct.byBill.get(e.row.id)?.upi))}{num(direct.byBill.get(e.row.id)?.unverifiedCredit)>0?` · Source CREDIT column (unverified): ${money(num(direct.byBill.get(e.row.id)?.unverifiedCredit))}`:""}{num(direct.byBill.get(e.row.id)?.overlapUnverified)>0?` · Possible duplicate receipt under review: ${money(num(direct.byBill.get(e.row.id)?.overlapUnverified))}`:""}. Included on this bill, not a new receipt.</p>}
+          {(()=>{const charges=openInterestCharges(settlements,receipts,customer.name,text(customer.firmId)||"main").filter(c=>c.invoiceId===e.row!.id);return charges.length>0&&<section className="ag-lc-payment-links"><b>Interest carried with this original bill (separate from sales)</b><table><thead><tr><th>Assessed</th><th>Interest charged</th><th>Paid</th><th>Interest remaining</th></tr></thead><tbody>{charges.map(c=><tr key={c.settlementId}><td>{date(c.date)}</td><td>{money(c.charged)}</td><td>{money(c.paid)}</td><td>{money(c.due)}</td></tr>)}</tbody></table></section>})()}
           {(() => {const links=postedPaymentsForBill(e.row!,receipts);return <section className="ag-lc-payment-links"><b><HandCoins size={15}/> Payments applied to this invoice</b>{links.length?<table><thead><tr><th>Receipt</th><th>Date</th><th>Mode</th><th className="ag-r">Applied</th></tr></thead><tbody>{links.map(p=><tr key={p.id}><td>{p.no}</td><td>{date(p.date)}</td><td>{p.mode}</td><td className="ag-r">{money(p.amount)}</td></tr>)}</tbody></table>:<small>{e.row?.sourceImport===true?"Historical receipt allocation not recorded; use the original bill's settled/due amounts.":"No posted receipt allocation for this invoice."}</small>}</section>})()}
         </div>);
     }
@@ -367,9 +372,10 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       const split = receiptSplit.get(e.row.id) ?? [];
       if(isHistoricalPaymentIn(e.row))return <div className="ag-il-expand ag-il-invoice-detail"><div className="ag-il-expanded-header"><span className="ag-il-exp-icon"><HandCoins size={17}/></span><b>Historical Payment-In · recorded source</b><span>{text(e.row.sourceWorkbook)} · row {text(e.row.sourceRow)}</span><button type="button" className="ag-il-exp-close" aria-label="Collapse payment details" onClick={ev=>{ev.stopPropagation();setExpanded("");}}><X size={15}/></button></div><div className="ag-il-expand-totals"><span><small>Reference</small><b>{text(e.row.sourceReferenceNo)||"Not recorded"}</b></span><span><small>Payment date</small><b>{date(e.date)}</b></span><span className="ag-il-exp-settled"><small>Amount received</small><b>{money(e.credit)}</b></span><span><small>Mode / source status</small><b>{text(e.row.sourcePaymentType)||text(e.row.mode)} · {text(e.row.sourceStatus)||"Recorded"}</b></span></div>{text(e.row.sourceDescription)&&<p className="ag-il-history-detail-note"><b>Source description: </b>{text(e.row.sourceDescription)}</p>}<p className="ag-il-history-detail-note">No invoice allocation was recorded. This is an imported Payment-In event, not a newly posted receipt.</p></div>;
       return (
-        <div className="ag-il-expand"><p className="ag-il-expand-head">Recorded receipt allocation:</p>
+        <div className="ag-il-expand"><p className="ag-il-expand-head">Payment In {text(e.row.no)} · recorded receipt allocation:</p>
           <ul className="ag-il-split">{split.map((s, i) => <li key={i}><span>{s.no}</span><b>{money(s.amount)}</b></li>)}
             {split.length === 0 && <li><span>On account · historical allocation not recorded</span><b>{money(e.credit)}</b></li>}</ul>
+          {Array.isArray(e.row.attachments)&&e.row.attachments.length>0&&<ReceiptDocuments value={e.row.attachments} readOnly/>}
         </div>);
     }
     return null;
@@ -605,26 +611,30 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
         <FarmerAllBillsDialog {...props} customer={customer} bills={[...allocs.map(a=>a.bill),...cancelled]} receipts={receipts}
           initialStatement={historicalStatement} onClose={() => {setPrintOpen(false);setHistoricalStatement(false);}} />
       )}
-      {interestOpen&&<BillInterestDialog customer={customer} bills={invoices} receipts={receipts} settlements={settlements} season={season} hasEarlier={earlierSummary.count>0} onClose={()=>setInterestOpen(false)} onSettle={terms=>{if(customer.sourceImport===true)return;setInterestOpen(false);go("season",false,{customer:name,season,interestRate:terms.rate,interestStart:terms.start,interestPeriod:terms.period,interestScope:terms.scope});}}/>}
+      {interestOpen&&<BillInterestDialog api={api} notify={notify} customer={customer} bills={invoices} receipts={receipts} settlements={settlements} season={season} hasEarlier={earlierSummary.count>0} onClose={()=>setInterestOpen(false)} onSettle={terms=>{if(customer.sourceImport===true)return;setInterestOpen(false);go("season",false,{customer:name,season,interestRate:terms.rate,interestStart:terms.start,interestPeriod:terms.period,interestScope:terms.scope,interestPolicy:terms.policy,interestSelectedIds:terms.selectedIds});}}/>}
       {historicalAction&&<HistoricalLedgerActionModal action={historicalAction} customer={customer} balance={balance} season={comparisonSeason} notify={notify} onClose={()=>setHistoricalAction("")}/>}
       <p className="ag-il-foot-note"><MapPin size={12} /> {text(customer.village) || "—"} · Last updated {date(today)} · Sample data on the public URL is browser-local and not synced.</p>
     </section>
   );
 }
 
-function BillInterestDialog({customer,bills,receipts,settlements,season,hasEarlier,onClose,onSettle}:{customer:Row;bills:Row[];receipts:Row[];settlements:Row[];season:string;hasEarlier:boolean;onClose:()=>void;onSettle:(terms:{rate:number;start:string;period:"Monthly"|"Annual";scope:InterestBillScope})=>void}){
+function BillInterestDialog({api,notify,customer,bills,receipts,settlements,season,hasEarlier,onClose,onSettle}:{api:ScreenProps["api"];notify:ScreenProps["notify"];customer:Row;bills:Row[];receipts:Row[];settlements:Row[];season:string;hasEarlier:boolean;onClose:()=>void;onSettle:(terms:{rate:number;start:string;period:"Monthly"|"Annual";scope:InterestBillScope;policy:InterestPolicy;selectedIds:string[]})=>void}){
  const today=todayIso(),history=customer.sourceImport===true;
- const [rate,setRate]=useState(""),[period,setPeriod]=useState<"Monthly"|"Annual">("Monthly"),[scope,setScope]=useState<InterestBillScope>(hasEarlier?"carry":"all"),[start,setStart]=useState(history?today:""),[end,setEnd]=useState(history?addDays(today,30):today);
- const result=pendingBillInterest(bills,receipts,settlements,{rate:Number(rate||0),period,start,end,scope,season},today,customer);
- return <Modal title="Interest on outstanding bills" onClose={onClose}><div className="ag-il-form ag-fl-collectform"><div className="ag-lc-summary"><article className="ag-lc-season"><span>Original unpaid principal</span><b>{money(result.principal)}</b><small>{result.count} bills</small></article><article className="ag-lc-carry"><span>Interest preview</span><b>{money(result.interest)}</b><small>Separate, not sales</small></article><article className="ag-lc-outstanding"><span>Principal + interest</span><b>{money(result.principal+result.interest)}</b><small>Selected bills only</small></article></div>
+ const [rate,setRate]=useState(""),[period,setPeriod]=useState<"Monthly"|"Annual">("Monthly"),[scope,setScope]=useState<InterestBillScope>("all"),[start,setStart]=useState(history?today:""),[end,setEnd]=useState(history?addDays(today,30):today);
+ const firm=text(customer.firmId)||api.firmId||"main";
+ const [policy,setPolicy]=useState(()=>firmInterestPolicy(api.store,firm)),[selectedIds,setSelectedIds]=useState<string[]>([]);
+ const result=pendingBillInterest(bills,receipts,settlements,{rate:Number(rate||0),period,start,end,scope,season,policy,selectedIds},today,customer,api.store.products??[]);
+ return <Modal title="Interest on outstanding bills" onClose={onClose}><div className="ag-il-form ag-fl-collectform"><div className="ag-lc-inline-summary"><span>All scoped due <b>{money(result.totalPrincipal)}</b></span><span>Interest eligible <b>{money(result.principal)}</b> · {result.count} bills</span><span>Interest <b>{result.problem?"Review":money(result.interest)}</b></span></div>
+ <InterestPolicyFields policy={policy} onChange={p=>{setPolicy(p);setSelectedIds([]);}} onSave={()=>{api.replace("interest-policies",[{id:"interest-policy-"+firm,firmId:firm,policy}]);notify("Interest defaults saved for this firm only.");}}/>
+
  {history&&<p className="ag-il-details-note">Old Data is a source snapshot. No retrospective interest or payment allocations are guessed. From today's recorded due, you may preview future interest assuming no repayment; no amount is posted.</p>}
  <label><span>Which outstanding bills?</span><MuseSelect label="Interest bill scope" value={scope} options={[{value:"all",label:"All unpaid original bills"},{value:"season",label:"Selected season unpaid"},{value:"carry",label:"Previous seasons unpaid"}]} onChange={v=>setScope(v as InterestBillScope)}/></label>
  <div className="ag-il-formgrid"><label><span>Agreed simple interest rate (%) *</span><input inputMode="decimal" value={rate} onChange={e=>setRate(e.target.value)} placeholder="Enter agreed rate"/></label><label><span>Rate period</span><MuseSelect label="Interest period" value={period} options={["Monthly","Annual"]} onChange={v=>setPeriod(v as "Monthly"|"Annual")}/></label></div>
  <div className="ag-il-formgrid"><label><span>Agreed start *</span><MuseDatePicker label="Interest start date" value={start} min={history?today:null} max={end} onChange={setStart}/></label><label><span>Calculate until</span><MuseDatePicker label="Interest calculation date" value={end} min={start||null} max={null} jumpMonths onChange={setEnd}/></label></div>
  <p className="ag-il-details-note">Simple interest • {period==="Monthly"?"30-day month":"365-day year"} • reduces at each verified receipt. Closed bills excluded. {result.previousInterest?`Prior posted interest through ${date(result.previousInterest)}.`:""}</p>
  {result.problem&&<p role="alert" className="ag-il-details-note">{result.problem}</p>}
- {result.rows.length>0&&<div className="ag-lc-allocation-table"><table><thead><tr><th>Original bill</th><th>Unpaid principal</th><th>Interest</th></tr></thead><tbody>{result.rows.map(r=><tr key={r.id}><td>{r.no}<small>{date(r.date)}{r.problem?` · ${r.problem}`:""}</small></td><td>{money(r.due)}</td><td>{r.problem?"Verify":money(r.interest)}</td></tr>)}</tbody></table></div>}
- <footer className="ag-il-formfoot"><button className="ag-btn" onClick={onClose}>Close</button>{!history&&<button className="ag-btn ag-il-newentry" disabled={!!result.problem||Number(rate)<=0||!rate||end!==today} onClick={()=>onSettle({rate:Number(rate),start,period,scope})}>Continue to settlement</button>}</footer>{!history&&end!==today&&<small>Future or earlier dates are estimates only; choose today to post at settlement.</small>}</div></Modal>;
+ {result.rows.length>0&&<div className="ag-lc-allocation-table"><table><thead><tr><th>Original bill / category</th><th>Unpaid principal</th><th>Interest</th></tr></thead><tbody>{result.rows.map(r=><tr key={r.id}><td>{r.category!=="Mixed"&&r.category!=="Unclassified"&&policy[r.category as keyof InterestPolicy]==="select"&&<input type="checkbox" aria-label={`Include interest for ${r.no}`} checked={selectedIds.includes(r.id)} onChange={e=>setSelectedIds(ids=>e.target.checked?[...ids,r.id]:ids.filter(id=>id!==r.id))}/>} <b>{r.no}</b><small>{r.category} · {date(r.date)} · {r.problem||r.reason}</small></td><td>{money(r.due)}</td><td>{r.problem?"Verify":r.eligible?money(r.interest):"No interest"}</td></tr>)}</tbody></table></div>}
+ <footer className="ag-il-formfoot"><button className="ag-btn" onClick={onClose}>Close</button>{!history&&<button className="ag-btn ag-il-newentry" disabled={!!result.problem||result.count===0||Number(rate)<=0||!rate||end!==today} onClick={()=>onSettle({rate:Number(rate),start,period,scope,policy,selectedIds})}>Continue to settlement</button>}</footer>{!history&&end!==today&&<small>Future or earlier dates are estimates only; choose today to post at settlement.</small>}</div></Modal>;
 }
 type HistoricalAction=HistoricalTrialKind|"whatsapp"|"call";
 const trendLabel=(trend:number|null)=>trend===null?"No last-season data":trend===0?"→ 0.0% vs last season":`${trend>0?"↑ +":"↓ "}${trend.toFixed(1)}% vs last season`;
@@ -687,58 +697,71 @@ function HistoricalLedgerActionModal({action,customer,balance,season,notify,onCl
   </Modal>;
 }
 
-export function CollectModal(props: ScreenProps & { customer: Row; balance: number; onClose: () => void }) {
-  const { api, notify, customer, balance, onClose } = props;
-  const [amount,setAmount]=useState(String(Math.max(0,balance)||""));
+export function CollectModal(props: ScreenProps & { customer: Row; balance: number; invoice?:Row; onClose: () => void }) {
+  const { api, notify, customer, balance, onClose, invoice } = props;
+  const firm=text(customer.firmId)||api.firmId||"main";
+  const targetDue=invoice?dueOf(invoice):Math.max(0,balance);
+  const no=receiptNumber(api.store,firm);
+  const [amount,setAmount]=useState(String(targetDue||""));
   const [mode,setMode]=useState("Cash");
   const [receiptDate,setReceiptDate]=useState(todayIso());
   const [note,setNote]=useState("");
   const [reference,setReference]=useState("");
+  const [attachments,setAttachments]=useState<ReceiptAttachment[]>([]);
+  const [uploading,setUploading]=useState(false);
   const [saved,setSaved]=useState(false);
+  const saveLock=useRef(false);
+  const [allowAdvance,setAllowAdvance]=useState(false);
   const [pending,setPending]=useState<{id:string;amount:number;after:number;whatsapp:boolean}|null>(null);
   const [shareSummary,setShareSummary]=useState({amount:0,after:0});
   const value=Number(amount),amountValid=Number.isFinite(value)&&value>0&&Math.abs(value*100-Math.round(value*100))<0.00001&&receiptDate<=todayIso()&&isValidLedgerDate(receiptDate);
-  const issue=amountValid?receiptPostingProblem(api.store,{id:"preview",customer:customer.name,firmId:text(customer.firmId)||api.firmId||"main",amount:value,date:receiptDate}):"";
-  const valid=amountValid&&!issue;
-  const bills=(api.store["sales-invoices"]??[]).filter(r=>r.customer===customer.name);
-  const preview=receiptAllocationPreview(bills,balance,valid?value:0);
+  const issue=amountValid?receiptPostingProblem(api.store,{id:"preview",customer:customer.name,firmId:text(customer.firmId)||api.firmId||"main",amount:value,date:receiptDate,mode,reference,againstInvoice:invoice?.no,againstInvoiceId:invoice?.id,excessOnAccount:true}):"";
+  const valid=amountValid&&!issue&&!uploading;
+  const bills=(api.store["sales-invoices"]??[]).filter(r=>r.customer===customer.name&&(text(r.firmId)||"main")===firm&&r.sourceImport!==true);
+  const preview=receiptAllocationPreview(bills,balance,valid?value:0,invoice?.id);
   const plan=preview.plan;
+  const interestLinks=allocateInterestCharges(openInterestCharges(api.store.settlements??[],api.store.receipts??[],customer.name,firm),plan.other);
+  const interestApplied=roundMoney(interestLinks.reduce((n,a)=>n+a.amount,0));
   const summary=ledgerBillTotalsForCollect(bills);
   const phone=text(customer.phone).replace(/\D/g,"");
   const save=(whatsapp:boolean)=>{
-    if(!valid||saved||pending)return;
+    if(!valid||saved||pending||saveLock.current||(plan.advance>0&&!allowAdvance))return;
     const issue=farmerPostingProblem(api.store,customer.name,text(customer.firmId)||api.firmId||"main");if(issue){notify(issue);return;}
+    saveLock.current=true;
     const id=uid();
     const ledgerAllocation=[...plan.split.map(p=>({no:p.no,amount:p.amount})),...(plan.other>0?[{no:"Opening / other due",amount:plan.other}]:[]),...(plan.advance>0?[{no:"Advance (Cr)",amount:plan.advance}]:[])];
     setPending({id,amount:value,after:plan.after,whatsapp});
-    api.create("receipts",{id,no:nextNumber([...(api.store.receipts??[]),...(api.store["receipt-reversals"]??[])],"no","RC"),date:receiptDate,customer:customer.name,amount:value,mode,reference,againstInvoice:"",ledgerAllocation,notes:note||"Oldest outstanding bills first"});
+    api.create("receipts",{id,no,firmId:firm,date:receiptDate,customer:customer.name,amount:value,mode,reference,againstInvoice:invoice?.no||"",againstInvoiceId:invoice?.id||"",excessOnAccount:true,attachments,ledgerAllocation,notes:note||"Automatic bill allocation"});
   };
   const [share,setShare]=useState(false);
   useEffect(()=>{
     if(!pending)return;
     const receipt=(api.store.receipts??[]).find(r=>r.id===pending.id);
     setPending(null);
-    if(!receipt){notify("Receipt not saved. Check the date and account restrictions before retrying.");return;}
+    if(!receipt){saveLock.current=false;notify("Receipt not saved. Check the date and account restrictions before retrying.");return;}
     const actual=num((api.store.customers??[]).find(c=>c.id===customer.id)?.balance);
     setSaved(true);setShareSummary({amount:num(receipt.amount),after:actual});
     notify(`Receipt ${text(receipt.no)} saved · ${money(receipt.amount)} collected · ${money(Math.abs(actual))} ${actual<0?"credit":"due"}`);
     if(pending.whatsapp)setShare(true);else onClose();
   },[pending,api.store]);
-  return <Modal title={`Collect payment — ${text(customer.name)}`} onClose={onClose}>
+  return <Modal title={`Collect payment — ${invoice?text(invoice.no):text(customer.name)}`} onClose={onClose}>
     <div className="ag-il-form ag-fl-collectform">
     {share?<><div className="ag-il-preview"><b>Receipt saved</b><p>Received {money(shareSummary.amount)} · {mode}</p><p>Remaining balance {money(Math.max(0,shareSummary.after))}</p></div><a className="ag-btn ag-il-newentry" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.length===10?"91"+phone:phone}?text=${encodeURIComponent(`Namaste ${customer.name}, payment of ${money(shareSummary.amount)} received. Balance due ${money(Math.max(0,shareSummary.after))}.`)}`}>Open WhatsApp draft</a><button className="ag-btn" onClick={onClose}>Done</button></>:<>
       <div className="ag-fl-receipt-kpis"><span><small>Farmer</small><b>{text(customer.name)}</b></span><span><small>Net billed</small><b>{money(summary.billed)}</b></span><span><small>Bill settled</small><b>{money(summary.settled)}</b></span><span><small>Account due</small><b>{money(Math.max(0,balance))}</b></span></div>
-      <label><span>Amount received (₹) <strong className="ag-fl-required">*</strong></span><input inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value.replace(/[^0-9.]/g,""))}/></label>
-      <div className="ag-fl-quickpay">{[["Full",Math.max(0,balance)],["Half",roundMoney(Math.max(0,balance)/2)],["₹1k",1000],["₹5k",5000],["₹10k",10000],["Full + ₹5k",Math.max(0,balance)+5000]].map(([label,n])=><button type="button" key={label} className={value===n?"ag-fl-chip-on":""} onClick={()=>setAmount(String(n))}>{label}</button>)}</div>
-      <div className="ag-il-preview"><b>Bill-wise allocation · oldest unpaid first, across all seasons</b>
+      <div className="ag-receipt-id"><span>Payment In · Transaction ID (auto)</span><b>{no}</b></div>
+      <label><span>Amount received (₹) <strong className="ag-fl-required">*</strong></span><input inputMode="decimal" value={amount} onChange={e=>{setAmount(e.target.value);setAllowAdvance(false);}}/></label>
+      <div className="ag-fl-quickpay">{[["Full",targetDue],["Half",roundMoney(targetDue/2)],["₹1k",1000],["₹5k",5000],["₹10k",10000],["Full + ₹5k",Math.max(0,balance)+5000]].map(([label,n])=><button type="button" key={label} className={value===n?"ag-fl-chip-on":""} onClick={()=>{setAmount(String(n));setAllowAdvance(false);}}>{label}</button>)}</div>
+      <div className="ag-il-preview"><b>Bill-wise allocation · {invoice?`${text(invoice.no)} first, then oldest unpaid`:"oldest unpaid first, across all seasons"}</b>
        <div className="ag-lc-allocation-summary"><div><small>Bills closing now</small><b>{preview.closed}</b></div><div><small>Part-paid now</small><b>{preview.partPaid}</b></div><div><small>Untouched</small><b>{preview.untouched}</b></div><div><small>Still outstanding</small><b>{preview.remainingBills}</b></div></div>
        {preview.bills.length>0&&<div className="ag-lc-allocation-table"><table><thead><tr><th>Invoice / season</th><th>Due before</th><th>Applied now</th><th>Due after</th></tr></thead><tbody>{preview.bills.map(p=><tr key={p.id}><td><b>{p.no||"Unnumbered"}</b><small>{p.season} · {p.status}</small></td><td>{money(p.dueBefore)}</td><td>{money(p.applied)}</td><td><b>{money(p.dueAfter)}</b></td></tr>)}</tbody></table></div>}
-       <ul>{plan.other>0&&<li><span>Other account due (not a bill)</span><b>{money(plan.other)}</b></li>}{plan.advance>0&&<li><span>Unapplied account credit</span><b>{money(plan.advance)}</b></li>}<li><span>Remaining original bill dues</span><b>{money(preview.remainingDue)}</b></li><li><span>Account after receipt</span><b>{money(Math.abs(plan.after))} {plan.after<0?"Cr":"Dr"}</b></li></ul></div>
+       <ul>{interestApplied>0&&<li><span>Previously assessed bill interest</span><b>{money(interestApplied)}</b></li>}{plan.other-interestApplied>0.005&&<li><span>Other account due (not a bill)</span><b>{money(plan.other-interestApplied)}</b></li>}{plan.advance>0&&<li><span>Unapplied account credit</span><b>{money(plan.advance)}</b></li>}<li><span>Remaining original bill dues</span><b>{money(preview.remainingDue)}</b></li><li><span>Account after receipt</span><b>{money(Math.abs(plan.after))} {plan.after<0?"Cr":"Dr"}</b></li></ul></div>
       <div className="ag-il-formgrid"><label><span>Receipt date *</span><MuseDatePicker label="Receipt date" value={receiptDate} onChange={setReceiptDate}/></label><label><span>Payment mode *</span><MuseSelect label="Payment mode" value={mode} options={["Cash","UPI","Card","Bank transfer","Cheque"]} onChange={setMode}/></label></div>
-      <label><span>Reference / transaction ID</span><input value={reference} onChange={e=>setReference(e.target.value)}/></label>
+      <label><span>Bank / UPI / cheque reference (optional)</span><input value={reference} onChange={e=>setReference(e.target.value)} placeholder="Actual external reference"/></label>
+      <ReceiptDocuments value={attachments} onChange={setAttachments} onBusy={setUploading}/>
       <label><span>Note</span><input value={note} onChange={e=>setNote(e.target.value)}/></label>
+      {plan.advance>0&&<label><span><input type="checkbox" checked={allowAdvance} onChange={e=>setAllowAdvance(e.target.checked)}/> Confirm {money(plan.advance)} as additional account credit (not sales)</span></label>}
       {issue&&<p role="alert" className="ag-il-details-note">{issue}</p>}
-      <footer className="ag-il-formfoot"><button className="ag-btn ag-btn-cancel" onClick={onClose}>Cancel</button><button className="ag-btn" disabled={!valid||saved||!!pending||phone.length<10} onClick={()=>save(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button><button className="ag-btn ag-il-newentry" disabled={!valid||saved||!!pending} onClick={()=>save(false)}><Check size={15}/> Save receipt</button></footer>
+      <footer className="ag-il-formfoot"><button className="ag-btn ag-btn-cancel" onClick={onClose}>Cancel</button><button className="ag-btn" disabled={!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)||phone.length<10} onClick={()=>save(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button><button className="ag-btn ag-il-newentry" disabled={!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)} onClick={()=>save(false)}><Check size={15}/> Save receipt</button></footer>
     </>}
     </div>
   </Modal>;

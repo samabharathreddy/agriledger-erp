@@ -166,7 +166,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
         partyLabel: "Received from",
         partyName: text(row.customer),
         partyLines: customerLines(store, row.customer),
-        voucher: { sentence: `Received with thanks from ${text(row.customer)}`, amount: num(row.amount), rows: [["Mode", text(row.mode)], ["Reference", text(row.reference)], ["Against invoice", text(row.againstInvoice) || "Advance"]] },
+        voucher: { sentence: `Received with thanks from ${text(row.customer)}`, amount: num(row.amount), rows: [["Mode", text(row.mode)], ["Reference", text(row.reference)], ...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[["Invoice allocation",text(row.againstInvoice)||"Not recorded"]] as [string,string][]), ...(Array.isArray(row.attachments)&&row.attachments.length?[["Documents",String(row.attachments.length)] as [string,string]]:[])] },
         note: text(row.notes),
         receiver: "Payer's signature",
       };

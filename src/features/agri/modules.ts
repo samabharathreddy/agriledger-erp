@@ -972,7 +972,7 @@ export const MODULES: ModuleDef[] = [
   /* ---------------- Money ---------------- */
   {
     id: "receipts",
-    title: "Customer receipts",
+    title: "Payment In",
     singular: "receipt",
     description: "Money received from customers against their dues.",
     icon: HandCoins,
@@ -998,7 +998,7 @@ export const MODULES: ModuleDef[] = [
           { key: "date", label: "Date", type: "date", required: true, initial: today },
           { key: "amount", label: "Amount received", type: "money", required: true },
           { key: "customer", label: "Customer", type: "select", optionsFrom: fromCustomers, required: true, span: 3 },
-          { key: "againstInvoice", label: "Against invoice", type: "select", optionsFrom: { module: "sales-invoices", key: "no" }, span: 3, hint: "Leave empty to take it as an advance." },
+          { key: "againstInvoice", label: "Against invoice", type: "select", optionsFrom: { module: "sales-invoices", key: "no" }, span: 3, hint: "Leave empty to settle oldest unpaid bills automatically." },
           { key: "mode", label: "Mode", type: "segment", options: PAY_MODES, initial: "Cash", span: 6 },
           { key: "reference", label: "Reference", type: "text", span: 3, placeholder: "UPI or cheque number", showIf: (v) => v.mode !== "Cash" },
           { key: "notes", label: "Note", type: "textarea", span: 6 },

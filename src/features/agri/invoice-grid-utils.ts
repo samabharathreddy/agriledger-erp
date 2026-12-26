@@ -32,7 +32,7 @@ export function receivedByMode(row: Row, receipts: Row[], mode: string): number 
     if(mode==="Cash") received+=cash;
     if(mode==="UPI") received+=upi;
   };
-  for (const receipt of chronologicalReceipts(receipts.filter(r=>r.customer===row.customer&&(r.againstInvoice===row.no||Array.isArray(r.postedAllocations)&&(r.postedAllocations as {invoiceId:string;amount:number}[]).some(a=>a.invoiceId===row.id))))) {
+  for (const receipt of chronologicalReceipts(receipts.filter(r=>r.customer===row.customer&&(text(r.firmId)||"main")===(text(row.firmId)||"main")&&r.status!=="Reversed"&&r.status!=="Cancelled"&&(r.againstInvoice===row.no||Array.isArray(r.postedAllocations)&&(r.postedAllocations as {invoiceId:string;amount:number}[]).some(a=>a.invoiceId===row.id))))) {
     const amount=Math.min(available,Math.max(0,num(Array.isArray(receipt.postedAllocations)?(receipt.postedAllocations as {invoiceId:string;amount:number}[]).find(a=>a.invoiceId===row.id)?.amount:receipt.appliedAmount??receipt.amount)));
     if(parts&&isSplitPayment(receipt.mode)) allocateSplit(amount);
     else if(matches(text(receipt.mode))) received+=amount;

@@ -1,3 +1,5 @@
+import { firmInterestPolicy, interestEligibility, type InterestPolicy } from "./interest-policy";
+import { InterestPolicyFields } from "./interest-policy-fields";
 import { useMemo, useState } from "react";
 import { CalendarDays, Check, Printer, ReceiptText, X } from "lucide-react";
 import { date, inWords, money, seasonOf, text, todayIso } from "./format";
@@ -16,7 +18,7 @@ export function FarmerAllBillsDialog({customer,bills,receipts,api,ui,onClose,ini
   const kharif=`Kharif ${month<6?year-1:year}`;
   const seasons=[...new Set([current,kharif,...bills.map(b=>b.date).filter(isValidLedgerDate).map(seasonOf)])];
   const [opts,setOpts]=useState<AllBillsOptions>(()=>{
-    const defaults=defaultAllBillsOptions(today);
+    const defaults={...defaultAllBillsOptions(today),interestPolicy:firmInterestPolicy(api.store,api.firmId||"main"),interestSelectedIds:[],rate:"custom",customRate:"",perBag:""};
     if(initialStatement)return {...defaults,season:"All seasons",itemWise:false,payments:true,showCancelled:false};
     // Preferences are not accounting. Start each print at the current season and with no interest.
     try{
@@ -29,7 +31,7 @@ export function FarmerAllBillsDialog({customer,bills,receipts,api,ui,onClose,ini
     try{window.localStorage.setItem(optsKey,JSON.stringify({itemWise:next.itemWise,payments:next.payments}));}catch{/* private mode */}
     return next;
   });
-  const model=useMemo(()=>buildFarmerBillsPrintModel(customer,bills,receipts,opts,today,api.store.settlements??[]),[customer,bills,receipts,opts,today,api.store.settlements]);
+  const model=useMemo(()=>buildFarmerBillsPrintModel(customer,bills,receipts,opts,today,api.store.settlements??[],api.store.products??[]),[customer,bills,receipts,opts,today,api.store.settlements,api.store.products]);
   const disabled=!!model.problem||(!model.blocks.length&&!model.payments.length&&!model.accountAdjustment);
   const print=()=>{
     if(disabled)return;
@@ -63,6 +65,7 @@ export function FarmerAllBillsDialog({customer,bills,receipts,api,ui,onClose,ini
         <h3><span>2</span> Interest for pending bags / amount</h3>
         <div className="ag-lpb-pills" role="group" aria-label="Add interest">{pill("No interest",!opts.interestOn,()=>set({interestOn:false}))}{pill("Add interest",opts.interestOn,()=>set({interestOn:true}))}</div>
         {opts.interestOn&&<>
+          {opts.interestPolicy&&<><InterestPolicyFields policy={opts.interestPolicy} onChange={p=>set({interestPolicy:p,interestSelectedIds:[]})}/><div className="ag-lc-allocation-table">{model.blocks.filter(b=>b.pending>0).map(b=>{const rule=interestEligibility(b.bill,api.store.products??[],opts.interestPolicy!,opts.interestSelectedIds??[]);return opts.interestPolicy![rule.category as keyof InterestPolicy]==="select"?<label key={b.bill.id}><input type="checkbox" checked={(opts.interestSelectedIds??[]).includes(b.bill.id)} onChange={e=>set({interestSelectedIds:e.target.checked?[...(opts.interestSelectedIds??[]),b.bill.id]:(opts.interestSelectedIds??[]).filter(id=>id!==b.bill.id)})}/> {text(b.bill.no)} · {rule.category} · {money(b.pending)}</label>:null;})}</div></>}
           {opts.method!=="bag"&&<><div className="ag-lpb-field"><b>Rate · ₹ per ₹100 / month</b><div className="ag-lpb-pills" role="group" aria-label="Interest rate">{["1","1.5","2","2.5","3","custom"].map(r=>pill(r==="custom"?"Custom":`₹${r}`,opts.rate===r,()=>set({rate:r}),r))}</div></div>
           {rate==="custom"&&<label className="ag-lpb-inline">Custom rate <input inputMode="decimal" aria-label="Custom rate" placeholder="₹ per ₹100" value={opts.customRate} onChange={e=>set({customRate:cleanNumber(e.target.value)})}/></label>}</>}
           <div className="ag-lpb-methods" role="group" aria-label="Interest method">

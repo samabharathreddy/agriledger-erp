@@ -1,6 +1,8 @@
+import { firmInterestPolicy, isInterestPolicy, type InterestPolicy } from "./interest-policy";
+import { InterestPolicyFields } from "./interest-policy-fields";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import { ledgerBillTotals, receiptAllocationPreview, settlementReversalProblem } from "./farmer-ledger-model";
-import { pendingBillInterest,type InterestBillScope } from "./ledger-interest";
+import { pendingBillInterest,openInterestCharges,type InterestBillScope } from "./ledger-interest";
 import "./ledger-carry.css";
 import { Printer, Sprout, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -18,6 +20,8 @@ interface Form {
   interestStart:string;
   interestPeriod:"Monthly"|"Annual";
   interestScope:InterestBillScope;
+  interestPolicy:InterestPolicy;
+  interestSelectedIds:string[];
   received: number | null;
   mode: string;
   discount: number;
@@ -50,7 +54,7 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
   const open=(name:string)=>{
     const issue=farmerPostingProblem(store,name,api.firmId||"main");
     if(issue){notify(issue);return;}
-    setForm({customer:name,rate:name===prefill?.customer?num(prefill?.interestRate):0,interestStart:name===prefill?.customer?text(prefill?.interestStart):"",interestPeriod:prefill?.interestPeriod==="Annual"?"Annual":"Monthly",interestScope:prefill?.interestScope==="carry"||prefill?.interestScope==="season"?prefill.interestScope:"all",received:null,mode:"Cash",discount:0,writeOff:false,promiseDate:addDays(today,30),notes:""});
+    setForm({customer:name,rate:name===prefill?.customer?num(prefill?.interestRate):0,interestStart:name===prefill?.customer?text(prefill?.interestStart):"",interestPeriod:prefill?.interestPeriod==="Annual"?"Annual":"Monthly",interestScope:prefill?.interestScope==="carry"||prefill?.interestScope==="season"?prefill.interestScope:"all",interestPolicy:name===prefill?.customer&&isInterestPolicy(prefill.interestPolicy)?prefill.interestPolicy:firmInterestPolicy(store,api.firmId||"main"),interestSelectedIds:name===prefill?.customer&&Array.isArray(prefill.interestSelectedIds)?prefill.interestSelectedIds.filter((x):x is string=>typeof x==="string"):[],received:null,mode:"Cash",discount:0,writeOff:false,promiseDate:addDays(today,30),notes:""});
   };
 
   // Arriving from a customer's menu opens that customer's settlement straight away.
@@ -79,7 +83,7 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
   /* ---------- The settlement being typed ---------- */
   const party = form ? customers.find((c) => c.name === form.customer) : undefined;
   const due = num(party?.balance);
-  const interestPreview=form&&party?pendingBillInterest(invoices,store.receipts??[],settlements,{rate:form.rate,period:form.interestPeriod,start:form.interestStart,end:today,scope:form.interestScope,season},today,party):null;
+  const interestPreview=form&&party?pendingBillInterest(invoices,store.receipts??[],settlements,{rate:form.rate,period:form.interestPeriod,start:form.interestStart,end:today,scope:form.interestScope,season,policy:form.interestPolicy,selectedIds:form.interestSelectedIds},today,party,store.products??[]):null;
   const interest=interestPreview&&!interestPreview.problem?interestPreview.interest:0;
   const owed = due + interest;
   const received = form ? Math.min(owed, form.received ?? owed) : 0;
@@ -90,9 +94,10 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
   const save = (thenPrint: boolean) => {
     if(pending)return;
     if(interestPreview?.problem){notify(interestPreview.problem);return;}
+    if(form&&party){const open=openInterestCharges(settlements,store.receipts??[],party.name,text(party.firmId)||"main").reduce((n,c)=>n+c.due,0)+interest;const principal=ledgerBillTotals(invoices.filter(r=>r.customer===party.name)).due;if(open>0&&discount+(form.writeOff?remaining:0)>Math.max(0,principal-received)+0.005){notify("Discount/write-off cannot silently waive assessed interest. Collect or review the interest separately.");return;}}
     if (!form||!party||due<=0||!Number.isFinite(received)||received<0||discount<0||form.rate<0){notify("Enter valid settlement amounts.");return;}
     const no = nextNumber([...settlements,...(store["settlement-reversals"]??[])], "no", "ST");
-    const input = { no, date: today, season, customer: form.customer, interest, received, mode: form.mode, discount, writeOff: form.writeOff, promiseDate: form.promiseDate, notes: [form.notes.trim(),interest>0?`Interest on remaining bills: ${form.rate}% ${form.interestPeriod} · ${form.interestStart} to ${today} · ${form.interestScope} · ${interestPreview?.count??0} bills`:""].filter(Boolean).join(" · ") };
+    const input = { no, date: today, season, customer: form.customer, interest, interestTerms:interest>0?{rate:form.rate,period:form.interestPeriod,start:form.interestStart,end:today,scope:form.interestScope,season,policy:form.interestPolicy,selectedIds:form.interestSelectedIds}:undefined, interestBillBreakdown:interest>0?interestPreview?.rows.filter(r=>r.eligible):undefined, received, mode: form.mode, discount, writeOff: form.writeOff, promiseDate: form.promiseDate, notes: [form.notes.trim(),interest>0?`Interest on remaining bills: ${form.rate}% ${form.interestPeriod} · ${form.interestStart} to ${today} · ${form.interestScope} · ${interestPreview?.count??0} bills`:""].filter(Boolean).join(" · ") };
     const issue=farmerPostingProblem(store,input.customer,api.firmId||"main");
     if(issue){notify(issue);return;}
     setPending({no,thenPrint});
@@ -306,8 +311,8 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
             </dl>
 
             <label><span>Agreed interest rate (%)</span><input type="number" min="0" max="100" step="0.01" value={form.rate||""} placeholder="0 for no interest" onChange={event=>setForm({...form,rate:num(event.target.value)})}/><small>Only original unpaid bill principal, not paid bills or earlier interest.</small></label>
-            {form.rate>0&&<><div className="ag-settle-pair"><label><span>Rate period</span><select value={form.interestPeriod} onChange={e=>setForm({...form,interestPeriod:e.target.value as "Monthly"|"Annual"})}><option>Monthly</option><option>Annual</option></select></label><label><span>Agreed interest start *</span><input type="date" max={today} value={form.interestStart} onChange={e=>setForm({...form,interestStart:e.target.value})}/></label></div><label><span>Which outstanding invoices?</span><select value={form.interestScope} onChange={e=>setForm({...form,interestScope:e.target.value as InterestBillScope})}><option value="all">All unpaid bills</option><option value="season">Selected season unpaid</option><option value="carry">Previous seasons unpaid</option></select></label>
-            <div className="ag-lc-payment-links"><b>Verified reducing-principal interest · {interestPreview?.count??0} unpaid bills</b><small>{money(interestPreview?.principal??0)} current principal · calculated to {date(today)} · no compounding</small>{interestPreview?.problem?<p role="alert">{interestPreview.problem}</p>:<div className="ag-lc-allocation-table"><table><thead><tr><th>Original bill</th><th>Pending principal</th><th>Interest</th></tr></thead><tbody>{interestPreview?.rows.map(r=><tr key={r.id}><td>{r.no}<small>{date(r.date)}</small></td><td>{money(r.due)}</td><td>{money(r.interest)}</td></tr>)}</tbody></table></div>}</div></>}
+            {form.rate>0&&<><InterestPolicyFields policy={form.interestPolicy} onChange={p=>setForm({...form,interestPolicy:p,interestSelectedIds:[]})}/><div className="ag-settle-pair"><label><span>Rate period</span><select value={form.interestPeriod} onChange={e=>setForm({...form,interestPeriod:e.target.value as "Monthly"|"Annual"})}><option>Monthly</option><option>Annual</option></select></label><label><span>Agreed interest start *</span><input type="date" max={today} value={form.interestStart} onChange={e=>setForm({...form,interestStart:e.target.value})}/></label></div><label><span>Which outstanding invoices?</span><select value={form.interestScope} onChange={e=>setForm({...form,interestScope:e.target.value as InterestBillScope})}><option value="all">All unpaid bills</option><option value="season">Selected season unpaid</option><option value="carry">Previous seasons unpaid</option></select></label>
+            <div className="ag-lc-payment-links"><b>Verified reducing-principal interest · {interestPreview?.count??0} unpaid bills</b><small>{money(interestPreview?.principal??0)} current principal · calculated to {date(today)} · no compounding</small>{interestPreview?.problem?<p role="alert">{interestPreview.problem}</p>:<div className="ag-lc-allocation-table"><table><thead><tr><th>Original bill</th><th>Pending principal</th><th>Interest</th></tr></thead><tbody>{interestPreview?.rows.map(r=><tr key={r.id}><td>{form.interestPolicy[r.category as keyof InterestPolicy]==="select"&&<input type="checkbox" aria-label={`Include interest for ${r.no}`} checked={form.interestSelectedIds.includes(r.id)} onChange={e=>setForm({...form,interestSelectedIds:e.target.checked?[...form.interestSelectedIds,r.id]:form.interestSelectedIds.filter(id=>id!==r.id)})}/>} {r.no}<small>{r.category} · {date(r.date)} · {r.reason}</small></td><td>{money(r.due)}</td><td>{r.eligible?money(r.interest):"No interest"}</td></tr>)}</tbody></table></div>}</div></>}
 
 
             <label>

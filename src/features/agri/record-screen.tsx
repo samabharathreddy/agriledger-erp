@@ -1,3 +1,6 @@
+import { receiptNumber, eligibleReceiptBills, receiptAttachments } from "./payment-receipt";
+import { ReceiptDocuments } from "./receipt-documents";
+import { CollectModal } from "./inside-ledger";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { farmerProfileProblem, farmerDeleteProblem, farmerPostingProblem, cashAdvanceProblem, cashLentCorrectionProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
 import { receiptReversalProblem, receiptPostingProblem } from "./farmer-ledger-model";
@@ -330,6 +333,9 @@ export function RecordsScreen(props: RecordsScreenProps) {
   const [editing, setEditing] = useState<{ values: Values; isNew: boolean } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [receiptUploadBusy, setReceiptUploadBusy]=useState(false);
+  const [receiptCollectCustomer,setReceiptCollectCustomer]=useState("");
+  const [receiptCollectInvoice,setReceiptCollectInvoice]=useState("");
   const [pendingReturn,setPendingReturn]=useState<{row:Row;isNew:boolean;print:boolean}|null>(null);
   const [pendingFarmerRecord,setPendingFarmerRecord]=useState<{row:Row;kind:"create"|"update"|"delete";print?:boolean}|null>(null);
   const returnLock=useRef(false);
@@ -347,6 +353,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     const given = Object.fromEntries(Object.entries(prefill ?? {}).filter(([, value]) => value !== undefined));
     setErrors({});
     const values={...blank,...given};
+    if(module.id==="receipts"){setReceiptCollectCustomer(text(given.customer));setReceiptCollectInvoice(text(given.againstInvoice));setEditing({values,isNew:true});onOpened?.();return;}
     if(module.id==="sales-returns"){
       const source=returnInvoice(api.store,values);
       Object.assign(values,{lines:source?returnDraftLines(api.store,source):[], ...(source?{invoiceId:source.id,invoiceNo:source.no,customer:source.customer,firmId:source.firmId}:{}),reason:"",status:"Pending"});
@@ -368,7 +375,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openEditId]);
 
-  const searchKeys = module.searchKeys ?? [...columns.map((column) => column.key),...(module.id==="sales-returns"?["invoiceNo"]:[])];
+  const searchKeys = module.searchKeys ?? [...columns.map((column) => column.key),...(module.id==="sales-returns"?["invoiceNo"]:module.id==="receipts"?["reference","againstInvoice"]:[])];
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const list = rows.filter((row) => {
@@ -376,7 +383,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
       if (module.tabs && tab !== "All" && text(row[module.tabs.key]) !== tab) return false;
       if (["purchase-bills","e-invoices"].includes(module.id) && seasonSel !== "All seasons" && row.date) { const d=text(row.date); const y=Number(d.slice(0,4)),m=Number(d.slice(5,7)); const sn=m>=11?`Rabi ${y}-${String(y+1).slice(2)}`:m<=3?`Rabi ${y-1}-${String(y).slice(2)}`:`Kharif ${y}`; if (sn!==seasonSel) return false; }
       if (!needle) return true;
-      return searchKeys.some((key) => text(row[key]).toLowerCase().includes(needle));
+      return searchKeys.some((key) => text(row[key]).toLowerCase().includes(needle))||(module.id==="receipts"&&Array.isArray(row.postedAllocations)&&row.postedAllocations.some(a=>text(a.no).toLowerCase().includes(needle)));
     });
     // Anything with an expiry date is most useful soonest-first.
     if (sort) {
@@ -403,6 +410,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
   const totals = editing ? module.id==="sales-returns" && (editing.isNew||editing.values.ledgerAmount!==undefined) ? {total:returnQuote?.total??0} : totalsOf(editing.values) : null;
 
   const startNew = () => {
+    if(module.id==="receipts"){setReceiptCollectCustomer("");setReceiptCollectInvoice("");}
     setErrors({});
     setConfirmDelete(false);
     setEditing({ values: blankValues(module, rows), isNew: true });
@@ -440,16 +448,16 @@ export function RecordsScreen(props: RecordsScreenProps) {
     setPendingFarmerRecord(null);
     if(kind==="delete"){
       if(saved){notify("Record not deleted: financial history or current account restrictions prevent deletion.");return;}
-    }else if(!saved||Object.entries(row).some(([k,v])=>k!=="balance"&&k!=="history"&&k!=="postedAt"&&k!=="firmId"&&JSON.stringify(saved[k])!==JSON.stringify(v))){
+    }else if(!saved||Object.entries(row).some(([k,v])=>(module.id!=="receipts"||["notes","attachments"].includes(k))&&k!=="balance"&&k!=="history"&&k!=="postedAt"&&k!=="firmId"&&JSON.stringify(saved[k])!==JSON.stringify(v))){
       notify("Record not saved. Review account restrictions and try again.");return;
     }
-    notify(module.id==="cash-advances"&&kind!=="delete"?`Cash lent ${kind==="create"?"saved":"updated"} · ${money(row.amount)} farmer debit`:`${capital(module.singular)} ${kind==="create"?"saved":kind==="update"?"updated":"deleted"}`);
+    notify(module.id==="receipts"&&kind==="delete"?"Receipt reversed":module.id==="cash-advances"&&kind!=="delete"?`Cash lent ${kind==="create"?"saved":"updated"} · ${money(row.amount)} farmer debit`:`${capital(module.singular)} ${kind==="create"?"saved":kind==="update"?"updated":"deleted"}`);
     close();
     if(pendingFarmerRecord.print&&saved){const doc=buildDoc(module.id,saved,api.store);if(doc)ui.print(doc);}
   },[pendingFarmerRecord,api.store]);
 
   const save = (printAfter=false) => {
-    if (!editing||pendingFarmerRecord) return;
+    if (!editing||pendingFarmerRecord||receiptUploadBusy) return;
     if(module.id==="receipts"&&editing.values.sourceImport===true){notify("Historical Payment-In source records are read-only.");return;}
     if(module.id==="sales-returns"){
       const id=editing.isNew?uid():text(editing.values.id);
@@ -464,6 +472,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     }
     if(module.id==="receipts"&&!editing.isNew){const before=(api.store.receipts??[]).find(r=>r.id===editing.values.id);if(before&&["customer","amount","againstInvoice","firmId","no","date"].some(k=>text(before[k])!==text(editing.values[k]))){notify("Posted receipt amount, date and allocation are locked. A reversals workflow is required for financial corrections.");return;}}
     if(module.id==="receipts"&&editing.isNew){const issue=farmerPostingProblem(api.store,editing.values.customer,api.firmId||"main")||receiptPostingProblem(api.store,{...editing.values,id:"new",firmId:api.firmId||"main"} as Row);if(issue){notify(issue);return;}}
+    if(module.id==="receipts"&&!editing.isNew){const old=(api.store.receipts??[]).find(r=>r.id===editing.values.id);if(!old)return;const row={...old,notes:editing.values.notes,attachments:receiptAttachments(editing.values.attachments??old.attachments)};setPendingFarmerRecord({row,kind:"update",print:printAfter});api.update(module.id,row);return;}
     const found = validate(module, editing.values);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
@@ -505,7 +514,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
 
   const remove = () => {
     if (!editing || editing.isNew || pendingFarmerRecord) return;
-    if(module.id==="receipts"){const before=(api.store.receipts??[]).find(r=>r.id===editing.values.id);if(!before)return;const error=receiptReversalProblem(api.store,before);if(error){notify(error);return;}ui.confirm({title:`Reverse receipt ${text(before.no)}?`,body:"The original is archived and the farmer balance and bill allocation restored. No physical refund occurs.",action:"Reverse receipt",danger:true,onConfirm:()=>{api.remove(module.id,before.id);notify("Receipt reversed");close();}});return;}
+    if(module.id==="receipts"){const before=(api.store.receipts??[]).find(r=>r.id===editing.values.id);if(!before)return;const error=receiptReversalProblem(api.store,before);if(error){notify(error);return;}ui.confirm({title:`Reverse receipt ${text(before.no)}?`,body:"The original is archived and the farmer balance and bill allocation restored. No physical refund occurs.",action:"Reverse receipt",danger:true,onConfirm:()=>{setPendingFarmerRecord({row:before,kind:"delete"});api.remove(module.id,before.id);}});return;}
     if(module.id==="sales-returns"){
       const old=(api.store["sales-returns"]??[]).find(r=>r.id===editing.values.id);
       if(!old || old.ledgerAmount===undefined){notify("Historical return: reconcile posting details before deletion.");return;}
@@ -692,7 +701,14 @@ export function RecordsScreen(props: RecordsScreenProps) {
         </footer>
       </section>
 
-      {editing && (
+      {editing&&module.id==="receipts"&&editing.isNew&&(()=>{
+        const firm=api.firmId||"main";
+        const farmer=(api.store.customers??[]).find(c=>c.name===receiptCollectCustomer&&(text(c.firmId)||"main")===firm);
+        const invoice=farmer?eligibleReceiptBills(api.store,farmer.name,firm).find(b=>b.id===receiptCollectInvoice||b.no===receiptCollectInvoice):undefined;
+        if(farmer)return <CollectModal key={farmer.id} {...props} customer={farmer} balance={num(farmer.balance)} invoice={invoice} onClose={close}/>;
+        return <Drawer title="New Payment In" onClose={close}><section className="ag-form-section"><div className="ag-receipt-id"><span>Transaction ID (auto)</span><b>{receiptNumber(api.store,firm)}</b></div><div className="ag-form-grid"><FieldControl field={{key:"customer",label:"Select farmer",type:"select",options:(api.store.customers??[]).filter(c=>c.sourceImport!==true&&(text(c.firmId)||"main")===firm).map(c=>text(c.name)),required:true,span:6}} value={receiptCollectCustomer} store={api.store} onChange={v=>setReceiptCollectCustomer(text(v))}/></div><p>Payment automatically settles outstanding bills, oldest first.</p></section></Drawer>;
+      })()}
+      {editing && !(module.id==="receipts"&&editing.isNew) && (
         <Drawer
           wide={hasLines}
           title={module.id === "sales-returns" ? (editing.isNew ? (editing.values.invoiceNo ? "Convert to Return" : "New sales return") : "View / Edit return") : editing.isNew ? (editing.values.duplicatedFrom ? `Duplicate ${module.singular} — new bill` : `New ${module.singular}`) : `View / Edit ${module.singular}`}
@@ -738,7 +754,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
                   </button>
                   {module.id==="cash-advances"&&<button className="ag-btn ag-btn-outline" disabled={!!pendingFarmerRecord} onClick={()=>save(true)}><Printer size={15}/> Save &amp; voucher</button>}
                   {module.id==="sales-returns"&&<button className="ag-btn ag-btn-outline" disabled={(!editing.isNew&&editing.values.ledgerAmount===undefined)||!(returnQuote?.total!==undefined&&linesOf(editing.values).some(l=>num(l.qty)>0))} onClick={()=>save(true)}><Printer size={15}/> Save &amp; preview</button>}
-                  <button className="ag-btn ag-btn-primary" disabled={module.id==="sales-returns"&&((!editing.isNew&&editing.values.ledgerAmount===undefined)||!linesOf(editing.values).some(l=>num(l.qty)>0))} onClick={()=>save()}>
+                  <button className="ag-btn ag-btn-primary" disabled={receiptUploadBusy||!!pendingFarmerRecord||module.id==="sales-returns"&&((!editing.isNew&&editing.values.ledgerAmount===undefined)||!linesOf(editing.values).some(l=>num(l.qty)>0))} onClick={()=>save()}>
                     {module.id === "sales-returns" ? "Save return" : module.id==="cash-advances"?"Save debit":`Save ${module.singular}`}
                   </button>
                 </>
@@ -767,7 +783,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
               onClose={close}
               onChange={(key, value) => setEditing((current) => (current ? { ...current, values: { ...current.values, [key]: value } } : current))}
             />
-          ) : module.id==="cash-advances" ? <CashLentForm module={module} values={editing.values} errors={errors} api={api} isNew={editing.isNew} onChange={(key,value)=>setEditing(current=>current?{...current,values:{...current.values,[key]:value}}:current)}/> : (
+          ) : module.id==="receipts" ? <section className="ag-form-section"><div className="ag-receipt-id"><span>Payment In · Transaction ID</span><b>{text(editing.values.no)}</b></div><p><b>{text(editing.values.customer)}</b> · {fmtDate(editing.values.date)} · {text(editing.values.mode)} · {money(editing.values.amount)}</p><p>External reference: {text(editing.values.reference)||"Not recorded"}</p><p><b>Recorded bill allocation</b></p>{Array.isArray(editing.values.ledgerAllocation)?(editing.values.ledgerAllocation as {no:string;amount:number}[]).map((a,i)=><div key={i} className="ag-receipt-id"><span>{a.no}</span><b>{money(a.amount)}</b></div>):<p>Allocation not recorded in original receipt.</p>}<ReceiptDocuments value={editing.values.attachments} onBusy={setReceiptUploadBusy} onChange={v=>setEditing(c=>c?{...c,values:{...c.values,attachments:v}}:c)}/><label>Note<textarea value={text(editing.values.notes)} onChange={e=>setEditing(c=>c?{...c,values:{...c.values,notes:e.target.value}}:c)}/></label><p>Financial fields are locked; reverse and repost for corrections.</p></section> : module.id==="cash-advances" ? <CashLentForm module={module} values={editing.values} errors={errors} api={api} isNew={editing.isNew} onChange={(key,value)=>setEditing(current=>current?{...current,values:{...current.values,[key]:value}}:current)}/> : (
             <FormBody
               module={module}
               values={editing.values}
