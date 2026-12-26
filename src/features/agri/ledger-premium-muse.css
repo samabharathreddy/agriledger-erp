@@ -565,3 +565,55 @@
  height:88px!important;min-height:88px!important;max-height:88px!important;
 }
 .ag-fl.ag-fl-khataPremium .ag-fl-trend-svg{display:block!important;height:88px!important;min-height:88px!important;max-height:88px!important}
+
+/* List view uses the same visual language as the cards, but a stable horizontal
+   layout. All three summary labels and all four actions have dedicated space. */
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal{
+  container-name:farmerLedgerList;container-type:inline-size;
+  grid-template-columns:minmax(0,1fr)!important;gap:9px!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-premium-card{
+  display:grid!important;grid-template-columns:minmax(0,1.15fr) minmax(245px,.9fr) minmax(255px,1.07fr) minmax(158px,.62fr)!important;
+  align-items:center!important;gap:10px!important;min-width:0!important;
+  padding:10px 12px!important;min-height:112px!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-premium-top{
+  min-height:0!important;min-width:0!important;gap:5px!important;padding:0!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-card-identity{grid-template-columns:38px minmax(0,1fr) auto;gap:6px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-card-identity>.ag-grow>b{
+  font-size:14px!important;line-height:1.25!important;overflow-wrap:anywhere!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-card-status{font-size:9px!important;gap:3px!important;padding:4px 6px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-contact-row{gap:6px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-cardstrip{
+ display:grid!important;grid-template-columns:minmax(45px,.65fr) minmax(103px,1.45fr) minmax(67px,.85fr)!important;
+ align-items:start!important;gap:5px!important;padding:8px!important;min-width:0!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-cardstrip>span{display:grid!important;grid-template-rows:auto auto;align-content:start!important;gap:4px!important;padding:0!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-cardstrip small{white-space:nowrap!important;font-size:9px!important;gap:3px!important;line-height:1.2!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-cardstrip small svg{flex:none!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-cardstrip b{white-space:normal!important;line-height:1.25!important;font-size:12px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-premium-money{
+ display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:stretch!important;gap:6px!important;min-width:0!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-premium-money>span{min-width:0!important;min-height:48px!important;padding:6px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-premium-money>span>small{font-size:9px!important;line-height:1.2!important;white-space:normal!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-actions{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;min-width:0!important;
+  justify-items:stretch!important;align-items:stretch!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-actions>*{
+  box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:none!important;
+  min-height:34px!important;height:34px!important;padding:3px!important;font-size:11px!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-edit{top:0!important;right:5px!important}
+@container farmerLedgerList (max-width:960px){
+ .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-premium-card{
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:8px!important;
+ }
+}
+@container farmerLedgerList (max-width:540px){
+ .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-premium-card{grid-template-columns:minmax(0,1fr)!important}
+ .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-cardstrip{grid-template-columns:minmax(0,.65fr) minmax(0,1.45fr) minmax(0,.85fr)!important}
+}
