@@ -970,12 +970,14 @@ export const MODULES: ModuleDef[] = [
     seed: stockAdjustments,
   },
 
+  {id:"crop-purchases",title:"Crop Purchases",singular:"crop purchase",description:"Buy crops from farmers and automatically settle their outstanding sale bills.",icon:Sprout,kind:"custom"},
+
   /* ---------------- Money ---------------- */
   {
     id: "receipts",
     title: "Payment In",
     singular: "receipt",
-    description: "Money received and non-cash paddy adjustments against farmer dues.",
+    description: "Money received and non-cash crop adjustments against farmer dues.",
     icon: HandCoins,
     kind: "records",
     idPrefix: "RC",
@@ -989,8 +991,8 @@ export const MODULES: ModuleDef[] = [
     ],
     stats: (rows) => [
       { label: "Money received", value: moneyShort(sum(rows.filter(r=>!isPaddyReceipt(r)), (r) => num(r.amount))), note: `${rows.filter(r=>!isPaddyReceipt(r)).length} receipts`, tone: "good" },
-      {label:"Paddy adjusted",value:moneyShort(sum(rows.filter(isPaddyReceipt),r=>num(r.amount))),note:"Non-cash settlement"},
-      {label:"Paddy payout pending",value:moneyShort(paddyPendingPayable(rows)),tone:"warn"},
+      {label:"Crop adjusted",value:moneyShort(sum(rows.filter(isPaddyReceipt),r=>num(r.amount))),note:"Non-cash settlement"},
+      {label:"Crop payout pending",value:moneyShort(paddyPendingPayable(rows)),tone:"warn"},
       { label: "In cash", value: moneyShort(sum(rows.filter((r) => r.mode === "Cash"), (r) => num(r.amount))) },
     ],
     sections: [
@@ -1395,7 +1397,7 @@ export const MODULES: ModuleDef[] = [
 export const NAV: NavGroup[] = [
   { label: "", modules: ["dashboard"] },
   { label: "Sales", modules: ["new-sale", "sales-invoices", "estimates", "sales-returns", "customers"] },
-  { label: "Purchases", modules: ["purchase-orders", "goods-receipts", "purchase-bills", "purchase-returns", "suppliers"] },
+  { label: "Purchases", modules: ["purchase-orders", "goods-receipts", "purchase-bills", "crop-purchases", "purchase-returns", "suppliers"] },
   { label: "Stock", modules: ["products", "stock", "batches", "stock-adjustments"] },
   { label: "Money", modules: ["receipts", "cash-advances", "season", "supplier-payments", "expenses", "dues", "cashbook", "whatsapp-queue"] },
   { label: "Compliance and reports", modules: ["e-invoices", "licences", "gst", "reports", "vyapar-archive"] },

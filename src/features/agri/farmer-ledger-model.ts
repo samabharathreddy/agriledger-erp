@@ -101,7 +101,7 @@ export function settlementReversalProblem(store:import("./types").Store,row:Row)
 
 export function receiptPostingProblem(store:import("./types").Store,r:Row):string{
   if(r.sourceImport===true)return "Historical source Payment-In records cannot be posted as live receipts.";
-  if(!Number.isFinite(Number(r.amount))||num(r.amount)<=0||Math.abs(num(r.amount)*100-Math.round(num(r.amount)*100))>0.00001)return "Enter a positive receipt amount with up to two decimal places.";
+  if(!Number.isFinite(Number(r.amount))||(isPaddyReceipt(r)?num(r.amount)<0:num(r.amount)<=0)||Math.abs(num(r.amount)*100-Math.round(num(r.amount)*100))>0.00001)return "Enter a positive receipt amount with up to two decimal places.";
   const cropProblem=paddyReceiptProblem(store,r);if(cropProblem)return cropProblem;
   if(r.mode!==undefined&&!isPaddyReceipt(r)&&!paymentModes.includes(text(r.mode)))return "Choose a valid payment mode.";
   if(duplicatePaymentReference(store,r))return "This payment reference is already recorded in this firm. Check for a duplicate receipt.";

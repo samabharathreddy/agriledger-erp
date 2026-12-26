@@ -562,7 +562,7 @@ export function Dashboard({ api, go }: ScreenProps) {
         <button onClick={()=>go("receipts")}>
           <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Wallet size={18} /></span><small>TODAY COLLECTIONS</small></span><b>{money(dayCollected)}</b>
           <span className="ag-dashd-kpi-foot"><span>Cash {money(dayCash)} · UPI {money(dayUpi)} · Bank {money(dayBank)}</span><svg viewBox="0 0 72 28" aria-hidden="true"><polyline points={spark(last7Coll)} /></svg></span>
-          <em>{dayCollected?"Collections received":"No money collections yet"}{paddyReceipts.some(r=>r.date===viewDate)?` · Paddy adjusted ${money(sum(paddyReceipts.filter(r=>r.date===viewDate),r=>num(r.amount)))}`:""}</em>
+          <em>{dayCollected?"Collections received":"No money collections yet"}{paddyReceipts.some(r=>r.date===viewDate)?` · Crop adjusted ${money(sum(paddyReceipts.filter(r=>r.date===viewDate),r=>num(r.amount)))}`:""}</em>
         </button>
         <button onClick={()=>go("customers")}>
           <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Users size={18} /></span><small>FARMERS SERVED TODAY</small></span><b>{dayFarmers}</b>
@@ -587,7 +587,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <div className="ag-muse-foot"><button className="ag-muse-collect" onClick={()=>go("dues")}>Collect</button><button className="ag-muse-link orange" onClick={()=>go("dues")}>All Dues <ArrowRight size={15}/></button></div>
         </section>
         <section className="ag-muse-card ag-widget-amount" data-widget="amountPay" style={{display:widgetOn("amountPay")?undefined:"none",order:orderOf("amountPay")}}>
-          <div className="ag-muse-head"><div><h2>Amount to Pay</h2><p>You owe suppliers this money{paddyPayable>0?` · Farmer paddy payout pending ${money(paddyPayable)} (separate)`:""}</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Truck size={20}/></span></div>
+          <div className="ag-muse-head"><div><h2>Amount to Pay</h2><p>You owe suppliers this money{paddyPayable>0?` · Farmer crop payout pending ${money(paddyPayable)} (separate)`:""}</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Truck size={20}/></span></div>
           <b className="ag-muse-big ag-muse-orange">{money(payAmount)}</b>
           <p className="ag-muse-sub">{supplierRows.length} of {supplierRows.length} suppliers · {overdueBills.length?`${overdueBills.length} overdue`:"Nothing overdue"} · Oldest due {supplierRows.length?date(text(bills.filter(b=>Math.max(0,totalsOf(b).total-num(b.paid))>0).map(b=>text(b.dueDate)||text(b.date)).sort()[0]||viewDate)):date(viewDate)}</p>
           <div className="ag-muse-filterrow"><div className="ag-muse-seg">{["All","Today due","This week","Overdue"].map(f=><button key={f} className={payFilter===f?"ag-on":""} onClick={()=>setPayFilter(f)}>{f}</button>)}</div><span className="ag-muse-asof ag-dashd-rel">As of <button data-cal-trigger aria-expanded={asofCal==="pay"} aria-label="Choose as-of date" onClick={()=>{setAsofCal(asofCal==="pay"?"":"pay");setCalOpen(false)}}><CalendarDays size={14}/> {date(viewDate)} <ChevronDown size={13}/></button>{asofCal==="pay" && <span className="ag-dashd-pop ag-dashd-cal-pop ag-asof-cal-pop"><SmallCalendar footer="yesterday" value={viewDate} max={today} dots={calDotDates} holidays={HOLIDAYS} onPick={(iso)=>{if(iso)setViewDate(iso);setAsofCal("")}} /></span>}</span></div>
@@ -948,7 +948,7 @@ export function Cashbook({ api, go }: ScreenProps) {
       <header className="ag-page-head">
         <div>
           <h1>Cash and bank book</h1>
-          <p>{api.bulkTest?"Operational working-copy cash movement only. Historical Payment-In source records are not posted to this cashbook; see Vyapar History for complete source transactions.":"Built from monetary receipts, supplier payments, return refunds, actual paddy payouts and expenses. Paddy debt offsets are not cash in."}</p>
+          <p>{api.bulkTest?"Operational working-copy cash movement only. Historical Payment-In source records are not posted to this cashbook; see Vyapar History for complete source transactions.":"Built from monetary receipts, supplier payments, return refunds, actual crop payouts and expenses. Crop debt offsets are not cash in."}</p>
         </div>
         <div className="ag-actions ag-noprint">
           <PrintPageButton />

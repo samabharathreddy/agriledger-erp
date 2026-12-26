@@ -1,3 +1,4 @@
+import { paddyOf,cropName } from "./paddy-settlement";
 import { receiptLinksBill } from "./payment-receipt";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { cashLentCorrectionProblem, farmerDeleteProblem, farmerPostingProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
@@ -147,7 +148,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
         const atBilling = Math.max(0,num(row.paid)-amounts.reduce((a,b)=>a+b,0));
         const entries: [string,string,string,number,string][] = [
           ...(atBilling>0?[[date(row.date),"At billing / prior collections",text(row.payMode)||"—",atBilling,"Previously received"] as [string,string,string,number,string]]:[]),
-          ...receipts.map((r,i)=>[date(r.date),text(r.no),text(r.mode)||"—",amounts[i],text(r.notes)] as [string,string,string,number,string]),
+          ...receipts.map((r,i)=>[date(r.date),text(r.no),paddyOf(r)?cropName(paddyOf(r))+" crop adjustment":text(r.mode)||"—",amounts[i],paddyOf(r)?`Crop slip ${paddyOf(r)!.slip} · non-cash`:text(r.notes)] as [string,string,string,number,string]),
         ];
         let running = totals.total - num(row.returnedAmount);
         const rows = entries.length

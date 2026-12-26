@@ -1,4 +1,4 @@
-import { paddyOf } from "./paddy-settlement";
+import { paddyOf, cropName, cropAllocationIndex } from "./paddy-settlement";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { FarmerAllBillsSheet, FarmerAllBillsSummary } from "./farmer-all-bills-sheet";
 import type { FarmerBillsPrintModel } from "./farmer-all-bills-print";
@@ -40,6 +40,7 @@ export interface PrintDoc {
   adjustments?: [string, number][];
   total?: number;
   paid?: number;
+  cropAdjusted?:number;
   outstanding?: number;
   returnedAmount?: number;
   previousBalance?: number;
@@ -127,6 +128,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
         meta: [["Sale type", text(row.saleType)], ["Payment at billing", text(row.payMode)], ["Place of supply", text(row.placeOfSupply)], ["Copy", text(row.copy) || text(row.copies)], ["Biller", text(row.biller)], ["Time", text(row.time)]],
         adjustments: [...discount, ...(num(row.freight) ? [["Transport / Delivery", num(row.freight)] as [string, number]] : [])],
         paid: invoiceCashReceived(row),
+        cropAdjusted:cropAllocationIndex([row],store.receipts??[]).get(row.id)?.amount??0,
         advanceApplied:num(row.advanceApplied),settlementDiscount:num(row.settlementDiscount),settlementWriteOff:num(row.settlementWriteOff),accountAfter:invoiceAccountAfter(row)??undefined,
         outstanding: dueOf(row),
         returnedAmount: num(row.returnedAmount),
@@ -160,7 +162,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
           ["Invoice allocation","Not recorded in source"],
         ]},note:"Historical reference only. No new receipt, invoice allocation or balance change was posted."+(row.sourceDescription?" Source description: "+text(row.sourceDescription):""),
       };
-      {const p=paddyOf(row);if(p)return {title:"Paddy settlement voucher",number:text(row.no),date:text(row.date),partyLabel:"Farmer",partyName:text(row.customer),partyLines:customerLines(store,row.customer),voucher:{sentence:"Non-cash farmer account adjustment against paddy received",amount:p.offset,rows:[["Weighing / purchase slip",p.slip],["Paddy weight",String(p.quantity)+" "+p.unit],["Rate per "+p.unit,money(p.rate)],["Gross crop value",money(p.gross)],["Deductions",money(p.deduction)+(p.deductionReason?" · "+p.deductionReason:"")],["Net crop value",money(p.net)],["Debt adjusted",money(p.offset)],["Farmer due after adjustment",money(p.remainingDue)],["Farmer payout",money(p.payout)+" · "+p.payoutStatus],...(p.payoutStatus==="Paid"?[["Payout date",date(p.payoutDate)],["Payout mode",text(p.payoutMode)],["Payout reference",text(p.payoutReference)]] as [string,string][]:[]),...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[])]},note:"Crop receipt / debt adjustment only; not a sales invoice or a cash collection. "+text(row.notes),receiver:"Farmer's signature"};}
+      {const p=paddyOf(row);if(p)return {title:cropName(p)+" purchase / settlement voucher"+(row.status==="Reversed"?" (REVERSED)":""),number:text(row.no),date:text(row.date),partyLabel:"Farmer",partyName:text(row.customer),partyLines:customerLines(store,row.customer),voucher:{sentence:row.status==="Reversed"?"REVERSED — original record only; no active payment":"Crop received from farmer; non-cash adjustment and separate payout",amount:p.offset,rows:[["Weighing / purchase slip",p.slip],["Crop weight",String(p.quantity)+" "+p.unit],["Rate per "+p.unit,money(p.rate)],["Gross crop value",money(p.gross)],["Deductions",money(p.deduction)+(p.deductionReason?" · "+p.deductionReason:"")],["Net crop value",money(p.net)],["Debt adjusted",money(p.offset)],["Farmer due after adjustment",money(p.remainingDue)],["Farmer payout",money(p.payout)+" · "+p.payoutStatus],...(p.payoutStatus==="Paid"?[["Payout date",date(p.payoutDate)],["Payout mode",text(p.payoutMode)],["Payout reference",text(p.payoutReference)]] as [string,string][]:[]),...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[])]},note:"Crop receipt / debt adjustment only; not a sales invoice or a cash collection. "+text(row.notes),receiver:"Farmer's signature"};}
       return {
         title: "Payment receipt",
         number: text(row.no),
@@ -549,9 +551,9 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
               <>
                 <div>
                   <dt>Received</dt>
-                  <dd>{money(doc.paid)}</dd>
+                  <dd>{money(Math.max(0,doc.paid-(doc.cropAdjusted??0)))}</dd>
                 </div>
-                {!!doc.advanceApplied&&<div><dt>Advance applied</dt><dd>{money(doc.advanceApplied)}</dd></div>}
+                {!!doc.cropAdjusted&&<div><dt>Crop purchase adjustment</dt><dd>{money(doc.cropAdjusted)}</dd></div>}{!!doc.advanceApplied&&<div><dt>Advance applied</dt><dd>{money(doc.advanceApplied)}</dd></div>}
                 {!!doc.settlementDiscount&&<div><dt>Settlement discount</dt><dd>{money(doc.settlementDiscount)}</dd></div>}
                 {!!doc.settlementWriteOff&&<div><dt>Written off</dt><dd>{money(doc.settlementWriteOff)}</dd></div>}
                 {!!doc.returnedAmount && <div><dt>Credit note / returns</dt><dd>{money(doc.returnedAmount)}</dd></div>}

@@ -1,4 +1,4 @@
-import { isPaddyReceipt } from "./paddy-settlement";
+import { isPaddyReceipt, cropAllocationIndex, CROP_MODE } from "./paddy-settlement";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import { dailySalesSummary, postedSalesRows } from "./invoice-grid-utils";
 import { boundedPage } from "./bulk-performance";
@@ -166,7 +166,7 @@ export function SalesInvoices(props: PageProps) {
   });
   const [selectedId, setSelectedId] = useState(restore?.selectedId??"");
   const [editId, setEditId] = useState("");
-  const [previewId, setPreviewId] = useState("");
+  const [previewId, setPreviewId] = useState(text(props.prefill?.previewInvoiceId));
   const [collectId, setCollectId] = useState("");
   const [artHeader, setArtHeader] = useState(()=>{try{return localStorage.getItem("agri-sales-art-header-v2")!=="false"}catch{return true}});
   const [query, setQuery] = useState(restore?.query??text(props.prefill?.query));
@@ -284,29 +284,32 @@ export function SalesInvoices(props: PageProps) {
   const [from, to] = period === "Season" && selectedSeason ? [selectedSeason.from, selectedSeason.to] as [string, string] : period === "Custom" ? custom : rangeOf(period, today);
   const seasonForRange = (start: string, end: string) => seasonOptions.find(o => start >= o.from && end <= o.to)?.key ?? null;
   const dateScopeLabel = period === "Season" ? selectedSeason?.name ?? "All seasons" : period === "Custom" ? "Custom dates" : period === "All time" ? "All seasons" : period;
+  const cropLinks=useMemo(()=>cropAllocationIndex(all,api.store.receipts??[]),[all,api.store.receipts]);
+  const cropPaid=(row:Row)=>cropLinks.get(row.id)?.amount??0;
+  const matchesMode=useCallback((row:Row,mode:string)=>mode===CROP_MODE?(cropLinks.get(row.id)?.amount??0)>0:matchesInvoiceMode(row,mode),[cropLinks]);
   const customerLookup=useMemo(()=>new Map((api.store.customers??[]).map(c=>[text(c.name),c])),[api.store.customers]);
   const customerOfEarly = (row: Row) => customerLookup.get(text(row.customer));
   const filter = useCallback(
     (row: Row) =>
-      text(row.date).slice(0,10) >= from && text(row.date).slice(0,10) <= to && (payMode === "All" || (payMode === "Credit" ? dueOf(row) > 0 : payMode === "Split" ? isSplitPayment(row.payMode) : row.payMode === payMode)) && (saleType === "All" || row.saleType === saleType) && (villageFilter === "All" || (villageFilter === "__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village) === villageFilter)) && matchesInvoiceStatus(row,status,api.store) && matchesAge(row),
-    [from, to, payMode, saleType, villageFilter, status, ageBucket, today, api.store],
+      text(row.date).slice(0,10) >= from && text(row.date).slice(0,10) <= to && matchesMode(row,payMode) && (saleType === "All" || row.saleType === saleType) && (villageFilter === "All" || (villageFilter === "__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village) === villageFilter)) && matchesInvoiceStatus(row,status,api.store) && matchesAge(row),
+    [from, to, payMode, saleType, villageFilter, status, ageBucket, today, api.store,matchesMode],
   );
 
   const modeBase = useMemo(()=>all.filter((row)=>((period==="All time"&&row.sourceImport===true&&!row.date)||(text(row.date).slice(0,10)>=from && text(row.date).slice(0,10)<=to)) && (saleType==="All"||row.saleType===saleType) && (villageFilter==="All" || (villageFilter==="__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village)===villageFilter))),[all,period,from,to,saleType,villageFilter,customerLookup]);
-  const matchesMode = matchesInvoiceMode;
-  const rowsBase=useMemo(()=>modeBase.filter(row=>matchesMode(row,payMode)),[modeBase,payMode]);
+  const rowsBase=useMemo(()=>modeBase.filter(row=>matchesMode(row,payMode)),[modeBase,payMode,matchesMode]);
   const agedRows=useMemo(()=>rowsBase.filter(matchesAge),[rowsBase,ageBucket,today]);
   const statusRows=useMemo(()=>agedRows.filter(row=>matchesInvoiceStatus(row,status,api.store)),[agedRows,status,api.store["sales-returns"]]);
   const rows=useMemo(()=>postedSalesRows(statusRows),[statusRows]);
   const statusCount = (value:string) => countInvoiceStatus(agedRows,value,api.store);
   const total = sum(rows, (r) => totalsOf(r).total);
   const received = sum(rows, (r) => Math.min(invoiceCashReceived(r), totalsOf(r).total));
+  const cropTotal=sum(rows,cropPaid);
   const balance = sum(rows, dueOf);
 
   // Compare with the period of the same length just before this one.
   const length = period === "All time" ? 0 : daysUntil(to, from) + 1;
   const before = length
-    ? sum(live(all).filter((r) => text(r.date) >= addDays(from, -length) && text(r.date) < from && (payMode === "All" || r.payMode === payMode) && (saleType === "All" || r.saleType === saleType)), (r) => totalsOf(r).total)
+    ? sum(live(all).filter((r) => text(r.date) >= addDays(from, -length) && text(r.date) < from && matchesMode(r,payMode) && (saleType === "All" || r.saleType === saleType)), (r) => totalsOf(r).total)
     : 0;
   const change = before > 0 ? Math.round(((total - before) / before) * 100) : null;
 
@@ -461,7 +464,7 @@ export function SalesInvoices(props: PageProps) {
   const pct = (v:number) => received ? `${((v/received)*100).toFixed(1)}% of received` : "—";
   const allKpis = [
     {label:"TOTAL SALES",value:total,icon:ReceiptText,tone:"deep",note:`${rows.length} invoice${rows.length===1?"":"s"}`,sub:"Invoice amount"},
-    {label:"TOTAL RECEIVED",value:received,icon:Wallet,tone:"teal",note:`${rows.length} invoice${rows.length===1?"":"s"}`,sub:change!==null?`${change>=0?"↑":"↓"} ${Math.abs(change)}% vs period before`:""},
+    {label:cropTotal>0?"TOTAL SETTLED":"TOTAL RECEIVED",value:received,icon:Wallet,tone:"teal",note:`${rows.length} invoice${rows.length===1?"":"s"}`,sub:change!==null?`${change>=0?"↑":"↓"} ${Math.abs(change)}% vs period before`:""},
     {label:"BALANCE DUE",value:balance,icon:HandCoins,tone:"orange",note:`${pendingFarmers} farmer${pendingFarmers===1?"":"s"} pending`,sub:`${rows.filter(r=>dueOf(r)>0).length} bills due`},
     {label:"CASH COLLECTED",value:modeReceived("Cash"),icon:Banknote,tone:"green",note:pct(modeReceived("Cash")),sub:""},
     {label:"UPI COLLECTED",value:modeReceived("UPI"),icon:null,tone:"violet",note:pct(modeReceived("UPI")),sub:""},
@@ -485,7 +488,8 @@ export function SalesInvoices(props: PageProps) {
       {label:"Cash",value:modeReceived("Cash"),tone:"green"},
       {label:"UPI",value:modeReceived("UPI"),tone:"violet"},
       {label:"Bank",value:modeReceived("Bank transfer"),tone:"blue"},
-      {label:"Other",value:Math.max(0,received-modeReceived("Cash")-modeReceived("UPI")-modeReceived("Bank transfer")),tone:"amber"},
+      {label:"Crop",value:cropTotal,tone:"crop"},
+      {label:"Other",value:Math.max(0,received-modeReceived("Cash")-modeReceived("UPI")-modeReceived("Bank transfer")-cropTotal),tone:"amber"},
     ],
   };
   // Whole theme changes: top cards change with the selected view too.
@@ -496,7 +500,7 @@ export function SalesInvoices(props: PageProps) {
     : [allKpis[0], allKpis[1], allKpis[2], paymentSplit, allKpis[6]];
   const collectedPct = total ? Math.round((received / total) * 100) : 0;
   const overdueCount = rows.filter(r => dueOf(r) > 0 && text(r.date) < addDays(today, -30)).length;
-  const splitParts = paymentSplit.split.filter(x => x.label !== "Other" || x.value > 0);
+  const splitParts = paymentSplit.split.filter(x => !["Other","Crop"].includes(x.label) || x.value > 0);
   const splitPcts = splitPct(paymentSplit.split, received);
   const above = (
     <section className="ag-sales-kpis ag-sales-kpis-ref" aria-label="Sales summary">
@@ -507,7 +511,7 @@ export function SalesInvoices(props: PageProps) {
       </article>
       <article className="ag-ref-kpi ag-ref-kpi-received">
         <span className="ag-ref-kpi-icon ag-ref-icon-blue">₹</span>
-        <span className="ag-ref-kpi-text"><small>TOTAL RECEIVED</small><FitAmount value={received}/><em>{rows.length} invoice{rows.length===1?"":"s"} · {dateScopeLabel}</em></span>
+        <span className="ag-ref-kpi-text"><small>{cropTotal>0?"TOTAL SETTLED":"TOTAL RECEIVED"}</small><FitAmount value={received}/><em>{rows.length} invoice{rows.length===1?"":"s"} · {dateScopeLabel}</em></span>
         <span className="ag-ref-kpi-foot"><span className="ag-ref-pill-green">{change !== null ? `${change >= 0 ? "↗" : "↘"} ${Math.abs(change)}% vs before` : "— vs before"}</span><span className="ag-ref-dots">·······</span></span>
       </article>
       <article className="ag-ref-kpi">
@@ -516,7 +520,7 @@ export function SalesInvoices(props: PageProps) {
         <span className="ag-ref-kpi-foot"><span className="ag-ref-pill-peach">{overdueCount ? `${overdueCount} overdue` : "Nothing overdue"}</span></span>
       </article>
       <article className="ag-ref-kpi ag-ref-kpi-split">
-        <span className="ag-ref-split-head"><small>PAYMENT SPLIT</small><em>of received</em></span>
+        <span className="ag-ref-split-head"><small>PAYMENT SPLIT</small><em>{cropTotal>0?"of settled":"of received"}</em></span>
         <span className="ag-ref-split-cols" data-parts={splitParts.length}>
           {splitParts.map(part => (
             <span key={part.label} className="ag-ref-split-col">
@@ -534,7 +538,7 @@ export function SalesInvoices(props: PageProps) {
     </section>
   );
 
-  const exportCsv = (bills:Row[]=visibleRows, filename="sales-invoices.csv") => { const csv=["Invoice,Farmer,Village,Date,Payment,Amount,Paid,Balance,Status",...bills.map(r=>[r.no,r.customer,customerOf(r)?.village??"",r.date,r.payMode,totalsOf(r).total,r.paid,dueOf(r),r.status].map(v=>`"${text(v).replace(/"/g,'""')}"`).join(","))].join("\n");
+  const exportCsv = (bills:Row[]=visibleRows, filename="sales-invoices.csv") => { const csv=["Invoice,Farmer,Village,Date,Payment,Amount,Paid,Crop Adjusted,Money Received,Balance,Status",...bills.map(r=>[r.no,r.customer,customerOf(r)?.village??"",r.date,r.payMode,totalsOf(r).total,r.paid,cropPaid(r),Math.max(0,invoiceCashReceived(r)-cropPaid(r)),dueOf(r),r.status].map(v=>`"${text(v).replace(/"/g,'""')}"`).join(","))].join("\n");
     const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"})); a.download=filename; a.click(); URL.revokeObjectURL(a.href); };
   const reminderPhone=(row:Row)=>{const digits=text(customerOf(row)?.phone||row.phone).replace(/\D/g,"");return digits.length===10?`91${digits}`:digits.length>=11&&digits.length<=15?digits:"";};
   const reminderRows=selectedLive.filter(row=>!api.bulkTest&&row.sourceImport!==true&&dueOf(row)>0&&reminderPhone(row));
@@ -593,9 +597,9 @@ export function SalesInvoices(props: PageProps) {
       case "village": return <span className="ag-village"><span className="ag-village-pin"><MapPin size={16} strokeWidth={2.6} fill="currentColor"/></span><span className="ag-village-name" title={text(customer?.village)||"—"}>{text(customer?.village)||"—"}</span></span>;
       case "phone": return <span className="ag-masked-phone" title={maskedPhone(customer?.phone)||"—"}>{maskedPhone(customer?.phone)||"—"}</span>;
       case "date": return <span>{date(row.date)}</span>;
-      case "payment": return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : /^split(?:\s|\(|$)/i.test(text(row.payMode)) ? <span title={text(row.payMode)} className="ag-pay-pill ag-pay-split"><Split size={16}/>Split</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><img className="ag-upi-official-logo" src={officialUpiLogo} alt="UPI" /></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)==="Cash"?<CashIcon size={20}/>:text(row.payMode)==="Card"?<CreditCard size={16}/>:text(row.payMode)==="Bank transfer"?<BankIcon size={18}/>:text(row.payMode)==="Credit"?<HandCoins size={16}/>:null}{text(row.payMode)==="Bank transfer"?"Bank":text(row.payMode)||"—"}</span>;
+      case "payment": if(cropPaid(row)>0&&row.status!=="Cancelled")return <span className="ag-two"><span className="ag-crop-chip"><Wheat size={12}/> Crop adjusted</span><small>Original: {text(row.payMode)||"—"}</small></span>; return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : /^split(?:\s|\(|$)/i.test(text(row.payMode)) ? <span title={text(row.payMode)} className="ag-pay-pill ag-pay-split"><Split size={16}/>Split</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><img className="ag-upi-official-logo" src={officialUpiLogo} alt="UPI" /></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)==="Cash"?<CashIcon size={20}/>:text(row.payMode)==="Card"?<CreditCard size={16}/>:text(row.payMode)==="Bank transfer"?<BankIcon size={18}/>:text(row.payMode)==="Credit"?<HandCoins size={16}/>:null}{text(row.payMode)==="Bank transfer"?"Bank":text(row.payMode)||"—"}</span>;
       case "amount": return <span className="ag-grid-money-slot">{row.status==="Cancelled"?<FitAmount as="s" className="ag-num ag-amount-cancelled" value={totals.total}/>:<FitAmount className="ag-num" value={totals.total}/>}</span>;
-      case "paid": return <span title={invoiceNonCashSettled(row)>0?`Received ${money(invoiceCashReceived(row))}; non-cash settled ${money(invoiceNonCashSettled(row))}`:"Actual money received"} className="ag-num">{money(invoiceCashReceived(row))}{invoiceNonCashSettled(row)>0&&<small> + {money(invoiceNonCashSettled(row))} adj.</small>}</span>;
+      case "paid": if(cropPaid(row)>0)return <span className="ag-two ag-num" title={`Crop adjustment ${money(cropPaid(row))} · monetary receipts ${money(Math.max(0,invoiceCashReceived(row)-cropPaid(row)))}`}><b>{money(invoiceCashReceived(row))}</b><small className="ag-crop-green">Crop {money(cropPaid(row))}</small></span>;return <span title={invoiceNonCashSettled(row)>0?`Received ${money(invoiceCashReceived(row))}; non-cash settled ${money(invoiceNonCashSettled(row))}`:"Actual money received"} className="ag-num">{money(invoiceCashReceived(row))}{invoiceNonCashSettled(row)>0&&<small> + {money(invoiceNonCashSettled(row))} adj.</small>}</span>;
       case "balance": return row.status==="Cancelled" ? <span className="ag-two ag-cancelled-balance"><s>{money(totals.total - num(row.paid))}</s><small>not due</small></span> : <span className="ag-grid-money-slot"><FitAmount as="span" className={`ag-num ${due>0?"ag-tone-bad":""}`} value={due}/></span>;
       case "status": return row.status==="Cancelled" ? <span className="ag-status-pill ag-status-cancelled ag-cancelled-stamp">⦸ Cancelled</span> : <span className={`ag-status-pill ag-status-${text(row.status).toLowerCase()}`}>{text(row.status)}</span>;
       case "saleType": return text(row.saleType)||"—";
@@ -728,7 +732,7 @@ export function SalesInvoices(props: PageProps) {
       case "phone":return maskedPhone(customer?.phone)||"—";
       case "village":return text(customer?.village)||"—";
       case "date":return date(r.date);
-      case "payment":return cancelled?"Cancelled":text(r.payMode)||"—";
+      case "payment":return cancelled?"Cancelled":cropPaid(r)>0?`${text(r.payMode)||"—"} · Crop adjusted ${money(cropPaid(r))}`:text(r.payMode)||"—";
       case "amount":return money(t.total);
       case "paid":return cancelled?"—":money(invoiceCashReceived(r));
       case "balance":return cancelled?"Not due":money(dueOf(r));
@@ -775,7 +779,7 @@ export function SalesInvoices(props: PageProps) {
   const collectRow = all.find(row=>row.id===collectId);
   const collectCustomer=collectRow?customerOf(collectRow):undefined;
   const collectModal=collectRow&&collectCustomer&&<CollectModal key={collectRow.id} {...props} customer={collectCustomer} balance={num(collectCustomer.balance)} invoice={collectRow} onClose={()=>setCollectId("")}/>;
-  const invoicePreview=previewRow&&(()=>{const row=previewRow,customer=customerOf(row),totals=totalsOf(row),due=dueOf(row),prev=num(row.previousBalance),shop=(api.store.shop??[])[0]; if(row.sourceImport===true)return <Modal title={`Imported invoice · ${text(row.no)||"Number not supplied"}`} onClose={()=>setPreviewId("")}><div className="ag-muse-preview"><div className="ag-muse-preview-head"><div><b>{text(row.sourceFirm)}</b><small>Local test data · original source snapshot</small></div><div><b>{text(row.no)||"—"}</b><small>{date(row.date)||text(row.sourceDate)}</small></div></div><div className="ag-muse-preview-party"><b>{text(row.sourceName)}</b><Pill value={text(row.status)}/></div><div className="ag-muse-preview-cards"><div><small>BILL TOTAL</small><b>{money(row.sourceTotal)}</b></div><div><small>RECEIVED</small><b>{money(row.paid)}</b></div><div><small>SOURCE BALANCE</small><b>{money(row.sourceDue)}</b></div></div><table><thead><tr><th>ITEM</th><th>QTY</th><th>UNIT PRICE</th><th>TAX</th><th>AMOUNT</th></tr></thead><tbody>{linesOf(row).map((l,i)=><tr key={i}><td>{l.product}<small>{l.batch}</small></td><td>{num(l.qty)} {l.unit}</td><td>{money(l.rate)}</td><td>{money(l.sourceTax)}</td><td>{money(l.sourceAmount)}</td></tr>)}</tbody></table>{!linesOf(row).length&&<p>Item details were not linked unambiguously in the source report.</p>}<p>Source status: {text(row.sourceStatus)||"—"} · {text(row.sourceTransaction)}. Historical records are not reposted to stock or collections.</p></div></Modal>;const invoke=(name:string)=>{setPreviewId("");invoiceActions(row).find(action=>action.label===name)?.onSelect();};return <Modal title={`Preview · ${text(row.no)}`} onClose={()=>setPreviewId("")} footer={<div className="ag-muse-preview-foot"><button className="ag-btn ag-btn-outline" onClick={()=>invoke("Payment History")}><HandCoins size={16}/> Payment History</button><button className="ag-btn ag-btn-outline" onClick={()=>invoke("View History")}><History size={16}/> View History</button><button className="ag-btn ag-btn-outline" onClick={()=>invoke("Open PDF")}><Download size={16}/> Open PDF</button><button className="ag-btn ag-btn-outline" onClick={()=>{setPreviewId("");openWhatsapp(row)}}><WhatsAppIcon size={16}/> WhatsApp</button><button className="ag-btn ag-btn-outline" onClick={()=>{setPreviewId("");openEdit(row)}}><Pencil size={16}/> Edit</button><button className="ag-btn ag-btn-primary" onClick={()=>invoke("Print")}><Printer size={16}/> Print</button></div>}><div className="ag-muse-preview"><div className="ag-muse-preview-head"><div><b>{text(shop?.shopName)||text(shop?.name)||"Your shop"}</b><small>Tax invoice · {text(row.copies)||"Original"} copy</small></div><div><b>{text(row.no)}</b><small>{date(row.date)} {text(row.time)}</small></div></div><div className="ag-muse-preview-party"><span className="ag-avatar">{text(row.customer).split(" ").map(w=>w[0]).slice(0,2).join("")}</span><div><b>{text(row.customer)}</b><small>{[text(customer?.village),text(customer?.phone)].filter(Boolean).join(" · ")}</small><small>{[text(row.saleType),text(row.placeOfSupply)].filter(Boolean).join(" · ")}</small></div><Pill value={text(row.status)}/></div><div className="ag-muse-preview-cards"><div><small>BILL TOTAL</small><b>{money(totals.total)}</b></div><div><small>PAID · {text(row.payMode).toUpperCase()}</small><b>{money(invoiceCashReceived(row))}</b></div><div><small>BALANCE TO COLLECT</small><b>{row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil ✓"}</b></div></div><div className="ag-muse-preview-progress"><span style={{width:`${totals.total?Math.max(0,Math.min(100,(num(row.paid)/totals.total)*100)):0}%`}}/></div><table><thead><tr><th>#</th><th>ITEM</th><th>QTY</th><th>PRICE/UNIT</th><th>GST</th><th>AMOUNT</th></tr></thead><tbody>{linesOf(row).map((line,i)=><tr key={i}><td>{i+1}</td><td><b>{line.product}</b><small>{[text(line.company),line.batch?`Batch ${line.batch}`:"",line.expiry?`Exp ${date(line.expiry)}`:""].filter(Boolean).join(" · ")}</small></td><td>{num(line.qty)} {text(line.unit)}</td><td>{money(num(line.qty)?(lineTaxable(line)+lineTax(line))/num(line.qty):0)}</td><td>{num(line.gst)}%</td><td><b>{money(lineTaxable(line)+lineTax(line))}</b></td></tr>)}</tbody></table><dl className="ag-muse-preview-totals">{[["Taxable value",money(totals.taxable)],["GST",money(totals.tax)],...(num(row.discount)?[["Discount",money(row.discount)]]:[]),["Current bill amount",money(totals.total)],["Previous amount",money(prev)],["Total amount",money(totals.total+prev)],[`Paid (${text(row.payMode)})`,money(invoiceCashReceived(row))],["Balance to collect",row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil ✓"]].map(([label,value])=><div key={label} className={label==="Total amount"?"ag-muse-preview-total":""}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>{text(row.billImage).startsWith("data:image/")&&<div className="ag-muse-preview-attachment"><b>{text(row.billImageName)||"Bill attachment"}</b><img src={text(row.billImage)} alt="Invoice attachment"/></div>}</div></Modal>;})();
+  const invoicePreview=previewRow&&(()=>{const row=previewRow,customer=customerOf(row),totals=totalsOf(row),due=dueOf(row),prev=num(row.previousBalance),shop=(api.store.shop??[])[0]; if(row.sourceImport===true)return <Modal title={`Imported invoice · ${text(row.no)||"Number not supplied"}`} onClose={()=>setPreviewId("")}><div className="ag-muse-preview"><div className="ag-muse-preview-head"><div><b>{text(row.sourceFirm)}</b><small>Local test data · original source snapshot</small></div><div><b>{text(row.no)||"—"}</b><small>{date(row.date)||text(row.sourceDate)}</small></div></div><div className="ag-muse-preview-party"><b>{text(row.sourceName)}</b><Pill value={text(row.status)}/></div><div className="ag-muse-preview-cards"><div><small>BILL TOTAL</small><b>{money(row.sourceTotal)}</b></div><div><small>RECEIVED</small><b>{money(row.paid)}</b></div><div><small>SOURCE BALANCE</small><b>{money(row.sourceDue)}</b></div></div><table><thead><tr><th>ITEM</th><th>QTY</th><th>UNIT PRICE</th><th>TAX</th><th>AMOUNT</th></tr></thead><tbody>{linesOf(row).map((l,i)=><tr key={i}><td>{l.product}<small>{l.batch}</small></td><td>{num(l.qty)} {l.unit}</td><td>{money(l.rate)}</td><td>{money(l.sourceTax)}</td><td>{money(l.sourceAmount)}</td></tr>)}</tbody></table>{!linesOf(row).length&&<p>Item details were not linked unambiguously in the source report.</p>}<p>Source status: {text(row.sourceStatus)||"—"} · {text(row.sourceTransaction)}. Historical records are not reposted to stock or collections.</p></div></Modal>;const invoke=(name:string)=>{setPreviewId("");invoiceActions(row).find(action=>action.label===name)?.onSelect();};return <Modal title={`Preview · ${text(row.no)}`} onClose={()=>setPreviewId("")} footer={<div className="ag-muse-preview-foot"><button className="ag-btn ag-btn-outline" onClick={()=>invoke("Payment History")}><HandCoins size={16}/> Payment History</button><button className="ag-btn ag-btn-outline" onClick={()=>invoke("View History")}><History size={16}/> View History</button><button className="ag-btn ag-btn-outline" onClick={()=>invoke("Open PDF")}><Download size={16}/> Open PDF</button><button className="ag-btn ag-btn-outline" onClick={()=>{setPreviewId("");openWhatsapp(row)}}><WhatsAppIcon size={16}/> WhatsApp</button><button className="ag-btn ag-btn-outline" onClick={()=>{setPreviewId("");openEdit(row)}}><Pencil size={16}/> Edit</button><button className="ag-btn ag-btn-primary" onClick={()=>invoke("Print")}><Printer size={16}/> Print</button></div>}><div className="ag-muse-preview"><div className="ag-muse-preview-head"><div><b>{text(shop?.shopName)||text(shop?.name)||"Your shop"}</b><small>Tax invoice · {text(row.copies)||"Original"} copy</small></div><div><b>{text(row.no)}</b><small>{date(row.date)} {text(row.time)}</small></div></div><div className="ag-muse-preview-party"><span className="ag-avatar">{text(row.customer).split(" ").map(w=>w[0]).slice(0,2).join("")}</span><div><b>{text(row.customer)}</b><small>{[text(customer?.village),text(customer?.phone)].filter(Boolean).join(" · ")}</small><small>{[text(row.saleType),text(row.placeOfSupply)].filter(Boolean).join(" · ")}</small></div><Pill value={text(row.status)}/></div><div className="ag-muse-preview-cards"><div><small>BILL TOTAL</small><b>{money(totals.total)}</b></div><div><small>{cropPaid(row)>0?"SETTLED · CROP + MONEY":`PAID · ${text(row.payMode).toUpperCase()}`}</small><b>{money(invoiceCashReceived(row))}</b></div><div><small>BALANCE TO COLLECT</small><b>{row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil ✓"}</b></div></div><div className="ag-muse-preview-progress"><span style={{width:`${totals.total?Math.max(0,Math.min(100,(num(row.paid)/totals.total)*100)):0}%`}}/></div><table><thead><tr><th>#</th><th>ITEM</th><th>QTY</th><th>PRICE/UNIT</th><th>GST</th><th>AMOUNT</th></tr></thead><tbody>{linesOf(row).map((line,i)=><tr key={i}><td>{i+1}</td><td><b>{line.product}</b><small>{[text(line.company),line.batch?`Batch ${line.batch}`:"",line.expiry?`Exp ${date(line.expiry)}`:""].filter(Boolean).join(" · ")}</small></td><td>{num(line.qty)} {text(line.unit)}</td><td>{money(num(line.qty)?(lineTaxable(line)+lineTax(line))/num(line.qty):0)}</td><td>{num(line.gst)}%</td><td><b>{money(lineTaxable(line)+lineTax(line))}</b></td></tr>)}</tbody></table><dl className="ag-muse-preview-totals">{[["Taxable value",money(totals.taxable)],["GST",money(totals.tax)],...(num(row.discount)?[["Discount",money(row.discount)]]:[]),["Current bill amount",money(totals.total)],["Previous amount",money(prev)],["Total amount",money(totals.total+prev)],...(cropPaid(row)>0?[["Money received",money(Math.max(0,invoiceCashReceived(row)-cropPaid(row)))],["Crop adjustment",money(cropPaid(row))]]:[[`Paid (${text(row.payMode)})`,money(invoiceCashReceived(row))]]),["Balance to collect",row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil ✓"]].map(([label,value])=><div key={label} className={label==="Total amount"?"ag-muse-preview-total":""}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>{cropPaid(row)>0&&<section className="ag-crop-sale-links"><b><Wheat size={15}/> Crop purchase allocations</b>{cropLinks.get(row.id)?.vouchers.map(v=><button type="button" key={v.receiptId} onClick={()=>go("crop-purchases",false,{cropReceiptQuery:v.no})}>{v.no} · {v.crop} · {money(v.amount)} <ArrowUpRight size={13}/></button>)}</section>}{text(row.billImage).startsWith("data:image/")&&<div className="ag-muse-preview-attachment"><b>{text(row.billImageName)||"Bill attachment"}</b><img src={text(row.billImage)} alt="Invoice attachment"/></div>}</div></Modal>;})();
   const waRow = waBillId ? all.find(r=>r.id===waBillId) : selected;
   const waFormatModal = waFormatOpen && waRow && !api.bulkTest && waRow.sourceImport!==true && (
     <WhatsAppBill key={waRow.id} row={waRow} store={api.store} format={waFormat}
@@ -866,12 +870,12 @@ export function SalesInvoices(props: PageProps) {
           <button type="button" className="ag-filter ag-modes-btn" aria-haspopup="listbox" aria-expanded={modesOpen} onClick={()=>{closeSalesDropdowns("modes");setModesOpen(v=>!v);}}>
             <LayoutGrid size={16} /> {payMode==="All" ? "All Modes" : payMode} <ChevronDown size={14} /></button>
           {modesOpen && <span className="ag-modes-menu ag-modes-rich" role="listbox" aria-label="Payment mode"><span className="ag-modes-head">PAID BY — PAYMENT MODE</span>
-            {["All",...PAY_MODES,"Credit","Split"].map(mode=>(
+            {["All",...PAY_MODES,"Credit","Split",CROP_MODE].map(mode=>(
               <button key={mode} type="button" role="option" aria-selected={payMode===mode} className={payMode===mode?"ag-on":""}
                 onClick={()=>{setPayMode(mode);setModesOpen(false);}}>
                 <span className="ag-mode-icon">{mode==="UPI"?<UpiIcon size={13}/>:mode==="Cash"?<Banknote size={16}/>:mode==="Card"?<CreditCard size={16}/>:mode==="Bank transfer"?<Landmark size={16}/>:mode==="Cheque"?<ReceiptText size={16}/>:mode==="Credit"?<HandCoins size={16}/>:mode==="Split"?<Split size={16}/>:<LayoutGrid size={16}/>}</span>
-                <span className="ag-mode-main"><b>{mode==="All"?"All Modes":mode}</b><small>{mode==="All"?"Everything together":mode==="Credit"?"Given on credit":`Paid by ${mode.toLowerCase()}`}</small></span>
-                <span className="ag-mode-count"><b>{live(modeBase).filter(r=>matchesMode(r,mode)).length}</b><small>bills · {money(mode==="All"?sum(live(modeBase),r=>totalsOf(r).total):mode==="Credit"?sum(live(modeBase),dueOf):sum(live(modeBase).filter(r=>matchesMode(r,mode)),r=>Math.min(invoiceCashReceived(r),totalsOf(r).total)))}</small></span>{payMode===mode?" ✓":""}
+                <span className="ag-mode-main"><b>{mode==="All"?"All Modes":mode}</b><small>{mode==="All"?"Everything together":mode==="Credit"?"Given on credit":mode===CROP_MODE?"Automatically linked crop purchases":`Paid by ${mode.toLowerCase()}`}</small></span>
+                <span className="ag-mode-count"><b>{live(modeBase).filter(r=>matchesMode(r,mode)).length}</b><small>bills · {money(mode==="All"?sum(live(modeBase),r=>totalsOf(r).total):mode==="Credit"?sum(live(modeBase),dueOf):mode===CROP_MODE?sum(live(modeBase),cropPaid):sum(live(modeBase).filter(r=>matchesMode(r,mode)),r=>Math.min(invoiceCashReceived(r),totalsOf(r).total)))}</small></span>{payMode===mode?" ✓":""}
               </button>))}
           </span>}
         </span>
@@ -1543,12 +1547,12 @@ export function Customers(props: PageProps) {
             </article>); })}{ledgerRows.length === 0 && <Empty title="No farmer found" />}</div>)}
         </>)}
         {ledgerDesign === "khata" && (<>
-          {kpiRow([["Total Farmers", String(named.length), `${debtors.length} with dues`], ["Total Dues Outstanding", money(totalDue), `from ${debtors.length} farmers · ${money(overdue60)} overdue`], ["Collected This Month", money(collectedMonth), `${receiptsAll.filter((r) => !isPaddyReceipt(r)&&text(r.date).slice(0, 7) === monthKey).length} money payments${paddyMonth?" · Paddy adjusted "+money(paddyMonth):""}`], ["Clear Accounts", String(clearCount), `${named.length ? Math.round((clearCount / named.length) * 100) : 0}% of farmers`]])}
+          {kpiRow([["Total Farmers", String(named.length), `${debtors.length} with dues`], ["Total Dues Outstanding", money(totalDue), `from ${debtors.length} farmers · ${money(overdue60)} overdue`], ["Collected This Month", money(collectedMonth), `${receiptsAll.filter((r) => !isPaddyReceipt(r)&&text(r.date).slice(0, 7) === monthKey).length} money payments${paddyMonth?" · Crop adjusted "+money(paddyMonth):""}`], ["Clear Accounts", String(clearCount), `${named.length ? Math.round((clearCount / named.length) * 100) : 0}% of farmers`]])}
           <div className="ag-fl-collection"><section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>Farmer Cards</h2><small>{debtors.length} with dues</small></header><div className="ag-fl-cards ag-fl-cards-one">{boundedFarmers.map((c) => (<article key={c.id} className="ag-fl-khatacard"><button className="ag-fl-card-main ag-grow" onClick={() => setLedgerPick(c.id)}><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b>{villageBadge(c)}<small>{farmerMeta(c)}</small></span></button><span className="ag-fl-amount"><small>Balance Due</small><b>{money(c.balance)}</b></span>{agePill(c)}{farmerActions(c)}</article>))}</div></section>
           <div className="ag-fl-side">{miniLedger()}{targetPanel}{topDues}</div></div>
         </>)}
         {ledgerDesign === "village" && (<>
-          {kpiRow([["Total Due", money(totalDue), `${debtors.length} farmers · ${villages.length} villages`], ["Overdue (60+ days)", money(overdue60), "needs follow-up"], ["Collected (This Month)", money(collectedMonth), `${receiptsAll.filter((r) => !isPaddyReceipt(r)&&text(r.date).slice(0, 7) === monthKey).length} money payments${paddyMonth?" · Paddy adjusted "+money(paddyMonth):""}`], ["Clear (Zero Balance)", String(clearCount), `${named.length ? Math.round((clearCount / named.length) * 100) : 0}% of farmers`]])}
+          {kpiRow([["Total Due", money(totalDue), `${debtors.length} farmers · ${villages.length} villages`], ["Overdue (60+ days)", money(overdue60), "needs follow-up"], ["Collected (This Month)", money(collectedMonth), `${receiptsAll.filter((r) => !isPaddyReceipt(r)&&text(r.date).slice(0, 7) === monthKey).length} money payments${paddyMonth?" · Crop adjusted "+money(paddyMonth):""}`], ["Clear (Zero Balance)", String(clearCount), `${named.length ? Math.round((clearCount / named.length) * 100) : 0}% of farmers`]])}
           <div className="ag-fl-village">
             <section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2><MapPin size={17} className="ag-fl-icon-orange" /> Village Dues</h2><button className="ag-link" onClick={() => setLedgerVillage("All villages")}>All Villages ›</button></header>
               <ul className="ag-mini">{villageFull.map((row) => (<li key={row.village}><button className={`ag-mini-open ag-fl-villagerow ${ledgerVillage === row.village ? "ag-fl-on" : ""}`} onClick={() => setLedgerVillage(ledgerVillage === row.village ? "All villages" : row.village)}><span className="ag-grow"><span className="ag-fl-village-badge"><MapPin size={13} />{villageLabel(row.village)}</span><small>{row.farmers} farmers · {row.pct}% collected</small><span className="ag-fl-meter"><i style={{ width: `${row.pct}%` }} /></span><small>Collected {money(row.collected)} / Bought {money(row.billed)}{row.cash>0?` · principal lent ${money(row.cash)}`:""}</small></span><b className="ag-num">{money(row.due)}</b></button></li>))}</ul>

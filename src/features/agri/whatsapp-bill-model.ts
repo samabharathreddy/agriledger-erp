@@ -1,3 +1,4 @@
+import { cropAllocationIndex } from "./paddy-settlement";
 import { invoiceCashReceived, invoiceAccountAfter } from "./farmer-ledger-model";
 import {date,dueOf,lineTax,lineTaxable,linesOf,money,num,text,totalsOf} from "./format";
 import type {Row,Store} from "./types";
@@ -36,6 +37,7 @@ export function buildWaBill(row:Row,store:Store){
   const shop=(store.shop??[])[0]??{} as Row;
   const config=(store.settings??[])[0]??{} as Row;
   const t=totalsOf(row);
+  const cropAdjusted=cropAllocationIndex([row],store.receipts??[]).get(row.id)?.amount??0;
   const cancelled=row.status==="Cancelled",paid=invoiceCashReceived(row),returns=Math.max(0,num(row.returnedAmount)),due=dueOf(row);
   // Previous balance is an invoice-time snapshot, not today's sum of other
   // invoices. For legacy records without that snapshot, report it as unknown.
@@ -62,7 +64,7 @@ export function buildWaBill(row:Row,store:Store){
     shop:text(shop.shopName||shop.name)||"Your shop",shopPhone:config.printShowPhone!==false?text(shop.phone):"",shopGstin:gst&&config.printShowGstin!==false?text(shop.gstin):"",shopAddress:config.printShowAddress===false?"":text(shop.gstAddress||shop.address)||parts([shop.town,shop.district,shop.state,shop.pin]).join(", "),
     logo:config.printShowLogo===false?"":dataImage(shop.logo),bank,bankQr:cancelled||due<=0?"":dataImage(shop.bankQr),showHsn:config.printShowHsn!==false,
     status:cancelled?"CANCELLED":due>0?(paid>0||returns>0?"PARTIAL":"DUE"):"SETTLED",
-    cancelled,gst,details,breakdown,total:t.total,paid,returns,due,previous,previousPlusBill:previous===null?null:round(previous+t.total),advanceApplied:num(row.advanceApplied),settlementDiscount:num(row.settlementDiscount),settlementWriteOff:num(row.settlementWriteOff),totalDue:cancelled?null:invoiceAccountAfter(row),
+    cancelled,gst,details,breakdown,total:t.total,paid,cropAdjusted,moneyReceived:Math.max(0,round(paid-cropAdjusted)),returns,due,previous,previousPlusBill:previous===null?null:round(previous+t.total),advanceApplied:num(row.advanceApplied),settlementDiscount:num(row.settlementDiscount),settlementWriteOff:num(row.settlementWriteOff),totalDue:cancelled?null:invoiceAccountAfter(row),
     paymentMode:text(row.payMode),note:text(row.notes),terms:config.printShowTerms!==false?text(shop.terms):"",
   };
 }
@@ -78,7 +80,7 @@ export function waMessage(b:WaBill,_format:WaFormat="Message Only"){
     ...b.breakdown.filter(x=>x.label!=="Subtotal"&&x.label!=="Taxable value").map(({label,amount})=>`${label}: ${money(amount)}`),
     `Current bill amount: *${money(b.total)}*`,
     ...(!b.cancelled?[b.previous!==null?`Previous balance at billing: ${money(b.previous)}`:"Previous balance: Not recorded"]:[]),
-    `Received: ${money(b.paid)}${b.paymentMode?` (${b.paymentMode})`:""}`,
+    `Received: ${money(b.moneyReceived)}${b.paymentMode&&!b.cropAdjusted?` (${b.paymentMode})`:""}`,...(b.cropAdjusted?[`Crop purchase adjustment: ${money(b.cropAdjusted)}`]:[]),
     b.advanceApplied?`Advance applied: ${money(b.advanceApplied)}`:"",
     b.settlementDiscount?`Settlement discount: ${money(b.settlementDiscount)}`:"",
     b.settlementWriteOff?`Written off: ${money(b.settlementWriteOff)}`:"",
@@ -89,7 +91,7 @@ export function waMessage(b:WaBill,_format:WaFormat="Message Only"){
   return lines.filter(Boolean).join("\n");
 }
 export function waCaption(b:WaBill,format:WaFormat){
-  return [`*${b.shop}*`,`Namaste ${b.customerName},`,`${format} · ${b.number} · ${b.date}`,`Current bill amount: ${money(b.total)}`,...(b.cancelled?["CANCELLED — DO NOT PAY"]:[`Previous balance at billing: ${b.previous===null?"Not recorded":money(b.previous)}`,`Received: ${money(b.paid)}`,...(b.advanceApplied?[`Advance applied: ${money(b.advanceApplied)}`]:[]),...(b.settlementDiscount?[`Settlement discount: ${money(b.settlementDiscount)}`]:[]),...(b.settlementWriteOff?[`Written off: ${money(b.settlementWriteOff)}`]:[]),...(b.returns?[`Returns / credit notes: ${money(b.returns)}`]:[]),`Current bill due: ${money(b.due)}`,`*Total due: ${b.totalDue===null?"Not available":money(Math.abs(b.totalDue))}* (includes previous balance at billing)`]),"Please find your bill attached. Thank you!"].join("\n");
+  return [`*${b.shop}*`,`Namaste ${b.customerName},`,`${format} · ${b.number} · ${b.date}`,`Current bill amount: ${money(b.total)}`,...(b.cancelled?["CANCELLED — DO NOT PAY"]:[`Previous balance at billing: ${b.previous===null?"Not recorded":money(b.previous)}`,`Received: ${money(b.moneyReceived)}`,...(b.cropAdjusted?[`Crop purchase adjustment: ${money(b.cropAdjusted)}`]:[]),...(b.advanceApplied?[`Advance applied: ${money(b.advanceApplied)}`]:[]),...(b.settlementDiscount?[`Settlement discount: ${money(b.settlementDiscount)}`]:[]),...(b.settlementWriteOff?[`Written off: ${money(b.settlementWriteOff)}`]:[]),...(b.returns?[`Returns / credit notes: ${money(b.returns)}`]:[]),`Current bill due: ${money(b.due)}`,`*Total due: ${b.totalDue===null?"Not available":money(Math.abs(b.totalDue))}* (includes previous balance at billing)`]),"Please find your bill attached. Thank you!"].join("\n");
 }
 const escape=(s:unknown)=>text(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]??c));
 const WIDE=/[\u0900-\u0dff\u2e80-\u9fff\uff00-\uffef]/u;
@@ -190,7 +192,7 @@ export function waArtwork(b:WaBill,format:WaImageFormat):WaArtworkPage[]{
     for(const row of b.breakdown)moneyRow(row.label,money(row.amount));
     moneyRow("Current bill amount",money(b.total),true);
     if(!b.cancelled)moneyRow("Previous balance at billing",b.previous===null?"Not recorded":money(b.previous));
-    moneyRow("Received",money(b.paid));
+    moneyRow("Received",money(b.moneyReceived));if(b.cropAdjusted)moneyRow("Crop purchase adjustment",money(b.cropAdjusted));
     if(b.advanceApplied)moneyRow("Advance applied",money(b.advanceApplied));
     if(b.settlementDiscount)moneyRow("Settlement discount",money(b.settlementDiscount));
     if(b.settlementWriteOff)moneyRow("Written off",money(b.settlementWriteOff));
