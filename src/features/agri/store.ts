@@ -1,3 +1,4 @@
+import { ACTIVE_FIRM_KEY, WORKSPACE_MODE_KEY, requestedWorkspace, workspaceFlag, workspaceFirmKey, workspaceLocation } from "./workspace-mode";
 import { oldestLedgerBills, usableAdvance, settlementRecovery, receiptReversalProblem, receiptPostingProblem, settlementReversalProblem, invoiceCashReceived, type SettlementAllocation, type PostedReceiptAllocation } from "./farmer-ledger-model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readArchive } from "./vyapar-archive-storage";
@@ -557,6 +558,9 @@ export interface AgriStore {
   ready: boolean;
   /** Local copied test workspace from the imported reports. */
   bulkTest?: boolean;
+  /** Explicit old/new workspace selection; all pending writes finish before navigation. */
+  switchWorkspace?: (mode: "old" | "new", screen?: string) => Promise<void>;
+  oldWorkspaceUnavailable?: boolean;
   create: (moduleId: string, row: Row) => void;
   /** `note` is the line written to the record's history. Defaults to "Edited". */
   update: (moduleId: string, row: Row, note?: string) => void;
@@ -582,6 +586,7 @@ export function useAgriStore(): AgriStore {
   const [store, setStore] = useState<Store>({});
   const [ready, setReady] = useState(false);
   const [bulkKey,setBulkKey]=useState("");
+  const [oldWorkspaceUnavailable,setOldWorkspaceUnavailable]=useState(false);
   const savedBulk=useRef<Store|null>(null);
   const wantedBulk=useRef<Store|null>(null);
   const writingBulk=useRef(false);
@@ -601,7 +606,7 @@ export function useAgriStore(): AgriStore {
     let alive=true;
     (async()=>{
       try {
-        if(window.localStorage.getItem("agri-bulk-test-disabled")!=="1"){
+        if(requestedWorkspace(window.localStorage.getItem(WORKSPACE_MODE_KEY))!=="new"){
           const pointer=window.localStorage.getItem(BULK_WORKSPACE_POINTER);
           if(pointer){
             const cached=await readBulkStore(pointer);
@@ -621,7 +626,7 @@ export function useAgriStore(): AgriStore {
           }
         }
       }catch(error){console.error("Local bulk test workspace could not load",error)}
-      if(alive){setStore(base);setReady(true)}
+      if(alive){try{setOldWorkspaceUnavailable(requestedWorkspace(window.localStorage.getItem(WORKSPACE_MODE_KEY))==="old")}catch{}setStore(base);setReady(true)}
     })();
     return()=>{alive=false};
   }, []);
@@ -780,5 +785,23 @@ export function useAgriStore(): AgriStore {
   const restoreBackup = useCallback((data: Store) => setStore(ensureFirmProfiles({ ...seedStore(), ...data })), []);
   const resetToSample = useCallback(() => {if(!bulkKey)setStore(seedStore())}, [bulkKey]);
 
-  return useMemo(()=>({ store, ready, bulkTest:!!bulkKey, create, update, remove, replace, settleSeason, cancelInvoice, restoreBackup, resetToSample }),[store,ready,bulkKey,create,update,remove,replace,settleSeason,cancelInvoice,restoreBackup,resetToSample]);
+  const switchWorkspace = useCallback(async (mode: "old" | "new", screen="dashboard") => {
+    if(!ready)throw Error("Your workspace is still opening.");
+    if(bulkKey){
+      // Wait for an in-flight module delta before writing the current snapshot.
+      while(writingBulk.current)await new Promise(resolve=>setTimeout(resolve,25));
+      if(!savedBulk.current)throw Error("Unable to verify saved data.");
+      await writeBulkChanges(bulkKey,savedBulk.current,store);
+      savedBulk.current=store;wantedBulk.current=store;
+    }else{
+      window.localStorage.setItem(STORAGE_KEY,JSON.stringify(store));
+    }
+    const storage=window.localStorage;
+    const current=bulkKey?"old":"new";
+    storage.setItem(workspaceFirmKey(current),storage.getItem(ACTIVE_FIRM_KEY)||"main");
+    storage.setItem(ACTIVE_FIRM_KEY,storage.getItem(workspaceFirmKey(mode))||"main");
+    storage.setItem(WORKSPACE_MODE_KEY,workspaceFlag(mode));
+    window.location.assign(workspaceLocation(window.location.href,screen));
+  },[ready,bulkKey,store]);
+  return useMemo(()=>({ store, ready, bulkTest:!!bulkKey, switchWorkspace, oldWorkspaceUnavailable, create, update, remove, replace, settleSeason, cancelInvoice, restoreBackup, resetToSample }),[store,ready,bulkKey,switchWorkspace,oldWorkspaceUnavailable,create,update,remove,replace,settleSeason,cancelInvoice,restoreBackup,resetToSample]);
 }

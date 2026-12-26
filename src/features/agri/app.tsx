@@ -1,7 +1,7 @@
 import { firmScopedRows } from "./bulk-performance";
 import { VyaparArchive } from "./vyapar-archive-screen";
 import { invoiceReturnPrefill, dailySalesSummary } from "./invoice-grid-utils";
-import { ArrowLeftRight, BadgeCheck, Banknote, BookOpenText, Building2, Calculator, ClipboardList, FileCheck, FileSpreadsheet, HandCoins, MessageCircle, PackageCheck, PackageMinus, PackagePlus, Percent, ReceiptIndianRupee, ReceiptText, SlidersHorizontal, Tags, Undo2, UserCog, Wallet, Ban, ChartColumn, Check, ChevronDown, Clock, Home, Info, Lock, MapPin, Menu, Package, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, Settings as SettingsIcon, ShoppingCart, Sprout, Store, Trash2, TriangleAlert, Truck, Users, X } from "lucide-react";
+import { Archive, FilePlus2, ArrowLeftRight, BadgeCheck, Banknote, BookOpenText, Building2, Calculator, ClipboardList, FileCheck, FileSpreadsheet, HandCoins, MessageCircle, PackageCheck, PackageMinus, PackagePlus, Percent, ReceiptIndianRupee, ReceiptText, SlidersHorizontal, Tags, Undo2, UserCog, Wallet, Ban, ChartColumn, Check, ChevronDown, Clock, Home, Info, Lock, MapPin, Menu, Package, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, Settings as SettingsIcon, ShoppingCart, Sprout, Store, Trash2, TriangleAlert, Truck, Users, X } from "lucide-react";
 import { memo,useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { notificationKind,notificationDuration } from "./notifications";
@@ -93,6 +93,8 @@ export function AgriApp() {
   const [activeId, setActiveId] = useState("dashboard");
   useEffect(() => { try { const q = new URLSearchParams(window.location.search).get("screen"); if (q && moduleById(q).id===q) setActiveId(q); } catch {} }, []);
   const [visit, setVisit] = useState(0);
+  const [workspaceSwitching,setWorkspaceSwitching]=useState(false);
+  useEffect(()=>{if(api.ready&&api.oldWorkspaceUnavailable)setActiveId("vyapar-archive");},[api.ready,api.oldWorkspaceUnavailable]);
   const [openNew, setOpenNew] = useState(false);
   const [prefill, setPrefill] = useState<Record<string, unknown> | undefined>();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -315,6 +317,15 @@ export function AgriApp() {
     [],
   );
 
+  const requestWorkspace=(mode:"old"|"new")=>{
+    if(!api.ready||workspaceSwitching||!api.switchWorkspace||((mode==="old")===!!api.bulkTest&&!api.oldWorkspaceUnavailable))return;
+    setConfirm({title:mode==="old"?"Open Old Data?":"Open New Data?",
+      body:mode==="old"?"Open your imported historical test records in the original ERP screens. Your New Data records remain separate.":"Open your existing working/demo workspace. Old Data and all imported records remain separate.",
+      action:"Switch workspace",onConfirm:()=>{
+        setWorkspaceSwitching(true);
+        void api.switchWorkspace!(mode,activeId==="vyapar-archive"?"dashboard":activeId).catch(()=>{setWorkspaceSwitching(false);notify("Unable to save or switch workspace. Please try again.");});
+      }});
+  };
   const [activeFirmId,setActiveFirmId]=useState(()=>{try{return window.localStorage.getItem("agriledger-active-firm")||"main";}catch{return "main";}});
   const selectFirm=useCallback((id:string)=>{
     if(!id)return;
@@ -373,7 +384,11 @@ export function AgriApp() {
             <X size={18} />
           </button>
         </div>
-        <button type="button" className="ag-active-firm-badge" title={`Active firm: ${text(shop?.shopName)||"Your firm"}. Open Farmers Ledger to manage firms.`} aria-label={`Active firm: ${text(shop?.shopName)||"Your firm"}`} disabled={!can("customers")} onClick={()=>go("customers")}><span className="ag-active-firm-avatar"><Building2 size={17}/>{text(shop?.logo)&&<img src={text(shop?.logo)} alt="" onError={e=>{e.currentTarget.style.visibility="hidden"}}/>}</span><span><small>{api.bulkTest&&activeFirmId==="main"?"BULK TEST DATA":"ACTIVE FIRM"}</small><b>{text(shop?.shopName)||"Your firm"}</b></span><ChevronDown size={13}/></button>
+        <button type="button" className="ag-active-firm-badge" title={`Active firm: ${text(shop?.shopName)||"Your firm"}. Open Farmers Ledger to manage firms.`} aria-label={`Active firm: ${text(shop?.shopName)||"Your firm"}`} disabled={!can("customers")} onClick={()=>go("customers")}><span className="ag-active-firm-avatar"><Building2 size={17}/>{text(shop?.logo)&&<img src={text(shop?.logo)} alt="" onError={e=>{e.currentTarget.style.visibility="hidden"}}/>}</span><span><small>{api.bulkTest?"OLD DATA · ACTIVE FIRM":"NEW DATA · ACTIVE FIRM"}</small><b>{text(shop?.shopName)||"Your firm"}</b></span><ChevronDown size={13}/></button>
+        {isOwner&&<div className="ag-workspace-switch" role="group" aria-label="Data workspace">
+          <button type="button" title="Old Data · imported historical test records" aria-label="Old Data workspace" aria-pressed={!!api.bulkTest} disabled={!api.ready||workspaceSwitching} onClick={()=>requestWorkspace("old")}><Archive size={16}/><span>Old Data</span></button>
+          <button type="button" title="New Data · existing working/demo records" aria-label="New Data workspace" aria-pressed={api.ready&&!api.bulkTest&&!api.oldWorkspaceUnavailable} disabled={!api.ready||workspaceSwitching} onClick={()=>requestWorkspace("new")}><FilePlus2 size={16}/><span>New Data</span></button>
+        </div>}
         <nav ref={navRef} aria-label="Screens">
           {SIDE_GROUPS.map((group) => (
             <div className="ag-nav-group" key={group.label}>

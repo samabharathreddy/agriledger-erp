@@ -1,0 +1,26 @@
+/* Two explicitly separated local data workspaces, compact in every sidebar theme. */
+.ag-app .ag-workspace-switch {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;
+  flex-shrink:0;margin:3px 10px 6px;padding:4px;border-radius:10px;
+  border:1px solid var(--side-border, currentColor);
+  color:var(--side-text,inherit);
+}
+.ag-app .ag-workspace-switch button {
+  display:flex;align-items:center;justify-content:center;gap:4px;
+  min-width:0;min-height:34px;padding:4px 3px;border:1px solid transparent;
+  border-radius:7px;font-size:11px;font-weight:750;white-space:nowrap;
+  color:inherit;background:transparent;cursor:pointer;
+}
+.ag-app .ag-workspace-switch button svg{flex:none}
+.ag-app .ag-workspace-switch button[aria-pressed="true"]{
+  color:var(--muse-color-063d45);background:var(--muse-color-fff4e0);
+  border-color:var(--muse-color-c26b30);
+}
+.ag-app .ag-workspace-switch button:hover:not(:disabled){outline:1px solid currentColor}
+.ag-app .ag-workspace-switch button:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+.ag-app .ag-workspace-switch button:disabled{opacity:.65;cursor:wait}
+@media(min-width:900px){
+ .ag-app .ag-side-collapsed .ag-workspace-switch{grid-template-columns:1fr;margin:3px 8px;gap:3px}
+ .ag-app .ag-side-collapsed .ag-workspace-switch button{padding:5px;min-height:32px;font-size:10px;flex-direction:column;gap:1px}
+ .ag-app .ag-side-collapsed .ag-workspace-switch button span{white-space:normal;text-align:center}
+}
