@@ -40,3 +40,12 @@
 .ag-lc-page-pop .ag-muse-pop-options{padding:0!important;max-height:170px!important;overflow-y:auto}
 .ag-lc-page-pop .ag-muse-pop-options button{min-height:28px!important;padding:5px 7px!important;font-size:11px!important;gap:3px!important}
 .ag-lc-page-pop .ag-muse-pop-options button b{font-size:11px!important;white-space:nowrap}
+
+/* One compact, non-card summary. Keeps the earlier-invoice shortcut without expanding the header. */
+.ag-lc-inline-summary{display:flex;align-items:center;flex-wrap:wrap;gap:5px 14px;padding:7px 10px;background:#f7fafc;border-bottom:1px solid #e1e9ef;font-size:11.5px;color:#28445d;min-height:32px}
+.ag-lc-inline-summary>span,.ag-lc-inline-summary>button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;line-height:1.25;font-size:11.5px;padding:0;background:none;border:0;border-radius:0;text-align:left;color:inherit;font-weight:600}
+.ag-lc-inline-summary>span+span,.ag-lc-inline-summary>button+span,.ag-lc-inline-summary>span+button{border-left:1px solid #d3e1ec;padding-left:14px}
+.ag-lc-inline-summary b{font-weight:700}.ag-lc-inline-summary strong{font-weight:850;font-variant-numeric:tabular-nums;font-size:12.5px}.ag-lc-inline-summary small{font-size:10.5px;color:#62778b;font-weight:600}
+.ag-lc-inline-summary>button.ag-lc-inline-carry{color:#9a4b08;cursor:pointer}.ag-lc-inline-summary>button.ag-lc-inline-carry:hover:not(:disabled),.ag-lc-inline-summary>button.ag-lc-inline-carry:focus-visible{text-decoration:underline;outline-offset:3px}.ag-lc-inline-summary>button:disabled{opacity:.65;cursor:default}
+.ag-lc-inline-total strong{color:#20476e}
+@media(max-width:740px){.ag-lc-inline-summary{gap:7px 10px}.ag-lc-inline-summary>span+span,.ag-lc-inline-summary>button+span,.ag-lc-inline-summary>span+button{padding-left:9px}.ag-lc-inline-summary small{font-size:10px}}
