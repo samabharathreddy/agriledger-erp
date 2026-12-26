@@ -198,3 +198,12 @@ export function ledgerRateSummary(bill:Row):LedgerRateSummary {
   if(first!==null&&sameUnit&&rates.every(rate=>rate!==null&&Math.abs(rate-first)<1e-8))return {kind:"common",value:first};
   return {kind:"multiple",value:null};
 }
+
+/** Rate is now opt-in. Preserve other legacy column choices and all new explicit choices. */
+export function ledgerVisibleColumns<T extends string>(current:unknown,legacy:unknown,allowed:readonly T[],defaults:readonly T[]):T[]{
+  const valid=(input:unknown):T[]=>Array.isArray(input)?[...new Set(input.filter((key):key is T=>typeof key==="string"&&allowed.includes(key as T)))]:[];
+  const newer=valid(current);
+  if(newer.length)return newer;
+  const older=valid(legacy).filter(key=>key!=="rate");
+  return older.length?older:[...defaults];
+}

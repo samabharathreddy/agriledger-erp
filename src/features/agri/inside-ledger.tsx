@@ -1,6 +1,6 @@
 import { FarmerAllBillsDialog } from "./farmer-all-bills-dialog";
 import { billDueDate,farmerAgeingBucket,isValidLedgerDate } from "./farmer-ledger-analytics";
-import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerBillClass, ledgerBillTitle, ledgerLineClass, ledgerProductClassIndex, insideCategoryPurchases, ledgerGridColumn, ledgerSeasonTrend, ledgerPageTokens, ledgerLineRate, ledgerRateSummary, type LedgerRateSummary, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
+import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerBillClass, ledgerBillTitle, ledgerLineClass, ledgerProductClassIndex, insideCategoryPurchases, ledgerGridColumn, ledgerSeasonTrend, ledgerPageTokens, ledgerLineRate, ledgerRateSummary, ledgerVisibleColumns, type LedgerRateSummary, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
 import "./inside-ledger-muse.css";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import { historicalPaymentImportInfo, isHistoricalPaymentIn } from "./vyapar-test-data";
@@ -76,8 +76,9 @@ const COLUMNS: { key: ColKey; label: string; width: number; right?: boolean }[] 
   { key: "balance", label: "Balance (₹)", width: 112, right: true }, { key: "status", label: "Status", width: 104 },
   { key: "season", label: "Season", width: 110 },
 ];
-const DEFAULT_COLS: ColKey[] = ["date", "entry", "category", "item", "qty", "rate", "credit", "debit", "balance", "status"];
-const COLS_KEY = "agriledger-inside-ledger-columns";
+const DEFAULT_COLS: ColKey[] = ["date", "entry", "category", "item", "qty", "credit", "debit", "balance", "status"];
+const LEGACY_COLS_KEY = "agriledger-inside-ledger-columns";
+const COLS_KEY = "agriledger-inside-ledger-columns-v2";
 const INSIDE_THEME_KEY="agriledger-inside-farmer-ledger-theme";
 export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () => void; onEdit: () => void }) {
   const { api, go, ui, notify, customer, onBack, onEdit } = props;
@@ -179,7 +180,8 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const [billSort,setBillSort]=useState<{key:ColKey;dir:1|-1}>({key:"date",dir:-1});
   const currentSort=tab==="bills"?billSort:sort;
   const [cols, setCols] = useState<ColKey[]>(() => {
-    try { const saved = JSON.parse(window.localStorage.getItem(COLS_KEY) ?? "[]") as string[]; const valid = saved.filter((c): c is ColKey => COLUMNS.some((d) => d.key === c)); return valid.length ? [...new Set(valid)] : DEFAULT_COLS; } catch { return DEFAULT_COLS; }
+    const read=(key:string):unknown=>{try{return JSON.parse(window.localStorage.getItem(key)??"null");}catch{return null;}};
+    return ledgerVisibleColumns(read(COLS_KEY),read(LEGACY_COLS_KEY),COLUMNS.map(c=>c.key),DEFAULT_COLS);
   });
   const [widths, setWidths] = useState<Record<string, number>>({});
   const [colsOpen, setColsOpen] = useState(false);

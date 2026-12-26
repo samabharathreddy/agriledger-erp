@@ -136,3 +136,14 @@ test("Ledger rate summary uses actual per-item unit rates, does not double-tax a
  assert.deepEqual(ledgerRateSummary({...archive,lines:[a,{...b,rate:undefined}]}),{kind:"multiple",value:null});
  assert.deepEqual(ledgerRateSummary({...archive,lines:[]}),{kind:"unknown",value:null});
 });
+
+
+test("Rate is hidden by default and migrated legacy choices; a new explicit selection persists",async()=>{
+ const {ledgerVisibleColumns}=await import("../src/features/agri/inside-ledger-ui.ts");
+ const allowed=["date","rate","credit","debit","status","season"], defaults=["date","credit","debit","status"];
+ assert.deepEqual(ledgerVisibleColumns(null,null,allowed,defaults),defaults);
+ assert.deepEqual(ledgerVisibleColumns(null,["season","rate","date","credit"],allowed,defaults),["season","date","credit"]);
+ assert.deepEqual(ledgerVisibleColumns(["date","rate","credit","rate"],["date","credit"],allowed,defaults),["date","rate","credit"]);
+ assert.deepEqual(ledgerVisibleColumns(null,["rate"],allowed,defaults),defaults);
+ assert.deepEqual(ledgerVisibleColumns(["bad"],["bad"],allowed,defaults),defaults);
+});
