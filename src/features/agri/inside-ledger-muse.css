@@ -629,3 +629,44 @@
 .ag-il.ag-il-muse .ag-il-source-payment-btn{height:30px;display:inline-flex;align-items:center;gap:4px;padding:0 8px;background:white;border:1px solid currentColor;border-radius:7px;font-size:11px;font-weight:850;white-space:nowrap}
 .ag-il.ag-il-muse .ag-il-history-detail-note{padding:6px 8px;margin:0;border-top:1px solid #e0e9f1;background:#f9fcff;color:#506780;font-size:11px;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
 .ag-il.ag-il-muse .ag-il-cashflow header b{white-space:normal;font-size:12px}
+
+/* Expanded invoice table: every heading aligns with the actual cell content,
+   with consistent gutters and a centered quantity/GST column. */
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items>thead>tr>th,
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items>tbody>tr>td{
+ box-sizing:border-box;padding:6px 10px;vertical-align:middle;
+}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items>thead>tr>th{
+ height:33px;line-height:1.2;white-space:nowrap;
+}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items>tbody>tr>td{
+ min-height:44px;line-height:1.25;
+}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items tr>:nth-child(1),
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items tr>:nth-child(4),
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items tr>:nth-child(6){
+ text-align:center!important;white-space:nowrap;
+}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items tr>:nth-child(2),
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items tr>:nth-child(3){
+ text-align:left!important;
+}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items tr>:nth-child(5),
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items tr>:nth-child(7){
+ text-align:right!important;white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items tr>:last-child{
+ padding-right:14px;
+}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-item-index{
+ margin-inline:auto;
+}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-detail-product,
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items td .ag-il-date{
+ min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;text-align:left;
+}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-detail-product>b,
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items td .ag-il-date>b{
+ overflow-wrap:anywhere;white-space:normal;line-height:1.25;
+}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-gst-badge{min-width:31px;box-sizing:border-box;text-align:center}
