@@ -147,3 +147,20 @@ test("Rate is hidden by default and migrated legacy choices; a new explicit sele
  assert.deepEqual(ledgerVisibleColumns(null,["rate"],allowed,defaults),defaults);
  assert.deepEqual(ledgerVisibleColumns(["bad"],["bad"],allowed,defaults),defaults);
 });
+
+
+test("Bills date range is inclusive, handles unset bounds and preserves undated records only without a filter",async()=>{
+ const {ledgerBillDateMatches,ledgerBillPresetRange}=await import("../src/features/agri/inside-ledger-ui.ts");
+ assert.equal(ledgerBillDateMatches("2026-10-23","2026-10-23","2026-10-23"),true);
+ assert.equal(ledgerBillDateMatches("2026-10-23","2026-10-24",""),false);
+ assert.equal(ledgerBillDateMatches("2026-10-23","","2026-10-23"),true);
+ assert.equal(ledgerBillDateMatches("","2026-10-01","2026-10-31"),false);
+ assert.equal(ledgerBillDateMatches("","",""),true);
+ assert.equal(ledgerBillDateMatches("2026-10-23","2026-11-01","2026-10-01"),false);
+ assert.equal(ledgerBillDateMatches("2026-02-31","2026-01-01","2026-12-31"),false);
+ assert.deepEqual(ledgerBillPresetRange("today","2026-12-27"),{from:"2026-12-27",to:"2026-12-27"});
+ assert.deepEqual(ledgerBillPresetRange("last7","2026-01-02"),{from:"2025-12-27",to:"2026-01-02"});
+ assert.deepEqual(ledgerBillPresetRange("last30","2026-01-02"),{from:"2025-12-04",to:"2026-01-02"});
+ assert.deepEqual(ledgerBillPresetRange("month","2026-12-27"),{from:"2026-12-01",to:"2026-12-27"});
+ assert.deepEqual(ledgerBillPresetRange("any","2026-12-27"),{from:"",to:""});
+});

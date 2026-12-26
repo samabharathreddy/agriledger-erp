@@ -1,6 +1,6 @@
 import { FarmerAllBillsDialog } from "./farmer-all-bills-dialog";
 import { billDueDate,farmerAgeingBucket,isValidLedgerDate } from "./farmer-ledger-analytics";
-import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerBillClass, ledgerBillTitle, ledgerLineClass, ledgerProductClassIndex, insideCategoryPurchases, ledgerGridColumn, ledgerSeasonTrend, ledgerPageTokens, ledgerLineRate, ledgerRateSummary, ledgerVisibleColumns, type LedgerRateSummary, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
+import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerBillClass, ledgerBillTitle, ledgerLineClass, ledgerProductClassIndex, insideCategoryPurchases, ledgerGridColumn, ledgerSeasonTrend, ledgerPageTokens, ledgerLineRate, ledgerRateSummary, ledgerVisibleColumns, ledgerBillDateMatches, ledgerBillPresetRange, type BillDatePreset, type LedgerRateSummary, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
 import "./inside-ledger-muse.css";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import { historicalPaymentImportInfo, isHistoricalPaymentIn } from "./vyapar-test-data";
@@ -164,6 +164,9 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const seasons = useMemo(() => [...new Set([presentSeason(), ...entries.map((e) => e.season)])].sort().reverse(), [entries]);
   const [season, setSeason] = useState(presentSeason());
   const [tab, setTab] = useState<"all" | "bills" | "details">("all");
+  const [billDates,setBillDates]=useState({from:"",to:""});
+  const [billDatePreset,setBillDatePreset]=useState<BillDatePreset|"custom">("any");
+  const billDatesActive=!!(billDates.from||billDates.to);
   const [theme,setTheme]=useState(()=>{try{return insideThemeOf(window.localStorage.getItem(INSIDE_THEME_KEY)||window.localStorage.getItem("agriledger-farmer-ledger-design"));}catch{return insideThemeOf(null);}});
   const chooseTheme=(value:string)=>{const selected=insideThemeOf(value);setTheme(selected);try{window.localStorage.setItem(INSIDE_THEME_KEY,selected);}catch{}};
   useEffect(()=>{const sync=(ev:StorageEvent)=>{if(ev.key===INSIDE_THEME_KEY)setTheme(insideThemeOf(ev.newValue));};window.addEventListener("storage",sync);return()=>window.removeEventListener("storage",sync);},[]);
@@ -176,6 +179,10 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const [checked, setChecked] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
+  const resetBillDateSelection=()=>{setPage(1);setExpanded("");setChecked([]);};
+  const chooseBillPreset=(value:string)=>{const preset=value as BillDatePreset|"custom";setBillDatePreset(preset);if(preset!=="custom"){setBillDates(ledgerBillPresetRange(preset,today));resetBillDateSelection();}};
+  const changeBillDate=(key:"from"|"to",value:string)=>{setBillDates(prev=>({...prev,[key]:value}));setBillDatePreset("custom");resetBillDateSelection();};
+  const clearBillDates=()=>{setBillDates({from:"",to:""});setBillDatePreset("any");resetBillDateSelection();};
   const [sort,setSort]=useState<{key:ColKey;dir:1|-1}>({key:"date",dir:-1});
   const [billSort,setBillSort]=useState<{key:ColKey;dir:1|-1}>({key:"date",dir:-1});
   const currentSort=tab==="bills"?billSort:sort;
@@ -202,7 +209,9 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const seasonEntries=withBalance.filter(e=>season==="All seasons"||e.season===season);
   const searchEntries=seasonEntries.filter(e=>!query.trim()||`${e.title} ${e.sub} ${e.item} ${e.category} ${e.status} ${date(e.date)}`.toLowerCase().includes(query.trim().toLowerCase()));
   const entryCounts=Object.fromEntries(ENTRY_FILTERS.map(f=>[f.key,searchEntries.filter(e=>insideEntryMatches(e,f.key)).length]));
-  const visible=searchEntries.filter(e=>tab==="bills"?e.kind==="bill":insideEntryMatches(e,entryType)&&(!logicFilter||(
+  const dateFilteredBills=(billDatesActive?withBalance:seasonEntries).filter(e=>e.kind==="bill"&&ledgerBillDateMatches(e.date,billDates.from,billDates.to));
+  const billSearchEntries=dateFilteredBills.filter(e=>!query.trim()||`${e.title} ${e.sub} ${e.item} ${e.category} ${e.status} ${date(e.date)}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const visible=tab==="bills"?billSearchEntries:searchEntries.filter(e=>insideEntryMatches(e,entryType)&&(!logicFilter||(
     logicFilter==="opening"?false:logicFilter==="overdue"?(e.overdueDays??0)>0:logicFilter==="cancelled"?!!e.cancelled&&e.kind==="bill":
     logicFilter==="advance"?e.kind==="payment"&&(receiptSplit.get(e.row?.id??"")??[]).some(s=>s.no.startsWith("Advance")):logicFilter==="billwise"?e.kind==="payment"&&!e.cancelled:true)));
   const sortValue=(e:(typeof visible)[number],key:ColKey):string|number=>
@@ -365,7 +374,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     <section className="ag-il ag-il-muse" data-il-theme={theme}>
       <header className="ag-il-head">
         <button type="button" className="ag-il-back" onClick={onBack}><ArrowLeft size={15}/> Back to all farmers</button>
-        <div className="ag-il-title"><h1>Ledger</h1><p>Home / Farmers Ledger / {season==="All seasons"?"All seasons":season.replace("-","–")}</p></div>
+        <div className="ag-il-title"><h1>Ledger</h1><p>Home / Farmers Ledger / {tab==="bills"&&billDatesActive?"Custom invoice dates":season==="All seasons"?"All seasons":season.replace("-","–")}</p></div>
         <label className="ag-il-search"><Search size={15}/><input aria-label="Search ledger entries" value={query} onChange={ev=>{setQuery(ev.target.value);setPage(1);}} placeholder="Search entry, crop, party or bill no..." /></label>
         <span className="ag-il-head-actions">
           <span className="ag-il-theme"><Palette size={15}/><MuseSelect label="Ledger theme" value={theme} options={INSIDE_LEDGER_THEMES.map(t=>({value:t.id,label:t.label}))} onChange={chooseTheme} compact width={145}/></span>
@@ -425,7 +434,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       <section className="ag-il-gridwrap">
         <header className="ag-il-tabbar">
           <div className="ag-il-tabs" role="tablist" aria-label="Farmer ledger views">
-            {([["all","Ledger",BookOpen,seasonEntries.length],["bills","Bills",ReceiptText,scopedBills.length],["details","Details & Due",Users,null]] as const).map(([key,label,TabIcon,count])=>(
+            {([["all","Ledger",BookOpen,seasonEntries.length],["bills","Bills",ReceiptText,tab==="bills"?billSearchEntries.length:scopedBills.length],["details","Details & Due",Users,null]] as const).map(([key,label,TabIcon,count])=>(
               <button key={key} type="button" role="tab" aria-selected={tab===key} className={tab===key?"ag-il-tab-on":""} onClick={()=>{setTab(key);setEntryType("all");setLogicFilter("");setExpanded("");setColsOpen(false);setPage(1);}}><TabIcon size={17} aria-hidden="true"/>{label}{count!==null&&<span className="ag-il-tab-count">{count}</span>}</button>
             ))}
           </div>
@@ -438,11 +447,18 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
         </div>}
         {tab!=="details"&&<div className="ag-il-toolbar">
           {tab==="all"&&<div className="ag-il-filters" role="group" aria-label="Entry type">
-            {ENTRY_FILTERS.map(({key,label})=><button type="button" key={key} aria-pressed={entryType===key} className={entryType===key?"ag-il-filter-on":""} onClick={()=>{setEntryType(key);setLogicFilter("");setExpanded("");setPage(1);}}>{label}<small>{entryCounts[key]??0}</small></button>)}
+            {ENTRY_FILTERS.map(({key,label})=>{const FilterIcon={all:Layers,bill:ReceiptText,payment:HandCoins,return:Undo2,cash:Banknote,settlement:Scale}[key];return <button type="button" key={key} data-entry-type={key} aria-pressed={entryType===key} className={entryType===key?"ag-il-filter-on":""} onClick={()=>{setEntryType(key);setLogicFilter("");setExpanded("");setPage(1);}}><FilterIcon size={14} aria-hidden="true"/><span>{label}</span><small>{entryCounts[key]??0}</small></button>;})}
+          </div>}
+          {tab==="bills"&&<div className="ag-il-bill-date-filters" role="group" aria-label="Filter invoices by date">
+            <span className="ag-il-bill-date-title"><CalendarDays size={17}/><b>Invoice dates</b></span>
+            <MuseSelect label="Invoice date range" compact width={132} value={billDatePreset} options={[{value:"any",label:"Any date"},{value:"today",label:"Today"},{value:"last7",label:"Last 7 days"},{value:"last30",label:"Last 30 days"},{value:"month",label:"This month"},{value:"custom",label:"Custom dates"}]} onChange={chooseBillPreset}/>
+            <label className="ag-il-bill-date-field"><span>From</span><MuseDatePicker label="Invoice from date" value={billDates.from} max={billDates.to||today} allowClear jumpMonths onChange={value=>changeBillDate("from",value)}/></label>
+            <label className="ag-il-bill-date-field"><span>To</span><MuseDatePicker label="Invoice to date" value={billDates.to} min={billDates.from||null} max={today} allowClear jumpMonths onChange={value=>changeBillDate("to",value)}/></label>
+            {(billDatesActive||billDatePreset!=="any")&&<button type="button" className="ag-il-date-clear" aria-label="Clear invoice date filters" onClick={clearBillDates}><X size={13}/> Clear</button>}
           </div>}
           <span className="ag-grow"/>
           <div className="ag-il-grid-tools">
-            <span className="ag-il-season"><CalendarDays size={14}/><MuseSelect label="Season" value={season} options={[{value:presentSeason(),label:seasonLabel(today)+" (present)"},...seasons.filter(s=>s!==presentSeason()).map(s=>({value:s,label:s.replace("-","–")})),{value:"All seasons",label:"All Seasons"}]} onChange={value=>{setSeason(value);setPage(1);setExpanded("");}} compact width={156}/></span>
+            <span className="ag-il-season"><CalendarDays size={14}/><MuseSelect label="Season" value={tab==="bills"&&billDatesActive?"All seasons":season} options={[{value:presentSeason(),label:seasonLabel(today)+" (present)"},...seasons.filter(s=>s!==presentSeason()).map(s=>({value:s,label:s.replace("-","–")})),{value:"All seasons",label:"All Seasons"}]} onChange={value=>{setSeason(value);if(tab==="bills")clearBillDates();setPage(1);setExpanded("");}} compact width={156}/></span>
             <button type="button" className="ag-il-act ag-il-printall" onClick={()=>setPrintOpen(true)}><Printer size={14}/> Print all bills</button>
             {tab==="all"&&<span className="ag-il-colswrap">
               <button type="button" className="ag-il-act" aria-expanded={colsOpen} onClick={()=>setColsOpen(v=>!v)}><Settings2 size={14}/> Columns {cols.length}/{COLUMNS.length}</button>
@@ -523,7 +539,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
                   </td>
                 </tr>
                 {expanded===e.id&&<tr className="ag-il-expandrow"><td colSpan={9}>{expandRow(e)}</td></tr>}
-              </Fragment>)}{pageRows.length===0&&<tr><td colSpan={9}><Empty title="No matching bills">Choose another season or search.</Empty></td></tr>}</tbody>
+              </Fragment>)}{pageRows.length===0&&<tr><td colSpan={9}><Empty title="No matching bills">Choose another invoice date range, season or search.</Empty></td></tr>}</tbody>
             </table>}
           </div>
           <footer className="ag-il-gridfoot">

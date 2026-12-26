@@ -207,3 +207,19 @@ export function ledgerVisibleColumns<T extends string>(current:unknown,legacy:un
   const older=valid(legacy).filter(key=>key!=="rate");
   return older.length?older:[...defaults];
 }
+
+/** Date limits use invoice dates, not payment posting dates or account balance dates. */
+export function ledgerBillDateMatches(value:unknown,from:string,to:string):boolean {
+  if(!from&&!to)return true;
+  if((from&&!isValidLedgerDate(from))||(to&&!isValidLedgerDate(to))||(from&&to&&from>to)||!isValidLedgerDate(value))return false;
+  const d=String(value);
+  return (!from||d>=from)&&(!to||d<=to);
+}
+export type BillDatePreset="any"|"today"|"last7"|"last30"|"month";
+export function ledgerBillPresetRange(preset:BillDatePreset,today:string):{from:string;to:string} {
+  if(!isValidLedgerDate(today)||preset==="any")return {from:"",to:""};
+  if(preset==="today")return {from:today,to:today};
+  if(preset==="month")return {from:today.slice(0,7)+"-01",to:today};
+  const d=new Date(today+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-(preset==="last7"?6:29));
+  return {from:d.toISOString().slice(0,10),to:today};
+}

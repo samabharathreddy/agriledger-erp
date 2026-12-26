@@ -743,3 +743,38 @@
 .ag-il.ag-il-muse .ag-il-multi-rate{display:inline-block;text-align:center;max-width:100%;min-width:0;box-sizing:border-box;padding:3px 6px;min-height:29px;border:1px solid #b8cde5;border-radius:7px;background:linear-gradient(135deg,#f1f6fc,#e3eefb);color:#284f7b;font-size:10px;font-weight:850;line-height:1.08;white-space:normal;cursor:pointer}
 .ag-il.ag-il-muse .ag-il-multi-rate:hover,.ag-il.ag-il-muse .ag-il-multi-rate[aria-expanded="true"]{background:#ddeafa;border-color:#7da5d1;color:#1e4775}
 .ag-il.ag-il-muse .ag-il-rate-unknown{display:inline-block;max-width:100%;color:#64778c;font-size:10px;line-height:1.15;white-space:normal;text-align:center}
+
+/* Compact ledger command bar: semantic icons and clear active states. */
+.ag-il.ag-il-muse .ag-il-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px 10px;padding:8px 7px;background:linear-gradient(180deg,#fff,#f6f9fc);border-bottom:1px solid #dce6ef}
+.ag-il.ag-il-muse .ag-il-toolbar>.ag-grow{flex:1 1 0;min-width:0}
+.ag-il.ag-il-muse .ag-il-filters{display:flex;align-items:center;gap:4px;padding:3px;background:#f0f4f9;border:1px solid #d9e4ef;border-radius:10px;min-width:0}
+.ag-il.ag-il-muse .ag-il-filters>button{--entry-bg:#e6edf7;--entry-ink:#244d74;--entry-border:#cbd8e9;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:4px;height:32px;font-size:11px;font-weight:800;padding:0 7px;border:1px solid var(--entry-border);border-radius:7px;background:linear-gradient(135deg,#fff,var(--entry-bg));color:var(--entry-ink);white-space:nowrap}
+.ag-il.ag-il-muse .ag-il-filters>button[data-entry-type="bill"]{--entry-bg:#e6effe;--entry-ink:#285b98;--entry-border:#c4d7f1}
+.ag-il.ag-il-muse .ag-il-filters>button[data-entry-type="payment"]{--entry-bg:#e1f6ea;--entry-ink:#1d8051;--entry-border:#b9e2ca}
+.ag-il.ag-il-muse .ag-il-filters>button[data-entry-type="return"]{--entry-bg:#fce5e4;--entry-ink:#b23d39;--entry-border:#efc3c0}
+.ag-il.ag-il-muse .ag-il-filters>button[data-entry-type="cash"]{--entry-bg:#fff0dd;--entry-ink:#a56420;--entry-border:#ebcda5}
+.ag-il.ag-il-muse .ag-il-filters>button[data-entry-type="settlement"]{--entry-bg:#eee8fb;--entry-ink:#6c459e;--entry-border:#d7c9ef}
+.ag-il.ag-il-muse .ag-il-filters>button>svg{flex:none;width:14px;height:14px;stroke-width:2.2}
+.ag-il.ag-il-muse .ag-il-filters>button small{display:grid;place-items:center;min-width:17px;height:17px;box-sizing:border-box;padding:0 4px;border-radius:5px;font-size:10px;line-height:1.1;font-weight:850;background:white;color:var(--entry-ink)}
+.ag-il.ag-il-muse .ag-il-filters>button.ag-il-filter-on{background:linear-gradient(135deg,#253f5e,#254e76);border-color:#264768;color:#fff;box-shadow:0 2px 5px #21405d20}
+.ag-il.ag-il-muse .ag-il-filters>button.ag-il-filter-on small{background:#ffffff26;color:#fff}
+.ag-il.ag-il-muse .ag-il-filters>button:not(.ag-il-filter-on):hover{border-color:var(--entry-ink)}
+.ag-il.ag-il-muse .ag-il-grid-tools{gap:5px}
+.ag-il.ag-il-muse .ag-il-grid-tools>.ag-il-act,.ag-il.ag-il-muse .ag-il-colswrap>.ag-il-act,.ag-il.ag-il-muse .ag-il-season{height:34px!important;min-height:34px!important;border-radius:8px!important;padding-inline:7px!important;font-size:11px!important}
+.ag-il.ag-il-muse .ag-il-grid-tools>.ag-il-printall{background:linear-gradient(130deg,#2e648c,#234567)!important;color:#fff!important;border-color:#254b72!important;box-shadow:0 2px 4px #1b3e5920}
+.ag-il.ag-il-muse .ag-il-colswrap>.ag-il-act{background:#fff!important;border:1px solid #c6d6e6!important;color:#345c80!important;font-weight:800}
+.ag-il.ag-il-muse .ag-il-season{display:inline-flex;align-items:center;background:#eaf2fb!important;border:1px solid #c4d7ec!important;color:#284e75}
+.ag-il.ag-il-muse .ag-il-bill-date-filters{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:4px 6px;border:1px solid #d8e4ef;background:#f0f5fa;border-radius:9px;min-width:0}
+.ag-il.ag-il-muse .ag-il-bill-date-title{display:flex;align-items:center;gap:5px;color:#2c5378;font-size:11.5px;white-space:nowrap}
+.ag-il.ag-il-muse .ag-il-bill-date-title svg{color:#267585;flex:none}
+.ag-il.ag-il-muse .ag-il-bill-date-field{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;color:#456079;font-size:11px;font-weight:800;margin:0!important}
+.ag-il.ag-il-muse .ag-il-bill-date-filters .ag-muse-select-trigger,.ag-il.ag-il-muse .ag-il-bill-date-field .ag-muse-date-trigger{box-sizing:border-box;height:32px!important;min-height:32px!important;border:1px solid #c4d4e4!important;border-radius:7px!important;background:#fff!important;color:#254967!important;font-size:11px!important;padding:0 6px!important;gap:4px!important}
+.ag-il.ag-il-muse .ag-il-bill-date-field .ag-muse-date-trigger{width:125px;max-width:125px}
+.ag-il.ag-il-muse .ag-il-bill-date-field .ag-muse-date-icon{width:19px;height:19px;background:#e7f2fb;color:#315c83;border-radius:5px;display:grid;place-items:center}
+.ag-il.ag-il-muse .ag-il-bill-date-field .ag-muse-date-icon svg{width:13px;height:13px}
+.ag-il.ag-il-muse .ag-il-date-clear{display:inline-flex;align-items:center;gap:3px;background:#fff;border:1px solid #d4e0eb;color:#4d677e;border-radius:7px;height:32px;padding:0 7px;font-size:11px;font-weight:800;white-space:nowrap;cursor:pointer}
+.ag-il.ag-il-muse .ag-il-date-clear:hover{border-color:#a85a51;color:#a85a51;background:#fff6f4}
+.ag-muse-date-pop .ag-muse-date-jump{display:flex;align-items:center;gap:5px;min-width:0}
+.ag-muse-date-pop .ag-muse-date-jump select{padding:5px 6px;border:1px solid #cbd9e6;border-radius:7px;background:#f9fbfd;color:#2d4e6b;font:inherit;font-size:12px;font-weight:800;min-width:0;cursor:pointer}
+@media(max-width:1180px){.ag-il.ag-il-muse .ag-il-toolbar>.ag-grow{display:none}.ag-il.ag-il-muse .ag-il-toolbar{justify-content:space-between}.ag-il.ag-il-muse .ag-il-filters>button{padding-inline:5px;font-size:10.5px;gap:3px}.ag-il.ag-il-muse .ag-il-filters>button>svg{width:13px;height:13px}}
+@media(max-width:640px){.ag-il.ag-il-muse .ag-il-filters,.ag-il.ag-il-muse .ag-il-bill-date-filters{width:100%;flex:1 1 100%}.ag-il.ag-il-muse .ag-il-filters>button{flex:1 1 auto}.ag-il.ag-il-muse .ag-il-grid-tools{width:100%;justify-content:flex-end}.ag-il.ag-il-muse .ag-il-bill-date-title{width:100%}.ag-il.ag-il-muse .ag-il-bill-date-field{flex:1 1 125px}.ag-il.ag-il-muse .ag-il-bill-date-field .ag-muse-date-trigger{max-width:none;width:100%}}
