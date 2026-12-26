@@ -110,7 +110,7 @@ export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:
   const ids=new Set(ordered.map(b=>b.id));
   const whole=opts.season==="All seasons"&&opts.scope==="all";
   let unlinkedPayments=0;
-  const paymentRows:FarmerPaymentPrintRow[]=opts.payments?receipts.filter(r=>!isCancelled(r)&&num(r.amount)>0).flatMap(r=>{
+  const paymentRows:FarmerPaymentPrintRow[]=opts.payments?receipts.filter(r=>!isCancelled(r)&&num(r.amount)>0).flatMap<FarmerPaymentPrintRow>(r=>{
     const alloc=recordedPaymentAllocations(r,active);
     const selected=alloc.filter(a=>!!a.invoiceId&&ids.has(a.invoiceId));
     const actual=roundMoney(num(r.amount));
