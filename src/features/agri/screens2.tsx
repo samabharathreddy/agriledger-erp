@@ -1007,6 +1007,9 @@ const LEDGER_DESIGNS = [
   { id: "pro3", label: "Dues Ledger" },
 ] as const;
 type LedgerDesign = (typeof LEDGER_DESIGNS)[number]["id"];
+const LEDGER_PAGE_SIZES=[12,20,30,50] as const;
+const LEDGER_PAGE_SIZE_KEY="agriledger-ledger-page-size";
+const ledgerPageSizeOf=(value:unknown):number=>LEDGER_PAGE_SIZES.some(size=>size===Number(value))?Number(value):12;
 
 export function Customers(props: PageProps) {
   const { api, go } = props;
@@ -1018,6 +1021,7 @@ export function Customers(props: PageProps) {
   });
   const [ledgerQuery, setLedgerQuery] = useState("");
   const [bulkPage,setBulkPage]=useState(1);
+  const [farmerPageSize,setFarmerPageSize]=useState(()=>{try{return ledgerPageSizeOf(window.localStorage.getItem(LEDGER_PAGE_SIZE_KEY));}catch{return 12}});
   const ledgerCardsStart=useRef<HTMLParagraphElement>(null);
   const [ledgerVillage, setLedgerVillage] = useState("All villages");
   const [ledgerPick, setLedgerPick] = useState("");
@@ -1054,9 +1058,19 @@ export function Customers(props: PageProps) {
   const [ledgerView, setLedgerView] = useState<"grid"|"list">(() => { try { return window.localStorage.getItem("agriledger-ledger-view") === "list" ? "list" : "grid"; } catch { return "grid"; } });
   const [showRangeCal, setShowRangeCal] = useState(false);
   const [farmerForm, setFarmerForm] = useState<""|"new"|string>("");
-  useEffect(()=>setBulkPage(1),[ledgerQuery,ledgerVillage,ledgerStatus,ledgerSort,ledgerDesign,ledgerView,firmId]);
+  useEffect(()=>setBulkPage(1),[ledgerQuery,ledgerVillage,ledgerStatus,ledgerSort,ledgerDesign,ledgerView,firmId,farmerPageSize]);
   useEffect(() => { try { window.localStorage.setItem("agriledger-ledger-view", ledgerView); } catch { /* private mode */ } }, [ledgerView]);
   useEffect(() => { try { window.localStorage.setItem("agriledger-farmer-ledger-design", ledgerDesign); } catch { /* private mode */ } }, [ledgerDesign]);
+  useEffect(()=>{try{window.localStorage.setItem(LEDGER_PAGE_SIZE_KEY,String(farmerPageSize));}catch{/* private mode */}},[farmerPageSize]);
+  // Synchronize only display preferences between browser tabs, never transactions or firm selection.
+  useEffect(()=>{
+    const sync=(event:StorageEvent)=>{
+      if(event.key===LEDGER_PAGE_SIZE_KEY)setFarmerPageSize(ledgerPageSizeOf(event.newValue));
+      if(event.key==="agriledger-ledger-view")setLedgerView(event.newValue==="list"?"list":"grid");
+      if(event.key==="agriledger-farmer-ledger-design")setLedgerDesign(LEDGER_DESIGNS.some(d=>d.id===event.newValue)?event.newValue as LedgerDesign:"khataPremium");
+    };
+    window.addEventListener("storage",sync);return()=>window.removeEventListener("storage",sync);
+  },[]);
   // The edit request is used once; clearing it stops the form reopening later.
   useEffect(() => {
     if (!editId) return;
@@ -1139,7 +1153,6 @@ export function Customers(props: PageProps) {
       : num(b.balance) - num(a.balance));
   const rankedFarmers=ledgerRows.filter(c=>num(c.balance)>0);
   const displayedFarmers=ledgerDesign==="collection"?rankedFarmers:ledgerRows;
-  const farmerPageSize=10;
   const farmerPage=boundedPage(displayedFarmers,bulkPage,farmerPageSize);
   const boundedFarmers=farmerPage.rows;
   const pageNumbers=[...new Set([1,farmerPage.page-1,farmerPage.page,farmerPage.page+1,farmerPage.pages].filter(n=>n>=1&&n<=farmerPage.pages))].sort((a,b)=>a-b);
@@ -1524,7 +1537,10 @@ export function Customers(props: PageProps) {
             {pageNumbers.map((p,index)=><span key={p} style={{display:"inline-flex",gap:5,alignItems:"center"}}>{index>0&&p>pageNumbers[index-1]+1&&<span aria-hidden="true">…</span>}<button type="button" className={`ag-btn ${p===farmerPage.page?"ag-btn-primary":"ag-btn-soft"}`} aria-label={`Farmer page ${p}`} aria-current={p===farmerPage.page?"page":undefined} onClick={()=>goFarmerPage(p)}>{p}</button></span>)}
             <button type="button" className="ag-btn ag-btn-soft" disabled={farmerPage.page>=farmerPage.pages} onClick={()=>goFarmerPage(farmerPage.page+1)}>Next <ChevronRight size={14}/></button>
           </nav>
-          <span>Page {farmerPage.page} of {farmerPage.pages}</span>
+          <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+            <span>Page {farmerPage.page} of {farmerPage.pages}</span>
+            <label style={{display:"flex",alignItems:"center",gap:6,whiteSpace:"nowrap"}}>Per page <select aria-label="Farmers per page" value={farmerPageSize} onChange={e=>{setBulkPage(1);setFarmerPageSize(ledgerPageSizeOf(e.target.value));}}>{LEDGER_PAGE_SIZES.map(size=><option key={size} value={size}>{size}</option>)}</select></label>
+          </div>
         </footer>
       </section>
     </>
