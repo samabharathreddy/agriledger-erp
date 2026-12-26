@@ -657,3 +657,47 @@
  min-height:42px!important;box-sizing:border-box!important;
 }
 .ag-fl.ag-fl-khataPremium .ag-fl-vd-recent>span{flex:1;min-width:0}
+
+/* List records: status comes last, after a compact row of large action icons.
+   Grid cards retain their original placement and button labels. */
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-premium-card{
+  grid-template-columns:minmax(0,1.12fr) minmax(235px,.88fr) minmax(250px,1.02fr) max-content minmax(80px,max-content)!important;
+  gap:8px!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-card-identity{
+  grid-template-columns:38px minmax(0,1fr)!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-cardstrip{
+  grid-template-columns:minmax(42px,.60fr) minmax(100px,1.4fr) minmax(64px,.86fr)!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-actions{
+  display:grid!important;grid-template-columns:repeat(3,38px) minmax(67px,auto)!important;gap:5px!important;
+  min-width:0!important;align-items:center!important;justify-content:end!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-actions>*{
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  width:100%!important;height:38px!important;min-height:38px!important;padding:0!important;
+  border-radius:9px!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-actions :is(.ag-fl-collect,.ag-fl-wa,.ag-fl-call)>svg{
+  width:22px!important;height:22px!important;stroke-width:2!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-actions .ag-fl-wa svg{width:23px!important;height:23px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-actions .ag-fl-ledger{gap:4px!important;padding:0 6px!important;font-size:11px!important;white-space:nowrap!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-list-endstatus{
+ display:flex!important;align-items:center!important;justify-content:flex-end!important;min-width:0!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-list-endstatus .ag-fl-p-card-status{
+  min-width:77px!important;justify-content:center!important;white-space:nowrap!important;
+  font-size:10px!important;gap:4px!important;padding:6px 7px!important;line-height:1.15!important;
+}
+@container farmerLedgerList (max-width:960px){
+ .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-premium-card{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important}
+ .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-list-endstatus{grid-column:2;justify-self:end}
+}
+@container farmerLedgerList (max-width:540px){
+ .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-premium-card{grid-template-columns:minmax(0,1fr)!important}
+ .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-cardstrip{grid-template-columns:minmax(0,.65fr) minmax(0,1.45fr) minmax(0,.85fr)!important}
+ .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-actions{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.25fr)!important}
+ .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-list-endstatus{grid-column:1;justify-self:end}
+}
