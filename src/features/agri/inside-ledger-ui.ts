@@ -123,18 +123,14 @@ export function ledgerProductClassIndex(products:Row[],sales:Row[]):Map<string,S
   return map;
 }
 export function ledgerLineClass(line:Line,products:LedgerClassCatalog,bill?:Row):LedgerProductClass{
+  const archivedSeries=bill?.sourceImport===true?explicitSeries(bill):null;
+  // The archive owner confirmed that its invoice series is the category of
+  // every item on that bill. Preserve raw source labels for audit, but do not
+  // let catalog/name evidence from another invoice override a known series.
+  if(archivedSeries)return archivedSeries;
   const name=text(line.product);
   const matched=products instanceof Map?(products.get(nameKey(name))??new Set<LedgerProductClass>()):new Set(products.filter(p=>nameKey(p.name)===nameKey(name)&&nameKey(name)!=="").map(p=>cleanClass(p.category)).filter((c):c is LedgerProductClass=>!!c));
   const own=cleanClass(line.category)||cleanClass(line.description);
-  const archivedSeries=bill?.sourceImport===true?explicitSeries(bill):null;
-  // An explicitly categorized historical invoice may have contradictory item evidence.
-  // Keep such item classifications unknown rather than overriding either source.
-  if(archivedSeries){
-    if(own&&own!==archivedSeries||matched.size>0&&(!matched.has(archivedSeries)||matched.size>1))return "Unclassified";
-    if(own||matched.size===1)return archivedSeries;
-    const named=cleanClass(name)||(/\b(?:UREA|DAP|MOP|SSP|NPK|POTASH)\b|\b\d{1,2}\s*[:\-]\s*\d{1,2}\s*[:\-]\s*\d{1,2}(?:\s*:\s*\d{1,2})?\b/i.test(name)?"Fertilizer":null);
-    return named&&named!==archivedSeries?"Unclassified":archivedSeries;
-  }
   if(own&&matched.size===1&&!matched.has(own))return "Unclassified";
   if(own)return own;
   if(matched.size===1)return [...matched][0];

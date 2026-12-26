@@ -89,7 +89,7 @@ test("Exact product evidence from explicit series classifies older numeric bills
 });
 
 
-test("Confirmed historical NONE series is pesticide only in the Sri Venkateswara archive; old prefixes and conflicts remain accurate",async()=>{
+test("Confirmed historical invoice series overrides conflicting item labels in the archive only",async()=>{
  const {ledgerBillTitle,ledgerLineClass,ledgerProductClassIndex,insideCategoryPurchases}=await import("../src/features/agri/inside-ledger-ui.ts");
  const l={product:"Historical Crop Product",qty:1,rate:100,gst:0,sourceAmount:100};
  const sri={id:"a",no:"13846",sourceImport:true,sourceFirm:"Sri Venkateswara",lines:[l]};
@@ -100,9 +100,13 @@ test("Confirmed historical NONE series is pesticide only in the Sri Venkateswara
  assert.equal(ledgerBillTitle({...sri,no:"F-OLD-123"},[]),"Fertilizer Bill");
  assert.equal(ledgerBillTitle({...sri,no:"SEEDOLD123"},[]),"Seed Bill");
  assert.equal(ledgerBillTitle({...sri,no:"BERCCOL123"},[]),"Sales Bill");
- assert.equal(ledgerLineClass({...l,category:"Fertilizer"},[],sri),"Unclassified");
+ assert.equal(ledgerLineClass({...l,category:"Fertilizer"},[],sri),"Pesticide");
  const conflict=ledgerProductClassIndex([{id:"p",name:l.product,category:"Seed"}],[sri]);
- assert.equal(ledgerLineClass(l,conflict,sri),"Unclassified");
+ assert.equal(ledgerLineClass(l,conflict,sri),"Pesticide");
+ assert.equal(ledgerLineClass({...l,product:"DAP 18:46:0"},[],{...sri,no:"RAB-26-27-P218"}),"Pesticide");
+ assert.equal(ledgerLineClass({...l,category:"Pesticide"},conflict,{...sri,no:"RAB-26-27-F57"}),"Fertilizer");
+ assert.equal(ledgerLineClass({...l,category:"Fertilizer"},conflict,{...sri,no:"SEEDOLD123"}),"Seed");
+ assert.equal(ledgerLineClass(l,conflict,{...sri,sourceImport:false}),"Unclassified");
  assert.equal(ledgerBillTitle(sri,conflict),"Pesticide Bill");
  assert.deepEqual(insideCategoryPurchases([sri],[]),[{category:"Fertilizer",value:0},{category:"Pesticide",value:100},{category:"Seed",value:0},{category:"Unclassified",value:0}]);
 });
@@ -186,4 +190,15 @@ test("Category list exactly reconciles to summary for unknown, recorded and excl
  assert.equal(list.length,2);assert.equal(list.reduce((s,x)=>s+x.amount,0),summary.find(x=>x.category==="Unclassified").value);
  assert.equal(list[0].invoice,"BERCCOL123");assert.equal(list[0].sourceCategory,"Brand only");assert.equal(list[0].quantity,3);
  assert.deepEqual(ledgerCategoryItems(bills,[],"Fertilizer").map(x=>x.amount),[50]);
+});
+
+
+test("Historical category drill-down follows confirmed series and preserves original amount and source labels",async()=>{
+ const {ledgerCategoryItems,insideCategoryPurchases,ledgerProductClassIndex}=await import("../src/features/agri/inside-ledger-ui.ts");
+ const l={product:"Shared product",category:"Fertilizer",qty:1,rate:100,gst:0,sourceAmount:100};
+ const sales=[{id:"p",no:"RAB-26-27-P218",sourceImport:true,sourceFirm:"Sri Venkateswara",lines:[l]},{id:"f",no:"F57",sourceImport:true,sourceFirm:"Sri Venkateswara",lines:[{...l,category:"Pesticide",sourceAmount:200}]},{id:"n",no:"2346",sourceImport:true,sourceFirm:"Sri Venkateswara",lines:[{...l,sourceAmount:300}]},{id:"s",no:"S-1",sourceImport:true,sourceFirm:"Sri Venkateswara",lines:[{...l,sourceAmount:400}]}];
+ const index=ledgerProductClassIndex([],sales);
+ assert.deepEqual(insideCategoryPurchases(sales,index),[{category:"Fertilizer",value:200},{category:"Pesticide",value:400},{category:"Seed",value:400},{category:"Unclassified",value:0}]);
+ assert.equal(ledgerCategoryItems(sales,index,"Pesticide").reduce((n,r)=>n+r.amount,0),400);
+ assert.equal(ledgerCategoryItems(sales,index,"Fertilizer")[0].sourceCategory,"Pesticide");
 });
