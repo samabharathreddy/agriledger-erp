@@ -161,8 +161,22 @@
  .ag-app>.ag-side.ag-side-collapsed{width:78px!important;min-width:78px!important;max-width:78px!important;overflow:visible!important}
  .ag-app>.ag-main>.ag-content{width:100%!important;max-width:100%!important;margin-inline:0!important}
  .ag-app>.ag-side .ag-side-close,.ag-app .ag-menu-btn{display:none!important}
- .ag-app>.ag-side.ag-side-collapsed .ag-brand{padding:11px 5px 7px!important;flex-direction:column!important;gap:6px!important}
- .ag-app>.ag-side.ag-side-collapsed .ag-collapse-btn{margin:0!important;width:26px!important;height:26px!important}
+ /* Reserve independent rows for the logo and expand control. The firm tile
+    immediately below must never overlap the expand button's click target. */
+ .ag-app>.ag-side.ag-side-collapsed .ag-brand{
+  box-sizing:border-box!important;display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+  grid-template-rows:36px 32px!important;justify-items:center!important;align-items:center!important;
+  padding:10px 5px 8px!important;gap:5px!important;height:91px!important;min-height:91px!important;
+  flex:0 0 auto!important;position:relative!important;z-index:3!important;overflow:visible!important;
+ }
+ .ag-app>.ag-side.ag-side-collapsed .ag-brand-mark{grid-row:1!important;grid-column:1!important}
+ .ag-app>.ag-side.ag-side-collapsed .ag-collapse-btn{
+  grid-row:2!important;grid-column:1!important;position:static!important;margin:0!important;
+  display:grid!important;place-items:center!important;width:42px!important;min-width:42px!important;
+  height:32px!important;min-height:32px!important;cursor:pointer;pointer-events:auto!important;
+  background:var(--side-hover)!important;border:1px solid var(--side-border)!important;
+ }
+ .ag-app>.ag-side .ag-collapse-btn:focus-visible{outline:2px solid currentColor!important;outline-offset:2px}
  .ag-app>.ag-side.ag-side-collapsed nav{padding:3px 8px 8px!important;scrollbar-width:thin!important;scrollbar-gutter:stable}
  .ag-app>.ag-side.ag-side-collapsed .ag-nav-group{margin-top:5px!important;gap:4px}
  .ag-app>.ag-side.ag-side-collapsed .ag-nav-group h2,.ag-app>.ag-side.ag-side-collapsed .ag-brand .ag-two{display:none!important}
