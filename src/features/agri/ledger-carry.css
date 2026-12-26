@@ -49,3 +49,28 @@
 .ag-lc-inline-summary>button.ag-lc-inline-carry{color:#9a4b08;cursor:pointer}.ag-lc-inline-summary>button.ag-lc-inline-carry:hover:not(:disabled),.ag-lc-inline-summary>button.ag-lc-inline-carry:focus-visible{text-decoration:underline;outline-offset:3px}.ag-lc-inline-summary>button:disabled{opacity:.65;cursor:default}
 .ag-lc-inline-total strong{color:#20476e}
 @media(max-width:740px){.ag-lc-inline-summary{gap:7px 10px}.ag-lc-inline-summary>span+span,.ag-lc-inline-summary>button+span,.ag-lc-inline-summary>span+button{padding-left:9px}.ag-lc-inline-summary small{font-size:10px}}
+
+/* Compact billing filters: scope and settlement status are visually distinct. */
+.ag-lc-bill-controls.ag-lc-bill-filterbar{padding:7px 9px 6px;gap:5px;background:linear-gradient(110deg,#f8fafc,#fff);border-bottom:1px solid #dce6ef}
+.ag-lc-filterline{display:flex;align-items:center;flex-wrap:wrap;gap:7px 13px}
+.ag-lc-bill-filterbar .ag-lc-scopes,.ag-lc-bill-filterbar .ag-lc-status-filters{align-items:center;display:flex;gap:5px;flex-wrap:wrap}
+.ag-lc-filter-label{display:inline-flex;align-items:center;gap:5px;color:#37566f;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.35px;white-space:nowrap}
+.ag-lc-bill-filterbar .ag-lc-scopes{padding:3px;border:1px solid #dbe6ee;background:#eef4f9;border-radius:8px}
+.ag-lc-bill-filterbar .ag-lc-scopes .ag-lc-filter-label{padding:0 5px}
+.ag-lc-bill-filterbar .ag-lc-scopes button{min-height:32px;background:white;border:1px solid transparent;border-radius:6px;color:#3b5872;font-size:12px;font-weight:750;padding:6px 8px;gap:5px}
+.ag-lc-bill-filterbar .ag-lc-scopes button[aria-pressed=true]{color:white;background:linear-gradient(120deg,#245b8e,#183f67);border-color:#183f67;box-shadow:0 2px 5px #183f672a}
+.ag-lc-scope-lock{display:flex;gap:5px;align-items:center;color:#234f7b;background:white;border:1px solid #dce7f2;padding:6px 9px;border-radius:6px;font-size:12px;font-weight:750;white-space:nowrap}
+.ag-lc-scope-lock small{color:#647b90;font-size:10px;font-weight:500;border-left:1px solid #dce7f2;padding-left:6px;margin-left:2px}
+.ag-lc-bill-filterbar .ag-lc-status-filters button{--tone:#38618c;--bg:#edf4fc;--border:#cbdff3;color:var(--tone);background:var(--bg);border:1px solid var(--border);font-size:12px;min-height:33px;font-weight:800;border-radius:7px;padding:5px 8px;gap:5px;transition:transform .12s,box-shadow .12s}
+.ag-lc-bill-filterbar .ag-lc-status-filters .ag-lc-filter-closed{--tone:#1b754f;--bg:#e8f8ef;--border:#c1e6d3}
+.ag-lc-bill-filterbar .ag-lc-status-filters .ag-lc-filter-partial{--tone:#985b12;--bg:#fff4db;--border:#f4dea7}
+.ag-lc-bill-filterbar .ag-lc-status-filters .ag-lc-filter-unpaid{--tone:#b13d39;--bg:#fff0ee;--border:#f3d3cf}
+.ag-lc-bill-filterbar .ag-lc-status-filters .ag-lc-filter-outstanding{--tone:#a44923;--bg:#fff2e5;--border:#f1d6bc}
+.ag-lc-bill-filterbar .ag-lc-status-filters .ag-lc-filter-cancelled{--tone:#59657b;--bg:#f1f3f7;--border:#dce1eb}
+.ag-lc-bill-filterbar .ag-lc-status-filters button[aria-pressed=true]{background:var(--tone);border-color:var(--tone);color:white;box-shadow:0 2px 5px color-mix(in srgb,var(--tone) 25%,transparent)}
+.ag-lc-bill-filterbar .ag-lc-status-filters button b{color:var(--tone);background:color-mix(in srgb,var(--tone) 12%,white);font-size:11px;font-weight:800;min-width:20px;padding:2px 5px;text-align:center;border-radius:10px}
+.ag-lc-bill-filterbar .ag-lc-status-filters button[aria-pressed=true] b{background:white;color:var(--tone)}
+.ag-lc-bill-filterbar button:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 2px 5px #1c3b5c24}
+.ag-lc-bill-filterbar button:focus-visible{outline:2px solid #428bd9;outline-offset:2px}
+.ag-lc-bill-filterbar .ag-lc-filter-hint{display:flex;align-items:center;gap:5px;color:#526c82;padding-left:3px;font-size:11px}
+@media(max-width:650px){.ag-lc-filterline{gap:6px}.ag-lc-scope-lock small{display:none}.ag-lc-bill-filterbar .ag-lc-status-filters button{min-height:34px;padding:5px 6px}.ag-lc-bill-filterbar .ag-lc-scopes button{font-size:11px;padding:5px 6px}.ag-lc-filter-label{font-size:10px}}
