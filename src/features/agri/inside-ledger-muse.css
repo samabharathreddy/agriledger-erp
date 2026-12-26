@@ -428,3 +428,23 @@
  .ag-il.ag-il-muse .ag-il-money{padding:8px!important}
  .ag-il.ag-il-muse .ag-il-money small svg{width:25px;height:25px;flex-basis:25px}
 }
+
+/* Compact reference geometry: inline pastel icon, amount and real trend line. */
+.ag-il.ag-il-muse .ag-il-money{min-height:76px;padding:6px 8px!important;gap:3px;border-radius:12px}
+.ag-il.ag-il-muse .ag-il-money small{font-size:clamp(11px,7.5cqi,13px);font-weight:800;gap:6px}
+.ag-il.ag-il-muse .ag-il-money small svg{width:19px;height:19px;flex:0 0 19px;padding:2px;border-radius:6px;background:#ffffffb5;color:var(--il-kpi-icon);box-shadow:none;stroke-width:2.2}
+.ag-il.ag-il-muse .ag-il-money>.ag-fit-amount,.ag-il.ag-il-muse .ag-il-money .ag-il-balance-label>.ag-fit-amount{font-size:min(23px,calc(106cqi / var(--ag-amount-units,10)))!important;font-weight:900!important;line-height:1.11!important}
+.ag-il.ag-il-muse .ag-il-money .ag-il-balance-label>.ag-fit-amount{font-size:min(23px,calc(80cqi / var(--ag-amount-units,10)))!important}
+.ag-il.ag-il-muse .ag-il-money>span.ag-il-kpi-trend,.ag-il.ag-il-muse .ag-il-money>span.ag-il-kpi-balance-note{padding:0;min-height:auto;border:0;border-radius:0;background:none;display:flex;font-size:clamp(9px,6.1cqi,12px);font-weight:800;line-height:1.2;white-space:normal}
+.ag-il.ag-il-muse .ag-il-money>span.ag-il-kpi-trend::before{display:none}
+.ag-il.ag-il-muse .ag-il-money[data-balance-tone="due"] .ag-il-balance-label>em{background:#fcebd7!important;border:0;color:#a04b13!important}
+.ag-il.ag-il-muse .ag-il-money[data-balance-tone="due"]>span.ag-il-kpi-balance-note{color:#65768d}
+.ag-il.ag-il-muse .ag-il-money[data-balance-tone="due"]>span.ag-il-kpi-balance-note::before{background:#c64c16}
+.ag-il.ag-il-muse .ag-il-money[data-balance-tone="advance"]>span.ag-il-kpi-balance-note::before,.ag-il.ag-il-muse .ag-il-money[data-balance-tone="clear"]>span.ag-il-kpi-balance-note::before{background:#13885b}
+.ag-il.ag-il-muse .ag-il-actions .ag-il-history-wa{color:#12804a;background:#f2fbf6;border-color:#cce7d8}
+.ag-il.ag-il-muse .ag-il-actions .ag-il-history-call{color:#2b66a9;background:#f0f6ff;border-color:#d3e2f7}
+/* Old Data action previews are intentionally never allowed to post or send. */
+.ag-il-history-banner{padding:10px 12px;background:#fff3db;border:1px solid #edcc8e;border-radius:10px;color:#895414}
+.ag-il-history-banner b{font-size:11px;letter-spacing:.06em}.ag-il-history-banner p{font-size:12px;line-height:1.45;margin:5px 0 0}
+.ag-il-history-form textarea{resize:vertical;min-height:90px;border:1px solid #dce4ee;border-radius:8px;padding:9px;line-height:1.45;width:100%;background:white;color:#253a4d}
+.ag-il-history-result{display:flex;align-items:center;gap:7px;padding:10px;background:#e4f7ed;color:#147149;border:1px solid #b8e3cc;border-radius:8px;font-weight:750;font-size:12px}

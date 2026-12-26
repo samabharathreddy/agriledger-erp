@@ -11,12 +11,13 @@ import "./farmer-all-bills-print.css";
 
 const optsKey="agriledger-print-all-bills-v2";
 const cleanNumber=(v:string)=>v.replace(/[^0-9.]/g,"");
-export function FarmerAllBillsDialog({customer,bills,receipts,ui,onClose}:ScreenProps & {customer:Row;bills:Row[];receipts:Row[];onClose:()=>void}){
+export function FarmerAllBillsDialog({customer,bills,receipts,ui,onClose,initialStatement=false}:ScreenProps & {customer:Row;bills:Row[];receipts:Row[];onClose:()=>void;initialStatement?:boolean}){
   const today=todayIso(),current=seasonOf(today),year=Number(today.slice(0,4)),month=Number(today.slice(5,7));
   const kharif=`Kharif ${month<6?year-1:year}`;
   const seasons=[...new Set([current,kharif,...bills.map(b=>b.date).filter(isValidLedgerDate).map(seasonOf)])];
   const [opts,setOpts]=useState<AllBillsOptions>(()=>{
     const defaults=defaultAllBillsOptions(today);
+    if(initialStatement)return {...defaults,season:"All seasons",itemWise:false,payments:true,showCancelled:false};
     // Preferences are not accounting. Start each print at the current season and with no interest.
     try{
       const saved=JSON.parse(window.localStorage.getItem(optsKey)||"null");
@@ -33,7 +34,7 @@ export function FarmerAllBillsDialog({customer,bills,receipts,ui,onClose}:Screen
   const print=()=>{
     if(disabled)return;
     const doc:PrintDoc={
-      title:opts.itemWise?"ALL BILLS — ITEM-WISE":"ALL BILLS — SUMMARY",
+      title:initialStatement?"HISTORICAL ACCOUNT STATEMENT":opts.itemWise?"ALL BILLS — ITEM-WISE":"ALL BILLS — SUMMARY",
       date:today,partyLabel:"Farmer",partyName:text(customer.name),
       partyLines:[text(customer.fatherName)?`Father: ${text(customer.fatherName)}`:"",[customer.village,customer.mandal,customer.district,customer.state].map(text).filter(Boolean).join(", "),customer.phone?`Phone: ${text(customer.phone)}`:"",customer.gstin?`GSTIN: ${text(customer.gstin)}`:""].filter(Boolean),
       meta:[["Season",opts.season],["Scope",model.scopeLabel],["Printed",date(today)]],
@@ -47,7 +48,7 @@ export function FarmerAllBillsDialog({customer,bills,receipts,ui,onClose}:Screen
   const mainSeasons=[...new Set([current,kharif,"All seasons"])];
   const extras=seasons.filter(season=>!mainSeasons.includes(season));
   const rate=opts.rate;
-  return <Modal title={`Print all bills — ${text(customer.name)}`} onClose={onClose} footer={<div className="ag-lpb-footer"><small>{model.billCount} bill{model.billCount!==1?"s":""} · {model.pageEstimate} estimated A4 page{model.pageEstimate!==1?"s":""}<br/>Actual pages depend on printer and paper.</small><button type="button" className="ag-lpb-cancel" onClick={onClose}><X size={15}/> Cancel</button><button type="button" className="ag-lpb-previewbtn" onClick={print} disabled={disabled}><Printer size={16}/> Print preview</button></div>}>
+  return <Modal title={`${initialStatement?"Historical statement":"Print all bills"} — ${text(customer.name)}`} onClose={onClose} footer={<div className="ag-lpb-footer"><small>{model.billCount} bill{model.billCount!==1?"s":""} · {model.pageEstimate} estimated A4 page{model.pageEstimate!==1?"s":""}<br/>Actual pages depend on printer and paper.</small><button type="button" className="ag-lpb-cancel" onClick={onClose}><X size={15}/> Cancel</button><button type="button" className="ag-lpb-previewbtn" onClick={print} disabled={disabled}><Printer size={16}/> Print preview</button></div>}>
     <div className="ag-lpb-form">
       <section className="ag-lpb-section">
         <h3><span>1</span> Which bills?</h3>

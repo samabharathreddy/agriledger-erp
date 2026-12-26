@@ -1,9 +1,9 @@
 import { FarmerAllBillsDialog } from "./farmer-all-bills-dialog";
 import { billDueDate,farmerAgeingBucket,isValidLedgerDate } from "./farmer-ledger-analytics";
-import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell } from "./inside-ledger-ui";
+import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerSeasonTrend, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
 import "./inside-ledger-muse.css";
 import { farmerPostingProblem } from "./farmer-safeguards";
-import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HandCoins, Landmark, MapPin, Palette, Pencil, Phone, Plus, Printer, ReceiptText, Scale, Search, Settings2, Sprout, Tractor, Wallet, X, Undo2, Clock3, Package, BadgeIndianRupee, FileText, CalendarClock, CreditCard, CircleHelp, MessageCircle, IndianRupee, BookOpen, Users } from "lucide-react";
+import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HandCoins, Landmark, MapPin, Palette, Pencil, Phone, Plus, Printer, ReceiptText, Scale, Search, Settings2, Sprout, Tractor, Wallet, X, Undo2, Clock3, Package, BadgeIndianRupee, FileText, CalendarClock, CreditCard, CircleHelp, MessageCircle, IndianRupee, BookOpen, Users, TrendingUp, TrendingDown, Leaf, Copy } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, stampText, sum, text, todayIso, totalsOf, uid } from "./format";
 import { buildDoc, statementDoc } from "./print";
@@ -181,6 +181,8 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const [colsOpen, setColsOpen] = useState(false);
   const [collectOpen, setCollectOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
+  const [historicalAction,setHistoricalAction]=useState<HistoricalAction|"">("");
+  const [historicalStatement,setHistoricalStatement]=useState(false);
   const saveCols = (next: ColKey[]) => { setCols(next); try { window.localStorage.setItem(COLS_KEY, JSON.stringify(next)); } catch { /* ignore */ } };
 
   /* Carried forward into the selected season + running balance per entry. */
@@ -214,6 +216,11 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
 
   const totalDebit = entries.reduce((v,e)=>v+e.debit,0)+Math.max(0,opening);
   const totalCredit = entries.reduce((v,e)=>v+e.credit,0)+Math.max(0,-opening);
+  const comparisonSeason=season==="All seasons"?presentSeason():season;
+  const creditTrend=customer.sourceImport===true?null:ledgerSeasonTrend(entries,comparisonSeason,"credit");
+  const debitTrend=ledgerSeasonTrend(entries,comparisonSeason,"debit");
+  const showStatement=()=>{if(customer.sourceImport===true){setHistoricalStatement(true);setPrintOpen(true);}else ui.print(statementDoc(store,"customer",name));};
+  const openCollect=()=>{if(customer.sourceImport===true){setHistoricalAction("collect");return;}if(postingIssue){notify(postingIssue);return;}setCollectOpen(true);};
   const monthKey = today.slice(0, 7);
   /* Same entries as the December rows in the grid, so card = rows. */
   const thisMonthBilled = sum(entries.filter((e) => e.kind === "bill" && !e.cancelled && e.date.slice(0, 7) === monthKey) as unknown as Row[], (r) => num((r as unknown as Entry).debit));
@@ -334,11 +341,12 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       if(e.row.sourceImport!==true)actions.push({label:"Print bill",icon:Printer,onSelect:()=>printBill(e.row!)});
       else actions.push({label:"Print all bills (historical)",icon:Printer,onSelect:()=>setPrintOpen(true)});
     }
-    if(e.kind==="payment"&&customer.sourceImport!==true)actions.push({label:"Print statement",icon:Printer,onSelect:()=>ui.print(statementDoc(store,"customer",name))});
-    if(postingIssue)actions.push({label:"Collection unavailable",icon:CircleHelp,onSelect:()=>notify(postingIssue)});
-    else actions.push({label:"Collect payment",icon:HandCoins,onSelect:()=>setCollectOpen(true)});
+    if(e.kind==="payment")actions.push({label:"Print statement",icon:Printer,onSelect:showStatement});
+    if(postingIssue&&customer.sourceImport!==true)actions.push({label:"Collection unavailable",icon:CircleHelp,onSelect:()=>notify(postingIssue)});
+    else actions.push({label:"Collect payment",icon:HandCoins,onSelect:openCollect});
     if(e.kind==="payment"&&e.row&&!e.cancelled&&customer.sourceImport!==true)actions.push({label:"Reverse receipt",icon:Undo2,danger:true,onSelect:()=>{const r=e.row!;const error=receiptReversalProblem(store,r);if(error){notify(error);return;}ui.confirm({title:`Reverse receipt ${text(r.no)}?`,body:"Restore the original bill allocations and account balance; retain the receipt in history. No cash refund is posted.",action:"Reverse receipt",danger:true,onConfirm:()=>{api.remove("receipts",r.id);setExpanded("");notify("Receipt reversal requested; ledger updates when posted.");}});}});
-    if(customer.sourceImport!==true&&waPhone)actions.push({label:"WhatsApp reminder",icon:MessageCircle,onSelect:()=>window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${name}, ${e.sub} — balance due ${money(Math.max(0,balance))}.`)}`,"_blank","noopener,noreferrer")});
+    if(customer.sourceImport===true)actions.push({label:"WhatsApp preview",icon:MessageCircle,onSelect:()=>setHistoricalAction("whatsapp")});
+    else if(waPhone)actions.push({label:"WhatsApp reminder",icon:MessageCircle,onSelect:()=>window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${name}, ${e.sub} — balance due ${money(Math.max(0,balance))}.`)}`,"_blank","noopener,noreferrer")});
     return actions;
   };
   const changeSort=(key:ColKey)=>{(tab==="bills"?setBillSort:setSort)({key,dir:currentSort.key===key?(currentSort.dir===1?-1:1):1});setPage(1);};
@@ -369,18 +377,18 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
                 <small>{text(customer.crops) ? `• ${text(customer.crops)}` : ""}{phone ? ` · ${text(customer.phone)}` : ""}</small></span>
             </div>
           </div>
-          <div className="ag-il-money ag-il-money-credit"><small><ArrowDownLeft size={15}/> Total Credit</small><FitAmount value={totalCredit}/><span>Payments received</span></div>
-          <div className="ag-il-money ag-il-money-debit"><small><ArrowUpRight size={15}/> Total Debit</small><FitAmount value={totalDebit}/><span>Bills + cash lent</span></div>
-          <div className="ag-il-money ag-il-money-balance"><small><Scale size={15}/> Net Balance</small><b className="ag-il-balance-label"><FitAmount as="span" value={Math.abs(balance)}/><em>{balance<0?"Cr":"Dr"}</em></b>
-            <span>{balance > 0 ? `Outstanding ${money(balance)}` : balance < 0 ? `Advance ${money(-balance)}` : "Fully settled"}</span></div>
+          <div className="ag-il-money ag-il-money-credit"><small><TrendingUp size={18}/> Total Credit</small><FitAmount value={totalCredit}/><span className="ag-il-kpi-trend" title={`Recorded credit movement for ${comparisonSeason} vs previous season; excludes opening balances`}>{customer.sourceImport===true?"Receipt history not imported":trendLabel(creditTrend)}</span></div>
+          <div className="ag-il-money ag-il-money-debit"><small><TrendingDown size={18}/> Total Debit</small><FitAmount value={totalDebit}/><span className="ag-il-kpi-trend" title={`Recorded debit movement for ${comparisonSeason} vs previous season; excludes opening balances`}>{trendLabel(debitTrend)}</span></div>
+          <div className="ag-il-money ag-il-money-balance" data-balance-tone={balance>0?"due":balance<0?"advance":"clear"}><small><Leaf size={18}/> Net Balance</small><b className="ag-il-balance-label"><FitAmount as="span" value={Math.abs(balance)}/><em>{balance<0?"Cr":"Dr"}</em></b>
+            <span className="ag-il-kpi-balance-note">{balance > 0 ? `Outstanding ${money(balance)}` : balance < 0 ? `Advance ${money(-balance)}` : "Fully settled"}</span></div>
           <div className="ag-il-actions">
-            <button type="button" className="ag-il-collect" disabled={!!postingIssue} title={postingIssue??"Collect payment"} onClick={() => setCollectOpen(true)}><HandCoins size={15} /> Collect payment</button>
-            {customer.sourceImport!==true && waPhone && <a className="ag-il-act" target="_blank" rel="noreferrer" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${name}, your balance due is ${money(Math.max(0, balance))}. Please pay when possible.`)}`}><WhatsAppIcon size={15} /> WhatsApp</a>}
-            {customer.sourceImport!==true && phone && <a className="ag-il-act" href={`tel:${phone}`}><Phone size={14} /> Call</a>}
-            <button type="button" className="ag-il-act" disabled={customer.sourceImport===true} onClick={() => ui.print(statementDoc(store, "customer", name))}><Printer size={14} /> Statement</button>
+            <button type="button" className="ag-il-collect" disabled={!!postingIssue&&customer.sourceImport!==true} title={customer.sourceImport===true?"Open historical payment test":postingIssue??"Collect payment"} onClick={openCollect}><HandCoins size={15} /> Collect payment</button>
+            {customer.sourceImport===true?<button type="button" className="ag-il-act ag-il-history-wa" onClick={()=>setHistoricalAction("whatsapp")}><WhatsAppIcon size={15}/> WhatsApp</button>:waPhone&&<a className="ag-il-act" target="_blank" rel="noreferrer" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${name}, your balance due is ${money(Math.max(0, balance))}. Please pay when possible.`)}`}><WhatsAppIcon size={15} /> WhatsApp</a>}
+            {customer.sourceImport===true?<button type="button" className="ag-il-act ag-il-history-call" onClick={()=>setHistoricalAction("call")}><Phone size={14}/> Call</button>:phone&&<a className="ag-il-act" href={`tel:${phone}`}><Phone size={14} /> Call</a>}
+            <button type="button" className="ag-il-act" onClick={showStatement}><Printer size={14} /> Statement</button>
             {tab==="details"&&<button type="button" className="ag-il-act ag-il-printall" onClick={()=>setPrintOpen(true)}><Printer size={14}/> Print all bills</button>}
-            <button type="button" className="ag-il-act" disabled={!!postingIssue} title={postingIssue??"Lend cash"} onClick={() => {if(postingIssue){notify(postingIssue);return;}go("cash-advances", true, { customer: name });}}><Banknote size={14} /> Lend cash</button>
-            <button type="button" className="ag-il-act" disabled={!!postingIssue} title={postingIssue??"Settle season"} onClick={() => {if(postingIssue){notify(postingIssue);return;}go("season", false, { customer: name });}}><Sprout size={14} /> Settle season</button>
+            <button type="button" className="ag-il-act" disabled={!!postingIssue&&customer.sourceImport!==true} title={customer.sourceImport===true?"Open historical cash advance test":postingIssue??"Lend cash"} onClick={() => {if(customer.sourceImport===true){setHistoricalAction("lend");return;}if(postingIssue){notify(postingIssue);return;}go("cash-advances", true, { customer: name });}}><Banknote size={14} /> Lend cash</button>
+            <button type="button" className="ag-il-act" disabled={!!postingIssue&&customer.sourceImport!==true} title={customer.sourceImport===true?"Open historical season settlement test":postingIssue??"Settle season"} onClick={() => {if(customer.sourceImport===true){setHistoricalAction("settle");return;}if(postingIssue){notify(postingIssue);return;}go("season", false, { customer: name });}}><Sprout size={14} /> Settle season</button>
             <button type="button" className="ag-il-act" onClick={onEdit}><Pencil size={14} /> Edit</button>
           </div>
         </section>
@@ -531,11 +539,51 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       )}
       {printOpen && (
         <FarmerAllBillsDialog {...props} customer={customer} bills={[...allocs.map(a=>a.bill),...cancelled]} receipts={receipts}
-          onClose={() => setPrintOpen(false)} />
+          initialStatement={historicalStatement} onClose={() => {setPrintOpen(false);setHistoricalStatement(false);}} />
       )}
+      {historicalAction&&<HistoricalLedgerActionModal action={historicalAction} customer={customer} balance={balance} season={comparisonSeason} notify={notify} onClose={()=>setHistoricalAction("")}/>}
       <p className="ag-il-foot-note"><MapPin size={12} /> {text(customer.village) || "—"} · Last updated {date(today)} · Sample data on the public URL is browser-local and not synced.</p>
     </section>
   );
+}
+
+type HistoricalAction=HistoricalTrialKind|"whatsapp"|"call";
+const trendLabel=(trend:number|null)=>trend===null?"No last-season data":trend===0?"→ 0.0% vs last season":`${trend>0?"↑ +":"↓ "}${trend.toFixed(1)}% vs last season`;
+/** Archived records are source evidence. These screens let staff inspect the
+ * contact or test the workflow without transmitting anything or changing balances. */
+function HistoricalLedgerActionModal({action,customer,balance,season,notify,onClose}:{action:HistoricalAction;customer:Row;balance:number;season:string;notify:(message:string)=>void;onClose:()=>void}){
+  const [amount,setAmount]=useState(action==="collect"?String(Math.max(0,balance)||""):"");
+  const [interest,setInterest]=useState("0"),[discount,setDiscount]=useState("0");
+  const [mode,setMode]=useState("Cash"),[when,setWhen]=useState(todayIso()),[reference,setReference]=useState(""),[notes,setNotes]=useState("");
+  const [result,setResult]=useState(false);
+  const name=text(customer.name),number=text(customer.phone).trim(),digits=number.replace(/\D/g,"");
+  const phoneValid=/^(?:91)?[6-9]\d{9}$/.test(digits);
+  const remote=action==="whatsapp"||action==="call";
+  const title=({collect:"Collect payment",lend:"Lend cash",settle:"Settle season",whatsapp:"WhatsApp",call:"Call"} as const)[action];
+  const message=`TEST PREVIEW — historical account. Namaste ${name}, the imported balance as recorded is ${money(Math.max(0,balance))}. Please verify your current statement before making a payment.`;
+  const trial=remote?{valid:false,after:balance}:historicalTrial(action, balance,Number(amount||0),Number(interest||0),Number(discount||0));
+  const valid=trial.valid&&isValidLedgerDate(when)&&when<=todayIso();
+  const copy=async(value:string)=>{try{await navigator.clipboard.writeText(value);notify("Copied to clipboard");}catch{notify("Clipboard unavailable. Select and copy the displayed text.");}};
+  const label=(v:number)=>`${money(Math.abs(v))} ${v<0?"Cr":"Dr"}`;
+  const moneyField=(label:string,value:string,set:(v:string)=>void)=><label><span>{label}</span><input inputMode="decimal" value={value} onChange={e=>{set(e.target.value.replace(/[^0-9.]/g,""));setResult(false);}}/></label>;
+  return <Modal title={`${title} — ${name}`} onClose={onClose}>
+    <div className="ag-il-form ag-fl-collectform ag-il-history-form">
+      <div className="ag-il-history-banner"><b>OLD DATA · TEST PREVIEW</b><p>{remote?"Imported contacts may be real. Nothing will be sent or dialled from this test workspace.":"Imported balances and bill allocations have not been reconciled. This is an account-level simulation only; no receipt, cash advance, interest or settlement will be posted."}</p></div>
+      <div className="ag-fl-receipt-kpis"><span><small>Farmer</small><b>{name}</b></span><span><small>Imported account balance</small><b>{label(balance)}</b></span></div>
+      {remote?<><label><span>Recorded mobile number</span><input value={number||"Not recorded"} readOnly/></label>{action==="whatsapp"&&<label><span>Message preview</span><textarea rows={5} value={message} readOnly/></label>}
+      {!phoneValid&&<p className="ag-il-details-note">No valid Indian mobile number was recorded. Edit the farmer's contact details to correct it.</p>}
+      <footer className="ag-il-formfoot"><button type="button" className="ag-btn" onClick={onClose}>Close</button><button type="button" className="ag-btn ag-il-newentry" disabled={!phoneValid} onClick={()=>copy(action==="whatsapp"?message:number)}><Copy size={15}/> {action==="whatsapp"?"Copy test draft":"Copy number"}</button></footer></>:<>
+        {action==="settle"&&<label><span>Season</span><input readOnly value={season}/></label>}
+        {moneyField(action==="collect"?"Amount received (₹) *":action==="lend"?"Cash to lend (₹) *":"Payment in settlement (₹)",amount,setAmount)}
+        {action==="settle"&&<div className="ag-il-formgrid">{moneyField("Interest (₹)",interest,setInterest)}{moneyField("Discount / write-off (₹)",discount,setDiscount)}</div>}
+        <div className="ag-il-formgrid"><label><span>Transaction date *</span><MuseDatePicker label="Transaction date" value={when} onChange={value=>{setWhen(value);setResult(false);}}/></label><label><span>Payment mode *</span><MuseSelect label="Payment mode" value={mode} options={["Cash","UPI","Card","Bank transfer","Cheque"]} onChange={value=>{setMode(value);setResult(false);}}/></label></div>
+        <label><span>Reference / transaction ID</span><input value={reference} onChange={e=>setReference(e.target.value)}/></label><label><span>{action==="lend"?"Purpose / reason":"Notes"}</span><input value={notes} onChange={e=>setNotes(e.target.value)}/></label>
+        <div className="ag-il-preview"><b>Simulated account impact</b><ul><li><span>Before</span><b>{label(balance)}</b></li><li><span>After {title.toLowerCase()}</span><b>{trial.valid?label(trial.after):"Enter valid amounts"}</b></li></ul><p className="ag-il-details-note">No bill-wise allocation is inferred from historical records.</p></div>
+        {result&&<div className="ag-il-history-result" role="status"><Check size={16}/> Test result: {label(trial.after)}. Original balance is unchanged.</div>}
+        <footer className="ag-il-formfoot"><button type="button" className="ag-btn" onClick={onClose}>Close</button><button type="button" className="ag-btn ag-il-newentry" disabled={!valid} onClick={()=>{setResult(true);notify("Test preview completed; no transaction posted.");}}><Check size={15}/> Run test</button></footer>
+      </>}
+    </div>
+  </Modal>;
 }
 
 export function CollectModal(props: ScreenProps & { customer: Row; balance: number; onClose: () => void }) {

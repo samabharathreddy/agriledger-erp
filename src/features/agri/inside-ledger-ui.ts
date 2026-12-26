@@ -60,3 +60,32 @@ export function insideLedgerCsvCell(value:unknown){
   const guarded=typeof value==="string"&&/^[\t\r\n ]*[=+\-@]/.test(s)?"'"+s:s;
   return '"'+guarded.replace(/"/g,'""')+'"';
 }
+
+/** Compare recorded movement in the selected season, not opening balances.
+ * Rabi follows Kharif, Kharif follows Summer, and Summer follows Rabi. */
+export function previousLedgerSeason(current:string):string|null {
+  const match=/^(Rabi|Kharif|Summer) (\d{4})(?:-\d{2})?$/.exec(current);
+  if(!match)return null;
+  const year=Number(match[2]);
+  return match[1]==="Rabi"?`Kharif ${year}`:match[1]==="Kharif"?`Summer ${year}`:`Rabi ${year-1}-${String(year).slice(-2)}`;
+}
+export function ledgerSeasonTrend(entries:readonly {season:string;credit:number;debit:number;cancelled?:boolean}[],season:string,key:"credit"|"debit"):number|null {
+  const past=previousLedgerSeason(season);
+  if(!past)return null;
+  const total=(period:string)=>entries.filter(e=>e.season===period&&!e.cancelled).reduce((a,e)=>a+Math.max(0,Number.isFinite(e[key])?e[key]:0),0);
+  const previous=total(past);
+  if(previous<=0)return null;
+  return Math.round((total(season)/previous-1)*1000)/10;
+}
+
+/** Historical-only what-if arithmetic. These values never post a receipt,
+ * cash advance or settlement against the source snapshot. */
+export type HistoricalTrialKind="collect"|"lend"|"settle";
+export function historicalTrial(kind:HistoricalTrialKind,balance:number,amount:number,interest=0,discount=0){
+  const validMoney=(v:number)=>Number.isFinite(v)&&v>=0&&Math.abs(v*100-Math.round(v*100))<.00001;
+  if(!Number.isFinite(balance)||!validMoney(amount)||!validMoney(interest)||!validMoney(discount))return {valid:false,after:balance};
+  if(kind==="settle"&&(balance<=0||discount>Math.max(0,balance+interest)||amount+discount>Math.max(0,balance+interest)))return {valid:false,after:balance};
+  if(kind!=="settle"&&amount<=0||kind==="settle"&&amount+discount+interest<=0)return {valid:false,after:balance};
+  const change=kind==="lend"?amount:kind==="collect"?-amount:interest-amount-discount;
+  return {valid:true,after:Math.round((balance+change)*100)/100};
+}

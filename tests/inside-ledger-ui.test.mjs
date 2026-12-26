@@ -41,3 +41,24 @@ test("Compact date, status and money minima stay readable after resize; invalid 
   assert.equal(insideLedgerCsvCell("=SUM(A1:A2)"),"\"'=SUM(A1:A2)\"");
   assert.equal(insideLedgerCsvCell(-200),"\"-200\"");
 });
+
+test("Season comparison uses the previous agricultural season and ignores cancelled entries",async()=>{
+  const {previousLedgerSeason,ledgerSeasonTrend}=await import("../src/features/agri/inside-ledger-ui.ts");
+  assert.equal(previousLedgerSeason("Rabi 2026-27"),"Kharif 2026");
+  assert.equal(previousLedgerSeason("Kharif 2026"),"Summer 2026");
+  assert.equal(previousLedgerSeason("Summer 2026"),"Rabi 2025-26");
+  const entries=[{season:"Kharif 2026",credit:100,debit:200},{season:"Rabi 2026-27",credit:300,debit:50},{season:"Rabi 2026-27",credit:9990,debit:9990,cancelled:true}];
+  assert.equal(ledgerSeasonTrend(entries,"Rabi 2026-27","credit"),200);
+  assert.equal(ledgerSeasonTrend(entries,"Rabi 2026-27","debit"),-75);
+  assert.equal(ledgerSeasonTrend(entries,"Summer 2026","credit"),null);
+});
+test("Historical trial previews never require a source mutation and handle partial, advance and settlement math",async()=>{
+  const {historicalTrial}=await import("../src/features/agri/inside-ledger-ui.ts");
+  assert.deepEqual(historicalTrial("collect",1000,450),{valid:true,after:550});
+  assert.deepEqual(historicalTrial("collect",1000,1250),{valid:true,after:-250});
+  assert.deepEqual(historicalTrial("lend",1000,100),{valid:true,after:1100});
+  assert.deepEqual(historicalTrial("settle",1000,700,50,350),{valid:true,after:0});
+  assert.equal(historicalTrial("settle",1000,1001,0,0).valid,false);
+  assert.equal(historicalTrial("collect",1000,-1).valid,false);
+  assert.equal(historicalTrial("lend",1000,1.001).valid,false);
+});
