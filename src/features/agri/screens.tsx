@@ -1,9 +1,10 @@
+import { buildSalesIndex,boundedPage } from "./bulk-performance";
 import { LiveIstClock } from "./live-clock";
 import { dailySalesSummary } from "./invoice-grid-utils";
 import { ArrowDown, ArrowDownRight, ChartColumn, ChartPie, Check, List, LocateFixed, Sunset, TriangleAlert, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, GripVertical, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, PartyPopper, Plus, Printer, Search, ShoppingBag, Sprout, Store, ArrowUp, Sun, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
 import { SmallCalendar } from "./new-farmer";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { addDays, date, daysUntil, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, sum, text, todayIso, totalsOf, uid } from "./format";
+import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, sum, text, todayIso, totalsOf, uid } from "./format";
 import { CATEGORIES, PAY_MODES } from "./modules";
 import { buildDoc, statementDoc, statementEntries } from "./print";
 import type { ScreenProps } from "./shell";
@@ -183,19 +184,20 @@ export function Dashboard({ api, go }: ScreenProps) {
      Calendar month/year menu (.ag-dd-menu) is portalled to body: keep open. */
   useEffect(()=>{if(!calOpen&&!widgetsOpen&&!bellOpen&&!firmOpen&&!placeOpen&&!searchOpen&&!asofCal)return;const down=(e:MouseEvent)=>{const t=e.target as HTMLElement;if(t.closest(".ag-dd-menu"))return;if(!t.closest(".ag-dashd-rel")){setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false);setAsofCal("")}if(!t.closest(".ag-dashd-search"))setSearchOpen(false)};document.addEventListener("mousedown",down);return()=>document.removeEventListener("mousedown",down)},[calOpen,widgetsOpen,bellOpen,firmOpen,placeOpen,searchOpen,asofCal]);
   useEffect(()=>{const q=placeQuery.trim();if(q.length<2){setPlaceResults([]);setPlaceSearching(false);return}setPlaceSearching(true);const t=window.setTimeout(()=>{fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=en&format=json&countryCode=IN`).then(r=>r.json()).then(j=>{const rows:WeatherPlace[]=(j.results??[]).map((x:any)=>({name:[x.name,x.admin2||x.admin1].filter(Boolean).join(", "),lat:x.latitude,lon:x.longitude,source:"manual" as const}));rows.sort((a,b)=>{const ea=a.name.split(",")[0].toLowerCase()===q.toLowerCase()?0:1;const eb=b.name.split(",")[0].toLowerCase()===q.toLowerCase()?0:1;return ea-eb||kmBetween(place,a)-kmBetween(place,b)});setPlaceResults(rows)}).catch(()=>setPlaceResults([])).finally(()=>setPlaceSearching(false))},300);return()=>window.clearTimeout(t)},[placeQuery,place.lat,place.lon]);
-  const invoices = live(store["sales-invoices"] ?? []);
+  const invoices = useMemo(()=>live(store["sales-invoices"]??[]),[store["sales-invoices"]]);
   const products = store.products ?? [];
   const batches = store.batches ?? [];
   const bills = store["purchase-bills"] ?? [];
   const licences = store.licences ?? [];
   const customers = store.customers ?? [];
   const receipts = store.receipts ?? [];
+  const index=useMemo(()=>buildSalesIndex(invoices,customers),[invoices,customers]);
 
   const inRange = (row: Row, from: number, to: number) => {
     const age = -daysUntil(row.date, today);
     return age >= from && age <= to;
   };
-  const salesIn = (from: number, to: number) => sum(invoices.filter((r) => inRange(r, from, to)), (r) => totalsOf(r).total);
+  const salesIn = (from: number, to: number) => {let total=0;for(let age=from;age<=to;age++)total+=index.salesByDay.get(addDays(today,-age))??0;return total;};
   const change = (now: number, before: number) => (before > 0 ? Math.round(((now - before) / before) * 100) : null);
 
   /* Dash D — Season Command: current crop season from the calendar. */
@@ -229,15 +231,14 @@ export function Dashboard({ api, go }: ScreenProps) {
   const upiToday = sum(receipts.filter((r) => r.date === today && r.mode !== "Cash"), (r) => num(r.amount));
   /* One source of truth for dues: invoice dues. Cash lent sits in ledger
      balance only and is shown as its own line so totals reconcile. */
-  const invoiceDueOf = (name: string) => sum(invoices.filter((r) => text(r.customer) === name), (r) => Math.max(0, totalsOf(r).total - num(r.paid) - num(r.returnedAmount)));
+  const invoiceDueOf=(name:string)=>index.dueByParty.get(name)??0;
   const receivable = sum(customers, (c) => invoiceDueOf(text(c.name)));
   const cashLentDue = sum(store["cash-advances"] ?? [], (r) => num(r.amount));
   const payable = sum(store.suppliers ?? [], (s) => num(s.balance));
   /* Amount to Get/Pay calendar filters: due date = promise/due date on the
      bill, else bill date + farmer credit days. Filters really filter. */
-  const creditDaysOf = (name: string) => num(customers.find((c) => text(c.name) === name)?.creditDays) || 30;
-  const invDueDate = (r: Row) => text(r.promiseDate) || text(r.dueDate) || addDays(text(r.date), creditDaysOf(text(r.customer)));
-  const invDueAmt = (r: Row) => Math.max(0, totalsOf(r).total - num(r.paid) - num(r.returnedAmount));
+  const invDueDate=(r:Row)=>index.dueDates.get(r.id)||text(r.date);
+  const invDueAmt=dueOf;
   const inDueFilter = (dueIso: string, f: string) => f === "All" ? true : f === "Overdue" ? dueIso < viewDate : f === "Today due" ? dueIso === viewDate : dueIso >= viewDate && dueIso <= addDays(viewDate, 6);
   const getRows = invoices.filter((r) => invDueAmt(r) > 0 && inDueFilter(invDueDate(r), getFilter));
   const getAmount = getFilter === "All" ? receivable + cashLentDue : sum(getRows, invDueAmt);
@@ -249,7 +250,7 @@ export function Dashboard({ api, go }: ScreenProps) {
 
   const series = Array.from({ length: span }, (_, index) => {
     const day = addDays(today, index - (span - 1));
-    return { day, total: sum(invoices.filter((row) => row.date === day), (row) => totalsOf(row).total) };
+    return {day,total:index.salesByDay.get(day)??0};
   });
   const peak = Math.max(1, ...series.map((entry) => entry.total));
   const seriesTotal = series.reduce((s, e) => s + e.total, 0);
@@ -359,7 +360,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const spark=(values:number[])=>{const max=Math.max(1,...values);return values.map((v,i)=>`${(3+i*(66/Math.max(1,values.length-1))).toFixed(1)},${(24-(v/max)*19).toFixed(1)}`).join(" ")};
   const last7Sales=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return sum(invoices.filter(r=>r.date===day),r=>totalsOf(r).total)});
   const last7Coll=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return sum(receipts.filter(r=>r.date===day),r=>num(r.amount))});
-  const last7Farmers=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return new Set(invoices.filter(r=>r.date===day).map(r=>text(r.customer))).size});
+  const last7Farmers=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return new Set((index.rowsByDay.get(day)??[]).map(r=>text(r.customer))).size});
 
 
   const monthStart = viewDate.slice(0,8)+"01";
@@ -396,7 +397,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const purchTotal=sum(bills,r=>totalsOf(r).total), purchPaid=sum(bills,r=>num(r.paid));
   const supplierDue=(name:string)=>bills.filter(b=>text(b.supplier)===name&&Math.max(0,totalsOf(b).total-num(b.paid))>0).map(b=>text(b.dueDate)||text(b.date)).sort()[0]||"9999-12-31";
   const supplierRows=(store.suppliers??[]).filter(x=>num(x.balance)>0).sort((a,b)=>supplierDue(text(a.name)).localeCompare(supplierDue(text(b.name))));
-  const debtorDueDate=(name:string)=>{const rows=invoices.filter(r=>text(r.customer)===name&&invDueAmt(r)>0).map(invDueDate).sort();return rows[0]||viewDate};
+  const debtorDueDate=(name:string)=>index.firstDueByParty.get(name)||viewDate;
   const oldestGet=debtors.length?debtors.map(c=>debtorDueDate(text(c.name))).sort()[0]:viewDate;
   const overdueGetCount=debtors.filter(c=>debtorDueDate(text(c.name))<viewDate).length;
   const seasonTarget=seasonTargetOf(selSeason.name);
@@ -685,7 +686,7 @@ export function Dashboard({ api, go }: ScreenProps) {
         <header className="ag-card-head"><h2><PartyPopper size={17} /> Holiday Calendar</h2><span className="ag-count">{nextHolidays.length}</span></header>
         <ul className="ag-dashd-holiday-list">{nextHolidays.map(([d,n])=><li key={d}><span><b>{n}</b><small>{weekday(d)}, {date(d)}</small></span><em>{daysUntil(d, viewDate)===0?"Today":`in ${daysUntil(d, viewDate)} days`}</em></li>)}</ul>
       </section>
-      <div className="ag-dashd-end"><span>Dashboard · updated {weather.updated||"today"} IST · Sample data until your real shop data is added</span><button className="ag-dashd-backtop" onClick={(e)=>{(e.currentTarget.closest(".ag-content") as HTMLElement|null)?.scrollTo({top:0,behavior:"smooth"})}}><ArrowUp size={15}/> Back to top</button></div>
+      <div className="ag-dashd-end"><span>Dashboard · updated {weather.updated||"today"} IST · {api.bulkTest?"Bulk test data":"Sample data until your real shop data is added"}</span><button className="ag-dashd-backtop" onClick={(e)=>{(e.currentTarget.closest(".ag-content") as HTMLElement|null)?.scrollTo({top:0,behavior:"smooth"})}}><ArrowUp size={15}/> Back to top</button></div>
     </div>
   );
 }
@@ -804,6 +805,8 @@ export function Dues({ api, go, ui }: ScreenProps) {
   const { store } = api;
   const customers = (store.customers ?? []).filter((c) => num(c.balance) > 0).sort((a, b) => num(b.balance) - num(a.balance));
   const suppliers = (store.suppliers ?? []).filter((s) => num(s.balance) > 0).sort((a, b) => num(b.balance) - num(a.balance));
+  const [duePage,setDuePage]=useState(1);
+  const customerPage=boundedPage(customers,duePage,50);
   const [picked, setPicked] = useState<{ side: "customer" | "supplier"; name: string } | null>(
     customers[0] ? { side: "customer", name: text(customers[0].name) } : null,
   );
@@ -858,7 +861,8 @@ export function Dues({ api, go, ui }: ScreenProps) {
             <h2>Customers owe you</h2>
             <b className="ag-num ag-tone-good">{money(sum(customers, (c) => num(c.balance)))}</b>
           </header>
-          {list("customer", customers)}
+          {list("customer",api.bulkTest?customerPage.rows:customers)}
+          {api.bulkTest&&customerPage.pages>1&&<footer className="ag-grid-foot"><button className="ag-btn ag-btn-soft" disabled={customerPage.page<=1} onClick={()=>setDuePage(customerPage.page-1)}>Previous</button><span>Page {customerPage.page} of {customerPage.pages} · {customerPage.total} customers</span><button className="ag-btn ag-btn-soft" disabled={customerPage.page>=customerPage.pages} onClick={()=>setDuePage(customerPage.page+1)}>Next</button></footer>}
         </section>
         <section className="ag-card">
           <header className="ag-card-head">

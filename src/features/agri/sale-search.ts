@@ -59,10 +59,12 @@ export const DEMO_COUNTER_OPENINGS: readonly Row[] = [
  * Opening marks, saved and cancelled invoices, and reserved deleted numbers
  * are consumed independently. Legacy short numbers count in their bill's season.
  */
+const invoiceNumberCache=new WeakMap<readonly Row[],Map<string,string>>();
 export function nextCounterInvoiceNumber(rows: readonly Row[], season: string, category: string): string {
   const code = category.toUpperCase();
   const canonical = season.toUpperCase();
   const prefix = `${code.length > 1 ? canonical.replace(/-/g, '') : canonical}-${code}`;
+  const key=canonical+"|"+code;let cached=Object.isFrozen(rows)?invoiceNumberCache.get(rows):undefined;if(!cached&&Object.isFrozen(rows)){cached=new Map();invoiceNumberCache.set(rows,cached)}const hit=cached?.get(key);if(hit!==undefined)return hit;
   // Accept historical dashed/compact forms, but require the complete category
   // code: F cannot consume FP/FPS, nor can another season consume this one.
   const seasonPattern = canonical.split('-').join('-?');
@@ -81,7 +83,7 @@ export function nextCounterInvoiceNumber(rows: readonly Row[], season: string, c
       if (Number.isSafeInteger(number)) highest = Math.max(highest, number);
     }
   }
-  return `${prefix}-${String(highest + 1).padStart(4, '0')}`;
+  const number=`${prefix}-${String(highest + 1).padStart(4, '0')}`;cached?.set(key,number);return number;
 }
 /** Popup stays on screen even when the operator scrolls or uses a narrow phone. */
 export function farmerPopupPlacement(rect: Pick<DOMRect,'left'|'top'|'bottom'|'width'>, viewportWidth: number, viewportHeight: number) {

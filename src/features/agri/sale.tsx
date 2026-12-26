@@ -174,6 +174,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const gridPreferenceKey = `agriledger-counter-grid-v1:${(api.firmId||"main")==="main"?(text(shop?.id)||"main"):api.firmId}`;
   const savedGridPreferences=()=>{try{return normalizedSaleGridFields(JSON.parse(window.localStorage.getItem(gridPreferenceKey)||"null"))}catch{return standardSaleGridFields()}};
   const invoices = store["sales-invoices"] ?? [];
+  const numberSource=useMemo(()=>Object.freeze([...invoices,...(store["sale-number-openings"]??[]),...(store["sale-number-history"]??[])]),[invoices,store["sale-number-openings"],store["sale-number-history"]]);
   const bills = (store[OPEN] ?? []) as unknown as Bill[];
   const latestBills=useRef(bills); latestBills.current=bills;
   const attachmentRequests=useRef(new Map<string,symbol>());
@@ -189,6 +190,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const savingBill = useRef("");
   const [farmerOpen, setFarmerOpen] = useState(false);
   const [farmerQuery, setFarmerQuery] = useState("");
+  const [farmerLimit,setFarmerLimit]=useState(60);
+  useEffect(()=>setFarmerLimit(60),[farmerQuery,farmerOpen]);
+  const farmerResults=useMemo(()=>farmerOpen?customers.filter(c=>text(c.name)!=="Walk-in customer"&&farmerSearchMatches(farmerQuery,c)):[],[customers,farmerOpen,farmerQuery]);
   const farmerTrigger = useRef<HTMLButtonElement>(null);
   const [farmerPopupStyle, setFarmerPopupStyle] = useState<CSSProperties>({});
   useEffect(() => {
@@ -386,7 +390,6 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const party = customers.find((c) => c.name === bill.customer);
   const walkIn = bill.customer === "Walk-in customer";
   const seasonSeries = effectiveCounterSeason(bill.date, bill.seasonSeries);
-  const farmerResults = customers.filter(c => text(c.name) !== "Walk-in customer" && farmerSearchMatches(farmerQuery,c));
   const hasWalkIn = farmerSearchMatches(farmerQuery, {id:"walk-in",name:"Walk-in customer",type:"Counter sale, no ledger"});
   const kycVerified = party?.kycVerified === true || text(party?.kycStatus) === "Verified";
   const chooseFarmer=(name:string,phone:string)=>{const changed=name!==bill.customer;set({customer:name,phone,billTo:""});setFarmerOpen(false);farmerTrigger.current?.focus();if(changed)notify(name==="Walk-in customer"?"Walk-in customer selected":`${name} selected for this bill`);};
@@ -416,8 +419,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   // Ordinary counter sales always create independent category invoices, even when
   // the shop's previous combined-invoice preference is still stored.
   const {present,groups}=categoryInvoiceGroups(items,item=>kindOf(item.product),split,!!editingRow);
-  const numberSource: Row[] = [...invoices, ...(store["sale-number-openings"] ?? []), ...(store["sale-number-history"] ?? [])];
-  const numbered: Row[] = [...numberSource];
+  const reserved:Row[]=[];
   const weights=groups.map(group=>grossOf(group.items));
   const discounts=allocateCategoryAmount(billDiscount,weights);
   const interestShares=allocateCategoryAmount(interestAmt,weights);
@@ -429,8 +431,9 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     // e.g. RAB2627-FPS-0001. Each mixed series has its own consecutive counter.
     const season = mixed ? seasonSeries.replace(/-/g, "") : seasonSeries;
     const series = `${season}-${letterCode}`;
-    const no = editingRow ? text(editingRow.no) : nextCounterInvoiceNumber(numbered, seasonSeries, letterCode);
-    numbered.push({ id: no, no });
+    const prior=reserved.filter(r=>r.series===series);
+    const no=editingRow?text(editingRow.no):nextCounterInvoiceNumber(prior.length?[...numberSource,...prior]:numberSource,seasonSeries,letterCode);
+    reserved.push({id:no,no,series});
     const partGross = grossOf(own);
     const discount = discounts[groupIndex];
     const interestShare = interestShares[groupIndex];
@@ -950,7 +953,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                       <span className="ag-bl-farmer-avatar">W</span>
                       <span className="ag-bl-farmer-meta"><b>Walk-in customer</b><small>Counter sale, no ledger</small></span>
                     </button>}
-                    {farmerResults.map((c) => (
+                    {farmerResults.slice(0,farmerLimit).map((c) => (
                         <button
                           key={c.id}
                           type="button"
@@ -967,7 +970,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
                           <span className="ag-muse-farmer-right"><b>{text(c.phone)||"—"}</b><em className={num(c.balance) > 0 ? "ag-bl-due" : ""}>{num(c.balance) > 0 ? `Due ${money(c.balance)}` : "No due"}</em></span>
                         </button>
                       ))}
-                    {farmerResults.length===0&&!hasWalkIn && <p className="ag-bl-farmer-empty">No matching farmers. Try name, phone, village, district or GSTIN.</p>}
+                    {farmerResults.length>farmerLimit&&<button type="button" className="ag-btn ag-btn-soft" onClick={()=>setFarmerLimit(n=>n+60)}>Show more ({farmerResults.length-farmerLimit} remaining)</button>}{farmerResults.length===0&&!hasWalkIn && <p className="ag-bl-farmer-empty">No matching farmers. Try name, phone, village, district or GSTIN.</p>}
                   </div>
                 ) : null}
               </div>

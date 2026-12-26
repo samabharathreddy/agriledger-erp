@@ -1,8 +1,8 @@
 import { oldestLedgerBills, usableAdvance, settlementRecovery, receiptReversalProblem, receiptPostingProblem, settlementReversalProblem, invoiceCashReceived, type SettlementAllocation, type PostedReceiptAllocation } from "./farmer-ledger-model";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readArchive } from "./vyapar-archive-storage";
 import { buildBulkTestData, overlayBulkTestData } from "./vyapar-test-data";
-import { readBulkStore, writeBulkStore } from "./vyapar-bulk-store";
+import { BULK_WORKSPACE_POINTER,readBulkStore, writeBulkStore,writeBulkChanges } from "./vyapar-bulk-store";
 import { linesOf, nextNumber, num, stamp, text, todayIso, totalsOf, uid, whatsappBillText, whatsappEventText, whatsappLink } from "./format";
 import { MODULES } from "./modules";
 import { DEMO_COUNTER_OPENINGS } from "./sale-search";
@@ -582,6 +582,9 @@ export function useAgriStore(): AgriStore {
   const [store, setStore] = useState<Store>({});
   const [ready, setReady] = useState(false);
   const [bulkKey,setBulkKey]=useState("");
+  const savedBulk=useRef<Store|null>(null);
+  const wantedBulk=useRef<Store|null>(null);
+  const writingBulk=useRef(false);
 
   // Browser storage is read after mount only, so server rendering never touches it.
   useEffect(() => {
@@ -599,14 +602,21 @@ export function useAgriStore(): AgriStore {
     (async()=>{
       try {
         if(window.localStorage.getItem("agri-bulk-test-disabled")!=="1"){
-          const files=await readArchive();
-          const data=buildBulkTestData(files);
-          if(data){
+          const pointer=window.localStorage.getItem(BULK_WORKSPACE_POINTER);
+          if(pointer){
+            const cached=await readBulkStore(pointer);
+            if(cached&&alive){const copy=ensureFirmProfiles(cached);savedBulk.current=copy;wantedBulk.current=copy;setBulkKey(pointer);setStore(copy);setReady(true);return}
+          }
+          const files=await readArchive(["parties","sri-sales","odcms-sales"]);
+          const hasSources=["parties","sri-sales","odcms-sales"].every(role=>files.some(f=>f.role===role));
+          if(hasSources){
             const key="v1:"+files.filter(f=>f.role!=="transactions").map(f=>f.role+":"+f.hash).sort().join("|");
             const prior=await readBulkStore(key);
-            const copy=prior??overlayBulkTestData(base,data);
+            const data=prior?null:buildBulkTestData(files);
+            const copy=prior??(data?overlayBulkTestData(base,data):null);
+            if(!copy)throw Error("Incomplete bulk source files");
             if(!prior)await writeBulkStore(key,copy);
-            if(alive){setBulkKey(key);setStore(ensureFirmProfiles(copy));setReady(true)}
+            if(alive){const normalized=ensureFirmProfiles(copy);savedBulk.current=normalized;wantedBulk.current=normalized;try{window.localStorage.setItem(BULK_WORKSPACE_POINTER,key)}catch{}setBulkKey(key);setStore(normalized);setReady(true)}
             return;
           }
         }
@@ -618,7 +628,14 @@ export function useAgriStore(): AgriStore {
 
   useEffect(() => {
     if (!ready) return;
-    if(bulkKey){void writeBulkStore(bulkKey,store).catch(error=>console.error("Bulk test workspace save failed",error));return;}
+    if(bulkKey){
+      wantedBulk.current=store;
+      if(!writingBulk.current&&savedBulk.current!==store){
+        writingBulk.current=true;
+        void (async()=>{try{while(savedBulk.current!==wantedBulk.current&&wantedBulk.current&&savedBulk.current){const next=wantedBulk.current;await writeBulkChanges(bulkKey,savedBulk.current,next);savedBulk.current=next}}catch(error){console.error("Bulk test workspace save failed",error)}finally{writingBulk.current=false}})();
+      }
+      return;
+    }
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
     } catch {

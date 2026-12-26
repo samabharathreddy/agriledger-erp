@@ -1,3 +1,4 @@
+import { firmScopedRows } from "./bulk-performance";
 import { VyaparArchive } from "./vyapar-archive-screen";
 import { invoiceReturnPrefill, dailySalesSummary } from "./invoice-grid-utils";
 import { ArrowLeftRight, BadgeCheck, Banknote, BookOpenText, Building2, Calculator, ClipboardList, FileCheck, FileSpreadsheet, HandCoins, MessageCircle, PackageCheck, PackageMinus, PackagePlus, Percent, ReceiptIndianRupee, ReceiptText, SlidersHorizontal, Tags, Undo2, UserCog, Wallet, Ban, ChartColumn, Check, ChevronDown, Clock, Home, Info, Lock, MapPin, Menu, Package, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, Settings as SettingsIcon, ShoppingCart, Sprout, Store, Trash2, TriangleAlert, Truck, Users, X } from "lucide-react";
@@ -324,7 +325,7 @@ export function AgriApp() {
   useEffect(()=>{if(api.ready&&activeFirmId!=="main"&&!(api.store.firms??[]).some(f=>f.id===activeFirmId)){setActiveFirmId("main");try{window.localStorage.setItem("agriledger-active-firm","main");}catch{}}},[api.ready,api.store.firms,activeFirmId]);
   const [todayKey,setTodayKey]=useState(todayIso);
   useEffect(()=>{const id=window.setInterval(()=>setTodayKey(todayIso()),30000);return()=>window.clearInterval(id);},[]);
-  const todaySales=useMemo(()=>dailySalesSummary(api.store["sales-invoices"]??[],todayKey,activeFirmId),[api.store, todayKey, activeFirmId]);
+  const todaySales=useMemo(()=>dailySalesSummary(api.store["sales-invoices"]??[],todayKey,activeFirmId),[api.store["sales-invoices"], todayKey, activeFirmId]);
   // Small counts beside menu items, so problems are visible from any screen.
   const badges = useMemo(() => {
     const mine=(r:Row)=>(text(r.firmId)||"main")===activeFirmId;
@@ -342,7 +343,7 @@ export function AgriApp() {
 
   const firmApi = useMemo(() => {
     const keep = new Set(["settings","users","firms"]);
-    const store = Object.fromEntries(Object.entries(api.store).map(([k,v]) => [k, Array.isArray(v) && !keep.has(k) ? v.filter((r) => (text((r as Row).firmId) || "main") === activeFirmId) : v]));
+    const store = Object.fromEntries(Object.entries(api.store).map(([k,v]) => [k, Array.isArray(v) && !keep.has(k) ? firmScopedRows(v as Row[],activeFirmId) : v]));
     return { ...api, store, firmId:activeFirmId, selectFirm, allFirmsStore:api.store,
       create: (m: string, row: Row) => api.create(m, keep.has(m) ? row : { ...row, firmId: text(row.firmId) || activeFirmId }),
       replace: (m:string,rows:Row[]) => api.replace(m,rows,keep.has(m)?undefined:activeFirmId),
