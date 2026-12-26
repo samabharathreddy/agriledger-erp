@@ -1,3 +1,4 @@
+import { farmerProfileProblem, farmerDeleteProblem, farmerIdentityLocked, farmerDraftKey, readFarmerDraft } from "./farmer-safeguards";
 import { ArrowLeft, BadgeCheck, CalendarDays, Camera, Check, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Copy, MapPin, ScanLine, Search, ShieldCheck, Sprout, Trash2, UserPlus, Users, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { date as fmtDate, money, num, text, todayIso, uid } from "./format";
@@ -131,7 +132,6 @@ export function RangeCalendar({ from, to, onRange, onClose }: { from: string; to
 const CROPS = ["Paddy", "Cotton", "Chilli", "Maize", "Turmeric", "Soybean", "Groundnut", "Vegetables", "Fruits", "Sugarcane"];
 const INTERESTS = ["Seeds", "Fertilizers", "Pesticides", "Equipment", "Advisory", "Loans & Finance"];
 const STEPS = ["Personal", "Farm", "Crops", "Family", "Review"];
-const DRAFT_KEY = "agriledger-new-farmer-draft";
 
 type Form = Record<string, string>;
 const blankForm = (): Form => ({
@@ -146,28 +146,56 @@ const blankForm = (): Form => ({
 const IndiaFlag = () => (
   <svg className="ag-india-flag" viewBox="0 0 30 20" role="img" aria-label="India flag"><rect width="30" height="6.67" fill="darkorange"/><rect y="6.67" width="30" height="6.67" fill="white"/><rect y="13.33" width="30" height="6.67" fill="green"/><circle cx="15" cy="10" r="2.7" fill="none" stroke="navy" strokeWidth=".7"/><g stroke="navy" strokeWidth=".45">{Array.from({length:24},(_,i)=>{const a=i*Math.PI/12;return <line key={i} x1="15" y1="10" x2={15+2.6*Math.cos(a)} y2={10+2.6*Math.sin(a)}/>})}</g></svg>
 );
-export function NewFarmerEntry({ api, go, notify, customer, firmId, shopName, onBack, onSaved }: ScreenProps & {
-  customer?: Row; firmId: string; shopName: string; onBack: () => void; onSaved: (row: Row) => void;
-}) {
-  const [step, setStep] = useState(0);
+type FarmerEntryProps=ScreenProps & {customer?:Row;firmId:string;shopName:string;onBack:()=>void;onSaved:(row:Row)=>void};
+function farmerBase(customer?:Row):Form{
+  const base=blankForm();
+  if(customer){
+    Object.keys(base).forEach(k=>{if(customer[k]!=null)base[k]=text(customer[k]);});
+    base.phone=phone10(customer.phone);base.altPhone=phone10(customer.altPhone);
+    base.aadhaarNo=digits(customer.aadhaarNo,12);base.pin=digits(customer.pin,6);
+    base.consentOffers=customer.consentOffers===true?"yes":base.consentOffers;
+    base.consentShare=customer.consentShare===true?"yes":base.consentShare;
+  }
+  return base;
+}
+export function NewFarmerEntry(props:FarmerEntryProps){
+  // A change of firm, workspace, or edit target remounts the local form.
+  const key=farmerDraftKey(props.firmId,!!props.api.bulkTest,props.customer?.id);
+  return <FarmerEntryForm key={key} {...props} draftKey={key}/>;
+}
+function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBack, onSaved, draftKey }:FarmerEntryProps&{draftKey:string}){
+  const [restored]=useState(()=>{
+    try{return readFarmerDraft(window.localStorage.getItem(draftKey),farmerBase(customer));}catch{return null;}
+  });
+  const [step, setStep] = useState(restored?.step??0);
   const [aadhaarState, setAadhaarState] = useState<"" | "ok" | "bad">("");
   const [pinPlaces, setPinPlaces] = useState<string[]>([]);
   const [pinNote, setPinNote] = useState("");
   const [showCal, setShowCal] = useState(false);
-  const [draftSaved, setDraftSaved] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(!!restored);
   const [villageOpen, setVillageOpen] = useState(false); const [villageQuery, setVillageQuery] = useState("");
   const [mapPoint, setMapPoint] = useState<{lat:number;lon:number;label:string;exact:boolean}>({lat:18.0059,lon:79.5582,label:"Hanamkonda",exact:false});
-  const [form, setForm] = useState<Form>(() => {
-    if (customer) {
-      const base = blankForm();
-      Object.keys(base).forEach((k) => { if (customer[k] != null) base[k] = text(customer[k]); });
-      base.phone = phone10(customer.phone); base.altPhone = phone10(customer.altPhone);
-      base.aadhaarNo = digits(customer.aadhaarNo, 12); base.pin = digits(customer.pin, 6);
-      return base;
+  const [form, setForm] = useState<Form>(()=>{const f=restored?.form??farmerBase(customer);if(customer&&farmerIdentityLocked(api.store,customer))return {...f,name:text(customer.name)};return f;});
+  const [pending,setPending]=useState<{kind:"save";row:Row}|{kind:"delete";row:Row}|null>(null);
+  const liveCustomer=customer?(api.store.customers??[]).find(c=>c.id===customer.id):undefined;
+  const deleteIssue=liveCustomer?farmerDeleteProblem(api.store,liveCustomer):null;
+  const lockedName=Boolean(liveCustomer&&farmerIdentityLocked(api.store,liveCustomer));
+  useEffect(()=>{
+    if(!pending)return;
+    const current=(api.store.customers??[]).find(c=>c.id===pending.row.id);
+    setPending(null);
+    if(pending.kind==="delete"){
+      if(current){notify(farmerDeleteProblem(api.store,current)||"Farmer not deleted. Review the current record.");return;}
+      try{window.localStorage.removeItem(draftKey);}catch{}
+      notify("Farmer deleted");onBack();return;
     }
-    try { const draft = window.localStorage.getItem(DRAFT_KEY); if (draft) return { ...blankForm(), ...(JSON.parse(draft) as Form) }; } catch { /* no draft */ }
-    return blankForm();
-  });
+    if(!current||Object.keys(blankForm()).some(k=>k!=="balance"&&current[k]!==pending.row[k])){
+      notify("Farmer not saved. The account or linked financial records may have changed.");return;
+    }
+    try{window.localStorage.removeItem(draftKey);}catch{}
+    notify(customer?"Farmer updated":"Farmer saved");
+    onSaved(current);
+  },[pending,api.store]);
   const set = (key: string, value: string) => { setDraftSaved(false); setForm((f) => ({ ...f, [key]: value })); };
   useEffect(() => {
     const village = form.village.trim(); if (!village) return;
@@ -240,10 +268,19 @@ export function NewFarmerEntry({ api, go, notify, customer, firmId, shopName, on
     notify(ok ? "Aadhaar format & checksum correct (typing check only, not UIDAI)" : "Aadhaar number looks wrong — check the 12 digits");
   };
 
-  const saveDraft = () => { try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify(form)); setDraftSaved(true); notify("Draft saved — it will restore here later"); } catch { notify("Draft could not be saved in this browser"); } };
-  const clearForm = () => { setForm(blankForm()); setStep(0); try { window.localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ } };
+  const saveDraft=()=>{try{window.localStorage.setItem(draftKey,JSON.stringify({form,step}));setDraftSaved(true);notify("Draft saved for this firm and farmer");}catch{notify("Draft could not be saved in this browser");}};
+  const clearForm=()=>{setForm(farmerBase(liveCustomer));setStep(0);setDraftSaved(false);try{window.localStorage.removeItem(draftKey);}catch{}};
+  const removeFarmer=()=>{
+    if(!liveCustomer||pending)return;
+    const issue=farmerDeleteProblem(api.store,liveCustomer);if(issue){notify(issue);return;}
+    ui.confirm({title:"Delete this farmer?",body:"Only an unlinked farmer with no balance can be deleted. This permanently removes the profile.",action:"Delete farmer",danger:true,onConfirm:()=>{
+      setPending({kind:"delete",row:liveCustomer});api.remove("customers",liveCustomer.id);
+    }});
+  };
 
   const save = () => {
+    if(pending)return;
+    if(customer&&!liveCustomer){notify("This farmer no longer exists in the current firm.");return;}
     if (!form.name.trim()) { notify("Farmer name is required"); setStep(0); return; }
     if (form.phone.length !== 10) { notify("Mobile number must be 10 digits"); setStep(0); return; }
     if (!form.village.trim()) { notify("Village is required"); setStep(0); return; }
@@ -251,7 +288,7 @@ export function NewFarmerEntry({ api, go, notify, customer, firmId, shopName, on
       ...(customer ?? {}),
       id: customer?.id ?? uid(),
       firmId: text(customer?.firmId) || firmId,
-      type: form.type, name: form.name.trim(), fatherName: form.fatherName, gender: form.gender, dob: form.dob,
+      type: form.type, name: customer&&form.name===text(customer.name)?text(customer.name):form.name.trim(), fatherName: form.fatherName, gender: form.gender, dob: form.dob,
       phone: phoneFmt(form.phone), altPhone: phoneFmt(form.altPhone), email: form.email, language: form.language,
       aadhaarNo: form.aadhaarNo, aadhaarVerified: aadhaarState === "ok", photo: form.photo, aadhaarPhoto: form.aadhaarPhoto,
       village: form.village, mandal: form.mandal, district: form.district, state: form.state, pin: form.pin,
@@ -262,17 +299,17 @@ export function NewFarmerEntry({ api, go, notify, customer, firmId, shopName, on
       nomineeMobile: phoneFmt(form.nomineeMobile), consentOffers: form.consentOffers === "yes",
       consentShare: form.consentShare === "yes", gstin: form.gstin.toUpperCase(),
       creditLimit: num(form.creditLimit), creditDays: num(form.creditDays),
-      balance: customer ? num(customer.balance) : num(form.balance), status: form.status,
+      balance: liveCustomer ? num(liveCustomer.balance) : num(form.balance), status: form.status,
     };
-    if (customer) api.update("customers", row, "Farmer details updated"); else api.create("customers", row);
-    try { window.localStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
-    notify(customer ? "Farmer updated" : "Farmer saved");
-    onSaved(row);
+    const issue=farmerProfileProblem(api.store,row,liveCustomer);
+    if(issue){notify(issue);setStep(0);return;}
+    setPending({kind:"save",row});
+    if(customer)api.update("customers",row,"Farmer details updated");else api.create("customers",row);
   };
 
-  const field = (label: string, key: string, opts: { required?: boolean; placeholder?: string; inputMode?: string; maxLength?: number; transform?: (v: string) => string; type?: string } = {}) => {
+  const field = (label: string, key: string, opts: { required?: boolean; placeholder?: string; inputMode?: string; maxLength?: number; transform?: (v: string) => string; type?: string; readOnly?:boolean } = {}) => {
     const input = <input type={opts.type ?? "text"} inputMode={opts.inputMode as never} maxLength={opts.maxLength}
-        placeholder={opts.placeholder} value={form[key]}
+        placeholder={opts.placeholder} value={form[key]} readOnly={opts.readOnly}
         onChange={(e) => set(key, opts.transform ? opts.transform(e.target.value) : e.target.value)} />;
     const isPhone = ["phone","altPhone","nomineeMobile"].includes(key);
     return (
@@ -351,7 +388,7 @@ Village: ${form.village}`)}`;
             <section className="ag-nf-card ag-nf-personal">
               <header><i className="ag-nf-num">01</i><h3>Personal Information</h3><small className="ag-nf-required-pill">{[form.name,form.phone.length===10,form.village].filter(Boolean).length} of 3 required done</small></header>
               <div className="ag-nf-grid ag-nf-grid-2">
-                {field("Full Name", "name", { required: true, placeholder: "e.g. Ramesh Reddy" })}
+                {field("Full Name", "name", { required: true, placeholder: "e.g. Ramesh Reddy",readOnly:lockedName })}{lockedName&&<small role="note">Farmer name is locked to preserve existing financial history.</small>}
                 {field("Father / Spouse Name", "fatherName", { placeholder: "e.g. Suresh Reddy" })}
                 <label className="ag-nf-field"><span>Gender *</span><span className="ag-nf-seg">
                   {["Male", "Female", "Other"].map((g) => <button key={g} type="button" className={form.gender === g ? "ag-nf-seg-on" : ""} onClick={() => set("gender", g)}>{g}</button>)}
@@ -500,11 +537,11 @@ Village: ${form.village}`)}`;
             <span className="ag-nf-foot-note"><i>◷</i><span><b>{draftSaved ? "Draft saved" : "Not saved yet"}</b><small>Save draft to continue later</small></span></span>
             <span className="ag-grow" />
             <button type="button" className="ag-btn ag-btn-cancel" onClick={onBack}><X size={15} /> Cancel</button>
-            {customer && <button type="button" className="ag-btn ag-btn-danger" onClick={() => { api.remove("customers", customer.id); notify("Farmer deleted"); onBack(); }}><Trash2 size={15} /> Delete</button>}
+            {deleteIssue&&<small role="note" title={deleteIssue}>Deletion locked: linked history or balance.</small>}{customer && <button type="button" className="ag-btn ag-btn-danger" onClick={removeFarmer} disabled={!!deleteIssue||!!pending} title={deleteIssue??"Delete unlinked farmer"}><Trash2 size={15} /> Delete</button>}
             <button type="button" className="ag-btn ag-nf-draftbtn" onClick={saveDraft}>Save Draft</button>
             {step > 0 && <button type="button" className="ag-btn ag-btn-soft" onClick={() => setStep(step - 1)}>Back</button>}
             {step < 4 && <button type="button" className="ag-btn ag-nf-continue" onClick={() => setStep(step + 1)}>Continue →</button>}
-            <button type="button" className="ag-btn ag-nf-savenow" onClick={save}><Check size={15} /> Save Farmer Now</button>
+            <button type="button" className="ag-btn ag-nf-savenow" disabled={!!pending} onClick={save}><Check size={15} /> {pending?"Saving…":"Save Farmer Now"}</button>
           </footer>
         </div>
         <aside className="ag-nf-side">

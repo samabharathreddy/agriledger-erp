@@ -1,3 +1,4 @@
+import { farmerPostingProblem } from "./farmer-safeguards";
 import { ledgerBillTotals, settlementReversalProblem } from "./farmer-ledger-model";
 import { Printer, Sprout, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -40,8 +41,12 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
   const [season, setSeason] = useState(seasons[0]);
   const [form, setForm] = useState<Form | null>(null);
 
-  const open = (name: string) =>
-    setForm({ customer: name, rate: 0, received: null, mode: "Cash", discount: 0, writeOff: false, promiseDate: addDays(today, 30), notes: "" });
+  const [pending,setPending]=useState<{no:string;thenPrint:boolean}|null>(null);
+  const open=(name:string)=>{
+    const issue=farmerPostingProblem(store,name,api.firmId||"main");
+    if(issue){notify(issue);return;}
+    setForm({customer:name,rate:0,received:null,mode:"Cash",discount:0,writeOff:false,promiseDate:addDays(today,30),notes:""});
+  };
 
   // Arriving from a customer's menu opens that customer's settlement straight away.
   useEffect(() => {
@@ -79,19 +84,25 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
   const remaining = Math.max(0, owed - received - discount);
 
   const save = (thenPrint: boolean) => {
+    if(pending)return;
     if (!form||!party||due<=0||!Number.isFinite(received)||received<0||discount<0||form.rate<0){notify("Enter valid settlement amounts.");return;}
     const no = nextNumber([...settlements,...(store["settlement-reversals"]??[])], "no", "ST");
     const input = { no, date: today, season, customer: form.customer, interest, received, mode: form.mode, discount, writeOff: form.writeOff, promiseDate: form.promiseDate, notes: form.notes.trim() };
+    const issue=farmerPostingProblem(store,input.customer,api.firmId||"main");
+    if(issue){notify(issue);return;}
+    setPending({no,thenPrint});
     api.settleSeason(input);
-    notify(`Settlement ${no} saved`);
-    if (thenPrint) {
-      const writtenOff = form.writeOff ? remaining : 0;
-      const doc = buildDoc("settlements", { id: no, ...input, dueBefore: due, writtenOff, carried: remaining - writtenOff, promiseDate: remaining - writtenOff > 0 ? form.promiseDate : "" }, store);
-      if (doc) ui.print(doc);
-    }
-    setForm(null);
   };
 
+  useEffect(()=>{
+    if(!pending)return;
+    const saved=settlements.find(s=>s.no===pending.no);
+    setPending(null);
+    if(!saved){notify("Settlement not saved. Current balance or account restrictions may have changed.");return;}
+    notify(`Settlement ${pending.no} saved`);
+    if(pending.thenPrint){const doc=buildDoc("settlements",saved,store);if(doc)ui.print(doc);}
+    setForm(null);
+  },[pending,store]);
   const promised = customers.filter((c) => c.promiseDate && num(c.balance) > 0);
 
   return (
@@ -183,7 +194,7 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
                       >
                         <Printer size={16} />
                       </button>
-                      <button className="ag-btn ag-btn-outline" onClick={(event) => { event.stopPropagation(); open(text(customer.name)); }}>
+                      <button className="ag-btn ag-btn-outline" disabled={!!farmerPostingProblem(store,customer.name,api.firmId||"main")} title={farmerPostingProblem(store,customer.name,api.firmId||"main")??"Settle balance"} onClick={(event) => { event.stopPropagation(); open(text(customer.name)); }}>
                         <Sprout size={15} /> Settle
                       </button>
                     </td>

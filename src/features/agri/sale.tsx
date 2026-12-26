@@ -1,3 +1,4 @@
+import { saleFarmerPostingProblem } from "./farmer-safeguards";
 import { LiveIstClock,useLiveIstMinute } from "./live-clock";
 import { invoiceCashReceived, usableAdvance } from "./farmer-ledger-model";
 import { linkedReturns } from "./return-plan";
@@ -564,6 +565,8 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     if(editingRow&&editingRow.status==="Cancelled")return "Cancelled invoices cannot be edited.";
     if(editingRow&&(num(editingRow.returnedAmount)>0||linkedReturns(store,editingRow).length>0))return "This invoice has linked returns. Open the original invoice and review its returns before making changes.";
     const masterProblem=saleMasterProblem(products,customers,bill.customer,items);if(masterProblem)return masterProblem;
+    const postingIssue=saleFarmerPostingProblem(store,bill.customer,api.firmId||"main")||(editingRow?saleFarmerPostingProblem(store,editingRow.customer,api.firmId||"main"):null);
+    if(postingIssue)return postingIssue;
     const valueProblem=saleLineValueProblem(items,num(bill.discountValue),bill.discountKind,gross);if(valueProblem)return valueProblem;
     const interestProblem=saleInterestProblem(bill.interestKind,Number(bill.interest??0));if(interestProblem)return interestProblem;
     if(tenderProblem)return tenderProblem;

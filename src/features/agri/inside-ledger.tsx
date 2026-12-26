@@ -1,3 +1,5 @@
+import { billDueDate } from "./farmer-ledger-analytics";
+import { farmerPostingProblem } from "./farmer-safeguards";
 import { ArrowLeft, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, Ellipsis, HandCoins, Landmark, MapPin, Pencil, Phone, Plus, Printer, Scale, Search, Settings2, Sprout, Tractor, Wallet, X } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, stampText, sum, text, todayIso, totalsOf, uid } from "./format";
@@ -30,13 +32,13 @@ const seasonLabel = (iso: string) => seasonOf(iso).replace("-", "–");
 const presentSeason = () => seasonOf(todayIso());
 
 /** Oldest-first allocation: every receipt (and ledger return) fills the oldest open bill first. */
-export function allocateOldestFirst(bills: Row[], receipts: Row[], returns: Row[], creditDays: number, promiseDate: string): { allocs: BillAlloc[]; receiptSplit: Map<string, { no: string; amount: number }[]>; advance: number } {
+export function allocateOldestFirst(bills: Row[], receipts: Row[], returns: Row[], creditDays: number, promiseDate: string, farmer?:Row): { allocs: BillAlloc[]; receiptSplit: Map<string, { no: string; amount: number }[]>; advance: number } {
   const today = todayIso();
   const sorted = live(bills).slice().sort((a, b) => text(a.date).localeCompare(text(b.date)) || text(a.no).localeCompare(text(b.no)));
   const allocs: BillAlloc[] = sorted.map((bill) => {
     const total = totalsOf(bill).total;
     const bags = linesOf(bill).reduce((s, l) => s + num(l.qty), 0);
-    const dueDate = promiseDate && text(bill.date) <= promiseDate ? promiseDate : addDays(text(bill.date), creditDays || 0);
+    const dueDate=billDueDate(farmer??{id:"",creditDays,promiseDate},bill)??"";
     return { bill, total, allocated: 0, pending: total, bags, pendingBags: bags, dueDate, overdueDays: 0 };
   });
   const receiptSplit = new Map<string, { no: string; amount: number }[]>();
@@ -55,7 +57,7 @@ export function allocateOldestFirst(bills: Row[], receipts: Row[], returns: Row[
   allocs.forEach(a=>{const amounts=ledgerBill(a.bill);a.total=amounts.billed;a.pending=amounts.due;a.allocated=amounts.settled;});
   allocs.forEach((a) => {
     a.pendingBags = a.total > 0 ? Math.round((a.bags * a.pending / a.total) * 10) / 10 : 0;
-    a.overdueDays = a.pending > 0 && a.dueDate < today ? -daysUntil(a.dueDate, today) : 0;
+    a.overdueDays = a.pending > 0 && a.dueDate && a.dueDate < today ? -daysUntil(a.dueDate, today) : 0;
   });
   return { allocs, receiptSplit, advance };
 }
@@ -81,6 +83,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const store = api.store;
   const today = todayIso();
   const name = text(customer.name);
+  const postingIssue=farmerPostingProblem(store,name,text(customer.firmId)||api.firmId||"main");
   const balance = num(customer.balance);
   const limit = num(customer.creditLimit);
   const creditDays = num(customer.creditDays);
@@ -93,8 +96,8 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const settlements = useMemo(() => (store.settlements ?? []).filter((r) => r.customer === name), [store, name]);
 
   const { allocs, receiptSplit } = useMemo(
-    () => allocateOldestFirst(invoices, receipts, returns, creditDays, text(customer.promiseDate)),
-    [invoices, receipts, returns, creditDays, customer.promiseDate]);
+    () => allocateOldestFirst(invoices, receipts, returns, creditDays, text(customer.promiseDate),customer),
+    [invoices, receipts, returns, creditDays, customer]);
   const advance=Math.max(0,-balance);
   const allocById = useMemo(() => new Map(allocs.map((a) => [a.bill.id, a])), [allocs]);
   const cancelled = invoices.filter((r) => r.status === "Cancelled");
@@ -276,7 +279,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
           <p className="ag-il-expand-foot">
             Items total {money(sum(lines as unknown as Row[], (r) => { const l = r as unknown as (typeof lines)[number]; return Math.round(lineTaxable(l) + lineTax(l)); }))}
             {num(e.row.discount) > 0 ? ` · Discount −${money(e.row.discount)}` : ""} · Bill total <b>{money(totalsOf(e.row).total)}</b>
-            {a ? <> · Paid (oldest first) {money(a.allocated)} · Balance due <b>{money(a.pending)}</b>{a.dueDate ? ` · Due date ${date(a.dueDate)}` : ""}</> : null}
+            {a ? <> · Paid (oldest first) {money(a.allocated)} · Balance due <b>{money(a.pending)}</b>{a.dueDate ? ` · Due date ${date(a.dueDate)}` : a.pending>0?" · Credit terms unknown":""}</> : null}
             {e.cancelled ? " · Cancelled — zero effect on due" : ""}
           </p>
         </div>);
@@ -330,8 +333,8 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
             {customer.sourceImport!==true && phone && <a className="ag-il-act" href={`tel:${phone}`}><Phone size={14} /> Call</a>}
             <button type="button" className="ag-il-act" disabled={customer.sourceImport===true} onClick={() => ui.print(statementDoc(store, "customer", name))}><Printer size={14} /> Statement</button>
             <button type="button" className="ag-il-act ag-il-printall" onClick={() => setPrintOpen(true)}><Printer size={14} /> Print all bills</button>
-            <button type="button" className="ag-il-act" onClick={() => go("cash-advances", true, { customer: name })}><Banknote size={14} /> Lend cash</button>
-            <button type="button" className="ag-il-act" onClick={() => go("season", false, { customer: name })}><Sprout size={14} /> Settle season</button>
+            <button type="button" className="ag-il-act" disabled={!!postingIssue} title={postingIssue??"Lend cash"} onClick={() => {if(postingIssue){notify(postingIssue);return;}go("cash-advances", true, { customer: name });}}><Banknote size={14} /> Lend cash</button>
+            <button type="button" className="ag-il-act" disabled={!!postingIssue} title={postingIssue??"Settle season"} onClick={() => {if(postingIssue){notify(postingIssue);return;}go("season", false, { customer: name });}}><Sprout size={14} /> Settle season</button>
             <button type="button" className="ag-il-act" onClick={onEdit}><Pencil size={14} /> Edit</button>
           </div>
         </section>
@@ -350,7 +353,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       <div className="ag-il-cards">
         <div className="ag-il-card"><span className="ag-il-card-ic">₹</span><span><small>This Month ({new Date(`${monthKey}-02T00:00:00`).toLocaleDateString("en-IN", { month: "short" })})</small><b>{money(thisMonthBilled)}</b><em>{money(thisMonthPaid)} collected</em></span></div>
         <div className="ag-il-card"><span className="ag-il-card-ic"><Landmark size={17} /></span><span><small>Pending Receivable</small><b>{money(Math.max(0, balance))}</b><em>{pendingBills.length} bills pending{overdueAllocs.length ? ` · ${overdueAllocs.length} overdue` : ""}</em></span></div>
-        <div className="ag-il-card"><span className="ag-il-card-ic"><Tractor size={17} /></span><span><small>Credit Available</small><b>{limit > 0 ? money(creditAvailable) : "Cash only"}</b><em>{limit > 0 ? `of ${money(limit)} limit · ${creditDays} days` : "No credit limit"}</em></span></div>
+        <div className="ag-il-card"><span className="ag-il-card-ic"><Tractor size={17} /></span><span><small>Credit Available</small><b>{limit > 0 ? money(creditAvailable) : "Cash only"}</b><em>{limit > 0 ? `of ${money(limit)} limit · ${customer.creditDays==null||text(customer.creditDays).trim()===""?"terms not recorded":creditDays+" days"}` : "No credit limit"}</em></span></div>
         <div className="ag-il-card"><span className="ag-il-card-ic"><Scale size={17} /></span><span><small>Running Balance</small><b>{money(Math.abs(balance))} {balance < 0 ? "Cr" : "Dr"}</b><em>Updated today ●</em></span></div>
       </div>
 
@@ -500,6 +503,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const phone=text(customer.phone).replace(/\D/g,"");
   const save=(whatsapp:boolean)=>{
     if(!valid||saved)return;
+    const issue=farmerPostingProblem(api.store,customer.name,text(customer.firmId)||api.firmId||"main");if(issue){notify(issue);return;}
     setSaved(true);
     setShareSummary({amount:value,after:plan.after});
     const ledgerAllocation=[...plan.split.map(p=>({no:p.no,amount:p.amount})),...(plan.other>0?[{no:"Opening / other due",amount:plan.other}]:[]),...(plan.advance>0?[{no:"Advance (Cr)",amount:plan.advance}]:[])];
@@ -537,7 +541,7 @@ function PrintAllBillsModal(props: ScreenProps & { customer: Row; allocs: BillAl
     if (!opts.interestOn || a.pending <= 0) return 0;
     if (opts.method === "bag") return Math.round(a.pendingBags * Math.max(0,num(opts.perBag)) * months);
     if (opts.method === "date") {
-      const days = Math.max(0, daysUntil(opts.tillDate, a.dueDate));
+      const days = a.dueDate?Math.max(0, daysUntil(opts.tillDate, a.dueDate)):0;
       return Math.round(a.pending * (Math.max(0,rate) / 100) * (days / 30));
     }
     return Math.round(a.pending * (Math.max(0,rate) / 100) * months);

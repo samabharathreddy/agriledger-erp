@@ -1,3 +1,4 @@
+import { farmerProfileProblem, farmerDeleteProblem, farmerPostingProblem, cashAdvanceProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
 import { receiptReversalProblem, receiptPostingProblem } from "./farmer-ledger-model";
 import { CheckCircle2, ClipboardList, Coins, Minus, PackageCheck, Plus, Printer, Search, Trash2, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -312,6 +313,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pendingReturn,setPendingReturn]=useState<{row:Row;isNew:boolean;print:boolean}|null>(null);
+  const [pendingFarmerRecord,setPendingFarmerRecord]=useState<{row:Row;kind:"create"|"update"|"delete"}|null>(null);
   const returnLock=useRef(false);
   /** Click a column heading to sort by it; click again to reverse. */
   const [sort, setSort] = useState<{ key: string; down: boolean } | null>(null);
@@ -411,8 +413,22 @@ export function RecordsScreen(props: RecordsScreenProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[pendingReturn,api.store]);
 
+  useEffect(()=>{
+    if(!pendingFarmerRecord)return;
+    const {row,kind}=pendingFarmerRecord;
+    const saved=(api.store[module.id]??[]).find(r=>r.id===row.id);
+    setPendingFarmerRecord(null);
+    if(kind==="delete"){
+      if(saved){notify("Record not deleted: financial history or current account restrictions prevent deletion.");return;}
+    }else if(!saved||Object.entries(row).some(([k,v])=>k!=="balance"&&k!=="history"&&k!=="postedAt"&&k!=="firmId"&&JSON.stringify(saved[k])!==JSON.stringify(v))){
+      notify("Record not saved. Review account restrictions and try again.");return;
+    }
+    notify(`${capital(module.singular)} ${kind==="create"?"saved":kind==="update"?"updated":"deleted"}`);
+    close();
+  },[pendingFarmerRecord,api.store]);
+
   const save = (printAfter=false) => {
-    if (!editing) return;
+    if (!editing||pendingFarmerRecord) return;
     if(module.id==="sales-returns"){
       const id=editing.isNew?uid():text(editing.values.id);
       const plan=prepareSalesReturn(api.store,{...editing.values,id},{isNew:editing.isNew});
@@ -425,10 +441,29 @@ export function RecordsScreen(props: RecordsScreenProps) {
       return;
     }
     if(module.id==="receipts"&&!editing.isNew){const before=(api.store.receipts??[]).find(r=>r.id===editing.values.id);if(before&&["customer","amount","againstInvoice","firmId","no","date"].some(k=>text(before[k])!==text(editing.values[k]))){notify("Posted receipt amount, date and allocation are locked. A reversals workflow is required for financial corrections.");return;}}
-    if(module.id==="receipts"&&editing.isNew){const issue=receiptPostingProblem(api.store,{...editing.values,id:"new",firmId:api.firmId||"main"} as Row);if(issue){notify(issue);return;}}
+    if(module.id==="receipts"&&editing.isNew){const issue=farmerPostingProblem(api.store,editing.values.customer,api.firmId||"main")||receiptPostingProblem(api.store,{...editing.values,id:"new",firmId:api.firmId||"main"} as Row);if(issue){notify(issue);return;}}
     const found = validate(module, editing.values);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
+    if(module.id==="customers"||module.id==="cash-advances"){
+      const before=editing.isNew?undefined:savedRows.find(r=>r.id===editing.values.id);
+      if(!editing.isNew&&!before){notify("This record no longer exists in the firm.");return;}
+      const row:Row={...editing.values,id:editing.isNew?uid():text(editing.values.id),firmId:text(before?.firmId)||text(api.firmId)||"main"};
+      if(module.id==="customers"&&before&&num(row.balance)!==num(before.balance)){
+        notify("A posted account balance cannot be edited directly. Use the payment or lending workflow.");return;
+      }
+      const issue=module.id==="customers"?farmerProfileProblem(api.store,row,before):cashAdvanceProblem(api.store,row,before);
+      if(issue){notify(issue);setErrors({[module.id==="customers"?"name":"customer"]:issue});return;}
+      setPendingFarmerRecord({row,kind:editing.isNew?"create":"update"});
+      if(editing.isNew)api.create(module.id,row);else api.update(module.id,row);
+      return;
+    }
+    if(module.id==="sales-invoices"){
+      const prior=editing.isNew?undefined:savedRows.find(r=>r.id===editing.values.id);
+      const firm=text(prior?.firmId)||api.firmId||"main";
+      const issue=saleFarmerPostingProblem(api.store,editing.values.customer,firm)||(prior?saleFarmerPostingProblem(api.store,prior.customer,firm):null);
+      if(issue){notify(issue);setErrors({customer:issue});return;}
+    }
     // Paid, Partial, Credit and Unpaid follow from the money, so they are never typed wrongly.
     if ((module.id === "sales-invoices" || module.id === "purchase-bills") && editing.values.status !== "Cancelled") {
       const total = totalsOf(editing.values).total;
@@ -447,12 +482,20 @@ export function RecordsScreen(props: RecordsScreenProps) {
   };
 
   const remove = () => {
-    if (!editing || editing.isNew) return;
+    if (!editing || editing.isNew || pendingFarmerRecord) return;
     if(module.id==="receipts"){const before=(api.store.receipts??[]).find(r=>r.id===editing.values.id);if(!before)return;const error=receiptReversalProblem(api.store,before);if(error){notify(error);return;}ui.confirm({title:`Reverse receipt ${text(before.no)}?`,body:"The original is archived and the farmer balance and bill allocation restored. No physical refund occurs.",action:"Reverse receipt",danger:true,onConfirm:()=>{api.remove(module.id,before.id);notify("Receipt reversed");close();}});return;}
     if(module.id==="sales-returns"){
       const old=(api.store["sales-returns"]??[]).find(r=>r.id===editing.values.id);
       if(!old || old.ledgerAmount===undefined){notify("Historical return: reconcile posting details before deletion.");return;}
       const error=returnStockErrors(api.store,{},old);if(error){notify(error);return;}
+    }
+    if(module.id==="customers"||module.id==="cash-advances"){
+      const target=savedRows.find(r=>r.id===editing.values.id);
+      if(!target){notify("This record no longer exists.");return;}
+      const issue=module.id==="customers"?farmerDeleteProblem(api.store,target):farmerPostingProblem(api.store,target.customer,text(target.firmId)||text(api.firmId)||"main");
+      if(issue){notify(issue);setConfirmDelete(false);return;}
+      setPendingFarmerRecord({row:target,kind:"delete"});
+      api.remove(module.id,target.id);return;
     }
     api.remove(module.id, text(editing.values.id));
     notify(`${capital(module.singular)} deleted`);

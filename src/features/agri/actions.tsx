@@ -1,3 +1,4 @@
+import { farmerDeleteProblem, farmerPostingProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
 import { receiptReversalProblem } from "./farmer-ledger-model";
 import {
   ArrowLeftRight,
@@ -70,6 +71,8 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
   const hasReturns=moduleId==="sales-invoices"&&(num(row.returnedAmount)>0||linkedReturns(api.store,row).length>0);
   const returnRemovalProblem=moduleId==="sales-returns"?(row.ledgerAmount===undefined?"Historical return must be reconciled before it can be deleted.":returnStockErrors(api.store,{},row)):undefined;
 
+  const farmerRemovalProblem=moduleId==="customers"?farmerDeleteProblem(api.store,row):moduleId==="cash-advances"?farmerPostingProblem(api.store,row.customer,text(row.firmId)||api.firmId||"main"):null;
+  const customerPostingIssue=moduleId==="customers"?farmerPostingProblem(api.store,row.name,text(row.firmId)||api.firmId||"main"):null;
   const edit: Action = { label: "View or edit", icon: Pencil, onSelect: ctx.edit };
   // Every row can be printed: its own document where it has one, a details page where it does not.
   const print: Action[] = [
@@ -85,7 +88,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
     danger: true,
     divider: true,
     onSelect: () =>
-      moduleId==="receipts"?(receiptReversalProblem(api.store,row)?notify(receiptReversalProblem(api.store,row)):ui.confirm({title:`Reverse receipt ${name}?`,body:"The receipt will be archived, its applied amounts reversed, and the farmer balance restored. No stock changes or cash refund is made.",action:"Reverse receipt",danger:true,onConfirm:()=>{api.remove(moduleId,row.id);notify(`${name} reversed`);}})):hasSettlementAdjustment?notify("Reverse the linked settlement before deleting this invoice."):hasReturns?notify("Invoice has linked returns — reverse the credit notes before deleting."):returnRemovalProblem?notify(returnRemovalProblem):ui.confirm({
+      moduleId==="receipts"?(receiptReversalProblem(api.store,row)?notify(receiptReversalProblem(api.store,row)):ui.confirm({title:`Reverse receipt ${name}?`,body:"The receipt will be archived, its applied amounts reversed, and the farmer balance restored. No stock changes or cash refund is made.",action:"Reverse receipt",danger:true,onConfirm:()=>{api.remove(moduleId,row.id);notify(`${name} reversed`);}})):hasSettlementAdjustment?notify("Reverse the linked settlement before deleting this invoice."):hasReturns?notify("Invoice has linked returns — reverse the credit notes before deleting."):returnRemovalProblem?notify(returnRemovalProblem):farmerRemovalProblem?notify(farmerRemovalProblem):ui.confirm({
         title: `Delete ${module.singular} ${name}?`,
         body:
           moduleId === "sales-invoices" && !cancelled
@@ -95,7 +98,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
         danger: true,
         onConfirm: () => {
           api.remove(moduleId, row.id);
-          notify(`${name} deleted`);
+          if(moduleId==="customers"||moduleId==="cash-advances")notify("Deletion requested. The record is retained if linked financial history prevents deletion.");else notify(`${name} deleted`);
         },
       }),
   };
@@ -239,10 +242,10 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
       return [
         ...(ctx.open ? [{ label: "Open customer dashboard", icon: LayoutDashboard, onSelect: ctx.open }] : []),
         { label: "Edit details", icon: Pencil, onSelect: ctx.edit },
-        { label: "New sale", icon: ShoppingCart, onSelect: () => go("new-sale", false, { customer: row.name }) },
-        { label: "Receive payment", icon: HandCoins, onSelect: () => go("receipts", true, { customer: row.name, amount: num(row.balance) || "" }) },
-        { label: "Lend cash", icon: Banknote, onSelect: () => go("cash-advances", true, { customer: row.name }) },
-        { label: "Settle season dues", icon: Sprout, onSelect: () => go("season", false, { customer: row.name }) },
+        { label: "New sale", icon: ShoppingCart, onSelect: () => {const issue=saleFarmerPostingProblem(api.store,row.name,text(row.firmId)||api.firmId||"main");if(issue)notify(issue);else go("new-sale",false,{customer:row.name});} },
+        { label: "Receive payment", icon: HandCoins, onSelect: () => customerPostingIssue?notify(customerPostingIssue):go("receipts", true, { customer: row.name, amount: num(row.balance) || "" }) },
+        { label: "Lend cash", icon: Banknote, onSelect: () => customerPostingIssue?notify(customerPostingIssue):go("cash-advances", true, { customer: row.name }) },
+        { label: "Settle season dues", icon: Sprout, onSelect: () => customerPostingIssue?notify(customerPostingIssue):go("season", false, { customer: row.name }) },
         { label: "Print statement", icon: Printer, onSelect: () => ui.print(statementDoc(api.store, "customer", text(row.name))) },
         ...print,
         history,

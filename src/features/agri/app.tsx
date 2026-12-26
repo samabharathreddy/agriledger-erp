@@ -1,3 +1,4 @@
+import { preferredFirm, workspaceFirmKey, workspaceLocation, type WorkspaceMode } from "./workspace-mode";
 import { firmScopedRows } from "./bulk-performance";
 import { VyaparArchive } from "./vyapar-archive-screen";
 import { invoiceReturnPrefill, dailySalesSummary } from "./invoice-grid-utils";
@@ -94,7 +95,7 @@ export function AgriApp() {
   useEffect(() => { try { const q = new URLSearchParams(window.location.search).get("screen"); if (q && moduleById(q).id===q) setActiveId(q); } catch {} }, []);
   const [visit, setVisit] = useState(0);
   const [workspaceSwitching,setWorkspaceSwitching]=useState(false);
-  useEffect(()=>{if(api.ready&&api.oldWorkspaceUnavailable)setActiveId("vyapar-archive");},[api.ready,api.oldWorkspaceUnavailable]);
+  useEffect(()=>{if(api.ready&&api.oldWorkspaceUnavailable){setActiveId("vyapar-archive");try{window.history.replaceState(window.history.state,"",workspaceLocation(window.location.href,"vyapar-archive","old"))}catch{}}},[api.ready,api.oldWorkspaceUnavailable]);
   const [openNew, setOpenNew] = useState(false);
   const [prefill, setPrefill] = useState<Record<string, unknown> | undefined>();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -136,6 +137,7 @@ export function AgriApp() {
 
   const go = useCallback<Go>((moduleId, startNew = false, values) => {
     setActiveId(moduleId);
+    try{window.history.replaceState(window.history.state,"",workspaceLocation(window.location.href,moduleId))}catch{}
     setOpenNew(startNew);
     setPrefill(previous=>values??(moduleId==="sales-invoices"?invoiceReturnPrefill(previous):undefined));
     // A new visit number remounts the screen, so a prefilled form always opens fresh.
@@ -326,14 +328,30 @@ export function AgriApp() {
         void api.switchWorkspace!(mode,activeId==="vyapar-archive"?"dashboard":activeId).catch(()=>{setWorkspaceSwitching(false);notify("Unable to save or switch workspace. Please try again.");});
       }});
   };
-  const [activeFirmId,setActiveFirmId]=useState(()=>{try{return window.localStorage.getItem("agriledger-active-firm")||"main";}catch{return "main";}});
+  const [activeFirmId,setActiveFirmId]=useState("main");
+  const activeWorkspace:WorkspaceMode=api.bulkTest||api.oldWorkspaceUnavailable?"old":"new";
+  const [firmReady,setFirmReady]=useState(false);
+  useEffect(()=>{
+    if(!api.ready)return;
+    let id="main";
+    try{id=preferredFirm(activeWorkspace,window.sessionStorage,window.localStorage)}catch{}
+    if(id!=="main"&&!(api.store.firms??[]).some(f=>f.id===id))id="main";
+    try{window.sessionStorage.setItem(workspaceFirmKey(activeWorkspace),id)}catch{}
+    setActiveFirmId(id);setFirmReady(true);
+  },[api.ready,activeWorkspace]);
+  const persistFirm=(mode:WorkspaceMode,id:string)=>{
+    // Session storage isolates open tabs. Shared mode-specific values provide only
+    // initial defaults for newly opened tabs, never override an existing tab.
+    try{window.sessionStorage.setItem(workspaceFirmKey(mode),id)}catch{}
+    try{window.localStorage.setItem(workspaceFirmKey(mode),id)}catch{}
+  };
   const selectFirm=useCallback((id:string)=>{
     if(!id)return;
     // Active firm is owned by this app instance, not rewritten by child screens or other tabs.
     setActiveFirmId(id);setPrefill(undefined);setOpenNew(false);
-    try{window.localStorage.setItem("agriledger-active-firm",id);}catch{/* in-memory selection still works */}
-  },[]);
-  useEffect(()=>{if(api.ready&&activeFirmId!=="main"&&!(api.store.firms??[]).some(f=>f.id===activeFirmId)){setActiveFirmId("main");try{window.localStorage.setItem("agriledger-active-firm","main");}catch{}}},[api.ready,api.store.firms,activeFirmId]);
+    persistFirm(activeWorkspace,id);
+  },[activeWorkspace]);
+  useEffect(()=>{if(api.ready&&firmReady&&activeFirmId!=="main"&&!(api.store.firms??[]).some(f=>f.id===activeFirmId)){setActiveFirmId("main");persistFirm(activeWorkspace,"main");}},[api.ready,api.store.firms,activeFirmId,activeWorkspace,firmReady]);
   const [todayKey,setTodayKey]=useState(todayIso);
   useEffect(()=>{const id=window.setInterval(()=>setTodayKey(todayIso()),30000);return()=>window.clearInterval(id);},[]);
   const todaySales=useMemo(()=>dailySalesSummary(api.store["sales-invoices"]??[],todayKey,activeFirmId),[api.store["sales-invoices"], todayKey, activeFirmId]);
@@ -472,7 +490,7 @@ export function AgriApp() {
         </header>}
 
         <main className="ag-content" ref={mainRef}>
-          {!api.ready ? (
+          {!api.ready||!firmReady ? (
             <p className="ag-loading">Opening your shop…</p>
           ) : (
             <div className="ag-page" key={`${active.id}-${visit}-${activeFirmId}`}>

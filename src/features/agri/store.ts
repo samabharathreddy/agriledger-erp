@@ -1,4 +1,5 @@
-import { ACTIVE_FIRM_KEY, WORKSPACE_MODE_KEY, requestedWorkspace, workspaceFlag, workspaceFirmKey, workspaceLocation } from "./workspace-mode";
+import { farmerProfileProblem, farmerDeleteProblem, farmerPostingProblem, cashAdvanceProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
+import { WORKSPACE_MODE_KEY, WORKSPACE_TAB_KEY, workspaceFlag, workspacePreference, workspaceLocation, type WorkspaceMode } from "./workspace-mode";
 import { oldestLedgerBills, usableAdvance, settlementRecovery, receiptReversalProblem, receiptPostingProblem, settlementReversalProblem, invoiceCashReceived, type SettlementAllocation, type PostedReceiptAllocation } from "./farmer-ledger-model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readArchive } from "./vyapar-archive-storage";
@@ -251,6 +252,7 @@ export interface SettlementInput {
 
 export function applySeasonSettlement(current:Store,input:SettlementInput):Store {
       const name = input.customer,firm=text(input.firmId)||"main";
+      if(farmerPostingProblem(current,name,firm))return current;
       const dueBefore = num((current.customers ?? []).find((row) => row.name === name && returnFirmKey(row)===firm)?.balance);
       if((current.settlements??[]).some(r=>r.no===input.no&&returnFirmKey(r)===firm)||dueBefore<=0 || !Number.isFinite(input.interest)||input.interest<0||!Number.isFinite(input.received)||input.received<0||!Number.isFinite(input.discount)||input.discount<0)return current;
       const owed = dueBefore + input.interest;
@@ -437,7 +439,7 @@ export const applyEffects = (input: Store, moduleId: string, row: Row): Store =>
     }
     case "cash-advances":
       // Cash lent to a customer is owed back, so it is added to their due.
-      return adjustBalance(store, "customers", text(row.customer), num(row.amount), firm);
+      return cashAdvanceProblem(store,row)?store:adjustBalance(store, "customers", text(row.customer), num(row.amount), firm);
     case "supplier-payments":
       store = adjustBalance(store, "suppliers", text(row.supplier), -num(row.amount), firm);
       return settleBill(store, "purchase-bills", row.againstBill, num(row.amount), "Paid", firm);
@@ -616,13 +618,21 @@ export function useAgriStore(): AgriStore {
     const clean = loaded ? Object.fromEntries(Object.entries(loaded).map(([k, v]) => [k, Array.isArray(v) ? v.filter((r) => r && typeof r === "object") : v])) as Store : null;
     const base=ensureFirmProfiles(clean ? { ...seedStore(), ...clean } : seedStore());
     let alive=true;
+    let tabValue:string|null=null, sharedValue:string|null=null;
+    try{tabValue=window.sessionStorage.getItem(WORKSPACE_TAB_KEY)}catch{}
+    try{sharedValue=window.localStorage.getItem(WORKSPACE_MODE_KEY)}catch{}
+    const requested=workspacePreference(window.location.href,tabValue,sharedValue);
+    const remember=(mode:WorkspaceMode)=>{
+      try{window.sessionStorage.setItem(WORKSPACE_TAB_KEY,workspaceFlag(mode))}catch{}
+      try{window.history.replaceState(window.history.state,"",workspaceLocation(window.location.href,undefined,mode))}catch{}
+    };
     (async()=>{
       try {
-        if(requestedWorkspace(window.localStorage.getItem(WORKSPACE_MODE_KEY))!=="new"){
+        if(requested!=="new"){
           const pointer=window.localStorage.getItem(BULK_WORKSPACE_POINTER);
           if(pointer){
             const cached=await readBulkStore(pointer);
-            if(cached&&alive){const copy=ensureFirmProfiles(cached);savedBulk.current=copy;wantedBulk.current=copy;setBulkKey(pointer);setStore(copy);setReady(true);return}
+            if(cached&&alive){const copy=ensureFirmProfiles(cached);savedBulk.current=copy;wantedBulk.current=copy;setBulkKey(pointer);setStore(copy);remember("old");setReady(true);return}
           }
           const files=await readArchive(["parties","sri-sales","odcms-sales"]);
           const hasSources=["parties","sri-sales","odcms-sales"].every(role=>files.some(f=>f.role===role));
@@ -633,12 +643,12 @@ export function useAgriStore(): AgriStore {
             const copy=prior??(data?overlayBulkTestData(base,data):null);
             if(!copy)throw Error("Incomplete bulk source files");
             if(!prior)await writeBulkStore(key,copy);
-            if(alive){const normalized=ensureFirmProfiles(copy);savedBulk.current=normalized;wantedBulk.current=normalized;try{window.localStorage.setItem(BULK_WORKSPACE_POINTER,key)}catch{}setBulkKey(key);setStore(normalized);setReady(true)}
+            if(alive){const normalized=ensureFirmProfiles(copy);savedBulk.current=normalized;wantedBulk.current=normalized;try{window.localStorage.setItem(BULK_WORKSPACE_POINTER,key)}catch{}setBulkKey(key);setStore(normalized);remember("old");setReady(true)}
             return;
           }
         }
       }catch(error){console.error("Local bulk test workspace could not load",error)}
-      if(alive){try{setOldWorkspaceUnavailable(requestedWorkspace(window.localStorage.getItem(WORKSPACE_MODE_KEY))==="old")}catch{}setStore(base);setReady(true)}
+      if(alive){setOldWorkspaceUnavailable(requested==="old");setStore(base);remember(requested==="old"?"old":"new");setReady(true)}
     })();
     return()=>{alive=false};
   }, []);
@@ -667,8 +677,11 @@ export function useAgriStore(): AgriStore {
     ]);
     setStore((current) => {
       if(moduleId==="firms")return createLocalFirm(current,input);
+      if(moduleId==="customers"&&((current.customers??[]).some(c=>c.id===row.id)||farmerProfileProblem(current,row)))return current;
+      if(moduleId==="cash-advances"&&cashAdvanceProblem(current,row))return current;
+      if(moduleId==="sales-invoices"&&saleFarmerPostingProblem(current,row.customer,returnFirmKey(row)))return current;
       // Historical data is a fixture, not a stock or receivable posting.
-      if(moduleId==="receipts" && (current.customers??[]).some(c=>c.sourceImport===true&&c.name===row.customer&&returnFirmKey(c)===returnFirmKey(row)))return current;
+      if(moduleId==="receipts"&&farmerPostingProblem(current,row.customer,returnFirmKey(row)))return current;
       if(moduleId==="sales-returns" && returnInvoice(current,row)?.sourceImport===true)return current;
       if(moduleId==="receipts"){
         const firm=returnFirmKey(row);
@@ -700,12 +713,18 @@ export function useAgriStore(): AgriStore {
         if(moduleId!=="customers" || note!=="Historical farmer profile edited" || returnFirmKey(before)!==returnFirmKey(row))return current;
         return editHistoricalFarmerProfile(current,row);
       }
+      if(moduleId==="customers"){
+        if(farmerProfileProblem(current,row,before))return current;
+        // Profile editing never rewrites a balance computed from posted transactions.
+        row={...row,balance:before.balance};
+      }
       let next = current;
       // Editing a bill reconciles qty and money exactly: undo the old bill's
       // stock/due, then apply the new bill's. Cancelled bills hold neither.
       if (moduleId === "sales-invoices") {
         const firm=returnFirmKey(before);
         if(returnFirmKey(row)!==firm)return current;
+        if(saleFarmerPostingProblem(current,before.customer,firm)||saleFarmerPostingProblem(current,row.customer,firm))return current;
         if((num(before.advanceApplied)>0||num(before.settlementDiscount)+num(before.settlementWriteOff)>0)&&(text(before.customer)!==text(row.customer)||totalsOf(before).total!==totalsOf(row).total))return current;
         Object.assign(row,{advanceApplied:before.advanceApplied,settlementDiscount:before.settlementDiscount,settlementWriteOff:before.settlementWriteOff,cashAtBilling:before.cashAtBilling,accountingVersion:before.accountingVersion});
         // A linked credit note uses the original quantities, rates and customer.
@@ -730,7 +749,7 @@ export function useAgriStore(): AgriStore {
       }
       if(moduleId==="cash-advances"){
         const firm=returnFirmKey(before);
-        if(returnFirmKey(row)!==firm||num(row.amount)<=0)return current;
+        if(cashAdvanceProblem(current,row,before))return current;
         next=adjustBalance(next,"customers",text(before.customer),-num(before.amount),firm);
         next=adjustBalance(next,"customers",text(row.customer),num(row.amount),firm);
       }
@@ -756,6 +775,8 @@ export function useAgriStore(): AgriStore {
     setStore((current) => {
       const target = (current[moduleId] ?? []).find((row) => row.id === id);
       if(target?.sourceImport===true)return current;
+      if(target&&moduleId==="customers"&&farmerDeleteProblem(current,target))return current;
+      if(target&&moduleId==="cash-advances"&&farmerPostingProblem(current,target.customer,returnFirmKey(target)))return current;
       let next = current;
       // Deleting a live invoice must not leave its stock and due behind.
       if(target && moduleId==="sales-invoices" && (hasLinkedReturns(current,target)||num(target.settlementDiscount)+num(target.settlementWriteOff)>0))return current;
@@ -799,7 +820,7 @@ export function useAgriStore(): AgriStore {
     setStore((current) => ({ ...current, [moduleId]: firmId?replaceFirmRows(current[moduleId]??[],rows,firmId):rows }));
   }, []);
 
-  const settleSeason = useCallback((input: SettlementInput) => {setStore(current=>(current.customers??[]).some(c=>c.sourceImport===true&&c.name===input.customer&&returnFirmKey(c)===(input.firmId||"main"))?current:applySeasonSettlement(current,input));}, []);
+  const settleSeason = useCallback((input: SettlementInput) => {setStore(current=>applySeasonSettlement(current,input));}, []);
 
   const restoreBackup = useCallback((data: Store) => setStore(ensureFirmProfiles({ ...seedStore(), ...data })), []);
   const resetToSample = useCallback(() => {if(!bulkKey)setStore(seedStore())}, [bulkKey]);
@@ -815,12 +836,10 @@ export function useAgriStore(): AgriStore {
     }else{
       window.localStorage.setItem(STORAGE_KEY,JSON.stringify(store));
     }
-    const storage=window.localStorage;
-    const current=bulkKey?"old":"new";
-    storage.setItem(workspaceFirmKey(current),storage.getItem(ACTIVE_FIRM_KEY)||"main");
-    storage.setItem(ACTIVE_FIRM_KEY,storage.getItem(workspaceFirmKey(mode))||"main");
-    storage.setItem(WORKSPACE_MODE_KEY,workspaceFlag(mode));
-    window.location.assign(workspaceLocation(window.location.href,screen));
+    // Preserve the per-tab mode even when a second tab changes the shared default.
+    try{window.sessionStorage.setItem(WORKSPACE_TAB_KEY,workspaceFlag(mode))}catch{}
+    try{window.localStorage.setItem(WORKSPACE_MODE_KEY,workspaceFlag(mode))}catch{}
+    window.location.assign(workspaceLocation(window.location.href,screen,mode));
   },[ready,bulkKey,store]);
   return useMemo(()=>({ store, ready, bulkTest:!!bulkKey, switchWorkspace, oldWorkspaceUnavailable, create, update, remove, replace, settleSeason, cancelInvoice, restoreBackup, resetToSample }),[store,ready,bulkKey,switchWorkspace,oldWorkspaceUnavailable,create,update,remove,replace,settleSeason,cancelInvoice,restoreBackup,resetToSample]);
 }
