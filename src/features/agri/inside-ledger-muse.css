@@ -560,7 +560,7 @@
 .ag-il.ag-il-muse .ag-il-bill-pesticide{background:linear-gradient(145deg,#ffb658,#ce6920)}
 .ag-il.ag-il-muse .ag-il-bill-seed{background:linear-gradient(145deg,#8ca9f3,#4b53b5)}
 .ag-il.ag-il-muse .ag-il-bill-mixed{background:linear-gradient(145deg,#af90e9,#7751b5)}
-.ag-il.ag-il-muse :is(.ag-il-cat,.ag-il-detail-product small,.ag-il-product-category){--cat-bg:#e7edf6;--cat-tint:#c7d7ef;--cat-ink:#345d86;--cat-solid:#4377a8}
+.ag-il.ag-il-muse :where(.ag-il-cat,.ag-il-detail-product small,.ag-il-product-category){--cat-bg:#e7edf6;--cat-tint:#c7d7ef;--cat-ink:#345d86;--cat-solid:#4377a8}
 .ag-il.ag-il-muse :is(.ag-il-category-fertilizer){--cat-bg:#def9e9;--cat-tint:#c4eed7;--cat-ink:#167046;--cat-solid:#21a06b}
 .ag-il.ag-il-muse :is(.ag-il-category-pesticide){--cat-bg:#fff0d9;--cat-tint:#f6d3a1;--cat-ink:#a45b16;--cat-solid:#d98a35}
 .ag-il.ag-il-muse :is(.ag-il-category-seed){--cat-bg:#e8edff;--cat-tint:#cfd9fb;--cat-ink:#454eac;--cat-solid:#706ed4}
