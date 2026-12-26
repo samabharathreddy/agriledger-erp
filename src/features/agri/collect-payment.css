@@ -1,0 +1,33 @@
+.ag-modal:has(.ag-cp-form){width:min(650px,100%)!important;max-height:92vh!important;border-radius:14px!important}
+.ag-modal:has(.ag-cp-form)>header{padding:15px 18px 9px;align-items:center}
+.ag-modal:has(.ag-cp-form) h2{font-size:17px;line-height:1.25;color:#153b58}
+.ag-modal:has(.ag-cp-form) .ag-modal-body{padding:2px 18px 12px}
+.ag-modal:has(.ag-cp-form)>footer{padding:10px 18px;background:#f6f9fc}
+.ag-cp-form{display:grid!important;gap:9px!important;font-size:12px;color:#203d54}
+.ag-cp-id{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:linear-gradient(110deg,#eaf2fc,#f8fbff);border:1px solid #cfdfef;border-radius:8px;gap:8px;font-weight:750}
+.ag-cp-id>span{display:flex;align-items:center;gap:6px}.ag-cp-id small{font-size:10px;color:#58748d;font-weight:600}.ag-cp-id>b{color:#1b5484;font-size:13px;white-space:nowrap}
+.ag-cp-notice{display:flex;gap:7px;align-items:center;background:#fff6df;border:1px solid #f4deb2;padding:7px 9px;border-radius:6px;color:#805a1e;font-size:11px}
+.ag-cp-balance{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ag-cp-balance>div{min-width:0;background:linear-gradient(120deg,#e8f2fd,#f4f8ff);border:1px solid #d3e4f6;padding:9px 11px;border-radius:9px;display:grid;gap:3px}
+.ag-cp-balance>div+div{background:linear-gradient(120deg,#e5f7ed,#f6fcf8);border-color:#cbe7d7}
+.ag-cp-balance small{display:flex;align-items:center;gap:5px;color:#3b657e;font-size:11px;font-weight:700}
+.ag-cp-balance strong{font-size:22px;line-height:1.2;color:#19496b;font-weight:850;font-variant-numeric:tabular-nums}.ag-cp-balance>div+div strong{color:#186c46}
+.ag-cp-payment{display:grid;grid-template-columns:1fr 1fr;align-items:end;gap:8px}
+.ag-cp-form label{margin:0!important;display:grid!important;gap:4px;min-width:0;color:#294a60;font-size:12px;font-weight:700}
+.ag-cp-form label>span{display:flex;align-items:center;gap:4px}
+.ag-cp-form input:not([type=checkbox]):not([type=file]){width:100%;min-width:0;border:1px solid #cfdeea;border-radius:7px;padding:7px 9px;font-size:13px;height:34px}
+.ag-cp-payment input{font-size:19px!important;font-weight:800;color:#19547e;height:41px!important}
+.ag-cp-quick{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-start}.ag-cp-quick button{padding:6px 8px;border-radius:6px;border:1px solid #cddfeb;background:#edf5fc;color:#285c81;font-size:11px;font-weight:750;cursor:pointer}.ag-cp-quick button[aria-pressed=true]{background:#245b80;color:white;border-color:#245b80}
+.ag-cp-fields{display:grid;grid-template-columns:1fr 1fr;gap:7px 10px}.ag-cp-wide{grid-column:1/-1}
+.ag-cp-fields .ag-muse-select-trigger{width:100%;min-height:34px}
+.ag-cp-allocation{background:#f9fcff;border:1px solid #d7e4f0;border-radius:9px;padding:8px 10px;display:grid;gap:7px;min-width:0}
+.ag-cp-allocation header{display:flex;align-items:center;justify-content:space-between;gap:6px}.ag-cp-allocation header>div{min-width:0}.ag-cp-allocation header b{display:flex;align-items:center;gap:5px;color:#1c527c;font-size:13px}.ag-cp-allocation header small{font-size:10px;color:#58768d}
+.ag-cp-allocation header button{min-height:26px;font-size:11px;padding:4px 7px;white-space:nowrap}
+.ag-cp-allocation-stats{display:flex;flex-wrap:wrap;gap:6px 12px;border-top:1px solid #e1ebf2;padding-top:6px;font-size:11px;color:#4c6577}.ag-cp-allocation-stats b{font-weight:800;color:#1a4565}.ag-cp-allocation-stats span:last-child{margin-left:auto}
+.ag-cp-bill-table{max-height:185px!important}
+.ag-cp-extra{display:flex;gap:8px;flex-wrap:wrap;color:#6a542d;font-size:11px}.ag-cp-extra span{display:flex;gap:5px}
+.ag-cp-unverified{font-size:11px!important;color:#93561c;background:#fff4e5;border-radius:6px;padding:6px 8px}
+.ag-cp-test-files input{font-size:11px;padding:5px;border:1px dashed #ccdae6;border-radius:6px}
+.ag-cp-footer{display:flex;align-items:center;justify-content:flex-end;gap:7px;width:100%}
+.ag-cp-form input[type=checkbox]{width:auto!important;height:auto!important}
+@media(max-width:520px){.ag-cp-payment{grid-template-columns:1fr}.ag-cp-id small{display:none}.ag-cp-balance strong{font-size:18px}.ag-cp-footer{flex-wrap:wrap}.ag-cp-allocation-stats span:last-child{margin-left:0}}

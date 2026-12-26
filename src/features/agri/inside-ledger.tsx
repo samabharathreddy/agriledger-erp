@@ -1,3 +1,4 @@
+import "./collect-payment.css";
 import { firmInterestPolicy, firmCategoryTerms, type InterestPolicy, type CategoryInterestTerms } from "./interest-policy";
 import { CategoryInterestEditor } from "./interest-policy-fields";
 import { receiptNumber, type ReceiptAttachment } from "./payment-receipt";
@@ -257,7 +258,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const debitTrend=ledgerSeasonTrend(entries,comparisonSeason,"debit");
   const showStatement=()=>{if(customer.sourceImport===true){setHistoricalStatement(true);setPrintOpen(true);}else ui.print(statementDoc(store,"customer",name));};
   const openCarry=()=>{clearBillDates();setQuery("");setTab("bills");setBillScope("carry");setBillFilter("outstanding");setPage(1);setExpanded("");};
-  const openCollect=()=>{if(customer.sourceImport===true){setHistoricalAction("collect");return;}if(postingIssue){notify(postingIssue);return;}setCollectOpen(true);};
+  const openCollect=()=>{if(customer.sourceImport===true){setCollectOpen(true);return;}if(postingIssue){notify(postingIssue);return;}setCollectOpen(true);};
   const monthKey = today.slice(0, 7);
   /* Same entries as the December rows in the grid, so card = rows. */
   const thisMonthBilled = sum(entries.filter((e) => e.kind === "bill" && !e.cancelled && e.date.slice(0, 7) === monthKey) as unknown as Row[], (r) => num((r as unknown as Entry).debit));
@@ -610,7 +611,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
 
       {categoryDetail&&<LedgerCategoryDetailModal category={categoryDetail} items={ledgerCategoryItems(invoices,products,categoryDetail)} onClose={()=>setCategoryDetail("")} onOpenInvoice={item=>{setCategoryDetail("");setSeason("All seasons");clearBillDates();setTab("all");setEntryType("bill");setLogicFilter("");setQuery(item.invoice);setExpanded(`bill-${item.billId}`);setPage(1);}}/>}
       {collectOpen && (
-        <CollectModal {...props} customer={customer} balance={balance}
+        <CollectModal {...props} customer={customer} balance={balance} historicalPreview={customer.sourceImport===true?{bills:invoices,verified:history?.status==="loaded"&&Math.abs(opening)<0.005&&direct.loaded&&direct.unverified<=0.005}:undefined}
           onClose={() => setCollectOpen(false)} />
       )}
       {printOpen && (
@@ -699,8 +700,9 @@ function HistoricalLedgerActionModal({action,customer,balance,season,notify,onCl
   </Modal>;
 }
 
-export function CollectModal(props: ScreenProps & { customer: Row; balance: number; invoice?:Row; onClose: () => void }) {
-  const { api, notify, customer, balance, onClose, invoice } = props;
+export function CollectModal(props: ScreenProps & { customer: Row; balance: number; invoice?:Row; historicalPreview?:{bills:Row[];verified:boolean}; onClose: () => void }) {
+  const { api, notify, customer, balance, onClose, invoice, historicalPreview } = props;
+  const historical=customer.sourceImport===true;
   const firm=text(customer.firmId)||api.firmId||"main";
   const targetDue=invoice?dueOf(invoice):Math.max(0,balance);
   const no=receiptNumber(api.store,firm);
@@ -714,20 +716,25 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const [saved,setSaved]=useState(false);
   const saveLock=useRef(false);
   const [allowAdvance,setAllowAdvance]=useState(false);
+  const [previewDone,setPreviewDone]=useState(false);
+  const [showBills,setShowBills]=useState(false);
+  const [testFiles,setTestFiles]=useState<string[]>([]);
   const [pending,setPending]=useState<{id:string;amount:number;after:number;whatsapp:boolean}|null>(null);
   const [shareSummary,setShareSummary]=useState({amount:0,after:0});
   const value=Number(amount),amountValid=Number.isFinite(value)&&value>0&&Math.abs(value*100-Math.round(value*100))<0.00001&&receiptDate<=todayIso()&&isValidLedgerDate(receiptDate);
-  const issue=amountValid?receiptPostingProblem(api.store,{id:"preview",customer:customer.name,firmId:text(customer.firmId)||api.firmId||"main",amount:value,date:receiptDate,mode,reference,againstInvoice:invoice?.no,againstInvoiceId:invoice?.id,excessOnAccount:true}):"";
+  const issue=amountValid&&!historical?receiptPostingProblem(api.store,{id:"preview",customer:customer.name,firmId:text(customer.firmId)||api.firmId||"main",amount:value,date:receiptDate,mode,reference,againstInvoice:invoice?.no,againstInvoiceId:invoice?.id,excessOnAccount:true}):"";
   const valid=amountValid&&!issue&&!uploading;
-  const bills=(api.store["sales-invoices"]??[]).filter(r=>r.customer===customer.name&&(text(r.firmId)||"main")===firm&&r.sourceImport!==true);
-  const preview=receiptAllocationPreview(bills,balance,valid?value:0,invoice?.id);
+  const bills=historical?(historicalPreview?.bills??[]):(api.store["sales-invoices"]??[]).filter(r=>r.customer===customer.name&&(text(r.firmId)||"main")===firm&&r.sourceImport!==true);
+  const historicalBillDue=roundMoney(bills.reduce((n,r)=>n+ledgerBill(r).due,0));
+  const canPreviewBills=!historical||Boolean(historicalPreview?.verified&&Math.abs(historicalBillDue-Math.max(0,balance))<0.005&&bills.filter(r=>ledgerBill(r).due>0).every(r=>isValidLedgerDate(r.date)&&typeof r.sourceDue==="number"&&r.sourceDue>=0&&Math.abs(r.sourceDue-ledgerBill(r).due)<0.005));
+  const preview=receiptAllocationPreview(canPreviewBills?bills:[],balance,valid?value:0,invoice?.id);
   const plan=preview.plan;
-  const interestLinks=allocateInterestCharges(openInterestCharges(api.store.settlements??[],api.store.receipts??[],customer.name,firm),plan.other);
+  const interestLinks=historical?[]:allocateInterestCharges(openInterestCharges(api.store.settlements??[],api.store.receipts??[],customer.name,firm),plan.other);
   const interestApplied=roundMoney(interestLinks.reduce((n,a)=>n+a.amount,0));
-  const summary=ledgerBillTotalsForCollect(bills);
   const phone=text(customer.phone).replace(/\D/g,"");
   const save=(whatsapp:boolean)=>{
     if(!valid||saved||pending||saveLock.current||(plan.advance>0&&!allowAdvance))return;
+    if(historical){setPreviewDone(true);notify("Payment preview complete. No receipt or balance change saved.");return;}
     const issue=farmerPostingProblem(api.store,customer.name,text(customer.firmId)||api.firmId||"main");if(issue){notify(issue);return;}
     saveLock.current=true;
     const id=uid();
@@ -746,27 +753,29 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
     notify(`Receipt ${text(receipt.no)} saved · ${money(receipt.amount)} collected · ${money(Math.abs(actual))} ${actual<0?"credit":"due"}`);
     if(pending.whatsapp)setShare(true);else onClose();
   },[pending,api.store]);
-  return <Modal title={`Collect payment — ${invoice?text(invoice.no):text(customer.name)}`} onClose={onClose}>
-    <div className="ag-il-form ag-fl-collectform">
-    {share?<><div className="ag-il-preview"><b>Receipt saved</b><p>Received {money(shareSummary.amount)} · {mode}</p><p>Remaining balance {money(Math.max(0,shareSummary.after))}</p></div><a className="ag-btn ag-il-newentry" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.length===10?"91"+phone:phone}?text=${encodeURIComponent(`Namaste ${customer.name}, payment of ${money(shareSummary.amount)} received. Balance due ${money(Math.max(0,shareSummary.after))}.`)}`}>Open WhatsApp draft</a><button className="ag-btn" onClick={onClose}>Done</button></>:<>
-      <div className="ag-fl-receipt-kpis"><span><small>Farmer</small><b>{text(customer.name)}</b></span><span><small>Net billed</small><b>{money(summary.billed)}</b></span><span><small>Bill settled</small><b>{money(summary.settled)}</b></span><span><small>Account due</small><b>{money(Math.max(0,balance))}</b></span></div>
-      <div className="ag-receipt-id"><span>Payment In · Transaction ID (auto)</span><b>{no}</b></div>
-      <label><span>Amount received (₹) <strong className="ag-fl-required">*</strong></span><input inputMode="decimal" value={amount} onChange={e=>{setAmount(e.target.value);setAllowAdvance(false);}}/></label>
-      <div className="ag-fl-quickpay">{[["Full",targetDue],["Half",roundMoney(targetDue/2)],["₹1k",1000],["₹5k",5000],["₹10k",10000],["Full + ₹5k",Math.max(0,balance)+5000]].map(([label,n])=><button type="button" key={label} className={value===n?"ag-fl-chip-on":""} onClick={()=>{setAmount(String(n));setAllowAdvance(false);}}>{label}</button>)}</div>
-      <div className="ag-il-preview"><b>Bill-wise allocation · {invoice?`${text(invoice.no)} first, then oldest unpaid`:"oldest unpaid first, across all seasons"}</b>
-       <div className="ag-lc-allocation-summary"><div><small>Bills closing now</small><b>{preview.closed}</b></div><div><small>Part-paid now</small><b>{preview.partPaid}</b></div><div><small>Untouched</small><b>{preview.untouched}</b></div><div><small>Still outstanding</small><b>{preview.remainingBills}</b></div></div>
-       {preview.bills.length>0&&<div className="ag-lc-allocation-table"><table><thead><tr><th>Invoice / season</th><th>Due before</th><th>Applied now</th><th>Due after</th></tr></thead><tbody>{preview.bills.map(p=><tr key={p.id}><td><b>{p.no||"Unnumbered"}</b><small>{p.season} · {p.status}</small></td><td>{money(p.dueBefore)}</td><td>{money(p.applied)}</td><td><b>{money(p.dueAfter)}</b></td></tr>)}</tbody></table></div>}
-       <ul>{interestApplied>0&&<li><span>Previously assessed bill interest</span><b>{money(interestApplied)}</b></li>}{plan.other-interestApplied>0.005&&<li><span>Other account due (not a bill)</span><b>{money(plan.other-interestApplied)}</b></li>}{plan.advance>0&&<li><span>Unapplied account credit</span><b>{money(plan.advance)}</b></li>}<li><span>Remaining original bill dues</span><b>{money(preview.remainingDue)}</b></li><li><span>Account after receipt</span><b>{money(Math.abs(plan.after))} {plan.after<0?"Cr":"Dr"}</b></li></ul></div>
-      <div className="ag-il-formgrid"><label><span>Receipt date *</span><MuseDatePicker label="Receipt date" value={receiptDate} onChange={setReceiptDate}/></label><label><span>Payment mode *</span><MuseSelect label="Payment mode" value={mode} options={["Cash","UPI","Card","Bank transfer","Cheque"]} onChange={setMode}/></label></div>
-      <label><span>Bank / UPI / cheque reference (optional)</span><input value={reference} onChange={e=>setReference(e.target.value)} placeholder="Actual external reference"/></label>
-      <ReceiptDocuments value={attachments} onChange={setAttachments} onBusy={setUploading}/>
-      <label><span>Note</span><input value={note} onChange={e=>setNote(e.target.value)}/></label>
-      {plan.advance>0&&<label><span><input type="checkbox" checked={allowAdvance} onChange={e=>setAllowAdvance(e.target.checked)}/> Confirm {money(plan.advance)} as additional account credit (not sales)</span></label>}
-      {issue&&<p role="alert" className="ag-il-details-note">{issue}</p>}
-      <footer className="ag-il-formfoot"><button className="ag-btn ag-btn-cancel" onClick={onClose}>Cancel</button><button className="ag-btn" disabled={!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)||phone.length<10} onClick={()=>save(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button><button className="ag-btn ag-il-newentry" disabled={!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)} onClick={()=>save(false)}><Check size={15}/> Save receipt</button></footer>
+  return <Modal title={`Collect payment — ${invoice?text(invoice.no):text(customer.name)}`} onClose={onClose} footer={<div className="ag-cp-footer">{share?<button className="ag-btn ag-il-newentry" onClick={onClose}>Done</button>:<><button className="ag-btn ag-btn-cancel" disabled={!!pending} onClick={onClose}>Cancel</button>{!historical&&<button className="ag-btn" disabled={!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)||phone.length<10} onClick={()=>save(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button>}<button className="ag-btn ag-il-newentry" disabled={!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)} onClick={()=>save(false)}><Check size={15}/>{historical?"Preview payment":"Save receipt"}</button></>}</div>}>
+    <div className="ag-il-form ag-cp-form">
+    {share?<><div className="ag-il-preview"><b>Receipt saved</b><p>Received {money(shareSummary.amount)} · {mode}</p><p>Remaining balance {money(Math.max(0,shareSummary.after))}</p></div><a className="ag-btn ag-il-newentry" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.length===10?"91"+phone:phone}?text=${encodeURIComponent(`Namaste ${customer.name}, payment of ${money(shareSummary.amount)} received. Balance due ${money(Math.max(0,shareSummary.after))}.`)}`}>Open WhatsApp draft</a></>:<>
+      <div className="ag-cp-id"><span><ReceiptText size={16}/> Payment In <small>{historical?"Old Data · test only":"Transaction ID (auto)"}</small></span><b>{historical?"Preview – not issued":no}</b></div>
+      {historical&&<div className="ag-cp-notice"><ShieldCheck size={16}/><span>Test preview only. Imported receipts, bills and balances will not change.</span></div>}
+      <div className="ag-cp-balance"><div><small><Wallet size={14}/> {balance<0?"Current account credit":"Current account due"}</small><strong>{money(Math.abs(balance))}</strong></div><div><small>Remaining after payment</small><strong>{valid?money(Math.max(0,plan.after)):money(Math.max(0,balance))}</strong>{valid&&plan.after<0&&<small>Credit {money(-plan.after)}</small>}</div></div>
+      <div className="ag-cp-payment">
+        <label><span>Amount received (₹) <strong className="ag-fl-required">*</strong></span><input aria-label="Amount received" inputMode="decimal" value={amount} onChange={e=>{setAmount(e.target.value);setAllowAdvance(false);setPreviewDone(false);}}/></label>
+        <div className="ag-cp-quick">{[["Full due",targetDue],["Half",roundMoney(targetDue/2)],["₹5,000",5000],["₹10,000",10000]].map(([label,n])=><button type="button" key={label} aria-pressed={value===n} onClick={()=>{setAmount(String(n));setAllowAdvance(false);setPreviewDone(false);}}>{label}</button>)}</div>
+      </div>
+      <div className="ag-cp-fields"><label><span><CalendarDays size={14}/> Payment date *</span><MuseDatePicker label="Receipt date" value={receiptDate} onChange={v=>{setReceiptDate(v);setPreviewDone(false);}}/></label><label><span><Landmark size={14}/> Payment method *</span><MuseSelect label="Payment mode" value={mode} options={["Cash","UPI","Card","Bank transfer","Cheque"]} onChange={v=>{setMode(v);setPreviewDone(false);}}/></label><label className="ag-cp-wide"><span>{mode==="Cash"?"Reference (optional)":"Bank / UPI / cheque reference"}</span><input value={reference} onChange={e=>{setReference(e.target.value);setPreviewDone(false);}} placeholder="Actual external reference"/></label></div>
+      <section className="ag-cp-allocation"><header><div><b><ReceiptText size={16}/> {historical?"Illustrative bill allocation":"Bill allocation"}</b><small>{historical?"Hypothetical only · no historical links created":invoice?`${text(invoice.no)} first, then oldest unpaid`:"Oldest unpaid bills first, across all seasons"}</small></div>{canPreviewBills&&preview.bills.length>0&&<button type="button" className="ag-btn ag-btn-outline" aria-expanded={showBills} onClick={()=>setShowBills(v=>!v)}>{showBills?"Hide bills":"View bills"} <ChevronDown size={13}/></button>}</header>
+      {canPreviewBills?<><div className="ag-cp-allocation-stats"><span><b>{preview.closed}</b> closing</span><span><b>{preview.partPaid}</b> partial</span><span><b>{preview.remainingBills}</b> still due</span><span><b>{money(preview.remainingDue)}</b> bill balance</span></div>
+      {showBills&&preview.bills.length>0&&<div className="ag-lc-allocation-table ag-cp-bill-table"><table><thead><tr><th>Invoice / date</th><th>Due before</th><th>Applied</th><th>Due after</th></tr></thead><tbody>{preview.bills.map(p=><tr key={p.id}><td><b>{p.no||"Unnumbered"}</b><small>{date(p.date)} · {p.status}</small></td><td>{money(p.dueBefore)}</td><td>{money(p.applied)}</td><td><b>{money(p.dueAfter)}</b></td></tr>)}</tbody></table></div>}
+      {(interestApplied>0||plan.other-interestApplied>0.005||plan.advance>0)&&<div className="ag-cp-extra">{interestApplied>0&&<span>Assessed interest <b>{money(interestApplied)}</b></span>}{plan.other-interestApplied>0.005&&<span>Other account due <b>{money(plan.other-interestApplied)}</b></span>}{plan.advance>0&&<span>Advance credit <b>{money(plan.advance)}</b></span>}</div>}</>:<p className="ag-cp-unverified">Account-level preview only. Original bill balances or dates need reconciliation before an allocation can be shown.</p>}
+      </section>
+      {historical?<label className="ag-cp-test-files"><span>Payment documents (test selection only)</span><input type="file" multiple aria-label="Select payment documents for preview" onChange={e=>setTestFiles(Array.from(e.target.files??[]).map(f=>f.name))}/>{testFiles.length>0&&<small>{testFiles.join(", ")} · not uploaded</small>}</label>:<ReceiptDocuments value={attachments} onChange={setAttachments} onBusy={setUploading}/>}
+      <label className="ag-cp-note"><span>Note (optional)</span><input value={note} onChange={e=>{setNote(e.target.value);setPreviewDone(false);}} placeholder="Add payment note"/></label>
+      {plan.advance>0&&<label><span><input type="checkbox" checked={allowAdvance} onChange={e=>{setAllowAdvance(e.target.checked);setPreviewDone(false);}}/> Confirm {money(plan.advance)} as account credit</span></label>}
+      {!amountValid&&amount!==""&&<p role="alert" className="ag-cp-unverified">Enter a positive payment amount (up to 2 decimals) and valid date.</p>}
+      {issue&&<p role="alert" className="ag-cp-unverified">{issue}</p>}
+      {historical&&previewDone&&<div className="ag-cp-notice"><Check size={16}/> Preview complete. Balance after hypothetical payment: {money(Math.abs(plan.after))} {plan.after<0?"Cr":"Dr"}. Nothing saved.</div>}
     </>}
     </div>
   </Modal>;
 }
-function ledgerBillTotalsForCollect(bills:Row[]){return bills.reduce((a,r)=>{const t=ledgerBill(r);return {billed:a.billed+t.billed,settled:a.settled+t.settled};},{billed:0,settled:0});}
-
