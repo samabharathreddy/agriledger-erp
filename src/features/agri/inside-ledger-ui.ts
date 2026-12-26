@@ -89,3 +89,66 @@ export function historicalTrial(kind:HistoricalTrialKind,balance:number,amount:n
   const change=kind==="lend"?amount:kind==="collect"?-amount:interest-amount-discount;
   return {valid:true,after:Math.round((balance+change)*100)/100};
 }
+
+export type LedgerProductClass="Fertilizer"|"Pesticide"|"Seed"|"Unclassified";
+const cleanClass=(value:unknown):LedgerProductClass|null=>{
+  const v=text(value).trim().toLowerCase();
+  if(!v)return null;
+  if(/^(f|fertili[sz]ers?|fertili[sz]er products?)$/.test(v)||/\bfertili[sz]ers?\b/.test(v))return "Fertilizer";
+  if(/^(p|pesticides?|crop protection)$/.test(v)||/\b(pesticides?|insecticides?|fungicides?|herbicides?|acaricides?|weedicides?)\b/.test(v))return "Pesticide";
+  if(/^(s|seeds?)$/.test(v)||/\bseeds?\b/.test(v))return "Seed";
+  return null;
+};
+const explicitSeries=(row:Row):LedgerProductClass|null=>{
+  const no=text(row.no).toUpperCase().trim();
+  // Only an explicit category marker; never label legacy numeric-only invoices by guesswork.
+  const m=no.match(/(?:^|[-/])([FPS])(?:[-/]?\d+)(?:$|[-/])/);
+  return m?({F:"Fertilizer",P:"Pesticide",S:"Seed"} as const)[m[1] as "F"|"P"|"S"]:null;
+};
+const nameKey=(v:unknown)=>text(v).trim().normalize("NFKC").toLowerCase().replace(/\s+/g," ");
+type LedgerClassCatalog=Row[]|Map<string,Set<LedgerProductClass>>;
+/** Build an evidence index once across this firm. A legacy item can inherit a
+ * category from the same exact product on an explicitly numbered F/P/S bill.
+ * Contradictory evidence remains unclassified rather than guessed. */
+export function ledgerProductClassIndex(products:Row[],sales:Row[]):Map<string,Set<LedgerProductClass>>{
+  const map=new Map<string,Set<LedgerProductClass>>();
+  const add=(name:unknown,kind:LedgerProductClass|null)=>{const k=nameKey(name);if(!k||!kind)return;const set=map.get(k)??new Set<LedgerProductClass>();set.add(kind);map.set(k,set)};
+  for(const p of products)add(p.name,cleanClass(p.category));
+  for(const bill of sales){if(text(bill.status).toLowerCase()==="cancelled")continue;const series=explicitSeries(bill);for(const l of linesOf(bill)){add(l.product,cleanClass(l.category)||cleanClass(l.description));if(series)add(l.product,series);}}
+  return map;
+}
+export function ledgerLineClass(line:Line,products:LedgerClassCatalog,bill?:Row):LedgerProductClass{
+  const name=text(line.product);
+  const matched=products instanceof Map?(products.get(nameKey(name))??new Set<LedgerProductClass>()):new Set(products.filter(p=>nameKey(p.name)===nameKey(name)&&nameKey(name)!=="").map(p=>cleanClass(p.category)).filter((c):c is LedgerProductClass=>!!c));
+  const own=cleanClass(line.category)||cleanClass(line.description);
+  if(own&&matched.size===1&&!matched.has(own))return "Unclassified";
+  if(own)return own;
+  if(matched.size===1)return [...matched][0];
+  if(matched.size>1)return "Unclassified";
+  const byName=cleanClass(name)||(/\b(?:UREA|DAP|MOP|SSP|NPK|POTASH)\b|\b\d{1,2}\s*[:\-]\s*\d{1,2}\s*[:\-]\s*\d{1,2}(?:\s*:\s*\d{1,2})?\b/i.test(name)?"Fertilizer":null);
+  if(byName)return byName;
+  return bill?explicitSeries(bill)??"Unclassified":"Unclassified";
+}
+export function ledgerBillClass(row:Row,products:LedgerClassCatalog):LedgerProductClass|"Mixed"{
+  const lines=linesOf(row);
+  if(!lines.length)return explicitSeries(row)??"Unclassified";
+  const classes=new Set(lines.map(l=>ledgerLineClass(l,products,row)));
+  const known=[...classes].filter(v=>v!=="Unclassified");
+  if(known.length>1)return "Mixed";
+  return classes.size===1&&known.length===1?known[0]:explicitSeries(row)&&(!known.length||known[0]===explicitSeries(row))?explicitSeries(row)!:"Unclassified";
+}
+export function ledgerBillTitle(row:Row,products:LedgerClassCatalog){
+  const kind=ledgerBillClass(row,products);
+  return kind==="Unclassified"?"Sales Bill":kind==="Mixed"?"Mixed Category Bill":`${kind} Bill`;
+}
+export function insideCategoryPurchases(bills:Row[],products:LedgerClassCatalog){
+  const sums:Record<LedgerProductClass,number>={Fertilizer:0,Pesticide:0,Seed:0,Unclassified:0};
+  for(const row of bills){if(text(row.status).toLowerCase()==="cancelled")continue;for(const l of linesOf(row)){const amount=insideLineValue(row,l);if(amount===null||amount<=0)continue;const category=ledgerLineClass(l,products,row);sums[category]+=amount;}}
+  return (Object.keys(sums) as LedgerProductClass[]).map(category=>({category,value:Math.round(sums[category]*100)/100}));
+}
+/** Fit all default ledger columns on common desktop widths; explicitly resized
+ * columns remain under user control, with horizontal scroll on narrow screens. */
+const gridDefaults:Record<string,number>={date:98,entry:173,category:76,item:102,qty:65,rate:78,credit:92,debit:92,balance:96,status:92,season:100};
+export function ledgerGridColumn(key:string,requested?:number):number{
+  return requested===undefined?(gridDefaults[key]??75):insideColumnWidth(key,requested);
+}

@@ -62,3 +62,28 @@ test("Historical trial previews never require a source mutation and handle parti
   assert.equal(historicalTrial("collect",1000,-1).valid,false);
   assert.equal(historicalTrial("lend",1000,1.001).valid,false);
 });
+
+test("Ledger bill headings use recorded category, exact catalog and explicit legacy series without guessing numerical bills",async()=>{
+ const {ledgerBillClass,ledgerBillTitle,ledgerLineClass,insideCategoryPurchases,ledgerGridColumn}=await import("../src/features/agri/inside-ledger-ui.ts");
+ const l={product:"Legacy item",batch:"A",qty:1,rate:100,gst:0,sourceAmount:100};
+ assert.equal(ledgerBillTitle({id:"a",sourceImport:true,no:"RAB-26-27-P217",lines:[l]},[]),"Pesticide Bill");
+ assert.equal(ledgerBillTitle({id:"b",sourceImport:true,no:"F5010",lines:[l]},[]),"Fertilizer Bill");
+ assert.equal(ledgerBillTitle({id:"c",sourceImport:true,no:"10496",lines:[{...l,category:"CRYSTAL"}]},[]),"Sales Bill");
+ assert.equal(ledgerBillTitle({id:"d",no:"001",lines:[{...l,category:"Pesticides"}]},[]),"Pesticide Bill");
+ assert.equal(ledgerBillClass({id:"e",no:"001",lines:[{...l,category:"Seeds"},{...l,category:"Fertilizer"}]},[]),"Mixed");
+ assert.equal(ledgerLineClass({...l,product:"DAP 18:46:0"},[]),"Fertilizer");
+ assert.equal(ledgerLineClass({...l,product:"Sample"},[{id:"m",name:"Sample",category:"Seed"}]),"Seed");
+ const totals=insideCategoryPurchases([{id:"d",no:"P-01",sourceImport:true,lines:[l]},{id:"e",sourceImport:true,lines:[{...l,category:"Seeds",sourceAmount:150}]},{id:"f",sourceImport:true,lines:[{...l,category:"CRYSTAL",sourceAmount:25}]},{id:"cancel",status:"Cancelled",sourceImport:true,lines:[{...l,category:"Seeds",sourceAmount:999}]}],[]);
+ assert.deepEqual(totals,[{category:"Fertilizer",value:0},{category:"Pesticide",value:100},{category:"Seed",value:150},{category:"Unclassified",value:25}]);
+ assert.ok(32+58+["date","entry","category","item","qty","rate","credit","debit","balance","status"].reduce((a,k)=>a+ledgerGridColumn(k),0)<=1100);
+ assert.equal(ledgerGridColumn("entry",300),300);
+});
+
+test("Exact product evidence from explicit series classifies older numeric bills, conflicts remain unclassified",async()=>{
+  const {ledgerProductClassIndex,ledgerBillTitle}=await import("../src/features/agri/inside-ledger-ui.ts");
+  const l={product:"Historical Product",batch:"A",qty:1,rate:100,gst:0};
+  const i=ledgerProductClassIndex([], [{id:"a",no:"RAB-26-27-P217",lines:[l]}]);
+  assert.equal(ledgerBillTitle({id:"b",no:"10496",lines:[l]},i),"Pesticide Bill");
+  const conflict=ledgerProductClassIndex([], [{id:"a",no:"F-001",lines:[l]},{id:"b",no:"P-001",lines:[l]}]);
+  assert.equal(ledgerBillTitle({id:"c",no:"10496",lines:[l]},conflict),"Sales Bill");
+});

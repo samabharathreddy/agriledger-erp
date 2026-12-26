@@ -1,9 +1,9 @@
 import { FarmerAllBillsDialog } from "./farmer-all-bills-dialog";
 import { billDueDate,farmerAgeingBucket,isValidLedgerDate } from "./farmer-ledger-analytics";
-import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerSeasonTrend, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
+import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerBillClass, ledgerBillTitle, ledgerLineClass, ledgerProductClassIndex, insideCategoryPurchases, ledgerGridColumn, ledgerSeasonTrend, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
 import "./inside-ledger-muse.css";
 import { farmerPostingProblem } from "./farmer-safeguards";
-import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HandCoins, Landmark, MapPin, Palette, Pencil, Phone, Plus, Printer, ReceiptText, Scale, Search, Settings2, Sprout, Tractor, Wallet, X, Undo2, Clock3, Package, BadgeIndianRupee, FileText, CalendarClock, CreditCard, CircleHelp, MessageCircle, IndianRupee, BookOpen, Users, TrendingUp, TrendingDown, Leaf, Copy } from "lucide-react";
+import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HandCoins, Landmark, MapPin, Palette, Pencil, Phone, Plus, Printer, ReceiptText, Scale, Search, Settings2, Sprout, Tractor, Wallet, X, Undo2, Clock3, Package, BadgeIndianRupee, FileText, CalendarClock, CreditCard, CircleHelp, MessageCircle, IndianRupee, BookOpen, Users, TrendingUp, TrendingDown, Leaf, Copy, ShieldCheck, Wheat, Layers, ChevronDown, FlaskConical } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, stampText, sum, text, todayIso, totalsOf, uid } from "./format";
 import { buildDoc, statementDoc } from "./print";
@@ -23,7 +23,7 @@ interface Entry {
   id: string; date: string; kind: Kind; title: string; sub: string; category: string;
   item: string; qty: string; rate: number; credit: number; debit: number;
   status: string; statusTone: string; row?: Row; season: string; cancelled?: boolean;
-  overdueDays?: number; dueDate?: string;
+  overdueDays?: number; dueDate?: string; billClass?: string;
 }
 interface BillAlloc { bill: Row; total: number; allocated: number; pending: number; bags: number; pendingBags: number; dueDate: string; overdueDays: number }
 
@@ -83,6 +83,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const store = api.store;
   const today = todayIso();
   const name = text(customer.name);
+  const products=useMemo(()=>ledgerProductClassIndex(store.products??[],store["sales-invoices"]??[]),[store.products,store["sales-invoices"]]);
   const postingIssue=farmerPostingProblem(store,name,text(customer.firmId)||api.firmId||"main");
   const balance = num(customer.balance);
   const limit = num(customer.creditLimit);
@@ -111,11 +112,12 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       const lines = linesOf(r); const total = totalsOf(r).total; const a = allocById.get(r.id);
       const isCancelled = r.status === "Cancelled";
       const status = isCancelled ? "Cancelled" : a && a.pending <= 0 ? "Paid" : a && a.overdueDays > 0 ? "Overdue" : a && a.allocated > 0 ? "Partial" : "Pending";
+      const billClass=ledgerBillClass(r,products);
       list.push({
         id: `bill-${r.id}`, date: text(r.date), kind: "bill",
-        title: lines.length ? `${lines[0].product.split(" (")[0]}${lines.length > 1 ? ` + ${lines.length - 1} more` : ""}` : "Bill",
+        title: billClass==="Unclassified"?"Sales Bill":billClass==="Mixed"?"Mixed Category Bill":`${billClass} Bill`, billClass,
         sub: `Bill ${text(r.no)} · ${text(r.payMode) || "Credit"}`,
-        category: "Bill", item: lines.map((l) => l.product).join(", ") || "—",
+        category: billClass==="Unclassified"?"Bill":billClass, item: lines.map((l) => l.product).join(", ") || "—",
         qty: lines.length ? `${lines.reduce((s, l) => s + num(l.qty), 0)}` : "—",
         rate: lines.length === 1 ? num(lines[0].rate) * (1 + num(lines[0].gst) / 100) : 0,
         credit: 0, debit: isCancelled ? 0 : total, status,
@@ -154,7 +156,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     list.sort(ledgerChronologicalCompare);
     const net = list.reduce((s, e) => s + e.debit - e.credit, 0);
     return { entries: list, opening: roundMoney(balance - net) };
-  }, [invoices, receipts, reversedReceipts, returns, lent, settlements, allocById, receiptSplit, balance]);
+  }, [invoices, receipts, reversedReceipts, returns, lent, settlements, allocById, receiptSplit, balance, products]);
 
   const seasons = useMemo(() => [...new Set([presentSeason(), ...entries.map((e) => e.season)])].sort().reverse(), [entries]);
   const [season, setSeason] = useState(presentSeason());
@@ -210,8 +212,9 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const pageDebit = sum(pageRows as unknown as Row[], (r) => num((r as unknown as Entry).debit));
   const billPageRows=pageRows.flatMap(e=>e.kind==="bill"&&e.row&&!e.cancelled?[ledgerBill(e.row)]:[]);
   const billPageTotals=billPageRows.reduce((a,r)=>({billed:a.billed+r.billed,paid:a.paid+r.settled,due:a.due+r.due}),{billed:0,paid:0,due:0});
-  const gridMinWidth=44+cols.reduce((total,key)=>total+insideColumnWidth(key,widths[key]??COLUMNS.find(c=>c.key===key)!.width),0)+70;
-  const topProducts=useMemo(()=>insideTopProducts(invoices),[invoices]);
+  const gridMinWidth=32+cols.reduce((total,key)=>total+ledgerGridColumn(key,widths[key]),0)+58;
+  const categoryPurchases=useMemo(()=>insideCategoryPurchases(invoices,products),[invoices,products]);
+  const categoryTotal=categoryPurchases.reduce((a,c)=>a+c.value,0);
 
 
   const totalDebit = entries.reduce((v,e)=>v+e.debit,0)+Math.max(0,opening);
@@ -281,17 +284,17 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const cell = (e: (typeof pageRows)[number], key: ColKey) => {
     switch (key) {
       case "date": {const d=insideLedgerDate(e.date,e.row);return <span className="ag-il-date" title={text(e.date)}><b>{d.date}</b><small>{d.subtitle}</small></span>;}
-      case "entry": {const Icon=e.kind==="bill"?ReceiptText:e.kind==="payment"?HandCoins:e.kind==="return"?Undo2:e.kind==="cash"?Banknote:e.kind==="interest"?Clock3:e.kind==="discount"?BadgeIndianRupee:FileText;return <span className="ag-il-entry"><i className={`ag-il-dot ag-il-dot-${e.kind}`}><Icon size={20}/></i><span><b title={e.title}>{e.title}</b><small title={e.sub}>{e.sub}</small></span></span>;}
-      case "category": return <span className={`ag-il-cat ag-il-cat-${e.kind}`}>{e.category}</span>;
+      case "entry": {const Icon=e.kind==="bill"?(e.billClass==="Fertilizer"?Sprout:e.billClass==="Pesticide"?ShieldCheck:e.billClass==="Seed"?Wheat:e.billClass==="Mixed"?Layers:ReceiptText):e.kind==="payment"?HandCoins:e.kind==="return"?Undo2:e.kind==="cash"?Banknote:e.kind==="interest"?Clock3:e.kind==="discount"?BadgeIndianRupee:FileText;return <span className="ag-il-entry"><i className={`ag-il-dot ag-il-dot-${e.kind}${e.billClass?` ag-il-bill-${e.billClass.toLowerCase()}`:""}`}><Icon size={20}/></i><span><b title={e.title}>{e.title}</b><small title={e.sub}>{e.sub}</small></span></span>;}
+      case "category": return <span className={`ag-il-cat ag-il-cat-${e.kind}${e.billClass?` ag-il-category-${e.billClass.toLowerCase()}`:""}`}>{e.category}</span>;
       case "item": return e.kind === "bill" && e.row ? (
         <button type="button" className="ag-il-itempill" aria-expanded={expanded===e.id} onClick={(ev) => { ev.stopPropagation(); setExpanded(expanded === e.id ? "" : e.id); }}>
-          {linesOf(e.row).length?linesOf(e.row).length+" items":"Items unavailable"} {expanded === e.id ? "▾" : "▸"}</button>) : <span className="ag-il-item">{e.item}</span>;
+          {linesOf(e.row).length?`${linesOf(e.row).length} ${linesOf(e.row).length===1?"item":"items"}`:"No items"} <ChevronDown size={12} className={expanded===e.id?"ag-il-chevron-open":""}/></button>) : <span className="ag-il-item">{e.item}</span>;
       case "qty": return e.qty;
       case "rate": return e.rate?<span className="ag-il-cell-money"><FitAmount as="span" value={e.rate}/></span>:"—";
       case "credit": return e.credit?<span className="ag-il-cell-money"><FitAmount as="span" value={e.credit}/></span>:"—";
       case "debit": return e.debit?<span className="ag-il-cell-money"><FitAmount as="span" value={e.debit}/></span>:"—";
       case "balance": return <span className="ag-il-cell-money"><FitAmount as="span" value={e.balance}/></span>;
-      case "status": return <span className={`ag-il-status ag-il-status-${e.statusTone}`}>● {e.status}{e.overdueDays ? ` ${e.overdueDays}d` : ""}</span>;
+      case "status": return <span className={`ag-il-status ag-il-status-${e.statusTone} ag-il-status-value-${e.status.toLowerCase()}`}><i aria-hidden="true"/><span>{e.status}{e.overdueDays ? <small>{e.overdueDays}d</small> : ""}</span></span>;
       case "season": return seasonLabel(e.date);
     }
   };
@@ -302,24 +305,26 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       const itemValues=lines.map(line=>insideLineValue(e.row!,line));
       const itemTotal=itemValues.every(v=>v!==null)?itemValues.reduce<number>((total,v)=>total+(v??0),0):null;
       return (
-        <div className="ag-il-expand">
-          <div className="ag-il-expanded-header"><ReceiptText size={15}/><b>Invoice items</b><span>{text(e.row.no)||"Invoice number unavailable"}</span></div>
-          {lines.length?<table className="ag-il-items">
-            <thead><tr><th>#</th><th>Item</th><th>Batch / Expiry</th><th className="ag-r">Qty</th><th className="ag-r">Rate</th><th className="ag-r">GST</th><th className="ag-r">Amount</th></tr></thead>
-            <tbody>{lines.map((l,i)=>(
-              <tr key={i}><td>{i+1}</td><td><b>{text(l.product)||"Item unavailable"}</b></td><td><span className="ag-il-date"><b>{text(l.batch)||"—"}</b><small>{l.expiry?date(l.expiry):"Expiry not recorded"}</small></span></td>
+        <div className="ag-il-expand ag-il-invoice-detail">
+          <div className="ag-il-expanded-header"><span className="ag-il-exp-icon"><ReceiptText size={17}/></span><b>{e.title} — item details</b><span>{text(e.row.no)||"Number not recorded"} · {lines.length} {lines.length===1?"item":"items"}</span><button type="button" aria-label="Collapse invoice items" className="ag-il-exp-close" onClick={event=>{event.stopPropagation();setExpanded("");}}><X size={15}/></button></div>
+          {lines.length?<div className="ag-il-itemdetails-scroll"><table className="ag-il-items">
+            <colgroup><col style={{width:"4%"}}/><col style={{width:"29%"}}/><col style={{width:"23%"}}/><col style={{width:"11%"}}/><col style={{width:"11%"}}/><col style={{width:"7%"}}/><col style={{width:"15%"}}/></colgroup>
+            <thead><tr><th>#</th><th>Product / category</th><th>Batch / Expiry</th><th className="ag-r">Qty</th><th className="ag-r">Rate</th><th className="ag-r">GST</th><th className="ag-r">Amount</th></tr></thead>
+            <tbody>{lines.map((l,i)=>{const type=ledgerLineClass(l,products,e.row);return (
+              <tr key={i}><td><span className="ag-il-item-index">{i+1}</span></td><td><div className="ag-il-detail-product"><b>{text(l.product)||"Item unavailable"}</b><small className={`ag-il-category-${type.toLowerCase()}`}>{type==="Unclassified"?"Category not recorded":type}</small></div></td><td><span className="ag-il-date"><b>{text(l.batch)||"—"}</b><small>{l.expiry?date(l.expiry):"Expiry not recorded"}</small></span></td>
                 <td className="ag-r">{l.qty!==undefined?num(l.qty):"—"}{l.unit?` ${l.unit}`:""}</td>
-                <td className="ag-r">{l.rate!==undefined?money(num(l.rate)*(1+num(l.gst)/100)):"—"}</td>
-                <td className="ag-r">{l.gst!==undefined?`${num(l.gst)}%`:"—"}</td>
-                <td className="ag-r"><b>{itemValues[i]===null?"Not recorded":money(itemValues[i])}</b></td></tr>))}
+                <td className="ag-r">{l.rate!==undefined?money(e.row?.sourceImport===true?num(l.rate):num(l.rate)*(1+num(l.gst)/100)):"—"}</td>
+                <td className="ag-r"><span className="ag-il-gst-badge">{l.gst!==undefined?`${num(l.gst)}%`:"—"}</span></td>
+                <td className="ag-r ag-il-item-amount"><b>{itemValues[i]===null?"Not recorded":money(itemValues[i])}</b></td></tr>);})}
             </tbody>
-          </table>:<p className="ag-il-expand-head">Item-level details are unavailable for this invoice.</p>}
-          <p className="ag-il-expand-foot">
-            {lines.length?`Items total ${itemTotal===null?"Not recorded":money(itemTotal)} · `:""}
-            {num(e.row.discount)>0?`Discount −${money(e.row.discount)} · `:""} Bill total <b>{money(totalsOf(e.row).total)}</b>
-            {a?<> · Paid / settled {money(a.allocated)} · Balance due <b>{money(a.pending)}</b>{a.dueDate?` · Due date ${date(a.dueDate)}`:a.pending>0?" · Credit terms unknown":""}</>:null}
-            {e.cancelled?" · Cancelled — zero effect on due":""}
-          </p>
+          </table></div>:<p className="ag-il-expand-head">Item-level details are unavailable for this invoice.</p>}
+          <div className="ag-il-expand-totals">
+            {lines.length>0&&<span><small>Items total</small><b>{itemTotal===null?"Not recorded":money(itemTotal)}</b></span>}
+            {num(e.row.discount)>0&&<span><small>Discount</small><b>−{money(e.row.discount)}</b></span>}
+            <span className="ag-il-exp-total"><small>Bill total</small><b>{money(totalsOf(e.row).total)}</b></span>
+            {a&&<><span className="ag-il-exp-settled"><small>Paid / settled</small><b>{money(a.allocated)}</b></span><span className="ag-il-exp-due"><small>Balance due</small><b>{money(a.pending)}</b></span><span><small>Due date</small><b>{a.dueDate?date(a.dueDate):"Not recorded"}</b></span></>}
+            {e.cancelled&&<span className="ag-il-exp-due"><small>Cancelled</small><b>Zero effect on due</b></span>}
+          </div>
         </div>);
     }
     if (e.kind === "payment" && e.row) {
@@ -465,22 +470,22 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
               <h3><span><MapPin size={16}/> Farmer details</span><button className="ag-il-act" onClick={onEdit}><Pencil size={13}/> Edit</button></h3>
               <dl className="ag-il-farmer-fields">{[["Name",customer.name],["Mobile",customer.phone],["Village",customer.village],["Mandal",customer.mandal],["District",customer.district],["State",customer.state],["Crops",customer.crops],["Land",customer.landAcres??customer.acres??customer.land],["GSTIN",customer.gstin],["Credit days",creditTermsKnown?customer.creditDays:"Not recorded"],["Credit limit",text(customer.creditLimit).trim()!==""?money(limit):"Not recorded"],["Aadhaar",customer.aadhaarNo||customer.aadhaar?maskAadhaar(customer.aadhaarNo??customer.aadhaar):"Not added"]].map(([l,v])=><div key={String(l)}><dt>{String(l)}</dt><dd>{text(v)||"Not added"}</dd></div>)}</dl>
             </article>
-            <article><h3><span><Package size={16}/> Top products</span><small>Billed item value</small></h3>
-              {topProducts.length?<div className="ag-il-top-products">{topProducts.map(({product,value},i)=><div key={product}><span className="ag-il-product-rank">{i+1}</span><span className="ag-il-product-content"><span><b title={product}>{product}</b><strong>{money(value)}</strong></span><span className="ag-il-product-track"><i style={{width:`${value/topProducts[0].value*100}%`}}/></span></span></div>)}</div>:<p className="ag-il-details-note">No recorded item values are available.</p>}
-              <p className="ag-il-details-note">Non-cancelled recorded invoice items before bill-level adjustments; unrecorded item values excluded.</p>
+            <article><h3><span><Package size={16}/> Purchases by Category</span><small>Billed item value</small></h3>
+              {categoryTotal>0?<div className="ag-il-top-products ag-il-category-summary">{categoryPurchases.map(({category,value})=>{const Icon=category==="Fertilizer"?Sprout:category==="Pesticide"?ShieldCheck:category==="Seed"?Wheat:ReceiptText;return <div key={category} className={`ag-il-product-category ag-il-category-${category.toLowerCase()}`}><span className="ag-il-product-rank"><Icon size={17}/></span><span className="ag-il-product-content"><span><b>{category==="Unclassified"?"Category not recorded":category}</b><strong>{money(value)}</strong></span><span className="ag-il-product-track"><i style={{width:`${value/categoryTotal*100}%`}}/></span></span></div>})}</div>:<p className="ag-il-details-note">No recorded item values are available.</p>}
+              <p className="ag-il-details-note">Grouped from recorded item values and explicit categories/series; cancelled bills and unrecorded amounts excluded.</p>
             </article>
           </div>
         </div>:<>
           <div className="ag-il-gridscroll" aria-label={tab==="bills"?"Farmer bills table":"Farmer ledger table"} tabIndex={0}>
             {tab==="all"?<table className="ag-il-grid" style={{minWidth:gridMinWidth,tableLayout:"fixed"}}>
-              <colgroup><col style={{width:44}}/>{cols.map(key=><col key={key} style={{width:insideColumnWidth(key,widths[key]??COLUMNS.find(c=>c.key===key)!.width)}}/>)}<col style={{width:70}}/></colgroup>
+              <colgroup><col style={{width:32}}/>{cols.map(key=><col key={key} style={{width:ledgerGridColumn(key,widths[key])}}/>)}<col style={{width:58}}/></colgroup>
               <thead><tr>
                 <th className="ag-il-check"><input type="checkbox" aria-label="Select all" checked={pageRows.length>0&&pageRows.every(e=>checked.includes(e.id))} onChange={ev=>setChecked(ev.target.checked?[...new Set([...checked,...pageRows.map(e=>e.id)])]:checked.filter(id=>!pageRows.some(e=>e.id===id)))}/></th>
                 {cols.map(key=>{const col=COLUMNS.find(c=>c.key===key)!;return <th key={key} data-col={key} className={col.right?"ag-r":""}
                   draggable onDragStart={ev=>ev.dataTransfer.setData("text/plain",key)} onDragOver={ev=>ev.preventDefault()}
                   onDrop={ev=>{ev.preventDefault();const from=ev.dataTransfer.getData("text/plain") as ColKey;if(!cols.includes(from)||from===key)return;const next=cols.filter(k=>k!==from);next.splice(next.indexOf(key),0,from);saveCols(next);}}>
                     <button type="button" className="ag-il-th" onClick={()=>changeSort(key)}>{col.label} {sortLabel(key)}</button>
-                    <span className="ag-il-resize" aria-hidden="true" onPointerDown={ev=>{ev.preventDefault();ev.stopPropagation();const startX=ev.clientX,startW=insideColumnWidth(key,widths[key]??col.width);const width=ev.currentTarget.parentElement?.getBoundingClientRect().width??startW;const ratio=width/startW||1;const move=(mv:PointerEvent)=>setWidths(w=>({...w,[key]:insideColumnWidth(key,startW+(mv.clientX-startX)/ratio)}));const up=()=>{window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",up);window.removeEventListener("pointercancel",up);};window.addEventListener("pointermove",move);window.addEventListener("pointerup",up);window.addEventListener("pointercancel",up);}}/>
+                    <span className="ag-il-resize" aria-hidden="true" onPointerDown={ev=>{ev.preventDefault();ev.stopPropagation();const startX=ev.clientX,startW=ledgerGridColumn(key,widths[key]);const width=ev.currentTarget.parentElement?.getBoundingClientRect().width??startW;const ratio=width/startW||1;const move=(mv:PointerEvent)=>setWidths(w=>({...w,[key]:insideColumnWidth(key,startW+(mv.clientX-startX)/ratio)}));const up=()=>{window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",up);window.removeEventListener("pointercancel",up);};window.addEventListener("pointermove",move);window.addEventListener("pointerup",up);window.addEventListener("pointercancel",up);}}/>
                   </th>;})}
                 <th className="ag-il-actions-cell">Actions</th>
               </tr></thead>
@@ -492,7 +497,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
                     {cols.map(key=><td key={key} data-col={key} className={COLUMNS.find(c=>c.key===key)?.right?`ag-r ag-num ag-il-number-${key}`:""}>{cell(e,key)}</td>)}
                     <td className="ag-il-actions-cell" onClick={ev=>ev.stopPropagation()}><RowMenu actions={entryActions(e)} label={`Actions for ${e.sub||e.title}`}/></td>
                   </tr>
-                  {expanded===e.id&&<tr className="ag-il-expandrow"><td/><td colSpan={cols.length+1}>{expandRow(e)??<p className="ag-il-expand-foot">{e.sub} · {e.status}</p>}</td></tr>}
+                  {expanded===e.id&&<tr className="ag-il-expandrow"><td colSpan={cols.length+2}>{expandRow(e)??<p className="ag-il-expand-foot">{e.sub} · {e.status}</p>}</td></tr>}
                 </Fragment>)}
                 {pageRows.length===0&&logicFilter!=="opening"&&<tr><td colSpan={cols.length+2}><Empty title="No matching entries">Choose another entry type, season or search.</Empty></td></tr>}
               </tbody>
@@ -511,7 +516,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
                     </div>
                   </td>
                 </tr>
-                {expanded===e.id&&<tr className="ag-il-expandrow"><td/><td colSpan={8}>{expandRow(e)}</td></tr>}
+                {expanded===e.id&&<tr className="ag-il-expandrow"><td colSpan={9}>{expandRow(e)}</td></tr>}
               </Fragment>)}{pageRows.length===0&&<tr><td colSpan={9}><Empty title="No matching bills">Choose another season or search.</Empty></td></tr>}</tbody>
             </table>}
           </div>

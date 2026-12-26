@@ -536,3 +536,85 @@
 .ag-il.ag-il-muse .ag-il-logicstrip button:hover{border-color:var(--logic-icon)}
 .ag-il.ag-il-muse .ag-il-actions [data-ledger-action="whatsapp"]{--action-icon:#28ad62;--action-icon-end:#117a47}
 @container inside-ledger (max-width:1000px){.ag-il.ag-il-muse .ag-il-card{min-height:88px;padding:9px!important;gap:8px}}
+
+/* Dense ledger table: all default columns fit the desktop without sacrificing
+   readable currency. User-resized columns may still scroll horizontally. */
+.ag-il.ag-il-muse .ag-il-grid>thead>tr>th{height:39px;padding:5px;background:linear-gradient(180deg,#eef3fa,#f7f9fc);border-bottom:1px solid #d3deec}
+.ag-il.ag-il-muse .ag-il-grid>tbody>tr.ag-il-data-row>td{height:51px;padding:4px 5px;font-size:12px;background:linear-gradient(115deg,#fff,#fbfdff)}
+.ag-il.ag-il-muse .ag-il-grid>tbody>tr.ag-il-data-row:nth-child(2n)>td{background:linear-gradient(110deg,#f2f7fc,#f9fbfe)}
+.ag-il.ag-il-muse .ag-il-grid>tbody>tr.ag-il-data-row:hover>td,.ag-il.ag-il-muse .ag-il-grid>tbody>tr.ag-il-row-open>td{background:linear-gradient(100deg,#e1f4ff,#f0f9f8)}
+.ag-il.ag-il-muse .ag-il-grid .ag-il-actions-cell{padding:4px 3px!important;box-shadow:-2px 0 4px #173a4005}
+.ag-il.ag-il-muse .ag-il-grid>thead .ag-il-actions-cell{background:linear-gradient(180deg,#eef3fa,#f7f9fc)!important}
+.ag-il.ag-il-muse .ag-il-grid .ag-il-check{width:32px;padding:2px!important}
+.ag-il.ag-il-muse .ag-il-th{font-size:11.5px;line-height:1.2}
+.ag-il.ag-il-muse .ag-il-entry{gap:6px}
+.ag-il.ag-il-muse .ag-il-entry b{font-size:12.5px;font-weight:850}
+.ag-il.ag-il-muse .ag-il-entry small{font-size:10.4px}
+.ag-il.ag-il-muse .ag-il-dot{width:37px;height:37px;flex-basis:37px;border-radius:50%;background:linear-gradient(145deg,#365c82,#142f47);box-shadow:0 2px 4px #172c421a}
+.ag-il.ag-il-muse .ag-il-dot svg{width:19px;height:19px}
+.ag-il.ag-il-muse .ag-il-dot-payment{background:linear-gradient(145deg,#27b6ba,#0d7285)}
+.ag-il.ag-il-muse .ag-il-dot-return{background:linear-gradient(145deg,#f18a7a,#bd4037)}
+.ag-il.ag-il-muse .ag-il-dot-cash,.ag-il.ag-il-muse .ag-il-dot-interest{background:linear-gradient(145deg,#80b2f7,#3467b1)}
+.ag-il.ag-il-muse .ag-il-dot-discount{background:linear-gradient(145deg,#a88bdf,#7855a9)}
+.ag-il.ag-il-muse .ag-il-bill-fertilizer{background:linear-gradient(145deg,#42c994,#08764b)}
+.ag-il.ag-il-muse .ag-il-bill-pesticide{background:linear-gradient(145deg,#ffb658,#ce6920)}
+.ag-il.ag-il-muse .ag-il-bill-seed{background:linear-gradient(145deg,#8ca9f3,#4b53b5)}
+.ag-il.ag-il-muse .ag-il-bill-mixed{background:linear-gradient(145deg,#af90e9,#7751b5)}
+.ag-il.ag-il-muse :is(.ag-il-cat,.ag-il-detail-product small,.ag-il-product-category){--cat-bg:#e7edf6;--cat-tint:#c7d7ef;--cat-ink:#345d86;--cat-solid:#4377a8}
+.ag-il.ag-il-muse :is(.ag-il-category-fertilizer){--cat-bg:#def9e9;--cat-tint:#c4eed7;--cat-ink:#167046;--cat-solid:#21a06b}
+.ag-il.ag-il-muse :is(.ag-il-category-pesticide){--cat-bg:#fff0d9;--cat-tint:#f6d3a1;--cat-ink:#a45b16;--cat-solid:#d98a35}
+.ag-il.ag-il-muse :is(.ag-il-category-seed){--cat-bg:#e8edff;--cat-tint:#cfd9fb;--cat-ink:#454eac;--cat-solid:#706ed4}
+.ag-il.ag-il-muse :is(.ag-il-category-mixed){--cat-bg:#f2eaff;--cat-tint:#dfcdf8;--cat-ink:#7652ac;--cat-solid:#9a76d1}
+.ag-il.ag-il-muse :is(.ag-il-category-unclassified){--cat-bg:#edf0f4;--cat-tint:#dce4ed;--cat-ink:#52677f;--cat-solid:#879ab0}
+.ag-il.ag-il-muse .ag-il-cat{display:inline-flex;font-size:10px;line-height:1.2;padding:4px 6px;border:1px solid var(--cat-tint);background:linear-gradient(125deg,var(--cat-bg),#fff);color:var(--cat-ink);font-weight:850}
+.ag-il.ag-il-muse .ag-il-cat-payment{background:linear-gradient(125deg,#d6f9ef,#eefdf8);color:#0c7a72;border-color:#a9e1d5}
+.ag-il.ag-il-muse .ag-il-itempill{display:inline-flex;align-items:center;gap:3px;font-size:11px;border:1px solid #edc48f;border-radius:999px;background:linear-gradient(135deg,#fff3dc,#ffe2ad);color:#985312;padding:4px 6px}
+.ag-il.ag-il-muse .ag-il-chevron-open{transform:rotate(180deg)}
+.ag-il.ag-il-muse .ag-il-status{gap:5px;font-size:10.5px;line-height:1.15;border-radius:999px;white-space:normal;overflow:visible;font-weight:850;padding:4px 7px;display:inline-flex;align-items:center;border:1px solid #a8b8cc;background:linear-gradient(135deg,#e9eff6,#f4f7fb);color:#42566f}
+.ag-il.ag-il-muse .ag-il-status i{height:7px;width:7px;flex:none;border-radius:50%;background:currentColor}
+.ag-il.ag-il-muse .ag-il-status>span{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.ag-il.ag-il-muse .ag-il-status small{font-size:9px;line-height:1}
+.ag-il.ag-il-muse .ag-il-status-paid{background:linear-gradient(135deg,#13965e,#0c7848);border-color:#0b7846;color:#fff;box-shadow:0 2px 5px #148a4630}
+.ag-il.ag-il-muse .ag-il-status-warn{background:linear-gradient(135deg,#ffeab8,#ffdc8b);border-color:#e9b552;color:#8c4c08}
+.ag-il.ag-il-muse .ag-il-status-bad{background:linear-gradient(135deg,#ec6663,#be3239);border-color:#bf363b;color:#fff;box-shadow:0 2px 5px #c8403825}
+.ag-il.ag-il-muse .ag-il-status-value-pending{background:linear-gradient(135deg,#fce5cc,#fff3df);border-color:#e7b77e;color:#a35b17}
+.ag-il.ag-il-muse .ag-il-status-value-reversed{background:linear-gradient(135deg,#dce4ef,#f2f5f8);border-color:#bdcbe0;color:#516278}
+.ag-il.ag-il-muse .ag-il-grid>tbody>tr.ag-il-data-row .ag-num{font-size:12px}
+.ag-il.ag-il-muse .ag-il-cell-money .ag-fit-amount{font-size:min(13px,calc(109cqi / var(--ag-amount-units,10)))!important}
+.ag-il.ag-il-muse .ag-il-date>b{font-size:12px!important}
+.ag-il.ag-il-muse .ag-il-date>small{font-size:10.5px}
+
+/* Expanded invoice is full-width: colored header, compact item table,
+   full batch/expiry and currency, and distinct financial summary tiles. */
+.ag-il.ag-il-muse .ag-il-expandrow>td{padding:4px!important;background:linear-gradient(120deg,#e7f3fd,#effaf4);border-bottom:1px solid #cddfeb}
+.ag-il.ag-il-muse .ag-il-invoice-detail{width:100%;box-sizing:border-box;border:1px solid #bdd9e9;border-radius:10px;overflow:hidden;padding:0;background:white}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-expanded-header{background:linear-gradient(100deg,#e0f3ff,#e5f7ec);padding:6px 8px;gap:7px;border-bottom:1px solid #c9e1eb;min-height:36px;font-size:12px}
+.ag-il.ag-il-muse .ag-il-expanded-header>span.ag-il-exp-icon{background:linear-gradient(140deg,#499de0,#17658d);width:25px;height:25px;flex:none;border-radius:7px;display:grid;place-items:center;color:white;margin:0}
+.ag-il.ag-il-muse .ag-il-expanded-header>span:not(.ag-il-exp-icon){margin-left:auto;font-size:10.5px;color:#3f657e;font-weight:750}
+.ag-il.ag-il-muse .ag-il-exp-close{display:grid;place-items:center;color:#315b74;background:#ffffffc4;border:1px solid #c9dde8;border-radius:6px;width:24px;height:24px;flex:0 0 24px}
+.ag-il.ag-il-muse .ag-il-itemdetails-scroll{width:100%;overflow-x:auto;overscroll-behavior-y:auto;scrollbar-gutter:auto}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items{width:100%;min-width:670px;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:11.5px}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items th{background:linear-gradient(180deg,#f1f6fb,#e9f1f7);font-size:10.5px;font-weight:850;color:#3e5974;padding:6px 7px}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items td{font-size:11.5px;line-height:1.2;padding:5px 7px;background:#fff;color:#223e54;border-bottom:1px solid #e1e9f2;overflow-wrap:anywhere}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items tr:nth-child(2n) td{background:#f7fafc}
+.ag-il.ag-il-muse .ag-il-item-index{font-size:10px;width:22px;height:22px;border:1px solid #d9e5f1;border-radius:6px;background:#edf4fb;display:grid;place-items:center;color:#3b6488;font-weight:800}
+.ag-il.ag-il-muse .ag-il-detail-product{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
+.ag-il.ag-il-muse .ag-il-detail-product small{background:linear-gradient(135deg,var(--cat-bg),#fff);color:var(--cat-ink);font-weight:800;font-size:9px;padding:2px 5px;border-radius:5px;border:1px solid var(--cat-tint);line-height:1.1}
+.ag-il.ag-il-muse .ag-il-gst-badge{padding:3px 6px;border-radius:6px;background:#ebf3ff;border:1px solid #d4e3f8;color:#3866a0;font-size:10.5px;font-weight:750;display:inline-block}
+.ag-il.ag-il-muse .ag-il-item-amount{font-variant-numeric:tabular-nums}
+.ag-il.ag-il-muse .ag-il-item-amount>b{color:#184b72;font-size:12px;font-weight:850}
+.ag-il.ag-il-muse .ag-il-expand-totals{display:flex;align-items:stretch;gap:5px;flex-wrap:wrap;padding:6px 7px;background:linear-gradient(100deg,#edf5fc,#f6fbf7);border-top:1px solid #d5e5ee}
+.ag-il.ag-il-muse .ag-il-expand-totals>span{display:grid;align-content:center;gap:3px;min-width:92px;flex:1 1 auto;padding:5px 7px;border:1px solid #d9e4ef;border-radius:7px;background:#ffffffad}
+.ag-il.ag-il-muse .ag-il-expand-totals small{font-size:10px;color:#60748a;font-weight:700}
+.ag-il.ag-il-muse .ag-il-expand-totals b{font-size:12px;color:#1d405e;font-weight:850}
+.ag-il.ag-il-muse .ag-il-expand-totals .ag-il-exp-total{border-color:#b8d4fa;background:linear-gradient(135deg,#ddeaff,#f1f7ff)}
+.ag-il.ag-il-muse .ag-il-expand-totals .ag-il-exp-settled{border-color:#a5e0b8;background:linear-gradient(135deg,#ddf9e7,#f0fcf3)}
+.ag-il.ag-il-muse .ag-il-expand-totals .ag-il-exp-settled b{color:#137544}
+.ag-il.ag-il-muse .ag-il-expand-totals .ag-il-exp-due{border-color:#f1c5a3;background:linear-gradient(135deg,#ffe6d6,#fff5ed)}
+.ag-il.ag-il-muse .ag-il-expand-totals .ag-il-exp-due b{color:#a84f14}
+.ag-il.ag-il-muse .ag-il-category-summary{gap:6px}
+.ag-il.ag-il-muse .ag-il-category-summary .ag-il-product-category{border:1px solid var(--cat-tint);background:linear-gradient(100deg,var(--cat-bg),#fff);padding:7px;border-radius:8px}
+.ag-il.ag-il-muse .ag-il-category-summary .ag-il-product-rank{background:var(--cat-solid);color:#fff;flex:0 0 29px;width:29px;height:29px;border-radius:8px}
+.ag-il.ag-il-muse .ag-il-category-summary .ag-il-product-content b,.ag-il.ag-il-muse .ag-il-category-summary .ag-il-product-content strong{color:var(--cat-ink)}
+.ag-il.ag-il-muse .ag-il-category-summary .ag-il-product-track{background:#ffffffb8;border:1px solid var(--cat-tint)}
+.ag-il.ag-il-muse .ag-il-category-summary .ag-il-product-track i{background:linear-gradient(90deg,var(--cat-solid),var(--cat-tint))}
