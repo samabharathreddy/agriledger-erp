@@ -370,3 +370,61 @@
  .ag-il.ag-il-muse .ag-il-cards{grid-template-columns:1fr}
  .ag-il.ag-il-muse .ag-il-tabs button{padding:0 8px;gap:4px;font-size:12px}
 }
+
+/* Ledger summary KPIs — the reference card's tinted gradients, dot pattern and
+   embossed color icon treatment, while retaining the compact three-card layout. */
+.ag-il.ag-il-muse .ag-il-money{
+ --il-kpi-from:#e1f9ef;--il-kpi-to:#f5fdf8;--il-kpi-border:#5acfa3;
+ --il-kpi-icon:#088964;--il-kpi-icon-light:#24ba96;--il-kpi-copy:#087052;
+ box-sizing:border-box;position:relative;border:1px solid var(--il-kpi-border);
+ border-radius:15px;padding:9px 10px!important;min-height:98px;
+ background-image:radial-gradient(circle,rgba(255,255,255,.76) 1.4px,transparent 1.8px),linear-gradient(125deg,var(--il-kpi-from),var(--il-kpi-to));
+ background-size:15px 15px,100% 100%;background-position:7px 8px,0 0;
+ background-color:var(--il-kpi-from);box-shadow:0 2px 7px #173a4009,inset 0 1px 0 #ffffffb0;
+ color:#162f40;gap:5px;
+}
+.ag-il.ag-il-muse .ag-il-money-credit{
+ --il-kpi-from:#caf6e1;--il-kpi-to:#ecfdf5;--il-kpi-border:#54d4a0;
+ --il-kpi-icon:#00855f;--il-kpi-icon-light:#19b78c;--il-kpi-copy:#087450;
+}
+.ag-il.ag-il-muse .ag-il-money-debit{
+ --il-kpi-from:#ffebca;--il-kpi-to:#fff8eb;--il-kpi-border:#f0b75b;
+ --il-kpi-icon:#c36a12;--il-kpi-icon-light:#f2a23b;--il-kpi-copy:#98500d;
+}
+.ag-il.ag-il-muse .ag-il-money-balance{
+ --il-kpi-from:#dce6ff;--il-kpi-to:#f2efff;--il-kpi-border:#91a8ed;
+ --il-kpi-icon:#4c58af;--il-kpi-icon-light:#8073d7;--il-kpi-copy:#485b9b;
+}
+.ag-il.ag-il-muse .ag-il-money small{
+ display:flex;align-items:center;gap:6px;color:#294455;font-size:clamp(11px,7.5cqi,13px);
+ font-weight:850;white-space:nowrap;line-height:1.2;letter-spacing:.01em;
+}
+.ag-il.ag-il-muse .ag-il-money small svg{
+ width:28px;height:28px;flex:0 0 28px;padding:5px;box-sizing:border-box;
+ background:linear-gradient(145deg,var(--il-kpi-icon-light),var(--il-kpi-icon));
+ color:white;border-radius:9px;stroke-width:2.4;box-shadow:0 3px 6px color-mix(in srgb,var(--il-kpi-icon) 22%,transparent);
+}
+.ag-il.ag-il-muse .ag-il-money>.ag-fit-amount,
+.ag-il.ag-il-muse .ag-il-money .ag-il-balance-label>.ag-fit-amount{
+ color:#122d40!important;font-size:min(24px,calc(105cqi / var(--ag-amount-units,10)))!important;
+ font-weight:900!important;line-height:1.17!important;letter-spacing:-.028em;
+}
+.ag-il.ag-il-muse .ag-il-money .ag-il-balance-label>.ag-fit-amount{
+ font-size:min(24px,calc(79cqi / var(--ag-amount-units,10)))!important;
+}
+.ag-il.ag-il-muse .ag-il-money .ag-il-balance-label>em{
+ font-size:10px!important;font-weight:850;color:#485b9b!important;background:#ffffffb8!important;border:1px solid #a2b0ea;
+ border-radius:999px;padding:2px 5px!important;
+}
+.ag-il.ag-il-muse .ag-il-money>span:not(.ag-fit-amount){
+ display:flex;align-items:center;gap:4px;min-height:23px;box-sizing:border-box;
+ border:1px solid color-mix(in srgb,var(--il-kpi-border) 75%,white);border-radius:999px;
+ padding:3px 7px;background:#ffffff8a;color:var(--il-kpi-copy);font-size:10.5px;font-weight:750;line-height:1.25;
+}
+.ag-il.ag-il-muse .ag-il-money>span:not(.ag-fit-amount)::before{
+ content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--il-kpi-copy);
+}
+@container inside-ledger (max-width: 1000px){
+ .ag-il.ag-il-muse .ag-il-money{padding:8px!important}
+ .ag-il.ag-il-muse .ag-il-money small svg{width:25px;height:25px;flex-basis:25px}
+}
