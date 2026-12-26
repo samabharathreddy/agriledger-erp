@@ -13,7 +13,7 @@ import { buildDoc, statementDoc, statementEntries } from "./print";
 import { RecordsScreen } from "./record-screen";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
-import { Empty, Modal, Pill, RowMenu } from "./ui";
+import { Empty, FitAmount, Modal, Pill, RowMenu } from "./ui";
 import { actionsFor } from "./actions";
 import officialUpiLogo from "./upi-official.svg";
 import "./muse-counter.css";
@@ -504,33 +504,33 @@ export function SalesInvoices(props: PageProps) {
     <section className="ag-sales-kpis ag-sales-kpis-ref" aria-label="Sales summary">
       <article className="ag-ref-kpi ag-ref-kpi-first">
         <span className="ag-ref-kpi-icon ag-ref-icon-green"><ReceiptText size={20} /></span>
-        <span className="ag-ref-kpi-text"><small>TOTAL SALES INVOICE AMOUNT</small><b>{money(total)}</b><em>{rows.length} invoice{rows.length===1?"":"s"} · {dateScopeLabel}</em></span>
+        <span className="ag-ref-kpi-text"><small>TOTAL SALES INVOICE AMOUNT</small><FitAmount value={total}/><em>{rows.length} invoice{rows.length===1?"":"s"} · {dateScopeLabel}</em></span>
         <span className="ag-ref-kpi-foot"><b>{collectedPct}% collected</b><em>cancelled excluded</em></span>
       </article>
       <article className="ag-ref-kpi ag-ref-kpi-received">
         <span className="ag-ref-kpi-icon ag-ref-icon-blue">₹</span>
-        <span className="ag-ref-kpi-text"><small>TOTAL RECEIVED</small><b>{money(received)}</b><em>{rows.length} invoice{rows.length===1?"":"s"} · {dateScopeLabel}</em></span>
+        <span className="ag-ref-kpi-text"><small>TOTAL RECEIVED</small><FitAmount value={received}/><em>{rows.length} invoice{rows.length===1?"":"s"} · {dateScopeLabel}</em></span>
         <span className="ag-ref-kpi-foot"><span className="ag-ref-pill-green">{change !== null ? `${change >= 0 ? "↗" : "↘"} ${Math.abs(change)}% vs before` : "— vs before"}</span><span className="ag-ref-dots">·······</span></span>
       </article>
       <article className="ag-ref-kpi">
         <span className="ag-ref-kpi-icon ag-ref-icon-orange"><Wallet size={20} /></span>
-        <span className="ag-ref-kpi-text"><small>BALANCE DUE</small><b className="ag-ref-orange">{money(balance)}</b><em>{pendingFarmers} farmer{pendingFarmers===1?"":"s"} pending</em></span>
+        <span className="ag-ref-kpi-text"><small>BALANCE DUE</small><FitAmount className="ag-ref-orange" value={balance}/><em>{pendingFarmers} farmer{pendingFarmers===1?"":"s"} pending</em></span>
         <span className="ag-ref-kpi-foot"><span className="ag-ref-pill-peach">{overdueCount ? `${overdueCount} overdue` : "Nothing overdue"}</span></span>
       </article>
       <article className="ag-ref-kpi ag-ref-kpi-split">
         <span className="ag-ref-split-head"><small>PAYMENT SPLIT</small><em>of received</em></span>
-        <span className="ag-ref-split-cols">
+        <span className="ag-ref-split-cols" data-parts={splitParts.length}>
           {splitParts.map(part => (
             <span key={part.label} className="ag-ref-split-col">
               <span className={`ag-ref-split-chip ag-split-${part.tone}`}><span className="ag-split-ic">{part.label === "Cash" ? <CashIcon size={20} /> : part.label === "UPI" ? <UpiIcon size={13} /> : part.label === "Bank" ? <BankIcon size={17} /> : null}</span>{part.label !== "UPI" ? <span className="ag-split-label">{part.label}</span> : null}<em>{received ? `${(part.value / received * 100).toFixed(1)}%` : "—"}</em></span>
-              <b>{money(part.value)}</b>
+              <FitAmount value={part.value}/>
             </span>))}
         </span>
         <span className="ag-ref-split-bar">{splitParts.map(part => <i key={part.label} className={`ag-split-${part.tone}`} style={{ width: `${received ? (part.value / received) * 100 : 0}%` }} />)}</span>
       </article>
       <article className="ag-ref-kpi">
         <span className="ag-ref-kpi-icon ag-ref-icon-red"><CreditCard size={20} /></span>
-        <span className="ag-ref-kpi-text"><small>CREDIT SALES</small><b>{money(sum(creditRows, dueOf))}</b><em>{creditRows.length} invoice{creditRows.length===1?"":"s"} · Balance due</em></span>
+        <span className="ag-ref-kpi-text"><small>CREDIT SALES</small><FitAmount value={sum(creditRows,dueOf)}/><em>{creditRows.length} invoice{creditRows.length===1?"":"s"} · Balance due</em></span>
         <span className="ag-ref-kpi-foot"><button type="button" className="ag-ref-viewall" onClick={() => {setAgeBucket(null);setStatus("Credit")}}>View all →</button></span>
       </article>
     </section>
@@ -583,7 +583,7 @@ export function SalesInvoices(props: PageProps) {
         const categories = invoiceCategories(row);
         return <div className="ag-invoice-ref-cell">
           {row.status==="Cancelled" ? <span className="ag-id ag-invoice-cancelled"><s>{text(row.no)}</s><em>⦸ Cancelled</em></span> : <button type="button" className="ag-id ag-grid-invoice-link" title="View / edit invoice" onClick={e=>{e.stopPropagation();openInvoiceRow(row);}}>{text(row.no)||"—"}</button>}
-          {row.sourceImport===true&&<small>{text(row.sourceFirm)}</small>}
+          {row.sourceImport===true&&<small title={text(row.sourceFirm)}>{text(row.sourceFirm)}</small>}
           <span className="ag-invoice-categories" aria-label={categories.map(code=>categoryLabels[code]).join(", ")}>
             {categories.map(code => <span key={code} className={`ag-invoice-category ag-invoice-category-${code.toLowerCase()}`} title={categoryLabels[code]}>{code === "Unknown" ? "?" : code}</span>)}
           </span>
@@ -596,13 +596,13 @@ export function SalesInvoices(props: PageProps) {
       case "phone": return <span className="ag-masked-phone" title={maskedPhone(customer?.phone)||"—"}>{maskedPhone(customer?.phone)||"—"}</span>;
       case "date": return <span>{date(row.date)}</span>;
       case "payment": return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : /^split(?:\s|\(|$)/i.test(text(row.payMode)) ? <span title={text(row.payMode)} className="ag-pay-pill ag-pay-split"><Split size={16}/>Split</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><img className="ag-upi-official-logo" src={officialUpiLogo} alt="UPI" /></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)==="Cash"?<CashIcon size={20}/>:text(row.payMode)==="Card"?<CreditCard size={16}/>:text(row.payMode)==="Bank transfer"?<BankIcon size={18}/>:text(row.payMode)==="Credit"?<HandCoins size={16}/>:null}{text(row.payMode)==="Bank transfer"?"Bank":text(row.payMode)||"—"}</span>;
-      case "amount": return row.status==="Cancelled" ? <s className="ag-num ag-amount-cancelled">{money(totals.total)}</s> : <b className="ag-num">{money(totals.total)}</b>;
+      case "amount": return <span className="ag-grid-money-slot">{row.status==="Cancelled"?<FitAmount as="s" className="ag-num ag-amount-cancelled" value={totals.total}/>:<FitAmount className="ag-num" value={totals.total}/>}</span>;
       case "paid": return <span title={invoiceNonCashSettled(row)>0?`Received ${money(invoiceCashReceived(row))}; non-cash settled ${money(invoiceNonCashSettled(row))}`:"Actual money received"} className="ag-num">{money(invoiceCashReceived(row))}{invoiceNonCashSettled(row)>0&&<small> + {money(invoiceNonCashSettled(row))} adj.</small>}</span>;
-      case "balance": return row.status==="Cancelled" ? <span className="ag-two ag-cancelled-balance"><s>{money(totals.total - num(row.paid))}</s><small>not due</small></span> : <span className={`ag-num ${due>0?"ag-tone-bad":""}`}>{due>0?money(due):"₹0"}</span>;
+      case "balance": return row.status==="Cancelled" ? <span className="ag-two ag-cancelled-balance"><s>{money(totals.total - num(row.paid))}</s><small>not due</small></span> : <span className="ag-grid-money-slot"><FitAmount as="span" className={`ag-num ${due>0?"ag-tone-bad":""}`} value={due}/></span>;
       case "status": return row.status==="Cancelled" ? <span className="ag-status-pill ag-status-cancelled ag-cancelled-stamp">⦸ Cancelled</span> : <span className={`ag-status-pill ag-status-${text(row.status).toLowerCase()}`}>{text(row.status)}</span>;
       case "saleType": return text(row.saleType)||"—";
       case "items": return `${linesOf(row).length} items`;
-      case "gst": return <span className="ag-num">{money(totals.tax)}</span>;
+      case "gst": return <span className="ag-grid-money-slot"><FitAmount as="span" className="ag-num" value={totals.tax}/></span>;
       case "actions": return rowActions(row);
     }
   };
@@ -1341,9 +1341,9 @@ export function Customers(props: PageProps) {
             <section className="ag-fl-vd-overview" aria-label="Village dues overview">
               <header><span className="ag-fl-vd-home"><Building2 size={20} /></span><span className="ag-grow"><b>Village Dues Overview</b><small><MapPin size={12} /> {ledgerVillage === "All villages" ? "All villages" : ledgerVillage} · Updated today</small></span><span className="ag-fl-vd-live">● Live Ledger</span></header>
               <div className="ag-fl-vd-kpis">
-                <div className="ag-fl-kpi-total"><span className="ag-fl-vd-ic ag-fl-vd-ic-b">₹</span><small>NET BILLED</small><b>{money(overviewBought)}</b><em>{sum(named,(c)=>billCountMap.get(text(c.name))??0)} bills · excluding returns</em></div>
-                <div className="ag-fl-kpi-collected"><span className="ag-fl-vd-ic ag-fl-vd-ic-g"><CheckCircle2 size={16} /></span><small>BILLS SETTLED</small><b>{money(overviewCollected)}</b><em>Receipts on account: {money(overviewReceipts)}</em></div>
-                <div className="ag-fl-kpi-due"><span className="ag-fl-vd-ic ag-fl-vd-ic-o"><Clock3 size={16} /></span><small>DUE (INCL. CASH LENT)</small><b>{money(totalDue)}</b><em>{debtors.length} farmers owing · incl. cash lent {money(sum(named,(c)=>cashMap.get(text(c.name))??0))}</em></div>
+                <div className="ag-fl-kpi-total"><span className="ag-fl-vd-ic ag-fl-vd-ic-b">₹</span><small>NET BILLED</small><FitAmount value={overviewBought}/><em>{sum(named,(c)=>billCountMap.get(text(c.name))??0)} bills · excluding returns</em></div>
+                <div className="ag-fl-kpi-collected"><span className="ag-fl-vd-ic ag-fl-vd-ic-g"><CheckCircle2 size={16} /></span><small>BILLS SETTLED</small><FitAmount value={overviewCollected}/><em>Receipts on account: {money(overviewReceipts)}</em></div>
+                <div className="ag-fl-kpi-due"><span className="ag-fl-vd-ic ag-fl-vd-ic-o"><Clock3 size={16} /></span><small>DUE (INCL. CASH LENT)</small><FitAmount value={totalDue}/><em>{debtors.length} farmers owing · incl. cash lent {money(sum(named,(c)=>cashMap.get(text(c.name))??0))}</em></div>
                 <div className="ag-fl-kpi-rate"><span className="ag-fl-vd-ic ag-fl-vd-ic-v"><Target size={16} /></span><small>SETTLEMENT RATE</small><b>{overviewBought ? Math.round((overviewCollected/overviewBought)*100) : 0}%</b><em>{named.length} farmers · {villages.length} villages</em></div>
               </div>
               <section className="ag-fl-trend" aria-label="Collection trend">
@@ -1438,7 +1438,7 @@ export function Customers(props: PageProps) {
           <div className={`ag-fl-premium-grid ag-fl-premium-grid-small ${ledgerView==="list"?"ag-fl-horizontal":""}`}>{boundedFarmers.map((c) => { const boughtAmt = bought.get(text(c.name)) ?? 0; const paidAmt = paidMap.get(text(c.name)) ?? 0; const usedPct = num(c.creditLimit) > 0 ? Math.max(0,Math.min(100, Math.round((num(c.balance) / num(c.creditLimit)) * 100))) : 0; const lp = lastPaidOf(c); const billCount = billCountMap.get(text(c.name))??0; const creditLeft = Math.max(0, num(c.creditLimit) - num(c.balance)); return (
             <article key={c.id} className={`ag-fl-premium-card ag-fl-card-small ${num(c.balance)>0?"ag-fl-due":"ag-fl-clear"}`}>
               <div className="ag-fl-premium-top">{text(c.photo) ? <img className="ag-fl-cardphoto" src={text(c.photo)} alt="" /> : <span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span>}
-                <span className="ag-grow"><b>{text(c.name)}</b>
+                <span className="ag-grow"><b title={text(c.name)}>{text(c.name)}</b>
                   <span className="ag-fl-cardmeta">{villageBadge(c)}{text(c.mandal) ? <small>{text(c.mandal)}</small> : null}<small>{text(c.type)}</small></span>
                   {text(c.phone) ? c.sourceImport===true?<small className="ag-fl-cardphone"><Phone size={12}/> {text(c.phone)}</small>:<a className="ag-fl-cardphone" href={`tel:${text(c.phone).replace(/\s/g, "")}`}><Phone size={12} /> {text(c.phone)}</a> : <small className="ag-fl-cardphone-none">Phone not added</small>}
                   {text(c.crops) ? <small><Sprout size={12} /> {text(c.crops)}</small> : null}</span>{agePill(c)}</div>
@@ -1450,7 +1450,7 @@ export function Customers(props: PageProps) {
               <div className="ag-fl-premium-credit"><span>Credit {num(c.creditDays) > 0 ? `· ${num(c.creditDays)} days` : ""}</span>
                 <small>{num(c.creditLimit) > 0 ? `${usedPct}% used · ${money(creditLeft)} left of ${money(c.creditLimit)}` : "No credit limit"}</small>
                 <span className="ag-fl-meter"><i style={{ width: `${usedPct}%` }} /></span></div>
-              {(cashMap.get(text(c.name)) ?? 0) > 0 && <small className="ag-fl-cashnote">Balance incl. cash lent {money(cashMap.get(text(c.name)) ?? 0)} (not in Bought)</small>}<div className="ag-fl-premium-money"><span><small>Bought</small><b>{money(boughtAmt)}</b></span><span><small>Bill settled</small><b>{money(paidAmt)}</b></span><span><small>Balance Due</small><b className={num(c.balance) > 0 ? "ag-fl-red" : "ag-fl-green"}>{money(c.balance)}</b></span></div>
+              {(cashMap.get(text(c.name)) ?? 0) > 0 && <small className="ag-fl-cashnote">Balance incl. cash lent {money(cashMap.get(text(c.name)) ?? 0)} (not in Bought)</small>}<div className="ag-fl-premium-money"><span><small>Bought</small><FitAmount value={boughtAmt}/></span><span><small>Bill settled</small><FitAmount value={paidAmt}/></span><span><small>Balance Due</small><FitAmount className={num(c.balance)>0?"ag-fl-red":"ag-fl-green"} value={c.balance}/></span></div>
               {farmerActions(c)}
             </article>); })}{ledgerRows.length === 0 && <Empty title="No farmer found" />}</div>)}
         </>)}

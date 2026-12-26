@@ -1,11 +1,18 @@
 import { EllipsisVertical, FlaskConical, Plus, Sprout, Trash2, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, CSSProperties } from "react";
+import { amountWidthUnits } from "./amount-layout";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { date, daysUntil, dueOf, lineTaxable, lineTax, money, num, text, totalsOf } from "./format";
 import { GST_RATES } from "./modules";
 import type { Column, Field, Line, Row, Stat, Store } from "./types";
+
+/** Full unrounded value remains visible; sizing is handled by its own box. */
+export function FitAmount({value,className="",as:Tag="b"}:{value:unknown;className?:string;as?:"b"|"span"|"strong"|"s"}){
+ const label=money(value);
+ return <Tag className={`ag-fit-amount ${className}`} title={label} data-wide={label.length>=12?"true":undefined} style={{"--ag-amount-units":amountWidthUnits(label)} as CSSProperties}>{label}</Tag>;
+}
 
 /* ------------------------------------------------------------------ */
 /* Status pill                                                         */
