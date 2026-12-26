@@ -1028,7 +1028,7 @@ export function Customers(props: PageProps) {
   const [trendSeason, setTrendSeason] = useState(() => seasonOfDate(todayIso()));
   const [trendFrom, setTrendFrom] = useState("");
   const [trendTo, setTrendTo] = useState("");
-  const [trendView, setTrendView] = useState<"line"|"bars"|"lollipop"|"donut">("line");
+  const [trendView, setTrendView] = useState<"line"|"bars"|"area"|"donut">("line");
   const firmId=api.firmId||"main";
   const setFirmId=(id:string)=>api.selectFirm?.(id);
   const [firmMenu, setFirmMenu] = useState(false);
@@ -1370,7 +1370,7 @@ export function Customers(props: PageProps) {
                 <div className="ag-fl-kpi-rate"><div className="ag-fl-vd-kpi-head"><span className="ag-fl-vd-ic ag-fl-vd-ic-v"><Target size={16} /></span><small>SETTLEMENT RATE</small></div><b>{settlementRate}%</b><em>{clearCount} clear of {named.length} farmers</em><span className="ag-fl-vd-rate-ring" aria-hidden="true" style={{"--fl-rate":Math.max(0,Math.min(100,settlementRate))+"%"} as CSSProperties}><span>{settlementRate}%</span></span></div>
               </div>
               <section className="ag-fl-trend" aria-label="Collection trend">
-                <header><b>Bill Settlement by Invoice Date</b><span className="ag-fl-trend-views">{(["line","bars","lollipop","donut"] as const).map((v) => <button key={v} type="button" className={trendView===v?"ag-fl-chip-on":""} onClick={() => setTrendView(v)}>{v[0].toUpperCase()+v.slice(1)}</button>)}</span></header>
+                <header><b>Bill Settlement by Invoice Date</b><span className="ag-fl-trend-views" role="group" aria-label="Chart type">{(["line","bars","area","donut"] as const).map((v) => <button key={v} type="button" data-chart={v} aria-pressed={trendView===v} className={trendView===v?"ag-fl-chip-on":""} title={v==="area"?"Compare billed and settled amounts as filled trends":v==="donut"?"Settlement share for selected period":v==="bars"?"Compare monthly billed and settled amounts":"Monthly billed and settled trends"} onClick={() => setTrendView(v)}><svg className="ag-fl-charttype-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{v==="line"?<><path d="M3 3v14h14"/><path d="m5 13 4-4 3 2 5-6"/></>:v==="bars"?<><path d="M3 17h14"/><rect x="4" y="10" width="3" height="5" rx=".5"/><rect x="9" y="5" width="3" height="10" rx=".5"/><rect x="14" y="8" width="3" height="7" rx=".5"/></>:v==="area"?<><path d="M3 3v14h14"/><path d="M5 15v-3l4-5 4 3 4-5v10Z" fill="currentColor" fillOpacity=".24"/><path d="m5 12 4-5 4 3 4-5"/></>:<><circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v4M16.5 10h-4"/><circle cx="10" cy="10" r="2.6"/></>}</svg>{v[0].toUpperCase()+v.slice(1)}</button>)}</span></header>
                 <div className="ag-fl-trend-filters">
                   <select aria-label="Season" value={trendSeason} onChange={(e) => setTrendSeason(e.target.value)}><option>All seasons</option>{trendSeasons.map((x) => <option key={x}>{x}</option>)}</select>
                   <span className="ag-fl-rangecalwrap">
@@ -1383,12 +1383,6 @@ export function Customers(props: PageProps) {
                 </div>
                 {trendMonths.length === 0 ? <p className="ag-fl-meta">No bills or payments in this period.</p> : trendView === "donut" ? (
                   <div className="ag-fl-donutwrap"><div className="ag-fl-donut" style={{ background: `conic-gradient(var(--ag-good) 0 ${trendRate}%, var(--ag-warn) ${trendRate}% 100%)` }}><span><b>{trendRate}%</b><small>Collected</small></span></div><ul className="ag-mini ag-grow"><li><span className="ag-grow">Collected</span><b>{money(trendCollected)}</b></li><li><span className="ag-grow">Due</span><b>{money(trendDue)}</b></li><li><span className="ag-grow">Total Amount</span><b>{money(trendTotal)}</b></li></ul></div>
-                ) : trendView === "lollipop" ? (
-                  <div className="ag-fl-trend-lollipop">{trendMonths.map((m) => (
-                    <span key={m.mk} title={`${m.label}: collected ${money(m.collected)} of ${money(m.billed)}`}>
-                      <b>{moneyShort(m.collected)}</b>
-                      <i className="ag-fl-lolli-stem" style={{ height: `${Math.max(8, (m.collected / trendMax) * 100)}%` }}><em /></i>
-                      <small>{m.label}</small></span>))}</div>
                 ) : trendView === "bars" ? (
                   <div className="ag-fl-trend-bars">{trendMonths.map((m) => <span key={m.mk} title={`${m.label}: collected ${money(m.collected)} of ${money(m.billed)}`}><i className="ag-fl-bar-billed" style={{height:`${Math.max(4,(m.billed/trendMax)*100)}%`}} /><i className="ag-fl-bar-collected" style={{height:`${Math.max(4,(m.collected/trendMax)*100)}%`}} /><small>{m.label}</small></span>)}</div>
                 ) : (
@@ -1397,6 +1391,7 @@ export function Customers(props: PageProps) {
                     <div className="ag-fl-trend-plot">
                       <svg className="ag-fl-trend-svg" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Monthly billed and collected, axis 0 to ${money(trendMax)}`}>
                         {trendTicks.map((t) => <line key={t} x1="0" y1={trendY(t)} x2="100" y2={trendY(t)} stroke="currentColor" strokeWidth="0.4" opacity={t === 0 ? 0.45 : 0.16} vectorEffect="non-scaling-stroke" />)}
+                        {trendView==="area"&&trendMonths.length>1&&<><polygon points={`${trendX(0)},${trendY(0)} ${trendBilledPts} ${trendX(trendMonths.length-1)},${trendY(0)}`} fill="var(--ag-info)" fillOpacity=".20"/><polygon points={`${trendX(0)},${trendY(0)} ${trendPts} ${trendX(trendMonths.length-1)},${trendY(0)}`} fill="var(--ag-good)" fillOpacity=".32"/></>}
                         <polyline points={trendBilledPts} fill="none" stroke="var(--ag-info)" strokeWidth="2" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
                         <polyline points={trendPts} fill="none" stroke="var(--ag-good)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
                         {trendMonths.map((m,i)=><circle key={`b-${m.mk}`} cx={trendX(i)} cy={trendY(m.billed)} r="1.6" fill="var(--ag-info)"><title>{m.label}: billed {money(m.billed)}</title></circle>)}
