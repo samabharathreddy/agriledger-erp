@@ -1,4 +1,5 @@
 import { dailySalesSummary, postedSalesRows } from "./invoice-grid-utils";
+import { boundedPage } from "./bulk-performance";
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, Palette, Ban, Contrast, Table2, Wheat, CloudRain, LayoutDashboard, CheckCheck, Split, Timer, CircleX, Filter, BookOpen, CheckCircle2, Trophy, Target, Users, Columns2, Rows3, History, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -1017,6 +1018,7 @@ export function Customers(props: PageProps) {
   });
   const [ledgerQuery, setLedgerQuery] = useState("");
   const [bulkPage,setBulkPage]=useState(1);
+  const ledgerCardsStart=useRef<HTMLParagraphElement>(null);
   const [ledgerVillage, setLedgerVillage] = useState("All villages");
   const [ledgerPick, setLedgerPick] = useState("");
   const [trendSeason, setTrendSeason] = useState(() => seasonOfDate(todayIso()));
@@ -1052,6 +1054,7 @@ export function Customers(props: PageProps) {
   const [ledgerView, setLedgerView] = useState<"grid"|"list">(() => { try { return window.localStorage.getItem("agriledger-ledger-view") === "list" ? "list" : "grid"; } catch { return "grid"; } });
   const [showRangeCal, setShowRangeCal] = useState(false);
   const [farmerForm, setFarmerForm] = useState<""|"new"|string>("");
+  useEffect(()=>setBulkPage(1),[ledgerQuery,ledgerVillage,ledgerStatus,ledgerSort,ledgerDesign,ledgerView,firmId]);
   useEffect(() => { try { window.localStorage.setItem("agriledger-ledger-view", ledgerView); } catch { /* private mode */ } }, [ledgerView]);
   useEffect(() => { try { window.localStorage.setItem("agriledger-farmer-ledger-design", ledgerDesign); } catch { /* private mode */ } }, [ledgerDesign]);
   // The edit request is used once; clearing it stops the form reopening later.
@@ -1137,7 +1140,14 @@ export function Customers(props: PageProps) {
       : num(b.balance) - num(a.balance));
   const rankedFarmers=ledgerRows.filter(c=>num(c.balance)>0);
   const displayedFarmers=ledgerDesign==="collection"?rankedFarmers:ledgerRows;
-  const boundedFarmers=api.bulkTest?displayedFarmers.slice((Math.min(bulkPage,Math.max(1,Math.ceil(displayedFarmers.length/48)))-1)*48,Math.min(bulkPage,Math.max(1,Math.ceil(displayedFarmers.length/48)))*48):displayedFarmers;
+  const farmerPageSize=10;
+  const farmerPage=boundedPage(displayedFarmers,bulkPage,farmerPageSize);
+  const boundedFarmers=farmerPage.rows;
+  const pageNumbers=[...new Set([1,farmerPage.page-1,farmerPage.page,farmerPage.page+1,farmerPage.pages].filter(n=>n>=1&&n<=farmerPage.pages))].sort((a,b)=>a-b);
+  const goFarmerPage=(page:number)=>{
+    setBulkPage(Math.max(1,Math.min(farmerPage.pages,page)));
+    if(ledgerDesign==="khataPremium")window.requestAnimationFrame(()=>ledgerCardsStart.current?.scrollIntoView({block:"start",behavior:"auto"}));
+  };
   const selectedFarmer = named.find((c) => c.id === ledgerPick) ?? debtors[0] ?? named[0];
   const ageing = [
     { label: "0-30 days", from: 0, to: 30 }, { label: "31-60 days", from: 31, to: 60 },
@@ -1266,9 +1276,9 @@ export function Customers(props: PageProps) {
   const kpiIcons = [Wallet, Clock3, CheckCircle2, Users];
   const kpiRow = (items: [string, string, string][]) => (<div className="ag-fl-kpis">{items.map(([label, value, sub], i) => { const Icon = kpiIcons[i % kpiIcons.length]; return (<div key={label} className={`ag-fl-kpi ag-fl-kpi-${i}`}><span className="ag-fl-kpi-icon"><Icon size={18} /></span><span className="ag-fl-kpi-text"><span>{label}</span><b>{value}</b><small>{sub}</small></span></div>); })}</div>);
   const ageingDonut = (<section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>Ageing Summary</h2></header><div className="ag-fl-donutwrap"><div className="ag-fl-donut" style={{ background: donut }}><span><b>{moneyShort(totalDue)}</b><small>Total Due</small></span></div><ul className="ag-mini ag-grow">{ageing.map((b, i) => <li key={b.label}><span className="ag-grow"><i className="ag-fl-dot" style={{ background: ageingColors[i] }} />{b.label}</span><b className="ag-num">{money(b.value)}</b><small>{Math.round((b.value / ageingTotal) * 100)}%</small></li>)}</ul></div>{overdue60 > 0 && <p className="ag-fl-alert">⚠ {money(overdue60)} overdue for more than 60 days. Follow up this week.</p>}</section>);
-  const topDues = (<section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2><Trophy size={17} className="ag-fl-icon-gold" /> Top 5 Dues</h2></header><ul className="ag-mini">{debtors.slice(0, 5).map((c, i) => <li key={c.id}><button className="ag-mini-open" onClick={() => { setLedgerPick(c.id); setOpenId(c.id); }}><span className="ag-fl-rank">{i + 1}</span><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b>{villageBadge(c)}</span><b className="ag-num ag-fl-red">{money(c.balance)}</b></button></li>)}</ul></section>);
+  const topDues = (<section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2><Trophy size={17} className="ag-fl-icon-gold" /> Top 5 Dues</h2></header><ul className="ag-mini">{debtors.slice(0, 5).map((c, i) => <li key={c.id}><button className="ag-mini-open" onClick={() => { setLedgerPick(c.id); setOpenId(c.id); }}><span className="ag-fl-rank">{(farmerPage.page-1)*farmerPageSize+i+1}</span><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b>{villageBadge(c)}</span><b className="ag-num ag-fl-red">{money(c.balance)}</b></button></li>)}</ul></section>);
   const targetPanel = (<section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2><Target size={17} className="ag-fl-icon-orange" /> Collection Target</h2></header><div className="ag-fl-target"><b>{targetPct}%</b><span>{money(collectedMonth)} collected<small>of {money(target)} (collected + due)</small></span></div><span className="ag-fl-meter"><i style={{ width: `${targetPct}%` }} /></span><p className="ag-fl-meta">Remaining <b>{money(totalDue)}</b> · {debtors.length} farmers to collect</p></section>);
-  const rankedRows = ()=>(<div className="ag-fl-ranked">{(api.bulkTest?boundedFarmers:rankedFarmers).map((c, i) => { const lp = lastPaidOf(c); return (<article key={c.id} className={`ag-fl-rankrow ${selectedFarmer?.id === c.id ? "ag-fl-selected" : ""}`}><span className="ag-fl-rank">{i + 1}</span><button className="ag-fl-card-main ag-grow" onClick={() => setLedgerPick(c.id)}><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b><span className="ag-fl-rank-meta">{villageBadge(c)}{text(c.phone) ? <small>{text(c.phone)}</small> : null}</span></span></button>{agePill(c)}<span className="ag-fl-amount"><small>BALANCE DUE</small><b>{money(c.balance)}</b><small>{lp ? `Last paid: ${money(lp.amount)} · ${date(lp.date)}` : "No payment yet"}</small></span>{farmerActions(c)}</article>); })}{debtors.length === 0 && <Empty title="No customer owes you" />}</div>);
+  const rankedRows = ()=>(<div className="ag-fl-ranked">{boundedFarmers.map((c, i) => { const lp = lastPaidOf(c); return (<article key={c.id} className={`ag-fl-rankrow ${selectedFarmer?.id === c.id ? "ag-fl-selected" : ""}`}><span className="ag-fl-rank">{i + 1}</span><button className="ag-fl-card-main ag-grow" onClick={() => setLedgerPick(c.id)}><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b><span className="ag-fl-rank-meta">{villageBadge(c)}{text(c.phone) ? <small>{text(c.phone)}</small> : null}</span></span></button>{agePill(c)}<span className="ag-fl-amount"><small>BALANCE DUE</small><b>{money(c.balance)}</b><small>{lp ? `Last paid: ${money(lp.amount)} · ${date(lp.date)}` : "No payment yet"}</small></span>{farmerActions(c)}</article>); })}{debtors.length === 0 && <Empty title="No customer owes you" />}</div>);
 
   const above = (
     <>
@@ -1436,7 +1446,7 @@ export function Customers(props: PageProps) {
               </span>
             )}
           </div>
-          <p className="ag-fl-meta">{api.bulkTest&&ledgerRows.length>48&&<span><button className="ag-btn ag-btn-soft" disabled={bulkPage<=1} onClick={()=>setBulkPage(p=>p-1)}>‹ Previous</button> Page {bulkPage} of {Math.ceil(ledgerRows.length/48)} <button className="ag-btn ag-btn-soft" disabled={bulkPage*48>=ledgerRows.length} onClick={()=>setBulkPage(p=>p+1)}>Next ›</button> · </span>}Showing {ledgerRows.length} farmers · Sorted: <b>{ledgerSort}</b> · {ledgerView==="grid"?"Grid":"List"} view{ledgerVillage !== "All villages" ? <> · Village: <b>{ledgerVillage}</b></> : null}</p>
+          <p ref={ledgerCardsStart} className="ag-fl-meta">Showing {ledgerRows.length} farmers · Sorted: <b>{ledgerSort}</b> · {ledgerView==="grid"?"Grid":"List"} view{ledgerVillage !== "All villages" ? <> · Village: <b>{ledgerVillage}</b></> : null}</p>
           {(
           <div className={`ag-fl-premium-grid ag-fl-premium-grid-small ${ledgerView==="list"?"ag-fl-horizontal":""}`}>{boundedFarmers.map((c) => { const boughtAmt = bought.get(text(c.name)) ?? 0; const paidAmt = paidMap.get(text(c.name)) ?? 0; const usedPct = num(c.creditLimit) > 0 ? Math.max(0,Math.min(100, Math.round((num(c.balance) / num(c.creditLimit)) * 100))) : 0; const lp = lastPaidOf(c); const billCount = billCountMap.get(text(c.name))??0; const creditLeft = Math.max(0, num(c.creditLimit) - num(c.balance)); const dueAge=dueAgeOf(c), overdueDays=Math.max(0,dueAge-num(c.creditDays)); return (
             <article key={c.id} className={`ag-fl-premium-card ag-fl-card-small ${num(c.balance)>0?"ag-fl-due":"ag-fl-clear"}`}>
@@ -1508,7 +1518,15 @@ export function Customers(props: PageProps) {
             <div className="ag-fl-agebar-labels">{ageing.map((b) => <span key={b.label}>{b.label}<b>{money(b.value)}</b></span>)}</div></section>
           <section className="ag-card ag-fl-panel">{<div className="ag-fl-cards">{boundedFarmers.map(farmerCard)}</div>}</section>
         </>)}
-        {api.bulkTest&&ledgerDesign!=="khataPremium"&&displayedFarmers.length>48&&<footer className="ag-grid-foot"><button className="ag-btn ag-btn-soft" disabled={bulkPage<=1} onClick={()=>setBulkPage(p=>p-1)}>‹ Previous</button><span>Page {bulkPage} of {Math.ceil(displayedFarmers.length/48)} · {displayedFarmers.length} farmers</span><button className="ag-btn ag-btn-soft" disabled={bulkPage*48>=displayedFarmers.length} onClick={()=>setBulkPage(p=>p+1)}>Next ›</button></footer>}
+        <footer className="ag-grid-foot ag-fl-page-footer" aria-label="Farmer pagination" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap",marginTop:12,padding:10}}>
+          <span>Showing <b>{farmerPage.total?(farmerPage.page-1)*farmerPageSize+1:0}–{Math.min(farmerPage.page*farmerPageSize,farmerPage.total)}</b> of <b>{farmerPage.total}</b> farmers</span>
+          <nav aria-label="Farmer pages" style={{display:"flex",alignItems:"center",gap:5,flexWrap:"wrap"}}>
+            <button type="button" className="ag-btn ag-btn-soft" disabled={farmerPage.page<=1} onClick={()=>goFarmerPage(farmerPage.page-1)}><ChevronLeft size={14}/> Previous</button>
+            {pageNumbers.map((p,index)=><span key={p} style={{display:"inline-flex",gap:5,alignItems:"center"}}>{index>0&&p>pageNumbers[index-1]+1&&<span aria-hidden="true">…</span>}<button type="button" className={`ag-btn ${p===farmerPage.page?"ag-btn-primary":"ag-btn-soft"}`} aria-label={`Farmer page ${p}`} aria-current={p===farmerPage.page?"page":undefined} onClick={()=>goFarmerPage(p)}>{p}</button></span>)}
+            <button type="button" className="ag-btn ag-btn-soft" disabled={farmerPage.page>=farmerPage.pages} onClick={()=>goFarmerPage(farmerPage.page+1)}>Next <ChevronRight size={14}/></button>
+          </nav>
+          <span>Page {farmerPage.page} of {farmerPage.pages}</span>
+        </footer>
       </section>
     </>
   );
