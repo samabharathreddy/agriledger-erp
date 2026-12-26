@@ -56,3 +56,20 @@ export function classifySheet(role:ArchiveRole,name:string,raw:ArchiveRow[]):Arc
  }
  return sheet;
 }
+
+export type HistoryView="overview"|"parties"|"sales"|"items"|"transactions";
+export const historyModuleView=(id:string):HistoryView|undefined=>({dashboard:"overview",customers:"parties","sales-invoices":"sales",reports:"transactions",dues:"parties",cashbook:"transactions"} as Record<string,HistoryView>)[id];
+/** An invoice number alone is not a globally unique identifier. Only link items
+ * inside the same source workbook with exact number + normalized party, and
+ * never attribute items to a missing or ambiguous invoice number. */
+export function linkedSourceItems(source:ArchiveFile,sale:ArchiveRow):{sheet:ArchiveSheet;rows:ArchiveRow[]}|null{
+ const s=source.sheets.find(x=>x.name==="Sale Report"),i=source.sheets.find(x=>x.name==="Item Details");if(!s||!i)return null;
+ const no=value(s,sale,"Invoice No").trim(),party=normalizeParty(value(s,sale,"Party Name"));if(!no||!party)return null;
+ const matches=(sheet:ArchiveSheet,row:ArchiveRow,col:string)=>value(sheet,row,col).trim()===no&&normalizeParty(value(sheet,row,"Party Name"))===party;
+ if(s.rows.filter(r=>matches(s,r,"Invoice No")).length!==1)return null;
+ return {sheet:i,rows:i.rows.filter(r=>matches(i,r,"Invoice No./Txn No."))};
+}
+export function partySourceSales(sources:ArchiveFile[],name:string){
+ const n=normalizeParty(name);if(!n)return [];
+ return sources.filter(f=>f.role==="sri-sales"||f.role==="odcms-sales").flatMap(source=>{const sheet=source.sheets.find(s=>s.name==="Sale Report");return sheet?sheet.rows.filter(r=>normalizeParty(value(sheet,r,"Party Name"))===n).map(row=>({source,sheet,row})):[]});
+}
