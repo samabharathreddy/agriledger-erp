@@ -430,7 +430,7 @@
 }
 
 /* Compact reference geometry: inline pastel icon, amount and real trend line. */
-.ag-il.ag-il-muse .ag-il-money{min-height:76px;padding:6px 8px!important;gap:3px;border-radius:12px}
+.ag-il.ag-il-muse .ag-il-money{align-self:center;min-height:76px;padding:6px 8px!important;gap:3px;border-radius:12px}
 .ag-il.ag-il-muse .ag-il-money small{font-size:clamp(11px,7.5cqi,13px);font-weight:800;gap:6px}
 .ag-il.ag-il-muse .ag-il-money small svg{width:19px;height:19px;flex:0 0 19px;padding:2px;border-radius:6px;background:#ffffffb5;color:var(--il-kpi-icon);box-shadow:none;stroke-width:2.2}
 .ag-il.ag-il-muse .ag-il-money>.ag-fit-amount,.ag-il.ag-il-muse .ag-il-money .ag-il-balance-label>.ag-fit-amount{font-size:min(23px,calc(106cqi / var(--ag-amount-units,10)))!important;font-weight:900!important;line-height:1.11!important}
