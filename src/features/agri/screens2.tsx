@@ -1393,7 +1393,7 @@ export function Customers(props: PageProps) {
                   <div className="ag-fl-trend-bars">{trendMonths.map((m) => <span key={m.mk} title={`${m.label}: collected ${money(m.collected)} of ${money(m.billed)}`}><i className="ag-fl-bar-billed" style={{height:`${Math.max(4,(m.billed/trendMax)*100)}%`}} /><i className="ag-fl-bar-collected" style={{height:`${Math.max(4,(m.collected/trendMax)*100)}%`}} /><small>{m.label}</small></span>)}</div>
                 ) : (
                   <div className="ag-fl-trend-chart">
-                    <div className="ag-fl-trend-yaxis" aria-hidden="true" style={{position:"relative"}}>{[...trendTicks].reverse().map((t) => <span key={t} style={{position:"absolute",right:0,top:`${trendY(t)}%`,transform:"translateY(-50%)",lineHeight:1,whiteSpace:"nowrap"}}>{moneyShort(t)}</span>)}</div>
+                    <div className="ag-fl-trend-yaxis" aria-hidden="true" style={{position:"relative",minWidth:46}}>{[...trendTicks].reverse().map((t) => <span key={t} style={{position:"absolute",right:4,top:`${trendY(t)}%`,transform:"translateY(-50%)",lineHeight:1,whiteSpace:"nowrap"}}>{moneyShort(t)}</span>)}</div>
                     <div className="ag-fl-trend-plot">
                       <svg className="ag-fl-trend-svg" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={`Monthly billed and collected, axis 0 to ${money(trendMax)}`}>
                         {trendTicks.map((t) => <line key={t} x1="0" y1={trendY(t)} x2="100" y2={trendY(t)} stroke="currentColor" strokeWidth="0.4" opacity={t === 0 ? 0.45 : 0.16} vectorEffect="non-scaling-stroke" />)}
