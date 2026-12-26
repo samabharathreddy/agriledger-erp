@@ -255,3 +255,22 @@
 .ag-fl.ag-fl-khataPremium .ag-fl-premium-money>span{padding:6px 6px!important}
 .ag-fl.ag-fl-khataPremium .ag-fl-premium-money>span>small,.ag-fl.ag-fl-khataPremium .ag-fl-premium-money .ag-fit-amount{font-weight:900!important}
 .ag-fl.ag-fl-khataPremium .ag-fl-p-actions>*{min-height:34px;padding:4px 3px;font-weight:850!important}
+
+/* Bright, readable action icon palette. Historical actions keep a visible
+   disabled outline and retain their existing disabled semantics. */
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>*{font-weight:900!important;position:relative;transition:background .14s ease,box-shadow .14s ease}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>* svg{flex:none;opacity:1!important;stroke-width:2.3px}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions .ag-fl-collect{background:linear-gradient(125deg,#ff7a24,#e84c09)!important;color:#fff!important;border:1px solid #d64a09!important;box-shadow:0 4px 9px #ed651c30!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions .ag-fl-wa{background:#e1ffea!important;border-color:#23ad61!important;color:#0ca84d!important;box-shadow:0 3px 7px #18a45422}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions .ag-fl-call{background:#deebff!important;border-color:#7aa4fa!important;color:#0b47ce!important;box-shadow:0 3px 7px #2354cb18}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions .ag-fl-ledger{background:#d0f6ee!important;border-color:#43baa5!important;color:#075c64!important;box-shadow:0 3px 7px #138c7a20}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>:not(:disabled):hover{filter:saturate(1.18) brightness(.98);box-shadow:0 4px 9px #1f51462a!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>:disabled{opacity:1!important;border-style:dashed!important;cursor:not-allowed!important;box-shadow:none!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>.ag-fl-collect:disabled{background:#fff2df!important;color:#b94704!important;border-color:#e97822!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>.ag-fl-wa:disabled{background:#e6ffed!important;border-color:#25b763!important;color:#088a40!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>.ag-fl-call:disabled{background:#eaf1ff!important;border-color:#6e9bfa!important;color:#1647b7!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>:disabled::after{content:"";position:absolute;width:8px;height:7px;right:2px;top:3px;border:1px solid currentColor;border-radius:2px;background:#fff;pointer-events:none}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>:disabled::before{content:"";position:absolute;width:5px;height:5px;right:3.5px;top:0;border:1px solid currentColor;border-bottom:0;border-radius:4px 4px 0 0;pointer-events:none}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-contact-icon{background:#cefbf0!important;color:#087e88!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-phone .ag-fl-p-contact-icon{background:#dceaff!important;color:#164bcf!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-crops .ag-fl-p-contact-icon{background:#ffead0!important;color:#bf620c!important}
