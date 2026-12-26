@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+registerHooks({resolve(specifier,context,next){try{return next(specifier,context)}catch(e){if(specifier.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return next(specifier+".ts",context);throw e;}}});
+const {insideLedgerDate,insideEntryMatches,insideTopProducts,insideLineValue,insideColumnWidth,insideLedgerCsvCell,insideThemeOf,INSIDE_LEDGER_THEMES}=await import("../src/features/agri/inside-ledger-ui.ts");
+test("Date-only history keeps a single readable date plus actual weekday, and new entries can show captured IST clock",()=>{
+  assert.deepEqual(insideLedgerDate("2026-12-21"),{date:"21 Dec 2026",subtitle:"Mon"});
+  assert.deepEqual(insideLedgerDate("2026-12-21",{id:"qa",postedAt:"2026-12-21T10:00:00Z"}),{date:"21 Dec 2026",subtitle:"3:30 pm"});
+  assert.deepEqual(insideLedgerDate(""),{date:"Date unavailable",subtitle:"Not recorded"});
+  assert.equal(insideLedgerDate("2026-02-31").date,"Date unavailable");
+});
+test("Entry counts and filter predicates agree for bills/payments/returns/lending/actual settlement entries",()=>{
+  const rows=[{kind:"bill"},{kind:"payment",row:{id:"rc",notes:"Received at billing"}},{kind:"return"},{kind:"cash"},{kind:"interest"},{kind:"discount"},{kind:"payment",row:{id:"r2",notes:"Season settlement ST1, Rabi"}}];
+  assert.equal(rows.filter(r=>insideEntryMatches(r,"all")).length,7);
+  assert.equal(rows.filter(r=>insideEntryMatches(r,"payment")).length,2);
+  assert.equal(rows.filter(r=>insideEntryMatches(r,"settlement")).length,3);
+  assert.equal(rows.filter(r=>insideEntryMatches(r,"bill")).length,1);
+  assert.equal(rows.filter(r=>insideEntryMatches(r,"return")).length,1);
+  assert.equal(rows.filter(r=>insideEntryMatches(r,"cash")).length,1);
+});
+test("Top product bars use real positive item values, ignore cancellations and never invent imported line amounts",()=>{
+  const base={product:"Seed",batch:"Q1",qty:2,rate:50,gst:10};
+  assert.equal(insideLineValue({id:"n"},base),110);
+  assert.equal(insideLineValue({id:"archive",sourceImport:true},base),null);
+  assert.equal(insideLineValue({id:"archive",sourceImport:true},{...base,sourceAmount:119.55}),119.55);
+  const result=insideTopProducts([
+    {id:"b1",lines:[base,{product:"Fertilizer",qty:2,rate:200,gst:0}]},
+    {id:"b2",sourceImport:true,lines:[{...base,sourceAmount:119.55},{product:"Unknown",qty:8,rate:190,gst:0}]},
+    {id:"c1",status:"Cancelled",lines:[{product:"Cancelled",qty:20,rate:100,gst:0}]},
+  ]);
+  assert.deepEqual(result,[{product:"Fertilizer",value:400},{product:"Seed",value:229.55}]);
+});
+test("Compact date, status and money minima stay readable after resize; invalid theme or export data is safe",()=>{
+  assert.equal(insideColumnWidth("date",56),112);
+  assert.equal(insideColumnWidth("balance",10),112);
+  assert.equal(insideColumnWidth("entry",5000),640);
+  assert.equal(insideColumnWidth("date",NaN),112);
+  assert.equal(insideThemeOf("invalid"),"khataPremium");
+  assert.equal(insideThemeOf("village"),"village");
+  assert.equal(INSIDE_LEDGER_THEMES.length,7);
+  assert.equal(insideLedgerCsvCell("=SUM(A1:A2)"),"\"'=SUM(A1:A2)\"");
+  assert.equal(insideLedgerCsvCell(-200),"\"-200\"");
+});

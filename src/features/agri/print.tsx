@@ -1,4 +1,4 @@
-import { FarmerAllBillsSheet } from "./farmer-all-bills-sheet";
+import { FarmerAllBillsSheet, FarmerAllBillsSummary } from "./farmer-all-bills-sheet";
 import type { FarmerBillsPrintModel } from "./farmer-all-bills-print";
 import { returnLedgerCredit } from "./return-plan";
 import { invoiceCashReceived, invoiceAccountAfter, ledgerChronologicalCompare } from "./farmer-ledger-model";
@@ -389,11 +389,14 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
           </div>
         </div>
         <div className="ag-sheet-title">
-          {taxHeader?<dl className="ag-invoice-header-fields">{[[doc.documentKind==="credit-note"?"Return No.":doc.documentKind==="challan"?"Source invoice":"Invoice No.",doc.number||"—"],["Date",doc.date?date(doc.date):"—"],...headerMeta].map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>:<><h2>{doc.title}</h2>{doc.copy&&<p className="ag-print-copy">{doc.copy} copy</p>}{doc.number&&<p><b>{doc.number}</b></p>}{doc.date&&<p>{date(doc.date)}</p>}</>}
+          {doc.farmerBills?<><h2>{doc.title}</h2>{doc.copy&&<p className="ag-print-copy">{doc.copy} copy</p>}{doc.number&&<p><b>{doc.number}</b></p>}{partyMeta.map(([label,value])=><p key={label}><b>{label}:</b> {value}</p>)}{!partyMeta.some(([label])=>label==="Printed")&&doc.date&&<p><b>Printed:</b> {date(doc.date)}</p>}</>:taxHeader?<dl className="ag-invoice-header-fields">{[[doc.documentKind==="credit-note"?"Return No.":doc.documentKind==="challan"?"Source invoice":"Invoice No.",doc.number||"—"],["Date",doc.date?date(doc.date):"—"],...headerMeta].map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>:<><h2>{doc.title}</h2>{doc.copy&&<p className="ag-print-copy">{doc.copy} copy</p>}{doc.number&&<p><b>{doc.number}</b></p>}{doc.date&&<p>{date(doc.date)}</p>}</>}
         </div>
       </header>
 
-      {(doc.partyName || partyMeta.length > 0) && (
+      {doc.farmerBills?<section className="ag-lpb-party-summary" aria-label="Farmer details and report totals">
+        <div className="ag-lpb-party"><small>{doc.partyLabel||"Farmer"}</small><b>{doc.partyName||"Name not recorded"}</b>{(doc.partyLines??[]).map((line,i)=><p key={i}>{line}</p>)}</div>
+        <FarmerAllBillsSummary report={doc.farmerBills}/>
+      </section>:(doc.partyName || partyMeta.length > 0) && (
         <section className="ag-sheet-party">
           {doc.partyName && (
             <div>

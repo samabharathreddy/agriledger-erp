@@ -1,13 +1,15 @@
 import { FarmerAllBillsDialog } from "./farmer-all-bills-dialog";
-import { billDueDate } from "./farmer-ledger-analytics";
+import { billDueDate,farmerAgeingBucket,isValidLedgerDate } from "./farmer-ledger-analytics";
+import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell } from "./inside-ledger-ui";
+import "./inside-ledger-muse.css";
 import { farmerPostingProblem } from "./farmer-safeguards";
-import { ArrowLeft, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, Ellipsis, HandCoins, Landmark, MapPin, Pencil, Phone, Plus, Printer, Scale, Search, Settings2, Sprout, Tractor, Wallet, X } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
+import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HandCoins, Landmark, MapPin, Palette, Pencil, Phone, Plus, Printer, ReceiptText, Scale, Search, Settings2, Sprout, Tractor, Wallet, X, Undo2, Clock3, Package, BadgeIndianRupee, FileText, CalendarClock, CreditCard, CircleHelp, MessageCircle } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, stampText, sum, text, todayIso, totalsOf, uid } from "./format";
 import { buildDoc, statementDoc } from "./print";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
-import { Empty, Modal } from "./ui";
+import { Empty, FitAmount, Modal, RowMenu, type Action } from "./ui";
 import { collectionPlan, ledgerBill, ledgerChronologicalCompare, ledgerPostingTime, receiptReversalProblem } from "./farmer-ledger-model";
 import { MuseDatePicker, MuseSelect } from "./muse-controls";
 import { returnLedgerCredit, roundMoney } from "./return-plan";
@@ -29,7 +31,8 @@ const WhatsAppIcon = ({ size = 15 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 32 32" role="img" aria-label="WhatsApp"><path fill="mediumseagreen" d="M16 2a13.9 13.9 0 0 0-12 21.1L2.6 30l7.1-1.9A14 14 0 1 0 16 2Z"/><path fill="white" d="M23.6 19.4c-.3-.2-1.9-1-2.2-1.1-.3-.1-.5-.2-.7.2-.2.3-.8 1.1-1 1.3-.2.2-.3.2-.6.1a9.6 9.6 0 0 1-4.7-4.1c-.4-.6.3-.6 1-2 .1-.2 0-.4 0-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.2.2 2.1 3.3 5.2 4.6.7.3 1.3.5 1.7.7.7.2 1.4.2 1.9.1.6-.1 1.9-.8 2.1-1.5.3-.8.3-1.4.2-1.5-.1-.2-.3-.3-.6-.4Z"/></svg>
 );
 const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
-const seasonLabel = (iso: string) => seasonOf(iso).replace("-", "–");
+const ledgerSeason=(value:unknown)=>isValidLedgerDate(value)?seasonOf(value):"Date missing";
+const seasonLabel=(iso:string)=>ledgerSeason(iso).replace("-","–");
 const presentSeason = () => seasonOf(todayIso());
 
 /** Oldest-first allocation: every receipt (and ledger return) fills the oldest open bill first. */
@@ -65,7 +68,7 @@ export function allocateOldestFirst(bills: Row[], receipts: Row[], returns: Row[
 
 type ColKey = "date" | "entry" | "category" | "item" | "qty" | "rate" | "credit" | "debit" | "balance" | "status" | "season";
 const COLUMNS: { key: ColKey; label: string; width: number; right?: boolean }[] = [
-  { key: "date", label: "Date", width: 104 }, { key: "entry", label: "Entry / Party", width: 210 },
+  { key: "date", label: "Date", width: 112 }, { key: "entry", label: "Entry / Party", width: 210 },
   { key: "category", label: "Category", width: 92 }, { key: "item", label: "Crop / Item", width: 190 },
   { key: "qty", label: "Quantity", width: 84, right: true }, { key: "rate", label: "Rate", width: 84, right: true },
   { key: "credit", label: "Credit (₹)", width: 104, right: true }, { key: "debit", label: "Debit (₹)", width: 104, right: true },
@@ -74,6 +77,7 @@ const COLUMNS: { key: ColKey; label: string; width: number; right?: boolean }[] 
 ];
 const DEFAULT_COLS: ColKey[] = ["date", "entry", "category", "item", "qty", "rate", "credit", "debit", "balance", "status"];
 const COLS_KEY = "agriledger-inside-ledger-columns";
+const INSIDE_THEME_KEY="agriledger-inside-farmer-ledger-theme";
 export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () => void; onEdit: () => void }) {
   const { api, go, ui, notify, customer, onBack, onEdit } = props;
   const store = api.store;
@@ -116,7 +120,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
         rate: lines.length === 1 ? num(lines[0].rate) * (1 + num(lines[0].gst) / 100) : 0,
         credit: 0, debit: isCancelled ? 0 : total, status,
         statusTone: status === "Paid" ? "paid" : status === "Overdue" || status === "Cancelled" ? "bad" : status === "Partial" ? "warn" : "pending",
-        row: r, season: seasonOf(text(r.date)), cancelled: isCancelled,
+        row: r, season: ledgerSeason(r.date), cancelled: isCancelled,
         overdueDays: a?.overdueDays, dueDate: a?.dueDate,
       });
     });
@@ -125,9 +129,9 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       sub: `Receipt ${text(r.no)} · ${text(r.mode)}${r.reference ? ` · ${text(r.reference)}` : ""}`,
       category: "Payment", item: (receiptSplit.get(r.id) ?? []).map((s) => s.no).join(", ") || "On account",
       qty: "—", rate: 0, credit: num(r.amount), debit: 0, status: "Paid", statusTone: "paid",
-      row: r, season: seasonOf(text(r.date)),
+      row: r, season: ledgerSeason(r.date),
     }));
-    reversedReceipts.forEach(r=>list.push({id:`reversed-${r.id}`,date:text(r.date),kind:"payment",title:"Receipt reversed",sub:`${text(r.no)} · ${money(r.amount)} originally received · reversed ${stampText(r.reversedAt)}`,category:"Reversal",item:"Archived, not counted",qty:"—",rate:0,credit:0,debit:0,status:"Reversed",statusTone:"pending",row:r,season:seasonOf(text(r.date)),cancelled:true}));
+    reversedReceipts.forEach(r=>list.push({id:`reversed-${r.id}`,date:text(r.date),kind:"payment",title:"Receipt reversed",sub:`${text(r.no)} · ${money(r.amount)} originally received · reversed ${stampText(r.reversedAt)}`,category:"Reversal",item:"Archived, not counted",qty:"—",rate:0,credit:0,debit:0,status:"Reversed",statusTone:"pending",row:r,season:ledgerSeason(r.date),cancelled:true}));
     returns.forEach((r) => list.push({
       id: `ret-${r.id}`, date: text(r.date), kind: "return", title: "Sales return",
       sub: `Return ${text(r.no)} · against ${text(r.invoiceNo)}${num(r.refundAmount)>0?` · refund ${money(r.refundAmount)} (${text(r.refundMode)})`:""}${num(r.creditAmount)>0?` · credit ${money(r.creditAmount)}`:""}`, category: "Return",
@@ -135,17 +139,17 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       qty: `${linesOf(r).reduce((s, l) => s + num(l.qty), 0)}`, rate: 0,
       credit:returnLedgerCredit(r),debit:0,
       status:text(r.status)||"Adjusted",statusTone:"pending",
-      row: r, season: seasonOf(text(r.date)),
+      row: r, season: ledgerSeason(r.date),
     }));
     lent.forEach((r) => list.push({
       id: `cash-${r.id}`, date: text(r.date), kind: "cash", title: "Cash lent",
       sub: `${text(r.no)}${r.reason ? ` · ${text(r.reason)}` : ""}`, category: "Cash lent", item: "Cash",
       qty: "—", rate: 0, credit: 0, debit: num(r.amount), status: "Pending", statusTone: "pending",
-      row: r, season: seasonOf(text(r.date)),
+      row: r, season: ledgerSeason(r.date),
     }));
     settlements.forEach((r) => {
-      if (num(r.interest) > 0) list.push({ id: `int-${r.id}`, date: text(r.date), kind: "interest", title: "Interest", sub: `Settlement ${text(r.no)} · ${text(r.season)}`, category: "Interest", item: "—", qty: "—", rate: 0, credit: 0, debit: num(r.interest), status: "Pending", statusTone: "pending", row: r, season: seasonOf(text(r.date)) });
-      if (num(r.discount) + num(r.writtenOff) > 0) list.push({ id: `dis-${r.id}`, date: text(r.date), kind: "discount", title: num(r.writtenOff) > 0 ? "Written off" : "Discount", sub: `Settlement ${text(r.no)} · ${text(r.season)}`, category: "Discount", item: "—", qty: "—", rate: 0, credit: num(r.discount) + num(r.writtenOff), debit: 0, status: "Adjusted", statusTone: "pending", row: r, season: seasonOf(text(r.date)) });
+      if (num(r.interest) > 0) list.push({ id: `int-${r.id}`, date: text(r.date), kind: "interest", title: "Interest", sub: `Settlement ${text(r.no)} · ${text(r.season)}`, category: "Interest", item: "—", qty: "—", rate: 0, credit: 0, debit: num(r.interest), status: "Pending", statusTone: "pending", row: r, season: ledgerSeason(r.date) });
+      if (num(r.discount) + num(r.writtenOff) > 0) list.push({ id: `dis-${r.id}`, date: text(r.date), kind: "discount", title: num(r.writtenOff) > 0 ? "Written off" : "Discount", sub: `Settlement ${text(r.no)} · ${text(r.season)}`, category: "Discount", item: "—", qty: "—", rate: 0, credit: num(r.discount) + num(r.writtenOff), debit: 0, status: "Adjusted", statusTone: "pending", row: r, season: ledgerSeason(r.date) });
     });
     list.sort(ledgerChronologicalCompare);
     const net = list.reduce((s, e) => s + e.debit - e.credit, 0);
@@ -155,6 +159,11 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const seasons = useMemo(() => [...new Set([presentSeason(), ...entries.map((e) => e.season)])].sort().reverse(), [entries]);
   const [season, setSeason] = useState(presentSeason());
   const [tab, setTab] = useState<"all" | "bills" | "details">("all");
+  const [theme,setTheme]=useState(()=>{try{return insideThemeOf(window.localStorage.getItem(INSIDE_THEME_KEY)||window.localStorage.getItem("agriledger-farmer-ledger-design"));}catch{return insideThemeOf(null);}});
+  const chooseTheme=(value:string)=>{const selected=insideThemeOf(value);setTheme(selected);try{window.localStorage.setItem(INSIDE_THEME_KEY,selected);}catch{}};
+  useEffect(()=>{const sync=(ev:StorageEvent)=>{if(ev.key===INSIDE_THEME_KEY)setTheme(insideThemeOf(ev.newValue));};window.addEventListener("storage",sync);return()=>window.removeEventListener("storage",sync);},[]);
+  const creditTermsKnown=text(customer.creditDays).trim()!==""&&Number.isInteger(Number(customer.creditDays))&&Number(customer.creditDays)>=0;
+
   const [entryType,setEntryType]=useState("all");
   const [logicFilter, setLogicFilter] = useState("");
   const [query, setQuery] = useState("");
@@ -162,9 +171,11 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const [checked, setChecked] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
-  const [sort, setSort] = useState<{ key: ColKey; dir: 1 | -1 }>({ key: "date", dir: -1 });
+  const [sort,setSort]=useState<{key:ColKey;dir:1|-1}>({key:"date",dir:-1});
+  const [billSort,setBillSort]=useState<{key:ColKey;dir:1|-1}>({key:"date",dir:-1});
+  const currentSort=tab==="bills"?billSort:sort;
   const [cols, setCols] = useState<ColKey[]>(() => {
-    try { const saved = JSON.parse(window.localStorage.getItem(COLS_KEY) ?? "[]") as string[]; const valid = saved.filter((c): c is ColKey => COLUMNS.some((d) => d.key === c)); return valid.length ? valid : DEFAULT_COLS; } catch { return DEFAULT_COLS; }
+    try { const saved = JSON.parse(window.localStorage.getItem(COLS_KEY) ?? "[]") as string[]; const valid = saved.filter((c): c is ColKey => COLUMNS.some((d) => d.key === c)); return valid.length ? [...new Set(valid)] : DEFAULT_COLS; } catch { return DEFAULT_COLS; }
   });
   const [widths, setWidths] = useState<Record<string, number>>({});
   const [colsOpen, setColsOpen] = useState(false);
@@ -180,21 +191,26 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     return entries.map((e) => { running += e.debit - e.credit; return { ...e, balance: roundMoney(running) }; });
   }, [entries, opening]);
 
-  const visible = withBalance.filter((e) => season === "All seasons" || e.season === season)
-    .filter((e) => tab !== "bills" || e.kind === "bill")
-    .filter(e=>entryType==="all" || (entryType==="settlement"?e.kind==="interest"||e.kind==="discount"||e.kind==="payment"&&text(e.row?.notes).startsWith("Season settlement "):e.kind===entryType))
-    .filter((e) => !logicFilter || (logicFilter === "overdue" ? (e.overdueDays ?? 0) > 0 : logicFilter === "cancelled" ? e.cancelled : logicFilter === "advance" ? e.kind === "payment" && (receiptSplit.get(e.row?.id ?? "") ?? []).some((s) => s.no.startsWith("Advance")) : logicFilter === "billwise" ? e.kind === "payment" : true))
-    .filter((e) => !query.trim() || `${e.title} ${e.sub} ${e.item} ${e.category} ${e.status}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const sortValue = (e: (typeof visible)[number], key: ColKey): string | number =>
-    key === "credit" ? e.credit : key === "debit" ? e.debit : key === "balance" ? e.balance : key === "rate" ? e.rate
-    : key === "entry" ? e.title : key === "item" ? e.item : key === "category" ? e.category : key === "status" ? e.status
-    : key === "season" ? e.season : key === "qty" ? num(e.qty) : e.date;
-  const sortedVisible = [...visible].sort((a, b) => { if(sort.key==="date")return ledgerChronologicalCompare(a,b)*sort.dir; const x = sortValue(a, sort.key), y = sortValue(b, sort.key); return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y))) * sort.dir; });
+  const seasonEntries=withBalance.filter(e=>season==="All seasons"||e.season===season);
+  const searchEntries=seasonEntries.filter(e=>!query.trim()||`${e.title} ${e.sub} ${e.item} ${e.category} ${e.status} ${date(e.date)}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const entryCounts=Object.fromEntries(ENTRY_FILTERS.map(f=>[f.key,searchEntries.filter(e=>insideEntryMatches(e,f.key)).length]));
+  const visible=searchEntries.filter(e=>tab==="bills"?e.kind==="bill":insideEntryMatches(e,entryType)&&(!logicFilter||(
+    logicFilter==="opening"?false:logicFilter==="overdue"?(e.overdueDays??0)>0:logicFilter==="cancelled"?!!e.cancelled&&e.kind==="bill":
+    logicFilter==="advance"?e.kind==="payment"&&(receiptSplit.get(e.row?.id??"")??[]).some(s=>s.no.startsWith("Advance")):logicFilter==="billwise"?e.kind==="payment"&&!e.cancelled:true)));
+  const sortValue=(e:(typeof visible)[number],key:ColKey):string|number=>
+    key==="credit"?e.credit:key==="debit"?(tab==="bills"&&e.row?totalsOf(e.row).total:e.debit):key==="balance"?(tab==="bills"?allocById.get(e.row?.id??"")?.pending??0:e.balance):
+    key==="rate"?e.rate:key==="entry"?(tab==="bills"?text(e.row?.no):e.title):key==="item"?e.item:key==="category"?e.category:key==="status"?e.status:key==="season"?e.season:key==="qty"?num(e.qty):e.date;
+  const sortedVisible = [...visible].sort((a, b) => { if(currentSort.key==="date")return ledgerChronologicalCompare(a,b)*currentSort.dir; const x = sortValue(a,currentSort.key), y=sortValue(b,currentSort.key); return (typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y)))*currentSort.dir; });
   const pageCount = Math.max(1, Math.ceil(sortedVisible.length / perPage));
   const safePage = Math.min(page, pageCount);
   const pageRows = sortedVisible.slice((safePage - 1) * perPage, safePage * perPage);
   const pageCredit = sum(pageRows as unknown as Row[], (r) => num((r as unknown as Entry).credit));
   const pageDebit = sum(pageRows as unknown as Row[], (r) => num((r as unknown as Entry).debit));
+  const billPageRows=pageRows.flatMap(e=>e.kind==="bill"&&e.row&&!e.cancelled?[ledgerBill(e.row)]:[]);
+  const billPageTotals=billPageRows.reduce((a,r)=>({billed:a.billed+r.billed,paid:a.paid+r.settled,due:a.due+r.due}),{billed:0,paid:0,due:0});
+  const gridMinWidth=44+cols.reduce((total,key)=>total+insideColumnWidth(key,widths[key]??COLUMNS.find(c=>c.key===key)!.width),0)+70;
+  const topProducts=useMemo(()=>insideTopProducts(invoices),[invoices]);
+
 
   const totalDebit = entries.reduce((v,e)=>v+e.debit,0)+Math.max(0,opening);
   const totalCredit = entries.reduce((v,e)=>v+e.credit,0)+Math.max(0,-opening);
@@ -222,36 +238,52 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const cashMax = Math.max(1, ...cashMonths.flatMap((m) => [m.billed, m.collected]));
   const cashPts = (key: "billed" | "collected") => cashMonths.map((m, i) => `${(i / 5) * 100},${92 - (m[key] / cashMax) * 84}`).join(" ");
 
-  const exportCsv = () => {
-    const csv = ["Date,Entry,Category,Item,Quantity,Rate,Credit,Debit,Balance,Status",
-      ...sortedVisible.map((e) => [e.date, `${e.title} (${e.sub})`, e.category, e.item, e.qty, Math.round(e.rate), e.credit, e.debit, e.balance, e.status]
-        .map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))].join("\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    a.download = `${name.replace(/\s+/g, "-").toLowerCase()}-ledger.csv`; a.click(); URL.revokeObjectURL(a.href);
+  const exportCsv=()=>{
+    const ledgerValue=(e:(typeof sortedVisible)[number],key:ColKey):unknown=>key==="entry"?`${e.title} (${e.sub})`:key==="season"?e.season:e[key as keyof typeof e]??"";
+    const header=tab==="bills"?["Invoice","Date","Season","Items","Amount","Balance","Status"]:cols.map(key=>COLUMNS.find(c=>c.key===key)!.label);
+    const values=tab==="bills"?sortedVisible.map(e=>[text(e.row?.no),e.date,e.season,e.row?linesOf(e.row).length:0,e.row?totalsOf(e.row).total:0,e.cancelled?0:allocById.get(e.row?.id??"")?.pending??0,e.status]):sortedVisible.map(e=>cols.map(key=>ledgerValue(e,key)));
+    if(tab==="all"&&logicFilter==="opening")values.unshift(cols.map(key=>key==="entry"?"Opening / Carried forward":key==="balance"?carried:""));
+    const csv=[header,...values].map(row=>row.map(insideLedgerCsvCell).join(",")).join("\r\n");
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));
+    a.download=`${name.replace(/[^a-zA-Z0-9_-]+/g,"-").toLowerCase()||"farmer"}-${tab==="bills"?"bills":"ledger"}.csv`;
+    a.click();URL.revokeObjectURL(a.href);
   };
 
-  const logicStrip: { key: string; label: string; value: string }[] = [
-    { key: "opening", label: "Opening / carried forward", value: money(carried) },
-    { key: "billwise", label: "Bill-wise payment (oldest first)", value: `${receipts.length} receipts` },
-    { key: "overdue", label: "Overdue", value: overdueAllocs.length ? `${overdueAllocs.length} bills · ${money(sum(overdueAllocs as unknown as Row[], (r) => num((r as unknown as BillAlloc).pending)))}` : "Nil" },
-    { key: "cancelled", label: "Cancelled (not counted)", value: cancelled.length ? `${cancelled.length} · ${money(sum(cancelled, (r) => totalsOf(r).total))}` : "Nil" },
-    { key: "advance", label: "Advance (Cr)", value: advance > 0 ? money(advance) : "Nil" },
+  const scopedBills=seasonEntries.filter(e=>e.kind==="bill");
+  const scopedOverdue=scopedBills.filter(e=>(e.overdueDays??0)>0);
+  const scopedCancelled=scopedBills.filter(e=>e.cancelled);
+  const logicStrip=[
+    {key:"opening",label:"Opening / carried forward",value:money(carried),Icon:Wallet},
+    {key:"billwise",label:"Bill-wise payment",value:`${seasonEntries.filter(e=>e.kind==="payment"&&!e.cancelled).length} receipts`,Icon:ReceiptText},
+    {key:"overdue",label:"Overdue",value:scopedOverdue.length?`${scopedOverdue.length} bills · ${money(scopedOverdue.reduce((total,e)=>total+(allocById.get(e.row?.id??"")?.pending??0),0))}`:"Nil",Icon:Clock3},
+    {key:"cancelled",label:"Cancelled (not counted)",value:scopedCancelled.length?`${scopedCancelled.length} · ${money(scopedCancelled.reduce((total,e)=>total+(e.row?totalsOf(e.row).total:0),0))}`:"Nil",Icon:X},
+    {key:"advance",label:"Advance (Cr)",value:advance>0?money(advance):"Nil",Icon:Landmark},
+  ];
+  const ageingKeys=[["not-due","Not yet due"],["1-30","1–30 days"],["31-60","31–60 days"],["61-90","61–90 days"],["90+","90+ days"],["unknown","Terms unavailable"]] as const;
+  const buckets=new Map<string,number>();
+  for(const a of pendingBills){const key=farmerAgeingBucket(customer,a.bill,today);buckets.set(key,(buckets.get(key)??0)+a.pending);}
+  const accountDetails=[
+    {label:"Opening balance",value:money(opening)},
+    {label:"Cash lent (historical)",value:money(sum(lent,r=>num(r.amount)))},
+    {label:"Overdue invoices",value:`${overdueAllocs.length} · ${money(overdueAllocs.reduce((total,a)=>total+a.pending,0))}`},
+    {label:"Cancelled invoices",value:`${cancelled.length} · ${money(sum(cancelled,r=>totalsOf(r).total))}`},
+    {label:"Advance credit",value:money(advance)},
   ];
 
   const cell = (e: (typeof pageRows)[number], key: ColKey) => {
     switch (key) {
-      case "date": return <span className="ag-il-date"><b>{date(e.date)}</b><small>{ledgerPostingTime(e.row)!=null?stampText(new Date(ledgerPostingTime(e.row)!).toISOString()).split(", ").slice(-1)[0]:new Date(`${e.date}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short" })}</small></span>;
-      case "entry": return <span className="ag-il-entry"><i className={`ag-il-dot ag-il-dot-${e.kind}`}>{e.kind === "bill" ? "🧾" : e.kind === "payment" ? "₹" : e.kind === "return" ? "↩" : "•"}</i><span><b>{e.title}</b><small>{e.sub}</small></span></span>;
+      case "date": {const d=insideLedgerDate(e.date,e.row);return <span className="ag-il-date" title={text(e.date)}><b>{d.date}</b><small>{d.subtitle}</small></span>;}
+      case "entry": {const Icon=e.kind==="bill"?ReceiptText:e.kind==="payment"?HandCoins:e.kind==="return"?Undo2:e.kind==="cash"?Banknote:e.kind==="interest"?Clock3:e.kind==="discount"?BadgeIndianRupee:FileText;return <span className="ag-il-entry"><i className={`ag-il-dot ag-il-dot-${e.kind}`}><Icon size={14}/></i><span><b title={e.title}>{e.title}</b><small title={e.sub}>{e.sub}</small></span></span>;}
       case "category": return <span className={`ag-il-cat ag-il-cat-${e.kind}`}>{e.category}</span>;
       case "item": return e.kind === "bill" && e.row ? (
-        <button type="button" className="ag-il-itempill" onClick={(ev) => { ev.stopPropagation(); setExpanded(expanded === e.id ? "" : e.id); }}>
-          {linesOf(e.row).length} items {expanded === e.id ? "▾" : "▸"}</button>) : <span className="ag-il-item">{e.item}</span>;
+        <button type="button" className="ag-il-itempill" aria-expanded={expanded===e.id} onClick={(ev) => { ev.stopPropagation(); setExpanded(expanded === e.id ? "" : e.id); }}>
+          {linesOf(e.row).length?linesOf(e.row).length+" items":"Items unavailable"} {expanded === e.id ? "▾" : "▸"}</button>) : <span className="ag-il-item">{e.item}</span>;
       case "qty": return e.qty;
-      case "rate": return e.rate ? money(Math.round(e.rate)) : "—";
-      case "credit": return e.credit ? money(e.credit) : "—";
-      case "debit": return e.debit ? money(e.debit) : "—";
-      case "balance": return money(e.balance);
+      case "rate": return e.rate?<span className="ag-il-cell-money"><FitAmount as="span" value={e.rate}/></span>:"—";
+      case "credit": return e.credit?<span className="ag-il-cell-money"><FitAmount as="span" value={e.credit}/></span>:"—";
+      case "debit": return e.debit?<span className="ag-il-cell-money"><FitAmount as="span" value={e.debit}/></span>:"—";
+      case "balance": return <span className="ag-il-cell-money"><FitAmount as="span" value={e.balance}/></span>;
       case "status": return <span className={`ag-il-status ag-il-status-${e.statusTone}`}>● {e.status}{e.overdueDays ? ` ${e.overdueDays}d` : ""}</span>;
       case "season": return seasonLabel(e.date);
     }
@@ -260,23 +292,26 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const expandRow = (e: (typeof pageRows)[number]) => {
     if (e.kind === "bill" && e.row) {
       const lines = linesOf(e.row); const a = allocById.get(e.row.id);
+      const itemValues=lines.map(line=>insideLineValue(e.row!,line));
+      const itemTotal=itemValues.every(v=>v!==null)?itemValues.reduce<number>((total,v)=>total+(v??0),0):null;
       return (
         <div className="ag-il-expand">
-          <table className="ag-il-items">
-            <thead><tr><th>#</th><th>Item</th><th>Batch</th><th className="ag-r">Qty</th><th className="ag-r">Rate</th><th className="ag-r">GST</th><th className="ag-r">Amount</th></tr></thead>
-            <tbody>{lines.map((l, i) => (
-              <tr key={i}><td>{i + 1}</td><td><b>{l.product}</b></td><td>{text(l.batch) || "—"}</td>
-                <td className="ag-r">{num(l.qty)}{l.unit ? ` ${l.unit}` : ""}</td>
-                <td className="ag-r">{money(Math.round(num(l.rate) * (1 + num(l.gst) / 100)))}</td>
-                <td className="ag-r">{num(l.gst)}%</td>
-                <td className="ag-r"><b>{money(Math.round(lineTaxable(l) + lineTax(l)))}</b></td></tr>))}
+          <div className="ag-il-expanded-header"><ReceiptText size={15}/><b>Invoice items</b><span>{text(e.row.no)||"Invoice number unavailable"}</span></div>
+          {lines.length?<table className="ag-il-items">
+            <thead><tr><th>#</th><th>Item</th><th>Batch / Expiry</th><th className="ag-r">Qty</th><th className="ag-r">Rate</th><th className="ag-r">GST</th><th className="ag-r">Amount</th></tr></thead>
+            <tbody>{lines.map((l,i)=>(
+              <tr key={i}><td>{i+1}</td><td><b>{text(l.product)||"Item unavailable"}</b></td><td><span className="ag-il-date"><b>{text(l.batch)||"—"}</b><small>{l.expiry?date(l.expiry):"Expiry not recorded"}</small></span></td>
+                <td className="ag-r">{l.qty!==undefined?num(l.qty):"—"}{l.unit?` ${l.unit}`:""}</td>
+                <td className="ag-r">{l.rate!==undefined?money(num(l.rate)*(1+num(l.gst)/100)):"—"}</td>
+                <td className="ag-r">{l.gst!==undefined?`${num(l.gst)}%`:"—"}</td>
+                <td className="ag-r"><b>{itemValues[i]===null?"Not recorded":money(itemValues[i])}</b></td></tr>))}
             </tbody>
-          </table>
+          </table>:<p className="ag-il-expand-head">Item-level details are unavailable for this invoice.</p>}
           <p className="ag-il-expand-foot">
-            Items total {money(sum(lines as unknown as Row[], (r) => { const l = r as unknown as (typeof lines)[number]; return Math.round(lineTaxable(l) + lineTax(l)); }))}
-            {num(e.row.discount) > 0 ? ` · Discount −${money(e.row.discount)}` : ""} · Bill total <b>{money(totalsOf(e.row).total)}</b>
-            {a ? <> · Paid (oldest first) {money(a.allocated)} · Balance due <b>{money(a.pending)}</b>{a.dueDate ? ` · Due date ${date(a.dueDate)}` : a.pending>0?" · Credit terms unknown":""}</> : null}
-            {e.cancelled ? " · Cancelled — zero effect on due" : ""}
+            {lines.length?`Items total ${itemTotal===null?"Not recorded":money(itemTotal)} · `:""}
+            {num(e.row.discount)>0?`Discount −${money(e.row.discount)} · `:""} Bill total <b>{money(totalsOf(e.row).total)}</b>
+            {a?<> · Paid / settled {money(a.allocated)} · Balance due <b>{money(a.pending)}</b>{a.dueDate?` · Due date ${date(a.dueDate)}`:a.pending>0?" · Credit terms unknown":""}</>:null}
+            {e.cancelled?" · Cancelled — zero effect on due":""}
           </p>
         </div>);
     }
@@ -291,19 +326,34 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     return null;
   };
 
+  const toggleDetails=(id:string)=>setExpanded(current=>current===id?"":id);
+  const printBill=(row:Row)=>{const doc=buildDoc("sales-invoices",row,store);if(doc)ui.print(doc);else notify("Invoice print details are unavailable.");};
+  const entryActions=(e:(typeof pageRows)[number]):Action[]=>{
+    const actions:Action[]=[{label:e.kind==="bill"?`View ${e.row&&linesOf(e.row).length?linesOf(e.row).length+" items":"items"}`:e.kind==="payment"?"View bill-wise split":"View details",icon:FileText,onSelect:()=>setExpanded(e.id)}];
+    if(e.kind==="bill"&&e.row){
+      if(e.row.sourceImport!==true)actions.push({label:"Print bill",icon:Printer,onSelect:()=>printBill(e.row!)});
+      else actions.push({label:"Print all bills (historical)",icon:Printer,onSelect:()=>setPrintOpen(true)});
+    }
+    if(e.kind==="payment"&&customer.sourceImport!==true)actions.push({label:"Print statement",icon:Printer,onSelect:()=>ui.print(statementDoc(store,"customer",name))});
+    if(postingIssue)actions.push({label:"Collection unavailable",icon:CircleHelp,onSelect:()=>notify(postingIssue)});
+    else actions.push({label:"Collect payment",icon:HandCoins,onSelect:()=>setCollectOpen(true)});
+    if(e.kind==="payment"&&e.row&&!e.cancelled&&customer.sourceImport!==true)actions.push({label:"Reverse receipt",icon:Undo2,danger:true,onSelect:()=>{const r=e.row!;const error=receiptReversalProblem(store,r);if(error){notify(error);return;}ui.confirm({title:`Reverse receipt ${text(r.no)}?`,body:"Restore the original bill allocations and account balance; retain the receipt in history. No cash refund is posted.",action:"Reverse receipt",danger:true,onConfirm:()=>{api.remove("receipts",r.id);setExpanded("");notify("Receipt reversal requested; ledger updates when posted.");}});}});
+    if(customer.sourceImport!==true&&waPhone)actions.push({label:"WhatsApp reminder",icon:MessageCircle,onSelect:()=>window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${name}, ${e.sub} — balance due ${money(Math.max(0,balance))}.`)}`,"_blank","noopener,noreferrer")});
+    return actions;
+  };
+  const changeSort=(key:ColKey)=>{(tab==="bills"?setBillSort:setSort)({key,dir:currentSort.key===key?(currentSort.dir===1?-1:1):1});setPage(1);};
+  const sortLabel=(key:ColKey)=>currentSort.key===key?(currentSort.dir===1?"↑":"↓"):"↕";
   return (
-    <section className="ag-il">
+    <section className="ag-il ag-il-muse" data-il-theme={theme}>
       <header className="ag-il-head">
-        <div>
-          <button type="button" className="ag-link ag-il-back" onClick={onBack}><ArrowLeft size={14} /> Farmers Ledger</button>
-          <h1>Ledger</h1>
-          <p>Home / Ledger / {season === "All seasons" ? "All seasons" : seasonLabel(seasonStart)}</p>
-        </div>
-        <label className="ag-il-search"><Search size={15} /><input value={query} onChange={(ev) => { setQuery(ev.target.value); setPage(1); }} placeholder="Search entry, crop, party or bill no..." /></label>
+        <button type="button" className="ag-il-back" onClick={onBack}><ArrowLeft size={15}/> Back to all farmers</button>
+        <div className="ag-il-title"><h1>Ledger</h1><p>Home / Farmers Ledger / {season==="All seasons"?"All seasons":season.replace("-","–")}</p></div>
+        <label className="ag-il-search"><Search size={15}/><input aria-label="Search ledger entries" value={query} onChange={ev=>{setQuery(ev.target.value);setPage(1);}} placeholder="Search entry, crop, party or bill no..." /></label>
         <span className="ag-il-head-actions">
-          <button type="button" className="ag-btn ag-btn-soft ag-il-btn" onClick={exportCsv}><Download size={15} /> Export</button>
-          <button type="button" className="ag-btn ag-il-newentry" onClick={() => go("new-sale", false, { customer: name })}><Plus size={15} /> New Entry</button>
-          <button type="button" className="ag-il-iconbtn" title="Notifications" onClick={() => go("dues")}><Bell size={16} />{overdueAllocs.length > 0 && <i>{overdueAllocs.length}</i>}</button>
+          <span className="ag-il-theme"><Palette size={15}/><MuseSelect label="Ledger theme" value={theme} options={INSIDE_LEDGER_THEMES.map(t=>({value:t.id,label:t.label}))} onChange={chooseTheme} compact width={145}/></span>
+          <button type="button" className="ag-btn ag-btn-soft ag-il-btn" title="Export filtered ledger" onClick={exportCsv}><Download size={15}/> Export</button>
+          <button type="button" className="ag-btn ag-il-newentry" disabled={!!postingIssue} title={postingIssue??"New sale entry"} onClick={()=>go("new-sale",false,{customer:name})}><Plus size={15}/> New Entry</button>
+          <button type="button" className="ag-il-iconbtn" title="Notifications" onClick={()=>go("dues")}><Bell size={16}/>{overdueAllocs.length>0&&<i>{overdueAllocs.length}</i>}</button>
         </span>
       </header>
 
@@ -313,22 +363,22 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
             <small>Farmer</small>
             <div className="ag-il-farmer-row">
               {customer.photo ? <img src={text(customer.photo)} alt="" /> : <span className="ag-il-avatar">{initialsOf(name)}</span>}
-              <span><b>{name}</b><em>{text(customer.type) || "Farmer"}</em>
+              <span><b title={name}>{name}</b><em>{text(customer.type) || "Farmer"}</em>
                 <small>{[text(customer.village), text(customer.mandal), text(customer.district)].map(text).filter(Boolean).join(", ") || "Village not added"}
                   {num(customer.landAcres) ? ` · Farm: ${num(customer.landAcres)} acres` : ""}</small>
                 <small>{text(customer.crops) ? `• ${text(customer.crops)}` : ""}{phone ? ` · ${text(customer.phone)}` : ""}</small></span>
             </div>
           </div>
-          <div className="ag-il-money"><small>↗ Total Credit</small><b>{money(totalCredit)}</b><span>Payments received</span></div>
-          <div className="ag-il-money"><small>↘ Total Debit</small><b>{money(totalDebit)}</b><span>Bills + cash lent</span></div>
-          <div className="ag-il-money"><small>🍃 Net Balance</small><b>{money(Math.abs(balance))} <em>{balance < 0 ? "Cr" : "Dr"}</em></b>
+          <div className="ag-il-money ag-il-money-credit"><small><ArrowDownLeft size={15}/> Total Credit</small><FitAmount value={totalCredit}/><span>Payments received</span></div>
+          <div className="ag-il-money ag-il-money-debit"><small><ArrowUpRight size={15}/> Total Debit</small><FitAmount value={totalDebit}/><span>Bills + cash lent</span></div>
+          <div className="ag-il-money ag-il-money-balance"><small><Scale size={15}/> Net Balance</small><b className="ag-il-balance-label"><FitAmount as="span" value={Math.abs(balance)}/><em>{balance<0?"Cr":"Dr"}</em></b>
             <span>{balance > 0 ? `Outstanding ${money(balance)}` : balance < 0 ? `Advance ${money(-balance)}` : "Fully settled"}</span></div>
           <div className="ag-il-actions">
-            <button type="button" className="ag-il-collect" disabled={customer.sourceImport===true} onClick={() => setCollectOpen(true)}><HandCoins size={15} /> Collect payment</button>
+            <button type="button" className="ag-il-collect" disabled={!!postingIssue} title={postingIssue??"Collect payment"} onClick={() => setCollectOpen(true)}><HandCoins size={15} /> Collect payment</button>
             {customer.sourceImport!==true && waPhone && <a className="ag-il-act" target="_blank" rel="noreferrer" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${name}, your balance due is ${money(Math.max(0, balance))}. Please pay when possible.`)}`}><WhatsAppIcon size={15} /> WhatsApp</a>}
             {customer.sourceImport!==true && phone && <a className="ag-il-act" href={`tel:${phone}`}><Phone size={14} /> Call</a>}
             <button type="button" className="ag-il-act" disabled={customer.sourceImport===true} onClick={() => ui.print(statementDoc(store, "customer", name))}><Printer size={14} /> Statement</button>
-            <button type="button" className="ag-il-act ag-il-printall" onClick={() => setPrintOpen(true)}><Printer size={14} /> Print all bills</button>
+            {tab==="details"&&<button type="button" className="ag-il-act ag-il-printall" onClick={()=>setPrintOpen(true)}><Printer size={14}/> Print all bills</button>}
             <button type="button" className="ag-il-act" disabled={!!postingIssue} title={postingIssue??"Lend cash"} onClick={() => {if(postingIssue){notify(postingIssue);return;}go("cash-advances", true, { customer: name });}}><Banknote size={14} /> Lend cash</button>
             <button type="button" className="ag-il-act" disabled={!!postingIssue} title={postingIssue??"Settle season"} onClick={() => {if(postingIssue){notify(postingIssue);return;}go("season", false, { customer: name });}}><Sprout size={14} /> Settle season</button>
             <button type="button" className="ag-il-act" onClick={onEdit}><Pencil size={14} /> Edit</button>
@@ -347,126 +397,131 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       </div>
 
       <div className="ag-il-cards">
-        <div className="ag-il-card"><span className="ag-il-card-ic">₹</span><span><small>This Month ({new Date(`${monthKey}-02T00:00:00`).toLocaleDateString("en-IN", { month: "short" })})</small><b>{money(thisMonthBilled)}</b><em>{money(thisMonthPaid)} collected</em></span></div>
-        <div className="ag-il-card"><span className="ag-il-card-ic"><Landmark size={17} /></span><span><small>Pending Receivable</small><b>{money(Math.max(0, balance))}</b><em>{pendingBills.length} bills pending{overdueAllocs.length ? ` · ${overdueAllocs.length} overdue` : ""}</em></span></div>
-        <div className="ag-il-card"><span className="ag-il-card-ic"><Tractor size={17} /></span><span><small>Credit Available</small><b>{limit > 0 ? money(creditAvailable) : "Cash only"}</b><em>{limit > 0 ? `of ${money(limit)} limit · ${customer.creditDays==null||text(customer.creditDays).trim()===""?"terms not recorded":creditDays+" days"}` : "No credit limit"}</em></span></div>
-        <div className="ag-il-card"><span className="ag-il-card-ic"><Scale size={17} /></span><span><small>Running Balance</small><b>{money(Math.abs(balance))} {balance < 0 ? "Cr" : "Dr"}</b><em>Updated today ●</em></span></div>
-      </div>
-
-      <div className="ag-il-logicstrip" aria-label="Ledger logics">
-        {logicStrip.map((chip) => (
-          <button key={chip.key} type="button" className={logicFilter === chip.key ? "ag-il-logic-on" : ""}
-            onClick={() => { setLogicFilter(logicFilter === chip.key ? "" : chip.key); setPage(1); }}>
-            <small>{chip.label}</small><b>{chip.value}</b>
-          </button>))}
+        <div className="ag-il-card ag-il-kpi-month"><span className="ag-il-card-ic"><BadgeIndianRupee size={20}/></span><span><small>This Month ({new Date(`${monthKey}-02T00:00:00`).toLocaleDateString("en-IN", { month: "short" })})</small><FitAmount value={thisMonthBilled}/><em>{money(thisMonthPaid)} collected</em></span></div>
+        <div className="ag-il-card ag-il-kpi-pending"><span className="ag-il-card-ic"><Landmark size={20}/></span><span><small>Pending Receivable</small><FitAmount value={Math.max(0,balance)}/><em>{pendingBills.length} bills pending{overdueAllocs.length ? ` · ${overdueAllocs.length} overdue` : ""}</em></span></div>
+        <div className="ag-il-card ag-il-kpi-credit"><span className="ag-il-card-ic"><CreditCard size={20}/></span><span><small>Credit Available</small>{limit>0?<FitAmount value={creditAvailable}/>:customer.sourceImport===true?<b>Not recorded</b>:<b>Cash only</b>}<em>{limit>0?`of ${money(limit)} limit · ${creditTermsKnown?creditDays+" days":"credit terms unknown"}`:customer.sourceImport===true?"Credit limit not recorded":"No credit limit"}</em></span></div>
+        <div className="ag-il-card ag-il-kpi-balance"><span className="ag-il-card-ic"><Scale size={20}/></span><span><small>Running Balance</small><b className="ag-il-balance-label"><FitAmount as="span" value={Math.abs(balance)}/><em>{balance<0?"Cr":"Dr"}</em></b><em>Updated today ●</em></span></div>
       </div>
 
       <section className="ag-il-gridwrap">
-        <div className="ag-il-toolbar">
-          <span className="ag-il-tabs">
-            {([["all", `Ledger (${entries.length})`], ["bills", `Bills (${invoices.length})`], ["details", "Details & Due"]] as const).map(([key, label]) => (
-              <button key={key} type="button" className={tab === key ? "ag-il-tab-on" : ""} onClick={() => { setTab(key); setEntryType("all");setLogicFilter("");setPage(1); }}>{label}</button>))}
-          </span>
-          {tab==="all"&&<select aria-label="Entry type" value={entryType} onChange={e=>{setEntryType(e.target.value);setPage(1);}}>{[["all","All Entries"],["bill","Bills"],["payment","Payments"],["return","Returns"],["cash","Cash lent"],["settlement","Settlements"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>}
-          <label className="ag-il-season"><CalendarDays size={14} />
-            <select aria-label="Season" value={season} onChange={(ev) => { setSeason(ev.target.value); setPage(1); }}>
-              <option value={presentSeason()}>Season: {seasonLabel(today)} (present)</option>
-              {seasons.filter((s) => s !== presentSeason()).map((s) => <option key={s} value={s}>Season: {s.replace("-", "–")}</option>)}
-              <option value="All seasons">All Seasons</option>
-            </select>
-          </label>
-          <span className="ag-grow" />
-          {tab === "bills" && <button type="button" className="ag-il-act ag-il-printall" onClick={() => setPrintOpen(true)}><Printer size={14} /> Print all bills</button>}
-          <span className="ag-il-colswrap">
-            <button type="button" className="ag-il-act" onClick={() => setColsOpen((v) => !v)}><Settings2 size={14} /> Columns {cols.length}/{COLUMNS.length}</button>
-            {colsOpen && (
-              <span className="ag-il-colsmenu">
-                {COLUMNS.map((col) => (
-                  <label key={col.key}><input type="checkbox" checked={cols.includes(col.key)}
-                    onChange={(ev) => saveCols(ev.target.checked ? COLUMNS.map((c) => c.key).filter((k) => cols.includes(k) || k === col.key) : cols.filter((k) => k !== col.key))} /> {col.label}</label>))}
-                <button type="button" onClick={() => saveCols(DEFAULT_COLS)}>Reset columns</button>
-              </span>)}
-          </span>
-        </div>
-
-        {tab==="details"?<div className="ag-fl-details-panel">
-          <article><h3>Due ageing</h3><div className="ag-fl-receipt-kpis">{[[0,30],[31,60],[61,90],[91,99999]].map(([f,t])=><span key={f}><small>{t===99999?"90+ days":`${f}–${t} days`}</small><b>{money(allocs.filter(a=>{const age=Math.max(0,-daysUntil(a.bill.date,today));return age>=f&&age<=t;}).reduce((v,a)=>v+a.pending,0))}</b></span>)}</div><p>Invoice due {money(allocs.reduce((v,a)=>v+a.pending,0))} · Account due {money(Math.max(0,balance))} · Account credit {money(advance)}</p><p>Cash lent (historical) {money(sum(lent,r=>num(r.amount)))} · Cancelled bills {cancelled.length} · Opening/carry-forward {money(opening)}</p></article>
-          <article><h3>Season history</h3>{seasons.map(s=>{const aa=allocs.filter(a=>seasonOf(a.bill.date as string)===s);const billed=aa.reduce((v,a)=>v+a.total,0);const paid=aa.reduce((v,a)=>v+a.allocated,0);return <button className="ag-fl-season-detail" key={s} onClick={()=>{setSeason(s);setTab("all");setEntryType("all");setPage(1);}}><b>{s}</b><span>Net billed {money(billed)}</span><span>Settled {money(paid)}</span><span>{billed?Math.round(100*paid/billed):0}%</span></button>})}</article>
-          <article><h3>Farmer details <button className="ag-link" onClick={onEdit}>Edit</button></h3><dl>{[["Name",customer.name],["Mobile",customer.phone],["Village",customer.village],["Mandal",customer.mandal],["District",customer.district],["State",customer.state],["Crops",customer.crops],["Land",customer.acres??customer.land],["GSTIN",customer.gstin],["Credit days",customer.creditDays],["Credit limit",money(limit)],["Aadhaar",customer.aadhaar?maskAadhaar(customer.aadhaar):"Not added"]].map(([l,v])=><div key={String(l)}><dt>{String(l)}</dt><dd>{text(v)||"—"}</dd></div>)}</dl></article>
+        <header className="ag-il-tabbar">
+          <div className="ag-il-tabs" role="tablist" aria-label="Farmer ledger views">
+            {([["all",`Ledger (${seasonEntries.length})`],["bills",`Bills (${scopedBills.length})`],["details","Details & Due"]] as const).map(([key,label])=>(
+              <button key={key} type="button" role="tab" aria-selected={tab===key} className={tab===key?"ag-il-tab-on":""} onClick={()=>{setTab(key);setEntryType("all");setLogicFilter("");setExpanded("");setColsOpen(false);setPage(1);}}>{label}</button>
+            ))}
+          </div>
+          <span className={`ag-il-due-badge ${balance<=0?"ag-il-clear-badge":""}`}>{balance<0?"ADVANCE":balance>0?"DUE":"CLEAR"} <strong>{money(Math.abs(balance))}</strong></span>
+        </header>
+        {tab==="all"&&<div className="ag-il-logicstrip" aria-label="Ledger logics">
+          {logicStrip.map(({key,label,value,Icon})=><button key={key} type="button" aria-pressed={logicFilter===key} className={logicFilter===key?"ag-il-logic-on":""} onClick={()=>{setLogicFilter(logicFilter===key?"":key);setEntryType("all");setPage(1);setExpanded("");}}>
+            <span className={`ag-il-logic-ic ag-il-logic-${key}`}><Icon size={15}/></span><span><small>{label}</small><b title={value}>{value}</b></span>
+          </button>)}
+        </div>}
+        {tab!=="details"&&<div className="ag-il-toolbar">
+          {tab==="all"&&<div className="ag-il-filters" role="group" aria-label="Entry type">
+            {ENTRY_FILTERS.map(({key,label})=><button type="button" key={key} aria-pressed={entryType===key} className={entryType===key?"ag-il-filter-on":""} onClick={()=>{setEntryType(key);setLogicFilter("");setExpanded("");setPage(1);}}>{label}<small>{entryCounts[key]??0}</small></button>)}
+          </div>}
+          <span className="ag-grow"/>
+          <div className="ag-il-grid-tools">
+            <span className="ag-il-season"><CalendarDays size={14}/><MuseSelect label="Season" value={season} options={[{value:presentSeason(),label:seasonLabel(today)+" (present)"},...seasons.filter(s=>s!==presentSeason()).map(s=>({value:s,label:s.replace("-","–")})),{value:"All seasons",label:"All Seasons"}]} onChange={value=>{setSeason(value);setPage(1);setExpanded("");}} compact width={156}/></span>
+            <button type="button" className="ag-il-act ag-il-printall" onClick={()=>setPrintOpen(true)}><Printer size={14}/> Print all bills</button>
+            {tab==="all"&&<span className="ag-il-colswrap">
+              <button type="button" className="ag-il-act" aria-expanded={colsOpen} onClick={()=>setColsOpen(v=>!v)}><Settings2 size={14}/> Columns {cols.length}/{COLUMNS.length}</button>
+              {colsOpen&&<span className="ag-il-colsmenu" role="group" aria-label="Visible ledger columns">
+                <span className="ag-il-cols-head"><b>Visible columns</b><button type="button" aria-label="Close columns" onClick={()=>setColsOpen(false)}><X size={14}/></button></span>
+                {COLUMNS.map(col=><label key={col.key}><input type="checkbox" checked={cols.includes(col.key)} disabled={cols.length===1&&cols.includes(col.key)} onChange={ev=>saveCols(ev.target.checked?COLUMNS.map(c=>c.key).filter(k=>cols.includes(k)||k===col.key):cols.filter(k=>k!==col.key))}/> {col.label}</label>)}
+                <button type="button" onClick={()=>{saveCols(DEFAULT_COLS);setWidths({});}}>Reset columns</button>
+              </span>}
+            </span>}
+          </div>
+        </div>}
+        {tab==="details"?<div className="ag-fl-details-panel ag-il-details">
+          <div className="ag-il-details-stack">
+            <article>
+              <h3><span><CalendarClock size={16}/> Due ageing</span><small>All seasons</small></h3>
+              <div className="ag-il-ageing-grid">{ageingKeys.map(([key,label])=><div key={key} className={`ag-il-age-band ag-il-age-${key}`}><small>{label}</small><FitAmount value={buckets.get(key)??0}/></div>)}</div>
+              <div className="ag-il-due-summary"><span>Invoice due <b>{money(allocs.reduce((v,a)=>v+a.pending,0))}</b></span><span>Account due <b>{money(Math.max(0,balance))}</b></span><span>Account credit <b>{money(advance)}</b></span></div>
+              <p className="ag-il-details-note">Ageing uses recorded due dates and promises; unknown credit terms are kept separate. Invoice and account dues can differ due to non-bill balances.</p>
+              <dl className="ag-il-account-details">{accountDetails.map(({label,value})=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+            </article>
+            <article>
+              <h3><span><Sprout size={16}/> Season history</span><small>{seasons.length} periods</small></h3>
+              <div className="ag-il-detail-scroll"><table className="ag-il-detail-table"><thead><tr><th>Season</th><th className="ag-r">Billed</th><th className="ag-r">Settled</th><th className="ag-r">Pending</th><th>Rate</th></tr></thead><tbody>{seasons.map(s=>{
+                const aa=allocs.filter(a=>ledgerSeason(a.bill.date)===s),billed=aa.reduce((v,a)=>v+a.total,0),paid=aa.reduce((v,a)=>v+a.allocated,0),pending=aa.reduce((v,a)=>v+a.pending,0),rate=billed>0?Math.round(100*paid/billed):0;
+                return <tr key={s}><td><button type="button" className="ag-il-season-link" onClick={()=>{setSeason(s);setTab("all");setEntryType("all");setLogicFilter("");setExpanded("");setPage(1);}}>{s.replace("-","–")} <ChevronRight size={12}/></button></td><td className="ag-r">{money(billed)}</td><td className="ag-r ag-il-positive">{money(paid)}</td><td className="ag-r">{money(pending)}</td><td><span className="ag-il-rate-track"><i style={{width:`${Math.max(0,Math.min(100,rate))}%`}}/></span><small>{rate}%</small></td></tr>;
+              })}</tbody></table></div>
+            </article>
+          </div>
+          <div className="ag-il-details-stack">
+            <article>
+              <h3><span><MapPin size={16}/> Farmer details</span><button className="ag-il-act" onClick={onEdit}><Pencil size={13}/> Edit</button></h3>
+              <dl className="ag-il-farmer-fields">{[["Name",customer.name],["Mobile",customer.phone],["Village",customer.village],["Mandal",customer.mandal],["District",customer.district],["State",customer.state],["Crops",customer.crops],["Land",customer.landAcres??customer.acres??customer.land],["GSTIN",customer.gstin],["Credit days",creditTermsKnown?customer.creditDays:"Not recorded"],["Credit limit",text(customer.creditLimit).trim()!==""?money(limit):"Not recorded"],["Aadhaar",customer.aadhaarNo||customer.aadhaar?maskAadhaar(customer.aadhaarNo??customer.aadhaar):"Not added"]].map(([l,v])=><div key={String(l)}><dt>{String(l)}</dt><dd>{text(v)||"Not added"}</dd></div>)}</dl>
+            </article>
+            <article><h3><span><Package size={16}/> Top products</span><small>Billed item value</small></h3>
+              {topProducts.length?<div className="ag-il-top-products">{topProducts.map(({product,value},i)=><div key={product}><span className="ag-il-product-rank">{i+1}</span><span className="ag-il-product-content"><span><b title={product}>{product}</b><strong>{money(value)}</strong></span><span className="ag-il-product-track"><i style={{width:`${value/topProducts[0].value*100}%`}}/></span></span></div>)}</div>:<p className="ag-il-details-note">No recorded item values are available.</p>}
+              <p className="ag-il-details-note">Non-cancelled recorded invoice items before bill-level adjustments; unrecorded item values excluded.</p>
+            </article>
+          </div>
         </div>:<>
-        <div className="ag-il-gridscroll">
-          <table className="ag-il-grid">
-            <thead><tr>
-              <th className="ag-il-check"><input type="checkbox" aria-label="Select all" checked={pageRows.length > 0 && pageRows.every((e) => checked.includes(e.id))}
-                onChange={(ev) => setChecked(ev.target.checked ? [...new Set([...checked, ...pageRows.map((e) => e.id)])] : checked.filter((id) => !pageRows.some((e) => e.id === id)))} /></th>
-              {cols.map((key) => { const col = COLUMNS.find((c) => c.key === key)!; return (
-                <th key={key} style={{ width: widths[key] ?? col.width }} className={col.right ? "ag-r" : ""}
-                  draggable onDragStart={(ev) => ev.dataTransfer.setData("text/plain", key)}
-                  onDragOver={(ev) => ev.preventDefault()}
-                  onDrop={(ev) => { const from = ev.dataTransfer.getData("text/plain") as ColKey; if (!from || from === key) return; const next = cols.filter((k) => k !== from); next.splice(next.indexOf(key), 0, from); saveCols(next); }}>
-                  <button type="button" className="ag-il-th" onClick={() => setSort({ key, dir: sort.key === key ? (sort.dir === 1 ? -1 : 1) : 1 })}>
-                    {col.label} {sort.key === key ? (sort.dir === 1 ? "↑" : "↓") : "↕"}</button>
-                  <span className="ag-il-resize" aria-hidden="true" onPointerDown={(ev) => {
-                    ev.preventDefault(); const startX = ev.clientX; const startW = widths[key] ?? col.width;
-                    const move = (mv: PointerEvent) => setWidths((w) => ({ ...w, [key]: Math.max(56, startW + mv.clientX - startX) }));
-                    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
-                    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
-                  }} />
-                </th>); })}
-              <th className="ag-il-rowmenu-h">⋯</th>
-            </tr></thead>
-            <tbody>
-              <tr className="ag-il-opening">
-                <td /><td colSpan={Math.max(1, cols.length - 2)}><b>Opening / Carried forward</b> <small>{season === "All seasons" ? "when the account was added" : `balance before ${season.replace("-", "–")}`}</small></td>
-                <td className="ag-r"><b>{money(carried)}</b></td><td />
-              </tr>
-              {pageRows.map((e) => (
-                <Fragment key={e.id}>
-                  <tr key={e.id} className={`${e.cancelled ? "ag-il-cancelled" : ""} ${expanded === e.id ? "ag-il-row-open" : ""}`}
-                    onClick={() => setExpanded(expanded === e.id ? "" : e.id)}>
-                    <td className="ag-il-check" onClick={(ev) => ev.stopPropagation()}>
-                      <input type="checkbox" aria-label={`Select ${e.title}`} checked={checked.includes(e.id)}
-                        onChange={(ev) => setChecked(ev.target.checked ? [...checked, e.id] : checked.filter((id) => id !== e.id))} /></td>
-                    {cols.map((key) => <td key={key} className={COLUMNS.find((c) => c.key === key)?.right ? "ag-r ag-num" : ""}>{cell(e, key)}</td>)}
-                    <td className="ag-il-rowmenu" onClick={(ev) => ev.stopPropagation()}>
-                      <span className="ag-il-menuwrap">
-                        <button type="button" aria-label="Row actions" onClick={() => setExpanded(expanded === `menu-${e.id}` ? "" : `menu-${e.id}`)}><Ellipsis size={16} /></button>
-                        {expanded === `menu-${e.id}` && (
-                          <span className="ag-il-menu">
-                            <button type="button" onClick={() => setExpanded(e.id)}>View items</button>
-                            {e.kind === "bill" && e.row && e.row.sourceImport!==true && <button type="button" onClick={() => { const doc = buildDoc("sales-invoices", e.row!, store); if (doc) ui.print(doc); }}>Print bill</button>}
-                            <button type="button" disabled={customer.sourceImport===true} onClick={() => setCollectOpen(true)}>Collect</button>
-                            {e.kind==="payment"&&e.row&&!e.cancelled&&<button type="button" onClick={()=>{const r=e.row!;const error=receiptReversalProblem(store,r);if(error){notify(error);return;}ui.confirm({title:`Reverse receipt ${text(r.no)}?`,body:"Restore the original bill allocations and account balance; retain the receipt in history. No cash refund is posted.",action:"Reverse receipt",danger:true,onConfirm:()=>{api.remove("receipts",r.id);setExpanded("");notify("Receipt reversed");}});}}>Reverse receipt</button>}
-                            {customer.sourceImport!==true && waPhone && <a target="_blank" rel="noreferrer" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${name}, ${e.sub} — balance due ${money(Math.max(0, balance))}.`)}`}>WhatsApp</a>}
-                          </span>)}
-                      </span>
-                    </td>
+          <div className="ag-il-gridscroll" aria-label={tab==="bills"?"Farmer bills table":"Farmer ledger table"} tabIndex={0}>
+            {tab==="all"?<table className="ag-il-grid" style={{minWidth:gridMinWidth,tableLayout:"fixed"}}>
+              <colgroup><col style={{width:44}}/>{cols.map(key=><col key={key} style={{width:insideColumnWidth(key,widths[key]??COLUMNS.find(c=>c.key===key)!.width)}}/>)}<col style={{width:70}}/></colgroup>
+              <thead><tr>
+                <th className="ag-il-check"><input type="checkbox" aria-label="Select all" checked={pageRows.length>0&&pageRows.every(e=>checked.includes(e.id))} onChange={ev=>setChecked(ev.target.checked?[...new Set([...checked,...pageRows.map(e=>e.id)])]:checked.filter(id=>!pageRows.some(e=>e.id===id)))}/></th>
+                {cols.map(key=>{const col=COLUMNS.find(c=>c.key===key)!;return <th key={key} data-col={key} className={col.right?"ag-r":""}
+                  draggable onDragStart={ev=>ev.dataTransfer.setData("text/plain",key)} onDragOver={ev=>ev.preventDefault()}
+                  onDrop={ev=>{ev.preventDefault();const from=ev.dataTransfer.getData("text/plain") as ColKey;if(!cols.includes(from)||from===key)return;const next=cols.filter(k=>k!==from);next.splice(next.indexOf(key),0,from);saveCols(next);}}>
+                    <button type="button" className="ag-il-th" onClick={()=>changeSort(key)}>{col.label} {sortLabel(key)}</button>
+                    <span className="ag-il-resize" aria-hidden="true" onPointerDown={ev=>{ev.preventDefault();ev.stopPropagation();const startX=ev.clientX,startW=insideColumnWidth(key,widths[key]??col.width);const width=ev.currentTarget.parentElement?.getBoundingClientRect().width??startW;const ratio=width/startW||1;const move=(mv:PointerEvent)=>setWidths(w=>({...w,[key]:insideColumnWidth(key,startW+(mv.clientX-startX)/ratio)}));const up=()=>{window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",up);window.removeEventListener("pointercancel",up);};window.addEventListener("pointermove",move);window.addEventListener("pointerup",up);window.addEventListener("pointercancel",up);}}/>
+                  </th>;})}
+                <th className="ag-il-actions-cell">Actions</th>
+              </tr></thead>
+              <tbody>
+                <tr className="ag-il-opening"><td/><td colSpan={cols.length}><span className="ag-il-opening-strip"><span><b>Opening / Carried forward</b><small>{season==="All seasons"?"When the account was added":`Balance before ${season.replace("-","–")}`}</small></span><b>{money(carried)}</b></span></td><td className="ag-il-actions-cell"/></tr>
+                {pageRows.map(e=><Fragment key={e.id}>
+                  <tr className={`ag-il-data-row ${e.cancelled?"ag-il-cancelled":""} ${expanded===e.id?"ag-il-row-open":""}`} onClick={()=>toggleDetails(e.id)}>
+                    <td className="ag-il-check" onClick={ev=>ev.stopPropagation()}><input type="checkbox" aria-label={`Select ${e.title}`} checked={checked.includes(e.id)} onChange={ev=>setChecked(ev.target.checked?[...checked,e.id]:checked.filter(id=>id!==e.id))}/></td>
+                    {cols.map(key=><td key={key} data-col={key} className={COLUMNS.find(c=>c.key===key)?.right?`ag-r ag-num ag-il-number-${key}`:""}>{cell(e,key)}</td>)}
+                    <td className="ag-il-actions-cell" onClick={ev=>ev.stopPropagation()}><RowMenu actions={entryActions(e)} label={`Actions for ${e.sub||e.title}`}/></td>
                   </tr>
-                  {expanded === e.id && (
-                    <tr key={`${e.id}-x`} className="ag-il-expandrow"><td /><td colSpan={cols.length + 1}>{expandRow(e) ?? <p className="ag-il-expand-foot">{e.sub} · {e.status}</p>}</td></tr>)}
-                </Fragment>
-              ))}
-              {pageRows.length === 0 && <tr><td colSpan={cols.length + 2}><Empty title={season === "All seasons" ? "No entries yet" : `No entries in ${season.replace("-", "–")}`}>Bills and payments appear here as you save them.</Empty></td></tr>}
-            </tbody>
-          </table>
-        </div>
-        <footer className="ag-il-gridfoot">
-          <span>Showing {sortedVisible.length === 0 ? 0 : (safePage - 1) * perPage + 1} to {Math.min(sortedVisible.length, safePage * perPage)} of {sortedVisible.length} entries</span>
-          <label><select aria-label="Rows per page" value={perPage} onChange={(ev) => { setPerPage(Number(ev.target.value)); setPage(1); }}>
-            {[10, 20, 50].map((n) => <option key={n} value={n}>{n} / page</option>)}</select></label>
-          <span className="ag-il-pagetotals">
-            <span><small>Page Credit</small><b>{money(pageCredit)}</b></span>
-            <span><small>Page Debit</small><b>{money(pageDebit)}</b></span>
-            <span><small>Net due added</small><b>{money(pageDebit - pageCredit)}</b></span>
-          </span>
-          <span className="ag-il-pager">
-            <button type="button" aria-label="Previous page" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}><ChevronLeft size={15} /></button>
-            {Array.from({ length: pageCount }, (_, i) => i + 1).filter((p) => p === 1 || p === pageCount || Math.abs(p - safePage) <= 1).map((p, i, arr) => (
-              <span key={p}>{i > 0 && arr[i - 1] < p - 1 ? <em>…</em> : null}
-                <button type="button" className={p === safePage ? "ag-il-page-on" : ""} onClick={() => setPage(p)}>{p}</button></span>))}
-            <button type="button" aria-label="Next page" disabled={safePage >= pageCount} onClick={() => setPage(safePage + 1)}><ChevronRight size={15} /></button>
-          </span>
-        </footer>
+                  {expanded===e.id&&<tr className="ag-il-expandrow"><td/><td colSpan={cols.length+1}>{expandRow(e)??<p className="ag-il-expand-foot">{e.sub} · {e.status}</p>}</td></tr>}
+                </Fragment>)}
+                {pageRows.length===0&&logicFilter!=="opening"&&<tr><td colSpan={cols.length+2}><Empty title="No matching entries">Choose another entry type, season or search.</Empty></td></tr>}
+              </tbody>
+            </table>:<table className="ag-il-grid ag-il-bills-grid" style={{minWidth:860,tableLayout:"fixed"}}>
+              <colgroup>{[40,136,112,108,140,118,118,108,90].map((w,i)=><col key={i} style={{width:w}}/>)}</colgroup>
+              <thead><tr><th className="ag-il-check"><input type="checkbox" aria-label="Select all bills" checked={pageRows.length>0&&pageRows.every(e=>checked.includes(e.id))} onChange={ev=>setChecked(ev.target.checked?[...new Set([...checked,...pageRows.map(e=>e.id)])]:checked.filter(id=>!pageRows.some(e=>e.id===id)))}/></th>{([["entry","Invoice"],["date","Date"],["season","Season"],["item","Items"],["debit","Amount"],["balance","Balance"],["status","Status"]] as const).map(([key,label])=><th key={key} className={key==="debit"||key==="balance"?"ag-r":""}><button type="button" className="ag-il-th" onClick={()=>changeSort(key)}>{label} {sortLabel(key)}</button></th>)}<th className="ag-il-actions-cell">Actions</th></tr></thead>
+              <tbody>{pageRows.map(e=><Fragment key={e.id}>
+                <tr className={`ag-il-data-row ${e.cancelled?"ag-il-cancelled":""} ${expanded===e.id?"ag-il-row-open":""}`} onClick={()=>toggleDetails(e.id)}>
+                  <td className="ag-il-check" onClick={ev=>ev.stopPropagation()}><input type="checkbox" aria-label={`Select invoice ${text(e.row?.no)||e.id}`} checked={checked.includes(e.id)} onChange={ev=>setChecked(ev.target.checked?[...checked,e.id]:checked.filter(id=>id!==e.id))}/></td>
+                  <td><span className="ag-il-invoice-id" title={text(e.row?.no)}>{text(e.row?.no)||"Not recorded"}</span></td><td>{cell(e,"date")}</td><td>{cell(e,"season")}</td><td>{cell(e,"item")}</td>
+                  <td className="ag-r ag-num">{e.row?<span className="ag-il-cell-money"><FitAmount as="span" value={totalsOf(e.row).total}/></span>:"—"}</td><td className="ag-r ag-num ag-il-number-balance"><span className="ag-il-cell-money"><FitAmount as="span" value={e.cancelled?0:allocById.get(e.row?.id??"")?.pending??0}/></span></td><td>{cell(e,"status")}</td>
+                  <td className="ag-il-actions-cell" onClick={ev=>ev.stopPropagation()}>
+                    <div className="ag-il-bill-actions">
+                      {e.row&&e.row.sourceImport!==true&&<button type="button" className="ag-il-bill-print" aria-label={`Print invoice ${text(e.row.no)}`} title="Print bill" onClick={()=>printBill(e.row!)}><Printer size={15}/></button>}
+                      <RowMenu actions={entryActions(e)} label={`Actions for invoice ${text(e.row?.no)||e.id}`}/>
+                    </div>
+                  </td>
+                </tr>
+                {expanded===e.id&&<tr className="ag-il-expandrow"><td/><td colSpan={8}>{expandRow(e)}</td></tr>}
+              </Fragment>)}{pageRows.length===0&&<tr><td colSpan={9}><Empty title="No matching bills">Choose another season or search.</Empty></td></tr>}</tbody>
+            </table>}
+          </div>
+          <footer className="ag-il-gridfoot">
+            <span>Showing {sortedVisible.length===0?0:(safePage-1)*perPage+1}–{Math.min(sortedVisible.length,safePage*perPage)} of {sortedVisible.length} {tab==="bills"?"bills":"entries"}</span>
+            <label><select aria-label="Rows per page" value={perPage} onChange={ev=>{setPerPage(Number(ev.target.value));setPage(1);setExpanded("");}}>{[10,12,20,30,50].map(n=><option key={n} value={n}>{n} / page</option>)}</select></label>
+            {checked.some(id=>visible.some(e=>e.id===id))&&<span className="ag-il-selected-count">{checked.filter(id=>visible.some(e=>e.id===id)).length} selected</span>}
+            <span className="ag-il-pagetotals">{tab==="all"?<>
+              <span><small>Page Credit</small><b className="ag-il-positive">{money(pageCredit)}</b></span><span><small>Page Debit</small><b>{money(pageDebit)}</b></span><span><small>Net due added</small><b>{money(pageDebit-pageCredit)}</b></span>
+            </>:<>
+              <span><small>Page Billed</small><b>{money(billPageTotals.billed)}</b></span><span><small>Page Settled</small><b className="ag-il-positive">{money(billPageTotals.paid)}</b></span><span><small>Page Due</small><b>{money(billPageTotals.due)}</b></span>
+            </>}</span>
+            <span className="ag-il-pager">
+              <button type="button" aria-label="Previous page" disabled={safePage<=1} onClick={()=>{setPage(safePage-1);setExpanded("");}}><ChevronLeft size={15}/></button>
+              {Array.from({length:pageCount},(_,i)=>i+1).filter(p=>p===1||p===pageCount||Math.abs(p-safePage)<=1).map((p,i,arr)=><span key={p}>{i>0&&arr[i-1]<p-1?<em>…</em>:null}<button type="button" aria-current={p===safePage?"page":undefined} className={p===safePage?"ag-il-page-on":""} onClick={()=>{setPage(p);setExpanded("");}}>{p}</button></span>)}
+              <button type="button" aria-label="Next page" disabled={safePage>=pageCount} onClick={()=>{setPage(safePage+1);setExpanded("");}}><ChevronRight size={15}/></button>
+            </span>
+          </footer>
         </>}
       </section>
 

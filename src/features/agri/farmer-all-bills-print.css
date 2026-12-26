@@ -55,52 +55,96 @@
 @media(max-width:500px){.ag-lpb-methods{grid-template-columns:1fr}.ag-lpb-method{padding:6px;grid-template-columns:15px 1fr}.ag-lpb-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.ag-modal:has(.ag-lpb-form)>header,.ag-modal:has(.ag-lpb-form)>.ag-modal-body,.ag-modal:has(.ag-lpb-form)>footer{padding-left:11px!important;padding-right:11px!important}.ag-lpb-footer small{width:100%}.ag-lpb-footer button{flex:1}}
 /* One HTML document is the preview and browser print/PDF output. */
 .ag-sheet-layer .ag-sheet.ag-sheet-farmer-bills{background:#fff!important;color:#1b2637!important}
-.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-head{display:flex!important;flex-direction:column;gap:7px!important;padding-bottom:8px!important;align-items:stretch}
-.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-shop{align-items:center!important}
-.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-title{width:100%;text-align:center!important;border-top:1px solid #b8c6d6;padding:7px 0 0!important;margin:0!important}
-.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-title h2{font-size:17px!important;font-weight:850!important;color:#163452!important}
-.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-party{margin-top:8px!important}
-.ag-lpb-sheet{font-size:10.5px;line-height:1.4;color:#1d2d3b}
-.ag-lpb-sheet-summary{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin:8px 0 5px;break-inside:avoid}
-.ag-lpb-sheet-summary span{padding:6px 4px;border:1px solid #c5d1dc;border-radius:3px;background:#f7f9fb;min-width:0}
+/* Print-only report header and a compact farmer/summary band. */
+.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-head{
+  display:grid!important;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)!important;
+  gap:12px!important;padding:0 0 7px!important;margin:0!important;align-items:start!important;break-inside:avoid;
+}
+.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-shop{align-items:flex-start!important;min-width:0;gap:7px!important}
+.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-shop>div{min-width:0}
+.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-shop h1{font-size:17px!important;line-height:1.15!important;margin:0 0 3px!important;color:#163452!important}
+.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-shop p{font-size:9.5px!important;line-height:1.3!important;margin:1px 0!important;overflow-wrap:anywhere}
+.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-logo,.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-logo-tile{max-width:49px!important;max-height:49px!important;flex-shrink:0!important;object-fit:contain}
+.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-licences{gap:2px 7px!important;margin:3px 0 0!important;line-height:1.25!important;font-size:9px!important}
+.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-licences>span{font-size:9px!important;overflow-wrap:anywhere}
+.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-title{width:auto!important;min-width:0;align-self:start;text-align:right!important;border:0!important;padding:0!important;margin:0!important}
+.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-title h2{font-size:14px!important;line-height:1.2!important;font-weight:850!important;color:#163452!important;margin:0 0 4px!important}
+.ag-sheet-layer .ag-sheet-farmer-bills .ag-sheet-title p{margin:1px 0!important;font-size:10px!important;line-height:1.25!important}
+.ag-lpb-party-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px;align-items:center;border:1px solid #c8d5df;border-radius:4px;padding:5px 6px;margin:5px 0;break-inside:avoid}
+.ag-lpb-party{display:flex;min-width:0;flex-direction:column;gap:2px;font-size:9.5px;line-height:1.2;color:#314a63;overflow-wrap:anywhere}
+.ag-lpb-party>b{font-size:12px;font-weight:800;color:#163452}
+.ag-lpb-party>small{font-size:9px;text-transform:uppercase;letter-spacing:.04em;color:#61788c;font-weight:700}
+.ag-lpb-party>p{margin:0!important}
+.ag-lpb-sheet{font-size:10px;line-height:1.28;color:#1d2d3b}
+.ag-lpb-sheet-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:0;break-inside:avoid}
+.ag-lpb-sheet-summary span{padding:4px 5px;border:1px solid #c5d1dc;border-radius:3px;background:#f7f9fb;min-width:0}
 .ag-lpb-sheet-summary span:last-child{background:#e0f2e7;border-color:#86bea1}
 .ag-lpb-sheet-summary small,.ag-lpb-sheet-summary b{display:block;overflow-wrap:anywhere}
-.ag-lpb-sheet-summary small{font-size:.82em;font-weight:650;color:#546d83}
-.ag-lpb-sheet-summary b{font-size:1.03em;font-weight:850;color:#163452;font-variant-numeric:tabular-nums}
+.ag-lpb-sheet-summary small{font-size:8.5px;font-weight:650;color:#546d83;line-height:1.15}
+.ag-lpb-sheet-summary b{font-size:10.5px;font-weight:850;color:#163452;font-variant-numeric:tabular-nums;line-height:1.2}
 .ag-lpb-sheet-summary span:last-child b{color:#16633a}
-.ag-lpb-sheet-counts{font-size:10px;color:#596a78;margin:4px 0}
-.ag-lpb-sheet-notice{font-size:10px;background:#fff5e9;border:1px solid #edcda7;padding:5px;break-inside:avoid}
-.ag-lpb-sheet-block{margin:8px 0;border:1px solid #c8d5df;border-radius:3px;overflow:visible}
-.ag-lpb-sheet-block>header{display:flex;flex-wrap:wrap;padding:5px 7px;align-items:center;gap:5px 10px;background:#eaf0f6;border-bottom:1px solid #c8d5df;color:#193a58;break-after:avoid}
-.ag-lpb-sheet-block>header strong{margin-right:auto;font-size:11px}
-.ag-lpb-sheet-block>header span{font-size:10px}
-.ag-lpb-sheet-block>header b{font-size:9px;border:1px solid #9cabb9;border-radius:3px;padding:2px 4px;background:#fff}
-.ag-lpb-sheet-block>header b[data-status=Paid]{color:#167143;border-color:#91c6a4}
-.ag-lpb-sheet-block>header b[data-status=Partial]{color:#96600f;border-color:#e2be7f}
-.ag-lpb-sheet-block>header b[data-status=Pending],.ag-lpb-sheet-block>header b[data-status=Cancelled]{color:#aa382b;border-color:#dcb0a9}
+.ag-lpb-sheet-counts{font-size:9px;color:#596a78;margin:3px 0}
+.ag-lpb-sheet-notice{font-size:9px;background:#fff5e9;border:1px solid #edcda7;padding:4px;break-inside:avoid}
 .ag-lpb-sheet-table{border-collapse:collapse;width:100%;table-layout:auto;font-size:10px}
-.ag-lpb-sheet-table th,.ag-lpb-sheet-table td{padding:4px 5px;text-align:left;border-bottom:1px solid #d9e1e8;vertical-align:top;overflow-wrap:anywhere}
+.ag-lpb-sheet-table th,.ag-lpb-sheet-table td{padding:3px 4px;text-align:left;border-bottom:1px solid #d9e1e8;vertical-align:top;overflow-wrap:anywhere;line-height:1.25}
 .ag-lpb-sheet-table th{color:#314a63;background:#f7f9fb;font-weight:800;font-size:9.5px}
-.ag-lpb-sheet-table td small{display:block;color:#5d6e7a;font-size:9px}
+.ag-lpb-sheet-table td small{display:block;color:#5d6e7a;font-size:9px;line-height:1.15}
 .ag-lpb-sheet-table .ag-r{text-align:right;font-variant-numeric:tabular-nums}
-.ag-lpb-sheet-billtotals{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 12px;padding:5px 7px;background:#f6f8fa;color:#43576b;break-inside:avoid}
+.ag-lpb-continuous{table-layout:fixed;margin:5px 0 8px;border:1px solid #c8d5df}
+.ag-lpb-col-index{width:5%}.ag-lpb-col-item{width:44%}.ag-lpb-col-qty{width:15%}.ag-lpb-col-rate{width:17%}.ag-lpb-col-amount{width:19%}
+.ag-lpb-continuous>thead th{background:#dce7f1;color:#163452;border:1px solid #c1cfdb;padding:4px;font-weight:850}
+.ag-lpb-bill-heading{break-after:avoid}
+.ag-lpb-bill-heading>th{background:#ebf0f6!important;border-top:1px solid #bdcad7;border-bottom:1px solid #cbd6e0;padding:4px 5px!important;font-size:10px;color:#1b3954}
+.ag-lpb-bill-heading>th:last-child{border-left:1px solid #d2dce6}
+.ag-lpb-bill-meta{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;line-height:1.2}
+.ag-lpb-bill-meta strong{font-weight:850;overflow-wrap:anywhere}
+.ag-lpb-bill-meta>span{font-weight:650;font-size:9px}
+.ag-lpb-bill-meta>b{font-size:8.5px;border:1px solid #9cabb9;border-radius:3px;padding:1px 4px;background:#fff;white-space:nowrap}
+.ag-lpb-bill-meta>b[data-status=Paid]{color:#167143;border-color:#91c6a4}
+.ag-lpb-bill-meta>b[data-status=Partial]{color:#96600f;border-color:#e2be7f}
+.ag-lpb-bill-meta>b[data-status=Pending],.ag-lpb-bill-meta>b[data-status=Cancelled]{color:#aa382b;border-color:#dcb0a9}
+.ag-lpb-continuous .ag-lpb-item-row>td{padding:2px 4px;font-size:9.5px}
+.ag-lpb-continuous .ag-lpb-item-row>td>b{font-weight:700}
+.ag-lpb-bill-summary{break-before:avoid}
+.ag-lpb-bill-summary>td{background:#f6f8fa!important;color:#43576b;padding:3px 5px!important;font-size:9px;line-height:1.2}
+.ag-lpb-sheet-billtotals{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:2px 10px;color:#43576b;break-inside:avoid;font-size:9px;line-height:1.2}
 .ag-lpb-sheet-billtotals b{color:#213e58}
-.ag-lpb-sheet-payments{border-top:2px solid #324f6b;margin-top:12px}
-.ag-lpb-sheet-payments h3{font-size:11.5px;margin:6px 0;color:#1b3d5c;break-after:avoid}
-.ag-lpb-sheet-final{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#f7f9fa;border:1px solid #c7d4de;padding:8px;margin-top:9px;break-inside:avoid}
-.ag-lpb-sheet-final p{margin:0;color:#586977;font-size:10px}
+.ag-lpb-sheet-payments{border-top:2px solid #324f6b;margin-top:8px}
+.ag-lpb-sheet-payments h3{font-size:11px;margin:4px 0;color:#1b3d5c;break-after:avoid}
+.ag-lpb-sheet-final{display:grid;grid-template-columns:1fr 1fr;gap:7px;background:#f7f9fa;border:1px solid #c7d4de;padding:6px;margin-top:7px;break-inside:avoid}
+.ag-lpb-sheet-final p{margin:0;color:#586977;font-size:9px}
 .ag-lpb-sheet-final dl{margin:0}
 .ag-lpb-sheet-final dl>div{display:flex;justify-content:space-between;gap:8px;margin:2px 0}
 .ag-lpb-sheet-final dd{margin:0;font-weight:800;font-variant-numeric:tabular-nums}
-.ag-lpb-sheet-final .ag-lpb-sheet-due{padding:5px 0;border-top:1px solid #75ad8c;color:#12683b;font-size:13px;font-weight:850}
+.ag-lpb-sheet-final .ag-lpb-sheet-due{padding:4px 0;border-top:1px solid #75ad8c;color:#12683b;font-size:12px;font-weight:850}
+.ag-sheet-layer .ag-sheet-a5.ag-sheet-farmer-bills .ag-sheet-head{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)!important;gap:7px!important}
+.ag-sheet-layer .ag-sheet-a5.ag-sheet-farmer-bills .ag-sheet-shop h1{font-size:14px!important}
+.ag-sheet-layer .ag-sheet-a5.ag-sheet-farmer-bills .ag-sheet-title h2{font-size:12px!important}
+.ag-sheet-layer .ag-sheet-a5.ag-sheet-farmer-bills .ag-sheet-logo,.ag-sheet-layer .ag-sheet-a5.ag-sheet-farmer-bills .ag-sheet-logo-tile{max-width:38px!important;max-height:38px!important}
+.ag-sheet-a5 .ag-lpb-party-summary{grid-template-columns:1fr!important;gap:5px}
 .ag-sheet-a5 .ag-lpb-sheet-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ag-sheet-layer .ag-sheet-thermal.ag-sheet-farmer-bills .ag-sheet-head{grid-template-columns:minmax(0,1fr)!important;gap:4px!important}
+.ag-sheet-layer .ag-sheet-thermal.ag-sheet-farmer-bills .ag-sheet-title{text-align:left!important}
+.ag-sheet-layer .ag-sheet-thermal.ag-sheet-farmer-bills .ag-sheet-shop h1{font-size:13px!important}
+.ag-sheet-layer .ag-sheet-thermal.ag-sheet-farmer-bills .ag-sheet-title h2{font-size:11px!important}
+.ag-sheet-thermal .ag-lpb-party-summary{grid-template-columns:1fr;gap:4px}
 .ag-sheet-thermal .ag-lpb-sheet-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
-.ag-sheet-thermal .ag-lpb-sheet-block>header{gap:3px 6px}
 .ag-sheet-thermal .ag-lpb-sheet-table{font-size:8px}
-.ag-sheet-thermal .ag-lpb-sheet-table th,.ag-sheet-thermal .ag-lpb-sheet-table td{font-size:8px;padding:3px 2px;overflow-wrap:anywhere}
+.ag-sheet-thermal .ag-lpb-sheet-table th,.ag-sheet-thermal .ag-lpb-sheet-table td{font-size:8px;padding:2px;overflow-wrap:anywhere}
 .ag-sheet-thermal .ag-lpb-sheet-table td small{font-size:7.5px}
-.ag-sheet-thermal .ag-lpb-sheet-billtotals{gap:3px 7px;font-size:9px}
+.ag-sheet-thermal .ag-lpb-continuous .ag-lpb-item-row>td{font-size:8px;padding:2px}
+.ag-sheet-thermal .ag-lpb-bill-meta{gap:2px 4px}
+.ag-sheet-thermal .ag-lpb-bill-meta>span{font-size:8px}
+.ag-sheet-thermal .ag-lpb-sheet-billtotals{gap:2px 5px;font-size:8px;justify-content:flex-start}
 .ag-sheet-thermal .ag-lpb-sheet-final{grid-template-columns:1fr}
-@media print{.ag-lpb-sheet-table thead{display:table-header-group}.ag-lpb-sheet-table tr,.ag-lpb-sheet-billtotals,.ag-lpb-sheet-summary,.ag-lpb-sheet-final{break-inside:avoid}.ag-lpb-sheet-block>header,.ag-lpb-sheet-payments h3{break-after:avoid}.ag-sheet-farmer-bills{print-color-adjust:exact;-webkit-print-color-adjust:exact}.ag-sheet-farmer-bills .ag-sheet-pagefoot{break-inside:avoid}}
+@media print{
+  .ag-lpb-sheet-table thead{display:table-header-group}
+  .ag-lpb-continuous tbody{break-inside:auto}
+  .ag-lpb-sheet-table tr,.ag-lpb-sheet-billtotals,.ag-lpb-sheet-summary,.ag-lpb-party-summary,.ag-lpb-sheet-final{break-inside:avoid}
+  .ag-lpb-bill-heading,.ag-lpb-sheet-payments h3{break-after:avoid}
+  .ag-lpb-bill-summary{break-before:avoid}
+  .ag-sheet-farmer-bills{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .ag-sheet-farmer-bills .ag-sheet-pagefoot{break-inside:avoid}
+}
 .ag-lpb-sheet-payments tfoot th{font-weight:800;border-top:1px solid #9baab7}
 .ag-lpb-sheet-words{font-weight:700;color:#205e49;background:#eaf5ed;border-radius:5px;padding:4px 6px}
