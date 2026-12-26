@@ -106,6 +106,8 @@ export const nextNumber = (rows: Row[], key: string, prefix: string): string => 
   // saving: RAB-26-27F-0001, RAB-26-27F1 and the short chip form F-0001.
   const letter = prefix.slice(-1);
   const highest = rows.reduce((max, row) => {
+    // Archive Payment-In references are source IDs, never live numbering series.
+    if(row.sourceImport===true&&row.sourceArchiveRole==="transactions"&&row.sourceEventType==="Payment-In")return max;
     const value = text(row[key]).trim().toUpperCase();
     const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const noDash = escaped.replace(/-([A-Z])$/, "$1");

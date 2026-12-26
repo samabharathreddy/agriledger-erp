@@ -3,6 +3,7 @@ import { billDueDate,farmerAgeingBucket,isValidLedgerDate } from "./farmer-ledge
 import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerBillClass, ledgerBillTitle, ledgerLineClass, ledgerProductClassIndex, insideCategoryPurchases, ledgerGridColumn, ledgerSeasonTrend, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
 import "./inside-ledger-muse.css";
 import { farmerPostingProblem } from "./farmer-safeguards";
+import { historicalPaymentImportInfo, isHistoricalPaymentIn } from "./vyapar-test-data";
 import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HandCoins, Landmark, MapPin, Palette, Pencil, Phone, Plus, Printer, ReceiptText, Scale, Search, Settings2, Sprout, Tractor, Wallet, X, Undo2, Clock3, Package, BadgeIndianRupee, FileText, CalendarClock, CreditCard, CircleHelp, MessageCircle, IndianRupee, BookOpen, Users, TrendingUp, TrendingDown, Leaf, Copy, ShieldCheck, Wheat, Layers, ChevronDown, FlaskConical } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, stampText, sum, text, todayIso, totalsOf, uid } from "./format";
@@ -90,7 +91,8 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const creditDays = num(customer.creditDays);
 
   const invoices = useMemo(() => (store["sales-invoices"] ?? []).filter((r) => r.customer === name), [store, name]);
-  const receipts = useMemo(() => (store.receipts ?? []).filter((r) => r.customer === name), [store, name]);
+  const history=useMemo(()=>customer.sourceImport===true?historicalPaymentImportInfo(store,customer):null,[store,customer]);
+  const receipts = useMemo(() => (store.receipts ?? []).filter((r) => isHistoricalPaymentIn(r)?r.sourcePartyId===customer.id:r.customer===name), [store, name,customer.id]);
   const reversedReceipts=useMemo(()=>(store["receipt-reversals"]??[]).filter(r=>r.customer===name),[store,name]);
   const returns = useMemo(() => (store["sales-returns"] ?? []).filter((r) => r.customer === name), [store, name]);
   const lent = useMemo(() => (store["cash-advances"] ?? []).filter((r) => r.customer === name), [store, name]);
@@ -127,8 +129,8 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       });
     });
     receipts.forEach((r) => list.push({
-      id: `pay-${r.id}`, date: text(r.date), kind: "payment", title: "Payment received",
-      sub: `Receipt ${text(r.no)} · ${text(r.mode)}${r.reference ? ` · ${text(r.reference)}` : ""}`,
+      id: `pay-${r.id}`, date: text(r.date), kind: "payment", title: isHistoricalPaymentIn(r)?"Payment-In":"Payment received",
+      sub: isHistoricalPaymentIn(r)?`Ref ${text(r.sourceReferenceNo)||"Not recorded"} · ${text(r.mode)}`:`Receipt ${text(r.no)} · ${text(r.mode)}${r.reference ? ` · ${text(r.reference)}` : ""}`,
       category: "Payment", item: (receiptSplit.get(r.id) ?? []).map((s) => s.no).join(", ") || "On account",
       qty: "—", rate: 0, credit: num(r.amount), debit: 0, status: "Paid", statusTone: "paid",
       row: r, season: ledgerSeason(r.date),
@@ -220,7 +222,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const totalDebit = entries.reduce((v,e)=>v+e.debit,0)+Math.max(0,opening);
   const totalCredit = entries.reduce((v,e)=>v+e.credit,0)+Math.max(0,-opening);
   const comparisonSeason=season==="All seasons"?presentSeason():season;
-  const creditTrend=customer.sourceImport===true?null:ledgerSeasonTrend(entries,comparisonSeason,"credit");
+  const creditTrend=history&&history.status!=="loaded"?null:ledgerSeasonTrend(entries,comparisonSeason,"credit");
   const debitTrend=ledgerSeasonTrend(entries,comparisonSeason,"debit");
   const showStatement=()=>{if(customer.sourceImport===true){setHistoricalStatement(true);setPrintOpen(true);}else ui.print(statementDoc(store,"customer",name));};
   const openCollect=()=>{if(customer.sourceImport===true){setHistoricalAction("collect");return;}if(postingIssue){notify(postingIssue);return;}setCollectOpen(true);};
@@ -265,7 +267,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const scopedCancelled=scopedBills.filter(e=>e.cancelled);
   const logicStrip=[
     {key:"opening",label:"Opening / carried forward",value:money(carried),Icon:Wallet},
-    {key:"billwise",label:"Bill-wise payment",value:`${seasonEntries.filter(e=>e.kind==="payment"&&!e.cancelled).length} receipts`,Icon:ReceiptText},
+    {key:"billwise",label:history?"Payment-In history":"Bill-wise payment",value:`${seasonEntries.filter(e=>e.kind==="payment"&&!e.cancelled).length} receipts`,Icon:ReceiptText},
     {key:"overdue",label:"Overdue",value:scopedOverdue.length?`${scopedOverdue.length} bills · ${money(scopedOverdue.reduce((total,e)=>total+(allocById.get(e.row?.id??"")?.pending??0),0))}`:"Nil",Icon:Clock3},
     {key:"cancelled",label:"Cancelled (not counted)",value:scopedCancelled.length?`${scopedCancelled.length} · ${money(scopedCancelled.reduce((total,e)=>total+(e.row?totalsOf(e.row).total:0),0))}`:"Nil",Icon:X},
     {key:"advance",label:"Advance (Cr)",value:advance>0?money(advance):"Nil",Icon:Landmark},
@@ -274,7 +276,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const buckets=new Map<string,number>();
   for(const a of pendingBills){const key=farmerAgeingBucket(customer,a.bill,today);buckets.set(key,(buckets.get(key)??0)+a.pending);}
   const accountDetails=[
-    {label:"Opening balance",value:money(opening)},
+    {label:history?"Historical reconciliation difference":"Opening balance",value:money(opening)},
     {label:"Cash lent (historical)",value:money(sum(lent,r=>num(r.amount)))},
     {label:"Overdue invoices",value:`${overdueAllocs.length} · ${money(overdueAllocs.reduce((total,a)=>total+a.pending,0))}`},
     {label:"Cancelled invoices",value:`${cancelled.length} · ${money(sum(cancelled,r=>totalsOf(r).total))}`},
@@ -329,6 +331,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     }
     if (e.kind === "payment" && e.row) {
       const split = receiptSplit.get(e.row.id) ?? [];
+      if(isHistoricalPaymentIn(e.row))return <div className="ag-il-expand ag-il-invoice-detail"><div className="ag-il-expanded-header"><span className="ag-il-exp-icon"><HandCoins size={17}/></span><b>Historical Payment-In · recorded source</b><span>{text(e.row.sourceWorkbook)} · row {text(e.row.sourceRow)}</span><button type="button" className="ag-il-exp-close" aria-label="Collapse payment details" onClick={ev=>{ev.stopPropagation();setExpanded("");}}><X size={15}/></button></div><div className="ag-il-expand-totals"><span><small>Reference</small><b>{text(e.row.sourceReferenceNo)||"Not recorded"}</b></span><span><small>Payment date</small><b>{date(e.date)}</b></span><span className="ag-il-exp-settled"><small>Amount received</small><b>{money(e.credit)}</b></span><span><small>Mode / source status</small><b>{text(e.row.sourcePaymentType)||text(e.row.mode)} · {text(e.row.sourceStatus)||"Recorded"}</b></span></div>{text(e.row.sourceDescription)&&<p className="ag-il-history-detail-note"><b>Source description: </b>{text(e.row.sourceDescription)}</p>}<p className="ag-il-history-detail-note">No invoice allocation was recorded. This is an imported Payment-In event, not a newly posted receipt.</p></div>;
       return (
         <div className="ag-il-expand"><p className="ag-il-expand-head">Recorded receipt allocation:</p>
           <ul className="ag-il-split">{split.map((s, i) => <li key={i}><span>{s.no}</span><b>{money(s.amount)}</b></li>)}
@@ -341,7 +344,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const toggleDetails=(id:string)=>setExpanded(current=>current===id?"":id);
   const printBill=(row:Row)=>{const doc=buildDoc("sales-invoices",row,store);if(doc)ui.print(doc);else notify("Invoice print details are unavailable.");};
   const entryActions=(e:(typeof pageRows)[number]):Action[]=>{
-    const actions:Action[]=[{label:e.kind==="bill"?`View ${e.row&&linesOf(e.row).length?linesOf(e.row).length+" items":"items"}`:e.kind==="payment"?"View bill-wise split":"View details",icon:FileText,onSelect:()=>setExpanded(e.id)}];
+    const actions:Action[]=[{label:e.kind==="bill"?`View ${e.row&&linesOf(e.row).length?linesOf(e.row).length+" items":"items"}`:e.kind==="payment"?(e.row&&isHistoricalPaymentIn(e.row)?"View Payment-In record":"View bill-wise split"):"View details",icon:FileText,onSelect:()=>setExpanded(e.id)}];
     if(e.kind==="bill"&&e.row){
       if(e.row.sourceImport!==true)actions.push({label:"Print bill",icon:Printer,onSelect:()=>printBill(e.row!)});
       else actions.push({label:"Print all bills (historical)",icon:Printer,onSelect:()=>setPrintOpen(true)});
@@ -382,7 +385,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
                 <small>{text(customer.crops) ? `• ${text(customer.crops)}` : ""}{phone ? ` · ${text(customer.phone)}` : ""}</small></span>
             </div>
           </div>
-          <div className="ag-il-money ag-il-money-credit"><small><TrendingUp size={18}/> Total Credit</small><FitAmount value={totalCredit}/><span className="ag-il-kpi-trend" title={`Recorded credit movement for ${comparisonSeason} vs previous season; excludes opening balances`}>{customer.sourceImport===true?"Receipt history not imported":trendLabel(creditTrend)}</span></div>
+          <div className="ag-il-money ag-il-money-credit"><small><TrendingUp size={18}/> Total Credit</small><FitAmount value={totalCredit}/><span className="ag-il-kpi-trend" title={`Recorded credit movement for ${comparisonSeason} vs previous season; excludes opening balances`}>{history&&history.status!=="loaded"?"Receipt history not imported":trendLabel(creditTrend)}</span></div>
           <div className="ag-il-money ag-il-money-debit"><small><TrendingDown size={18}/> Total Debit</small><FitAmount value={totalDebit}/><span className="ag-il-kpi-trend" title={`Recorded debit movement for ${comparisonSeason} vs previous season; excludes opening balances`}>{trendLabel(debitTrend)}</span></div>
           <div className="ag-il-money ag-il-money-balance" data-balance-tone={balance>0?"due":balance<0?"advance":"clear"}><small><Leaf size={18}/> Net Balance</small><b className="ag-il-balance-label"><FitAmount as="span" value={Math.abs(balance)}/><em>{balance<0?"Cr":"Dr"}</em></b>
             <span className="ag-il-kpi-balance-note">{balance > 0 ? `Outstanding ${money(balance)}` : balance < 0 ? `Advance ${money(-balance)}` : "Fully settled"}</span></div>
@@ -398,7 +401,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
           </div>
         </section>
         <section className="ag-il-cashflow">
-          <header><b>Cash Flow</b><small>Last 6 months</small><span>6M</span></header>
+          <header><b>{history?"Billed & Payment-In":"Cash Flow"}</b><small>Last 6 months</small><span>6M</span></header>
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Cash flow last 6 months">
             <polygon points={`0,100 ${cashPts("collected")} 100,100`} className="ag-il-cash-area" />
             <polyline points={cashPts("collected")} className="ag-il-cash-line" />
@@ -416,6 +419,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
         <div className="ag-il-card ag-il-kpi-balance"><span className="ag-il-card-ic"><Scale size={24}/></span><span><small>Running Balance</small><b className="ag-il-balance-label"><FitAmount as="span" value={Math.abs(balance)}/><em>{balance<0?"Cr":"Dr"}</em></b><em>Updated today ●</em></span></div>
       </div>
 
+      {history&&<div className={`ag-il-source-payments ${history.status==="loaded"?"ag-il-source-loaded":""}`}><span className="ag-il-source-pay-icon"><HandCoins size={19}/></span><span><b>{history.status==="loaded"?`${history.count} recorded Payment-In events · ${money(history.total)}`:"Payment-In source history not loaded"}</b><small>{history.status==="loaded"?`All seasons · original transaction rows · no invoice allocations inferred${history.issues.length?` · ${history.issues.length} excluded source rows`:""}. Imported account balance preserved.`:"Load or refresh the All Transactions workbook from Vyapar History to display genuine payment dates and amounts."}</small></span>{history.status==="loaded"?<button type="button" className="ag-il-source-payment-btn" onClick={()=>{setSeason("All seasons");setTab("all");setEntryType("payment");setLogicFilter("");setPage(1);setExpanded("");setQuery("");}}>View all payments <ChevronRight size={14}/></button>:<button type="button" className="ag-il-source-payment-btn" onClick={()=>go("vyapar-archive")}>Load transactions <ChevronRight size={14}/></button>}</div>}
       <section className="ag-il-gridwrap">
         <header className="ag-il-tabbar">
           <div className="ag-il-tabs" role="tablist" aria-label="Farmer ledger views">
@@ -490,7 +494,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
                 <th className="ag-il-actions-cell">Actions</th>
               </tr></thead>
               <tbody>
-                <tr className="ag-il-opening"><td/><td colSpan={cols.length}><span className="ag-il-opening-strip"><span><b>Opening / Carried forward</b><small>{season==="All seasons"?"When the account was added":`Balance before ${season.replace("-","–")}`}</small></span><b>{money(carried)}</b></span></td><td className="ag-il-actions-cell"/></tr>
+                <tr className="ag-il-opening"><td/><td colSpan={cols.length}><span className="ag-il-opening-strip"><span><b>{history?"Historical reconciliation / carry forward":"Opening / Carried forward"}</b><small>{history?(season==="All seasons"?"Difference to imported party balance":`Source account carry before ${season.replace("-","–")}`):season==="All seasons"?"When the account was added":`Balance before ${season.replace("-","–")}`}</small></span><b>{money(carried)}</b></span></td><td className="ag-il-actions-cell"/></tr>
                 {pageRows.map(e=><Fragment key={e.id}>
                   <tr className={`ag-il-data-row ${e.cancelled?"ag-il-cancelled":""} ${expanded===e.id?"ag-il-row-open":""}`} onClick={()=>toggleDetails(e.id)}>
                     <td className="ag-il-check" onClick={ev=>ev.stopPropagation()}><input type="checkbox" aria-label={`Select ${e.title}`} checked={checked.includes(e.id)} onChange={ev=>setChecked(ev.target.checked?[...checked,e.id]:checked.filter(id=>id!==e.id))}/></td>

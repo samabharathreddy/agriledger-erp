@@ -3,7 +3,7 @@ import { WORKSPACE_MODE_KEY, WORKSPACE_TAB_KEY, workspaceFlag, workspacePreferen
 import { oldestLedgerBills, usableAdvance, settlementRecovery, receiptReversalProblem, receiptPostingProblem, settlementReversalProblem, invoiceCashReceived, type SettlementAllocation, type PostedReceiptAllocation } from "./farmer-ledger-model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readArchive } from "./vyapar-archive-storage";
-import { buildBulkTestData, overlayBulkTestData } from "./vyapar-test-data";
+import { buildBulkTestData, overlayBulkTestData,hasCurrentHistoricalPaymentProjection,refreshHistoricalPaymentProjection,markPaymentSourceUnavailable,isHistoricalPaymentIn } from "./vyapar-test-data";
 import { BULK_WORKSPACE_POINTER,readBulkStore, writeBulkStore,writeBulkChanges } from "./vyapar-bulk-store";
 import { linesOf, nextNumber, num, stamp, text, todayIso, totalsOf, uid, whatsappBillText, whatsappEventText, whatsappLink } from "./format";
 import { MODULES } from "./modules";
@@ -427,6 +427,7 @@ export const applyEffects = (input: Store, moduleId: string, row: Row): Store =>
       return adjustBatch(store, text(row.product), text(row.batch), delta, firm);
     }
     case "receipts": {
+      if(row.sourceImport===true)return store;
       const before=store;
       store=adjustBalance(store,"customers",text(row.customer),-num(row.amount),firm);
       if(row.againstInvoice){
@@ -632,18 +633,34 @@ export function useAgriStore(): AgriStore {
           const pointer=window.localStorage.getItem(BULK_WORKSPACE_POINTER);
           if(pointer){
             const cached=await readBulkStore(pointer);
-            if(cached&&alive){const copy=ensureFirmProfiles(cached);savedBulk.current=copy;wantedBulk.current=copy;setBulkKey(pointer);setStore(copy);remember("old");setReady(true);return}
+            if(cached&&alive){
+              let refreshed=cached;
+              // Old cached workspaces predate Payment-In history. Migrate only
+              // receipt projections, preserving all party, bill and local edits.
+              // A newly uploaded archive clears the pointer, forcing refresh.
+              if(!hasCurrentHistoricalPaymentProjection(cached)){
+                try{const payments=await readArchive(["transactions"]);refreshed=refreshHistoricalPaymentProjection(cached,payments[0]);}
+                catch{refreshed=markPaymentSourceUnavailable(cached);}
+              }
+              const copy=ensureFirmProfiles(refreshed);
+              let persisted=copy;
+              if(refreshed!==cached)try{await writeBulkChanges(pointer,cached,copy);}catch(error){console.error("Historical payment refresh could not be saved; preserving local working copy",error);persisted=cached;}
+              if(!alive)return;
+              savedBulk.current=persisted;wantedBulk.current=copy;setBulkKey(pointer);setStore(copy);remember("old");setReady(true);return
+            }
           }
-          const files=await readArchive(["parties","sri-sales","odcms-sales"]);
+          const files=await readArchive(["parties","sri-sales","odcms-sales","transactions"]);
           const hasSources=["parties","sri-sales","odcms-sales"].every(role=>files.some(f=>f.role===role));
           if(hasSources){
             const key="v1:"+files.filter(f=>f.role!=="transactions").map(f=>f.role+":"+f.hash).sort().join("|");
             const prior=await readBulkStore(key);
             const data=prior?null:buildBulkTestData(files);
-            const copy=prior??(data?overlayBulkTestData(base,data):null);
+            const copy=prior?refreshHistoricalPaymentProjection(prior,files.find(f=>f.role==="transactions")):(data?overlayBulkTestData(base,data):null);
             if(!copy)throw Error("Incomplete bulk source files");
             if(!prior)await writeBulkStore(key,copy);
-            if(alive){const normalized=ensureFirmProfiles(copy);savedBulk.current=normalized;wantedBulk.current=normalized;try{window.localStorage.setItem(BULK_WORKSPACE_POINTER,key)}catch{}setBulkKey(key);setStore(normalized);remember("old");setReady(true)}
+            let persisted=copy;
+            if(prior&&copy!==prior)try{await writeBulkChanges(key,prior,copy);}catch(error){console.error("Historical payment refresh could not be saved; preserving local working copy",error);persisted=prior;}
+            if(alive){const normalized=ensureFirmProfiles(copy);savedBulk.current=persisted===copy?normalized:persisted;wantedBulk.current=normalized;try{window.localStorage.setItem(BULK_WORKSPACE_POINTER,key)}catch{}setBulkKey(key);setStore(normalized);remember("old");setReady(true)}
             return;
           }
         }
@@ -681,12 +698,12 @@ export function useAgriStore(): AgriStore {
       if(moduleId==="cash-advances"&&cashAdvanceProblem(current,row))return current;
       if(moduleId==="sales-invoices"&&saleFarmerPostingProblem(current,row.customer,returnFirmKey(row)))return current;
       // Historical data is a fixture, not a stock or receivable posting.
-      if(moduleId==="receipts"&&farmerPostingProblem(current,row.customer,returnFirmKey(row)))return current;
+      if(moduleId==="receipts"&&(row.sourceImport===true||farmerPostingProblem(current,row.customer,returnFirmKey(row))))return current;
       if(moduleId==="sales-returns" && returnInvoice(current,row)?.sourceImport===true)return current;
       if(moduleId==="receipts"){
         const firm=returnFirmKey(row);
         if(receiptPostingProblem(current,row)||!(current.customers??[]).some(c=>c.name===row.customer&&returnFirmKey(c)===firm))return current;
-        const used=[...(current.receipts??[]),...(current["receipt-reversals"]??[])].filter(r=>returnFirmKey(r)===firm);
+        const used=[...(current.receipts??[]),...(current["receipt-reversals"]??[])].filter(r=>returnFirmKey(r)===firm&&!isHistoricalPaymentIn(r));
         if(used.some(r=>r.no===row.no))row.no=nextNumber(used,"no","RC");
       }
       if(moduleId==="sales-returns"){

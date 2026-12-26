@@ -1,3 +1,4 @@
+import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { FarmerAllBillsSheet, FarmerAllBillsSummary } from "./farmer-all-bills-sheet";
 import type { FarmerBillsPrintModel } from "./farmer-all-bills-print";
 import { returnLedgerCredit } from "./return-plan";
@@ -149,6 +150,15 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
     case "purchase-returns":
       return { ...base, ...toSupplier, title: "Debit note", partyLabel: "Returned to", number: text(row.debitNoteNo) || text(row.no), meta: [["Against bill", text(row.billNo)], ["Reason", text(row.reason)]], receiver: "Supplier's signature" };
     case "receipts":
+      if(isHistoricalPaymentIn(row))return {
+        title:"Historical Payment-In record",number:text(row.no)||"Not recorded",date:text(row.date),partyLabel:"Source account",
+        partyName:text(row.customer),partyLines:customerLines(store,row.customer),
+        voucher:{sentence:"Recorded in imported Vyapar source (read-only)",amount:num(row.amount),rows:[
+          ["Mode",text(row.sourcePaymentType)||text(row.mode)||"Not recorded"],["Source reference",text(row.sourceReferenceNo)||"Not recorded"],
+          ["Source status",text(row.sourceStatus)||"Not recorded"],["Workbook",text(row.sourceWorkbook)],["Source row",text(row.sourceSheet)+" · row "+text(row.sourceRow)],
+          ["Invoice allocation","Not recorded in source"],
+        ]},note:"Historical reference only. No new receipt, invoice allocation or balance change was posted."+(row.sourceDescription?" Source description: "+text(row.sourceDescription):""),
+      };
       return {
         title: "Payment receipt",
         number: text(row.no),

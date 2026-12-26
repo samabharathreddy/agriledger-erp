@@ -48,6 +48,7 @@ export function settlementRecovery(store:import("./types").Store):import("./type
 }
 export type PostedReceiptAllocation={invoiceId:string;no:string;amount:number};
 export function receiptReversalProblem(store:import("./types").Store,receipt:Row):string{
+  if(receipt.sourceImport===true)return "Historical source Payment-In records are read-only; no live receipt was posted to reverse.";
   if(!Array.isArray(receipt.postedAllocations))return "Historical receipt has no verified allocation snapshot. Reconcile it before reversal.";
   if(text(receipt.notes).startsWith("Season settlement "))return "Reverse the linked season settlement as a whole, not its receipt.";
   const firm=text(receipt.firmId)||"main";
@@ -76,6 +77,7 @@ export function settlementReversalProblem(store:import("./types").Store,row:Row)
 }
 
 export function receiptPostingProblem(store:import("./types").Store,r:Row):string{
+  if(r.sourceImport===true)return "Historical source Payment-In records cannot be posted as live receipts.";
   if(!Number.isFinite(Number(r.amount))||num(r.amount)<=0)return "Enter a positive receipt amount.";
   if(r.againstInvoice){
     const firm=text(r.firmId)||"main";

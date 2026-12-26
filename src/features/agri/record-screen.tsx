@@ -1,3 +1,4 @@
+import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { farmerProfileProblem, farmerDeleteProblem, farmerPostingProblem, cashAdvanceProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
 import { receiptReversalProblem, receiptPostingProblem } from "./farmer-ledger-model";
 import { CheckCircle2, ClipboardList, Coins, Minus, PackageCheck, Plus, Printer, Search, Trash2, Undo2 } from "lucide-react";
@@ -342,6 +343,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
   useEffect(() => {
     const target = openEditId ? (api.store[module.id] ?? []).find((row) => row.id === openEditId) : undefined;
     if(target){
+      if(module.id==="receipts"&&isHistoricalPaymentIn(target)){const doc=buildDoc(module.id,target,api.store);if(doc)ui.print(doc);return;}
       const values={...blankValues(module,[]),...target};
       if(module.id==="sales-returns"){const source=returnInvoice(api.store,values);if(source)Object.assign(values,{invoiceId:source.id,...(target.ledgerAmount!==undefined?{lines:returnDraftLines(api.store,source,target)}:{})});}
       setEditing({values,isNew:false});
@@ -389,6 +391,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     setEditing({ values: blankValues(module, rows), isNew: true });
   };
   const startEdit = (row: Row) => {
+    if(module.id==="receipts"&&isHistoricalPaymentIn(row)){const doc=buildDoc(module.id,row,api.store);if(doc)ui.print(doc);return;}
     setErrors({});
     setConfirmDelete(false);
     const values={...blankValues(module,rows),...row};
@@ -429,6 +432,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
 
   const save = (printAfter=false) => {
     if (!editing||pendingFarmerRecord) return;
+    if(module.id==="receipts"&&editing.values.sourceImport===true){notify("Historical Payment-In source records are read-only.");return;}
     if(module.id==="sales-returns"){
       const id=editing.isNew?uid():text(editing.values.id);
       const plan=prepareSalesReturn(api.store,{...editing.values,id},{isNew:editing.isNew});
@@ -503,6 +507,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
   };
 
   const titleKey = module.numberKey ?? columns[0]?.key ?? "id";
+
 
   if (module.id === "products" && selectedProduct) {
     const productIds = Array.isArray(selectedProduct.duplicateProductIds) ? selectedProduct.duplicateProductIds.map(String) : [selectedProduct.id];

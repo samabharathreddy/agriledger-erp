@@ -1,3 +1,4 @@
+import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { farmerDeleteProblem, farmerPostingProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
 import { receiptReversalProblem } from "./farmer-ledger-model";
 import {
@@ -66,6 +67,10 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
   const module = moduleById(moduleId);
   const name = text(row[module.numberKey ?? (module.columns ?? [])[0]?.key ?? "id"]);
   const doc = buildDoc(moduleId, row, api.store);
+  if(moduleId==="receipts"&&isHistoricalPaymentIn(row))return [
+    {label:"View source record",icon:Eye,onSelect:ctx.edit},
+    ...(doc?[{label:"Print historical record",icon:Printer,onSelect:()=>ui.print(doc)}]:[]),
+  ];
   const cancelled = row.status === "Cancelled";
   const hasSettlementAdjustment=moduleId==="sales-invoices"&&num(row.settlementDiscount)+num(row.settlementWriteOff)>0;
   const hasReturns=moduleId==="sales-invoices"&&(num(row.returnedAmount)>0||linkedReturns(api.store,row).length>0);

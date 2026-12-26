@@ -1,3 +1,4 @@
+import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import type { Line, Row } from "./types";
 import { date, daysUntil, lineTax, lineTaxable, linesOf, money, num, seasonOf, text } from "./format";
 import { ledgerBill, ledgerBillTotals, printAccountAdjustment } from "./farmer-ledger-model";
@@ -111,6 +112,15 @@ export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:
   const whole=opts.season==="All seasons"&&opts.scope==="all";
   let unlinkedPayments=0;
   const paymentRows:FarmerPaymentPrintRow[]=opts.payments?receipts.filter(r=>!isCancelled(r)&&num(r.amount)>0).flatMap<FarmerPaymentPrintRow>(r=>{
+    // Explicit source Payment-In records belong to their recorded receipt
+    // period when showing all bills. They are genuine receipts, but have no
+    // verified bill-level allocation and cannot be attributed to paid/pending
+    // invoice subsets or subtracted again from invoice-paid snapshots.
+    if(isHistoricalPaymentIn(r)){
+      if(opts.scope!=="all"||!matchesSeason(r))return [];
+      unlinkedPayments++;
+      return [{receipt:r,allocation:[],scopedAmount:null,received:roundMoney(num(r.amount))}];
+    }
     const alloc=recordedPaymentAllocations(r,active);
     const selected=alloc.filter(a=>!!a.invoiceId&&ids.has(a.invoiceId));
     const actual=roundMoney(num(r.amount));

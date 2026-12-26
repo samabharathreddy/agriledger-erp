@@ -1,3 +1,4 @@
+import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { buildSalesIndex,boundedPage } from "./bulk-performance";
 import { LiveIstClock } from "./live-clock";
 import { dailySalesSummary } from "./invoice-grid-utils";
@@ -922,7 +923,7 @@ export function Cashbook({ api, go }: ScreenProps) {
   const entries = useMemo(
     () =>
       [
-        ...(store.receipts ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `Received from ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: num(r.amount), moneyOut: 0 })),
+        ...(store.receipts ?? []).filter(r=>!isHistoricalPaymentIn(r)).map((r) => ({ id: r.id, date: text(r.date), what: `Received from ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: num(r.amount), moneyOut: 0 })),
         ...(store["supplier-payments"] ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `Paid to ${text(r.supplier)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
         ...(store["sales-returns"]??[]).filter(r=>r.status==="Refunded"&&num(r.refundAmount)>0).map(r=>({id:`refund-${r.id}`,date:text(r.date),what:`Recorded return refund to ${text(r.customer)}`,ref:`${text(r.no)} · ${text(r.invoiceNo)}`,mode:r.refundMode==="Cash refund"?"Cash":r.refundMode==="UPI refund"?"UPI":"Bank transfer",moneyIn:0,moneyOut:num(r.refundAmount)})),
         ...(store["cash-advances"] ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `Cash lent to ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
@@ -940,7 +941,7 @@ export function Cashbook({ api, go }: ScreenProps) {
       <header className="ag-page-head">
         <div>
           <h1>Cash and bank book</h1>
-          <p>Built from customer receipts, supplier payments, recorded return refunds and expenses. Nothing is typed here twice.</p>
+          <p>{api.bulkTest?"Operational working-copy cash movement only. Historical Payment-In source records are not posted to this cashbook; see Vyapar History for complete source transactions.":"Built from customer receipts, supplier payments, recorded return refunds and expenses. Nothing is typed here twice."}</p>
         </div>
         <div className="ag-actions ag-noprint">
           <PrintPageButton />
