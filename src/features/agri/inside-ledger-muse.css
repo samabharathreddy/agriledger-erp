@@ -489,3 +489,50 @@
 .ag-il.ag-il-muse .ag-il-actions [data-ledger-action]:hover:not(:disabled){background:color-mix(in srgb,var(--action-bg) 84%,var(--action-icon))!important;border-color:var(--action-icon)!important;box-shadow:0 2px 6px #15334e1c}
 .ag-il.ag-il-muse .ag-il-actions [data-ledger-action]:disabled{opacity:.48;box-shadow:none}
 @container inside-ledger (max-width:850px){.ag-il.ag-il-muse .ag-il-actions [data-ledger-action]{height:32px;min-height:32px;padding-right:6px!important}.ag-il.ag-il-muse .ag-il-actions [data-ledger-action]>svg{width:22px;height:22px;flex-basis:22px}}
+
+/* Ledger overview: four purposeful colors, plus coordinated compact tabs
+   and balance logic controls. Consistent with the patterned summary KPIs. */
+.ag-il.ag-il-muse .ag-il-cards{gap:9px}
+.ag-il.ag-il-muse .ag-il-card{
+ --metric-bg:#ffedd9;--metric-end:#fffaf3;--metric-border:#f1c797;--metric-shadow:#d1762621;
+ --metric-icon:#bd5b14;--metric-icon-start:#f3aa56;--metric-label:#914b13;
+ min-height:94px;padding:10px 12px!important;border-radius:16px;gap:10px;
+ border:1px solid var(--metric-border);background:radial-gradient(circle,#ffffffb0 1.1px,transparent 1.6px) 10px 8px/15px 15px,linear-gradient(125deg,var(--metric-bg),var(--metric-end));
+ box-shadow:0 3px 9px var(--metric-shadow),inset 0 1px 0 #ffffffbd
+}
+.ag-il.ag-il-muse .ag-il-kpi-month{--metric-bg:#ffe7c9;--metric-end:#fff7ee;--metric-border:#eab981;--metric-shadow:#d176261c;--metric-icon:#bc591b;--metric-icon-start:#f8b45a;--metric-label:#9a4813}
+.ag-il.ag-il-muse .ag-il-kpi-pending{--metric-bg:#fff0c5;--metric-end:#fffaf0;--metric-border:#ebcf76;--metric-shadow:#ae831918;--metric-icon:#ad760c;--metric-icon-start:#f2c753;--metric-label:#8d5c08}
+.ag-il.ag-il-muse .ag-il-kpi-credit{--metric-bg:#dceeff;--metric-end:#f3f9ff;--metric-border:#abcdf4;--metric-shadow:#3478c01b;--metric-icon:#2868b0;--metric-icon-start:#6caaf7;--metric-label:#235d98}
+.ag-il.ag-il-muse .ag-il-kpi-balance{--metric-bg:#e6ddfb;--metric-end:#f8f4ff;--metric-border:#c5afea;--metric-shadow:#7151b51b;--metric-icon:#6648a9;--metric-icon-start:#ac8bea;--metric-label:#644599}
+.ag-il.ag-il-muse .ag-il-card .ag-il-card-ic{background:linear-gradient(145deg,var(--metric-icon-start),var(--metric-icon));color:#fff;border:1px solid #ffffff80;box-shadow:0 4px 7px var(--metric-shadow);border-radius:50%;width:clamp(42px,4.1cqi,56px);height:clamp(42px,4.1cqi,56px);flex:0 0 clamp(42px,4.1cqi,56px)}
+.ag-il.ag-il-muse .ag-il-card .ag-il-card-ic svg{stroke-width:2.2}
+.ag-il.ag-il-muse .ag-il-card small{color:var(--metric-label);font-weight:850}
+.ag-il.ag-il-muse .ag-il-card em{color:var(--metric-label);font-weight:700}
+.ag-il.ag-il-muse .ag-il-card b{color:#142d42}
+.ag-il.ag-il-muse .ag-il-card>span:last-child{gap:3px}
+.ag-il.ag-il-muse .ag-il-tabs button:not(.ag-il-tab-on){border:1px solid transparent}
+.ag-il.ag-il-muse .ag-il-tabs button:nth-child(1):not(.ag-il-tab-on){background:#e8eff9;color:#2e568a;border-color:#d1dff1}
+.ag-il.ag-il-muse .ag-il-tabs button:nth-child(2):not(.ag-il-tab-on){background:#f0eaff;color:#6b49a7;border-color:#e0d4fa}
+.ag-il.ag-il-muse .ag-il-tabs button:nth-child(3):not(.ag-il-tab-on){background:#e6f7f1;color:#237659;border-color:#ccebdd}
+.ag-il.ag-il-muse .ag-il-tabs button:nth-child(2):not(.ag-il-tab-on) .ag-il-tab-count{background:#ded4f5;color:#60409b}
+.ag-il.ag-il-muse .ag-il-tabs .ag-il-tab-on{border:1px solid var(--il-accent);background:linear-gradient(120deg,var(--il-accent-dark),var(--il-accent))!important}
+.ag-il.ag-il-muse .ag-il-due-badge:not(.ag-il-clear-badge){border:1px solid #f0b8b7;background:#fff0ee;color:#ad3739;border-radius:999px;padding:6px 10px}
+.ag-il.ag-il-muse .ag-il-clear-badge{border:1px solid #b9e3c8;background:#edf9f0;color:#22744a;border-radius:999px}
+.ag-il.ag-il-muse .ag-il-logicstrip{gap:7px;padding-top:7px}
+.ag-il.ag-il-muse .ag-il-logicstrip button{
+ --logic-bg:#eaf7f0;--logic-edge:#c9e9d8;--logic-title:#2a7957;--logic-icon:#28a46a;
+ background:linear-gradient(140deg,var(--logic-bg),#fff);border:1px solid var(--logic-edge);
+ color:var(--logic-title);border-radius:10px;padding:7px 9px;gap:6px;box-shadow:0 1px 3px #173a4008;
+}
+.ag-il.ag-il-muse .ag-il-logicstrip button:has(.ag-il-logic-billwise){--logic-bg:#e6f0ff;--logic-edge:#cbdcf9;--logic-title:#3566a5;--logic-icon:#3c78c5}
+.ag-il.ag-il-muse .ag-il-logicstrip button:has(.ag-il-logic-overdue){--logic-bg:#fff1da;--logic-edge:#f4d6aa;--logic-title:#a76215;--logic-icon:#d78a32}
+.ag-il.ag-il-muse .ag-il-logicstrip button:has(.ag-il-logic-cancelled){--logic-bg:#ffe9e7;--logic-edge:#f1c3be;--logic-title:#ad3d3d;--logic-icon:#d35651}
+.ag-il.ag-il-muse .ag-il-logicstrip button:has(.ag-il-logic-advance){--logic-bg:#efe8fc;--logic-edge:#dcd0f6;--logic-title:#7556aa;--logic-icon:#8666c6}
+.ag-il.ag-il-muse .ag-il-logicstrip button .ag-il-logic-ic{width:28px;height:28px;flex:0 0 28px;background:var(--logic-icon);color:#fff;border-radius:50%}
+.ag-il.ag-il-muse .ag-il-logicstrip button .ag-il-logic-ic svg{stroke-width:2.2}
+.ag-il.ag-il-muse .ag-il-logicstrip button small{color:var(--logic-title);font-size:10.5px;letter-spacing:.01em}
+.ag-il.ag-il-muse .ag-il-logicstrip button b{font-size:13px;color:#1d344b}
+.ag-il.ag-il-muse .ag-il-logicstrip button.ag-il-logic-on{border-color:var(--logic-icon);box-shadow:0 0 0 1px var(--logic-icon),0 2px 7px #15334e12;background:var(--logic-bg)}
+.ag-il.ag-il-muse .ag-il-logicstrip button:hover{border-color:var(--logic-icon)}
+.ag-il.ag-il-muse .ag-il-actions [data-ledger-action="whatsapp"]{--action-icon:#28ad62;--action-icon-end:#117a47}
+@container inside-ledger (max-width:1000px){.ag-il.ag-il-muse .ag-il-card{min-height:88px;padding:9px!important;gap:8px}}
