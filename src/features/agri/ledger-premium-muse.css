@@ -649,3 +649,11 @@
 .ag-fl.ag-fl-khataPremium .ag-fl-donut>span b{font-size:17px!important;line-height:1!important;color:#0a626a!important}
 .ag-fl.ag-fl-khataPremium .ag-fl-donut>span small{font-size:9px!important;color:#65776e!important}
 .ag-fl.ag-fl-khataPremium .ag-fl-trend-bars>span>i{width:18px!important;max-width:25%!important;border-radius:5px 5px 0 0!important}
+
+/* Keep the hero's two information rows the same height in both workspaces,
+   even when the historical source has no receipt record. */
+.ag-fl.ag-fl-khataPremium .ag-fl-vd-hero-foot .ag-fl-vd-trust,
+.ag-fl.ag-fl-khataPremium .ag-fl-vd-hero-foot .ag-fl-vd-recent{
+ min-height:42px!important;box-sizing:border-box!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-vd-recent>span{flex:1;min-width:0}
