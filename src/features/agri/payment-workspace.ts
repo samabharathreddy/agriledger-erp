@@ -1,16 +1,22 @@
 import { date, money, num, seasonOf, text, totalsOf } from "./format";
 import { ledgerBill, receiptAllocationPreview } from "./farmer-ledger-model";
 import { isValidLedgerDate } from "./farmer-ledger-analytics";
-import { ledgerSeasonStart } from "./inside-ledger-ui";
+import { ledgerSeasonStart, ledgerBillClass } from "./inside-ledger-ui";
+import { NO_INTEREST_POLICY, type InterestCategory, type InterestPolicy } from "./interest-policy";
+import { pendingBillInterest } from "./ledger-interest";
 import type { Row } from "./types";
 export type CollectionScope="all"|"current"|"earlier";
-export type CollectionBillRow={id:string;no:string;date:string;season:string;period:"current"|"earlier"|"other";billed:number;settled:number;due:number;applied:number|null;after:number|null;status:string;cancelled:boolean};
-export function collectionWorkspaceRows(bills:Row[],preview:ReturnType<typeof receiptAllocationPreview>,canPreview:boolean,season:string):CollectionBillRow[]{
+export type CollectionCategory=InterestCategory|"Mixed"|"Unclassified";
+export type CollectionCategoryFilter="all"|InterestCategory|"other";
+export type CollectionSortKey="no"|"date"|"season"|"category"|"billed"|"settled"|"due"|"applied"|"after"|"status";
+export type CollectionSort={key:CollectionSortKey;direction:"asc"|"desc"};
+export type CollectionBillRow={category:CollectionCategory;id:string;no:string;date:string;season:string;period:"current"|"earlier"|"other";billed:number;settled:number;due:number;applied:number|null;after:number|null;status:string;cancelled:boolean};
+export function collectionWorkspaceRows(bills:Row[],preview:ReturnType<typeof receiptAllocationPreview>,canPreview:boolean,season:string,products:Row[]=[]):CollectionBillRow[]{
  const allocations=new Map(preview.bills.map(p=>[p.id,p])),start=ledgerSeasonStart(season);
  return bills.map(b=>{
   const d=text(b.date),valid=isValidLedgerDate(d),billSeason=valid?seasonOf(d):"Date not recorded",a=ledgerBill(b),p=allocations.get(b.id),cancelled=b.status==="Cancelled";
   const period:CollectionBillRow["period"]=billSeason===season?"current":valid&&start&&d<start?"earlier":"other";
-  return {id:b.id,no:text(b.no)||"Unnumbered",date:d,season:billSeason,period,billed:cancelled?totalsOf(b).total:a.billed,settled:a.settled,due:a.due,applied:canPreview?p?.applied??0:null,after:canPreview?p?.dueAfter??a.due:null,status:cancelled?"Cancelled":a.due<=0?"Paid / closed":!canPreview?(a.settled>0?"Partial":"Unpaid"):p?.status??"Unpaid",cancelled};
+  return {category:ledgerBillClass(b,products),id:b.id,no:text(b.no)||"Unnumbered",date:d,season:billSeason,period,billed:cancelled?totalsOf(b).total:a.billed,settled:a.settled,due:a.due,applied:canPreview?p?.applied??0:null,after:canPreview?p?.dueAfter??a.due:null,status:cancelled?"Cancelled":a.due<=0?"Paid / closed":!canPreview?(a.settled>0?"Partial":"Unpaid"):p?.status??"Unpaid",cancelled};
  }).sort((a,b)=>a.date.localeCompare(b.date)||a.no.localeCompare(b.no)||a.id.localeCompare(b.id));
 }
 
@@ -39,11 +45,68 @@ export function collectionCashLentVouchers(rows:Row[],customer:Row,firm:string){
  .map(r=>({id:r.id,no:text(r.no)||"Unnumbered voucher",date:text(r.date),amount:num(r.amount),reason:text(r.reason),mode:text(r.mode)}))
  .sort((a,b)=>b.date.localeCompare(a.date)||a.no.localeCompare(b.no));
 }
-export function scopedCollectionRows(rows:CollectionBillRow[],scope:CollectionScope,includeClosed:boolean,query=""){
+export function scopedCollectionRows(rows:CollectionBillRow[],scope:CollectionScope,includeClosed:boolean,query="",category:CollectionCategoryFilter="all"){
  const q=query.trim().toLowerCase();
- return rows.filter(r=>(scope==="all"||r.period===scope)&&(includeClosed||r.due>0)&&(!q||[r.no,r.season,r.date].some(v=>v.toLowerCase().includes(q))));
+ return rows.filter(r=>(scope==="all"||r.period===scope)&&(includeClosed||r.due>0)&&(category==="all"||(category==="other"?r.category==="Mixed"||r.category==="Unclassified":r.category===category))&&(!q||[r.no,r.season,r.date,r.category].some(v=>v.toLowerCase().includes(q))));
+}
+const natural = new Intl.Collator("en-IN",{numeric:true,sensitivity:"base"});
+export function sortCollectionRows(rows:CollectionBillRow[],sort:CollectionSort){
+ return [...rows].sort((a,b)=>{
+  const av=a[sort.key],bv=b[sort.key];
+  // Missing values always go last, independent of sort direction.
+  if(av===null||bv===null)return av===bv?0:av===null?1:-1;
+  const n=typeof av==="number"&&typeof bv==="number"?av-bv:natural.compare(String(av),String(bv));
+  return (sort.direction==="asc"?n:-n)||a.date.localeCompare(b.date)||natural.compare(a.no,b.no)||a.id.localeCompare(b.id);
+ });
+}
+export function collectionViewTotals(rows:CollectionBillRow[]){
+ const active=rows.filter(r=>!r.cancelled),round=(n:number)=>Math.round(n*100)/100;
+ const sum=(k:"billed"|"settled"|"due"|"applied"|"after")=>active.some(r=>r[k]===null)?null:round(active.reduce((n,r)=>n+(r[k]??0),0));
+ return {billed:sum("billed"),settled:sum("settled"),due:sum("due"),applied:sum("applied"),after:sum("after"),closing:active.filter(r=>r.due>0&&r.after===0).length,partial:active.filter(r=>(r.applied??0)>0&&(r.after??0)>0).length,remaining:active.filter(r=>(r.after??0)>0).length};
+}
+export function collectionInterestSelected(row:CollectionBillRow,policy:InterestPolicy,ids:string[]){
+ if(row.cancelled||row.due<=0||row.category==="Mixed"||row.category==="Unclassified")return false;
+ return policy[row.category]==="all"||policy[row.category]==="select"&&ids.includes(row.id);
+}
+/** Convert a whole-category default to explicit selected IDs without dropping
+ * the other unpaid bills, even if they are hidden by filters or sorting. */
+export function toggleCollectionInterest(rows:CollectionBillRow[],row:CollectionBillRow,policy:InterestPolicy,ids:string[],enabled:boolean){
+ if(row.cancelled||row.due<=0||row.category==="Mixed"||row.category==="Unclassified")return {policy,ids};
+ const category=row.category;
+ const categoryRows=rows.filter(r=>r.category===category&&!r.cancelled&&r.due>0);
+ const categoryIds=new Set(categoryRows.map(r=>r.id));
+ const next=ids.filter(id=>!categoryIds.has(id));
+ for(const r of categoryRows)if(r.id===row.id?enabled:collectionInterestSelected(r,policy,ids))next.push(r.id);
+ return {policy:{...policy,[category]:"select" as const},ids:[...new Set(next)]};
 }
 export function collectionListPrint(rows:CollectionBillRow[],scope:CollectionScope,farmer:Row,season:string,today:string){
  const sum=(key:"billed"|"settled"|"due")=>Math.round(rows.filter(r=>!r.cancelled).reduce((n,r)=>n+r[key],0)*100)/100;
- return {title:`${scope==="current"?"Current season":scope==="earlier"?"Earlier seasons":"All seasons"} · Bill list`,date:today,partyLabel:"Farmer",partyName:text(farmer.name),meta:[["Period",scope==="current"?season:scope==="earlier"?"Before "+season:"All seasons"],["Invoices",String(rows.length)]] as [string,string][],table:{head:["Invoice","Date","Season","Billed","Previously settled","Due","Status"],rows:rows.map(r=>[r.no,r.date?date(r.date):"Not recorded",r.season,money(r.billed),money(r.settled),money(r.due),r.cancelled?"Cancelled":r.due<=0?"Paid / closed":r.settled>0?"Partial":"Unpaid"]),right:[3,4,5],foot:["Total (active)","","",money(sum("billed")),money(sum("settled")),money(sum("due")),""]},note:"Original recorded balances before the proposed payment. This bill list is not a payment receipt."};
+ return {title:`${scope==="current"?"Current season":scope==="earlier"?"Earlier seasons":"All seasons"} · Bill list`,date:today,partyLabel:"Farmer",partyName:text(farmer.name),meta:[["Period",scope==="current"?season:scope==="earlier"?"Before "+season:"All seasons"],["Invoices",String(rows.length)],["Category",rows.length&&rows.every(r=>r.category===rows[0].category)?rows[0].category:"All / mixed categories"]] as [string,string][],table:{head:["S.No","Invoice","Date","Season","Category","Billed","Previously settled","Due","Status"],rows:rows.map((r,i)=>[String(i+1),r.no,r.date?date(r.date):"Not recorded",r.season,r.category,money(r.billed),money(r.settled),money(r.due),r.cancelled?"Cancelled":r.due<=0?"Paid / closed":r.settled>0?"Partial":"Unpaid"]),right:[5,6,7],foot:["","Total (active)","","","",money(sum("billed")),money(sum("settled")),money(sum("due")),""]},note:"Original recorded balances before the proposed payment. This bill list is not a payment receipt."};
+}
+
+export type CollectionInterestMode="monthly"|"annual"|"fixed";
+export type CollectionInterestInput={mode:CollectionInterestMode;value:string};
+/** Quote from recorded invoice date to the current date. The current-due
+ * estimate is explicitly separate from a verified retrospective assessment. */
+export function collectionGridInterestEstimate(row:CollectionBillRow,input:CollectionInterestInput,today:string){
+ if(row.cancelled||row.due<=0||row.category==="Mixed"||row.category==="Unclassified")return {days:0,amount:null,problem:"Not eligible"};
+ if(!isValidLedgerDate(row.date)||!isValidLedgerDate(today)||row.date>today)return {days:0,amount:null,problem:"Review bill date"};
+ const days=Math.round((Date.parse(today+"T00:00:00Z")-Date.parse(row.date+"T00:00:00Z"))/86400000);
+ const value=Number(input.value);
+ if(!input.value.trim()||!Number.isFinite(value)||value<=0||Math.abs(value*100-Math.round(value*100))>0.00001||input.mode!=="fixed"&&value>100)return {days,amount:null,problem:"Enter agreed amount / rate"};
+ const amount=Math.round((input.mode==="fixed"?value:row.due*(value/100)*days/(input.mode==="annual"?365:30))*100)/100;
+ return {days,amount,problem:""};
+}
+
+/** Use verified reducing-principal history for live bills. For imported or
+ * unreconciled history retain the clearly labelled current-principal estimate;
+ * never double-count a previously assessed interval. */
+export function collectionGridInterestQuote(row:CollectionBillRow,input:CollectionInterestInput,today:string,bill:Row|undefined,customer:Row,receipts:Row[],settlements:Row[],products:Row[]){
+ const base=collectionGridInterestEstimate(row,input,today);
+ const label=input.mode==="fixed"?"Fixed quote":"Current due estimate";
+ if(base.amount===null||!bill||row.category==="Mixed"||row.category==="Unclassified"||input.mode==="fixed")return {...base,label};
+ const quote=pendingBillInterest([bill],receipts,settlements,{rate:Number(input.value),period:input.mode==="annual"?"Annual":"Monthly",start:row.date,end:today,scope:"all",season:"All seasons",policy:{...NO_INTEREST_POLICY,[row.category]:"select"},selectedIds:[bill.id]},today,customer,products);
+ const result=quote.rows.find(r=>r.id===row.id);
+ if(result?.problem.includes("already posted"))return {...base,amount:null,problem:"Already assessed; review later period",label:"Review"};
+ return result&&!result.problem&&result.eligible?{...base,amount:result.interest,label:"Verified principal history"}:{...base,label};
 }

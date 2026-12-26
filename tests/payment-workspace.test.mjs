@@ -19,8 +19,8 @@ test("Current/earlier print lists show original balances, not planned receipt, a
  const rows=[bill("1","F-1","2026-10-21",1500),bill("2","S-2","2026-12-10",2000,500),bill("3","P-3","2026-12-01",99,0,{status:"Cancelled"})];
  const plan=receiptAllocationPreview(rows,3000,1700),table=collectionWorkspaceRows(rows,plan,true,"Rabi 2026-27");
  const current=collectionListPrint(scopedCollectionRows(table,"current",true),"current",{id:"qa",name:"QA"},"Rabi 2026-27","2026-12-27");
- assert.equal(current.table.rows.length,2);assert.ok(current.note.includes("not a payment receipt"));assert.match(current.table.foot[5],/1,500/);
- const earlier=collectionListPrint(scopedCollectionRows(table,"earlier",true),"earlier",{id:"qa",name:"QA"},"Rabi 2026-27","2026-12-27");assert.equal(earlier.table.rows[0][0],"F-1");assert.match(earlier.table.foot[5],/1,500/);
+ assert.equal(current.table.rows.length,2);assert.ok(current.note.includes("not a payment receipt"));assert.match(current.table.foot[7],/1,500/);
+ const earlier=collectionListPrint(scopedCollectionRows(table,"earlier",true),"earlier",{id:"qa",name:"QA"},"Rabi 2026-27","2026-12-27");assert.equal(earlier.table.rows[0][1],"F-1");assert.match(earlier.table.foot[7],/1,500/);
 });
 test("Unreconciled historical records still display original invoice numbers without inventing allocations",()=>{
  const rows=[bill("1","F-1","2026-10-21",1500,0,{sourceImport:true,sourceTotal:1500,sourceDue:1500})];
@@ -53,4 +53,48 @@ test("Cash lent sources remain separate vouchers, scoped to farmer and firm, exc
  const rows=[loan,{...loan,id:"cl2",firmId:"other"},{...loan,id:"cl3",status:"Cancelled"},{...loan,id:"cl4",sourceImport:true,sourcePartyId:"old"},{...loan,id:"cl5",customer:"Other"}];
  assert.deepEqual(collectionCashLentVouchers(rows,{id:"q",name:"QA"},"main").map(r=>[r.no,r.amount]),[["CL-0003",5000]]);
  assert.deepEqual(collectionCashLentVouchers(rows,{id:"old",name:"QA",sourceImport:true},"main").map(r=>r.id),["cl4"]);
+});
+
+test("Category filter and sortable grid retain source category and never change FIFO",async()=>{
+ const {sortCollectionRows,collectionViewTotals}=await import("../src/features/agri/payment-workspace.ts");
+ const rows=[bill("f","F-10","2026-12-11",1000),bill("s","S-2","2026-12-06",500),bill("p","10412","2026-10-03",300,0,{sourceImport:true,sourceFirm:"Sri Venkateswara"}),bill("o","123","2026-12-22",100)];
+ const preview=receiptAllocationPreview(rows,1900,600),table=collectionWorkspaceRows(rows,preview,true,"Rabi 2026-27");
+ assert.deepEqual(scopedCollectionRows(table,"all",false,"","Pesticide").map(r=>r.no),["10412"]);
+ assert.deepEqual(scopedCollectionRows(table,"all",false,"","other").map(r=>r.no),["123"]);
+ const sorted=sortCollectionRows(table,{key:"due",direction:"desc"});
+ assert.deepEqual(sorted.map(r=>r.no),["F-10","S-2","10412","123"]);
+ assert.equal(sorted.find(r=>r.no==="10412").applied,300);
+ assert.deepEqual(collectionViewTotals(scopedCollectionRows(table,"earlier",false)),{billed:300,settled:0,due:300,applied:300,after:0,closing:1,partial:0,remaining:0});
+});
+test("Per-invoice checkbox preserves other selected bills in hidden periods and excludes cancelled, mixed, unknown and closed",async()=>{
+ const {toggleCollectionInterest,collectionInterestSelected}=await import("../src/features/agri/payment-workspace.ts");
+ const rows=[bill("f1","F-1","2026-10-03",500),bill("f2","F-2","2026-12-06",500),bill("s","S-1","2026-12-06",500),bill("closed","F-3","2026-12-06",500,500)];
+ const t=collectionWorkspaceRows(rows,receiptAllocationPreview(rows,1500,100),true,"Rabi 2026-27"),policy={Fertilizer:"all",Seed:"none",Pesticide:"none"};
+ let next=toggleCollectionInterest(t,t.find(r=>r.id==="f2"),policy,[],false);
+ assert.equal(next.policy.Fertilizer,"select");assert.deepEqual(next.ids,["f1"]);
+ next=toggleCollectionInterest(t,t.find(r=>r.id==="s"),next.policy,next.ids,true);assert.deepEqual(next.ids,["f1","s"]);assert.ok(collectionInterestSelected(t.find(r=>r.id==="s"),next.policy,next.ids));
+ assert.equal(collectionInterestSelected(t.find(r=>r.id==="closed"),policy,[]),false);
+});
+test("Invoice-date grid quote shows 30-day monthly or annual interest on pending principal; fixed amount never becomes sales",async()=>{
+ const {collectionGridInterestEstimate}=await import("../src/features/agri/payment-workspace.ts");
+ const rows=[bill("f","F-1","2026-11-27",10000,4000)],row=collectionWorkspaceRows(rows,receiptAllocationPreview(rows,6000,1000),true,"Rabi 2026-27")[0];
+ assert.deepEqual(collectionGridInterestEstimate(row,{mode:"monthly",value:"2"},"2026-12-27"),{days:30,amount:120,problem:""});
+ assert.equal(collectionGridInterestEstimate(row,{mode:"annual",value:"12"},"2026-12-27").amount,59.18);
+ assert.equal(collectionGridInterestEstimate(row,{mode:"fixed",value:"200"},"2026-12-27").amount,200);
+ assert.equal(collectionGridInterestEstimate(row,{mode:"monthly",value:""},"2026-12-27").amount,null);
+ assert.equal(collectionGridInterestEstimate(row,{mode:"monthly",value:"101"},"2026-12-27").amount,null);
+ assert.equal(collectionGridInterestEstimate({...row,category:"Mixed"},{mode:"fixed",value:"200"},"2026-12-27").amount,null);
+});
+test("Grid quote uses verified payment dates and blocks duplicate assessed period",async()=>{
+ const {collectionGridInterestQuote}=await import("../src/features/agri/payment-workspace.ts");
+ const b=bill("f","F-1","2026-11-27",10000,4000),row=collectionWorkspaceRows([b],receiptAllocationPreview([b],6000,1000),true,"Rabi 2026-27")[0];
+ const customer={id:"c",name:"QA",firmId:"main"};
+ const r={id:"receipt",customer:"QA",firmId:"main",date:"2026-12-12",amount:4000,postedAllocations:[{invoiceId:"f",no:"F-1",amount:4000}]};
+ const t={mode:"monthly",value:"2"};
+ const exact=collectionGridInterestQuote(row,t,"2026-12-27",b,customer,[r],[],[]);
+ assert.equal(exact.amount,160);assert.equal(exact.label,"Verified principal history");
+ const estimate=collectionGridInterestQuote(row,t,"2026-12-27",b,customer,[],[],[]);
+ assert.equal(estimate.amount,120);assert.equal(estimate.label,"Current due estimate");
+ const already=collectionGridInterestQuote(row,t,"2026-12-27",b,customer,[r],[{id:"settled",customer:"QA",firmId:"main",date:"2026-12-20",interest:50,interestBillBreakdown:[{id:"f",interest:50}]}],[]);
+ assert.equal(already.amount,null);assert.match(already.problem,/Already assessed/);
 });
