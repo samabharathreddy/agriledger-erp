@@ -248,8 +248,8 @@ export function Dashboard({ api, go }: ScreenProps) {
   const nextHolidays = HOLIDAYS.filter(([d]) => d >= viewDate).slice(0, 8);
   const calDotDates = new Set([...invoices, ...receipts].map((r) => text(r.date)).filter(Boolean));
 
-  const series = Array.from({ length: span }, (_, index) => {
-    const day = addDays(today, index - (span - 1));
+  const series = Array.from({ length: span }, (_, dayIndex) => {
+    const day = addDays(today, dayIndex - (span - 1));
     return {day,total:index.salesByDay.get(day)??0};
   });
   const peak = Math.max(1, ...series.map((entry) => entry.total));
