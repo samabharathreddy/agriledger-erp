@@ -1328,12 +1328,12 @@ export function Customers(props: PageProps) {
         </header>
         {collectId && customers.find(c=>c.id===collectId) && <CollectModal {...props} customer={customers.find(c=>c.id===collectId)!} balance={num(customers.find(c=>c.id===collectId)!.balance)} onClose={()=>setCollectId("")}/>}
           <nav className="ag-fl-nav" aria-label="Ledger sections">
-            <button type="button" onClick={() => go("dashboard")}>Dashboard</button>
-            <button type="button" className="ag-fl-nav-on">Ledger</button>
-            <button type="button" onClick={() => go("stock")}>Stock</button>
-            <button type="button" onClick={() => go("sales-invoices")}>Sales</button>
-            <button type="button" onClick={() => go("receipts")}>Payments</button>
-            <button type="button" onClick={() => go("reports")}>Reports</button>
+            <button type="button" onClick={() => go("dashboard")}><LayoutDashboard size={16}/>Dashboard</button>
+            <button type="button" className="ag-fl-nav-on" aria-current="page"><BookOpen size={16}/>Ledger</button>
+            <button type="button" onClick={() => go("stock")}><Sprout size={16}/>Stock</button>
+            <button type="button" onClick={() => go("sales-invoices")}><ShoppingCart size={16}/>Sales</button>
+            <button type="button" onClick={() => go("receipts")}><HandCoins size={16}/>Payments</button>
+            <button type="button" onClick={() => go("reports")}><Table2 size={16}/>Reports</button>
           </nav>
         {ledgerDesign !== "khataPremium" && (<div className="ag-fl-tools ag-fl-toolbar">
           <label className="ag-fl-search"><Search size={15} /><input value={ledgerQuery} onChange={(e) => setLedgerQuery(e.target.value)} placeholder="Search farmer, village, phone, crop..." /></label>
