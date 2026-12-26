@@ -233,3 +233,25 @@
 .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-premium-top{display:grid!important;gap:5px!important;min-width:0;padding-right:4px}
 .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-actions{grid-template-columns:repeat(2,minmax(0,1fr));min-width:150px}
 @media(max-width:580px){.ag-fl.ag-fl-khataPremium .ag-fl-p-card-identity{grid-template-columns:35px minmax(0,1fr) auto}.ag-fl.ag-fl-khataPremium .ag-fl-p-card-status{font-size:8px;padding:4px 5px}.ag-fl.ag-fl-khataPremium .ag-fl-p-actions{grid-template-columns:minmax(0,1.2fr) 34px minmax(0,.9fr) minmax(0,1fr)}}
+
+/* Compact cards with confident, high-contrast typography. */
+.ag-fl.ag-fl-khataPremium .ag-fl-premium-grid-small:not(.ag-fl-horizontal) .ag-fl-premium-card{
+  padding:10px!important;gap:7px!important;border-radius:13px!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-premium-grid-small:not(.ag-fl-horizontal) .ag-fl-premium-top{
+  min-height:106px!important;gap:4px!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-card-identity{min-height:43px;gap:7px}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-card-identity>.ag-grow>b{font-size:15px!important;font-weight:900!important;color:#103e38!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-card-subline{color:#3e5b51!important;font-weight:800!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-contact-icon{width:21px;height:21px;flex-basis:21px}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-village b,.ag-fl.ag-fl-khataPremium .ag-fl-p-crops b{font-weight:850!important;color:#183f36!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-crops small,.ag-fl.ag-fl-khataPremium .ag-fl-p-village small{color:#466052!important;font-weight:750!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-cardstrip{padding:5px 6px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-cardstrip small{color:#685e48!important;font-weight:850!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-cardstrip b{font-weight:900!important;color:#123b32!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-premium-credit>span:first-child{font-weight:850!important;color:#254a3d!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-premium-credit>small{font-weight:750!important;color:#425749!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-premium-money>span{padding:6px 6px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-premium-money>span>small,.ag-fl.ag-fl-khataPremium .ag-fl-premium-money .ag-fit-amount{font-weight:900!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>*{min-height:34px;padding:4px 3px;font-weight:850!important}
