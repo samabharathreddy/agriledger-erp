@@ -294,25 +294,19 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     a.click();URL.revokeObjectURL(a.href);
   };
 
-  const scopedBills=seasonEntries.filter(e=>e.kind==="bill");
-  const scopedOverdue=scopedBills.filter(e=>(e.overdueDays??0)>0);
-  const scopedCancelled=scopedBills.filter(e=>e.cancelled);
-  const logicStrip=[
-    {key:"opening",label:history&&season==="All seasons"?"Historical reconciliation difference":"Opening / carried forward",value:money(carried),Icon:Wallet},
-    {key:"billwise",label:history?"Payment-In history":"Bill-wise payment",value:`${seasonEntries.filter(e=>e.kind==="payment"&&!e.cancelled).length} receipts`,Icon:ReceiptText},
-    {key:"overdue",label:"Overdue",value:scopedOverdue.length?`${scopedOverdue.length} bills · ${money(scopedOverdue.reduce((total,e)=>total+(allocById.get(e.row?.id??"")?.pending??0),0))}`:"Nil",Icon:Clock3},
-    {key:"cancelled",label:"Cancelled (not counted)",value:scopedCancelled.length?`${scopedCancelled.length} · ${money(scopedCancelled.reduce((total,e)=>total+(e.row?totalsOf(e.row).total:0),0))}`:"Nil",Icon:X},
-    {key:"advance",label:"Advance (Cr)",value:advance>0?money(advance):"Nil",Icon:Landmark},
-  ];
+  const ledgerDetailLabels:Record<string,string>={opening:history?"Reconciliation difference":"Opening / carried forward",overdue:"Overdue bills",cancelled:"Cancelled invoices",advance:"Advance receipts",billwise:"Payments"};
+  const openLedgerDetail=(key:string)=>{
+    setSeason("All seasons");clearBillDates();setQuery("");setTab("all");setEntryType("all");setLogicFilter(key);setExpanded("");setPage(1);
+  };
   const ageingKeys=[["not-due","Not yet due"],["1-30","1–30 days"],["31-60","31–60 days"],["61-90","61–90 days"],["90+","90+ days"],["unknown","Terms unavailable"]] as const;
   const buckets=new Map<string,number>();
   for(const a of pendingBills){const key=farmerAgeingBucket(customer,a.bill,today);buckets.set(key,(buckets.get(key)??0)+a.pending);}
   const accountDetails=[
-    {label:history?"Historical reconciliation difference":"Opening balance",value:money(opening)},
+    {label:history?"Historical reconciliation difference":"Opening balance",value:money(opening),key:"opening"},
     {label:"Total principal lent (not remaining balance)",value:money(sum(lent,r=>num(r.amount)))},
-    {label:"Overdue invoices",value:`${overdueAllocs.length} · ${money(overdueAllocs.reduce((total,a)=>total+a.pending,0))}`},
-    {label:"Cancelled invoices",value:`${cancelled.length} · ${money(sum(cancelled,r=>totalsOf(r).total))}`},
-    {label:"Advance credit",value:money(advance)},
+    {label:"Overdue invoices",value:`${overdueAllocs.length} · ${money(overdueAllocs.reduce((total,a)=>total+a.pending,0))}`,key:"overdue"},
+    {label:"Cancelled invoices",value:`${cancelled.length} · ${money(sum(cancelled,r=>totalsOf(r).total))}`,key:"cancelled"},
+    {label:"Advance credit",value:money(advance),key:"advance"},
   ];
 
   const cell = (e: (typeof pageRows)[number], key: ColKey) => {
@@ -489,15 +483,13 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
           <small className="ag-lc-filter-hint"><CircleHelp size={13}/>{billDatesActive?"Custom dates override season scope.":season==="All seasons"?"Showing every original invoice.":"Earlier bills appear only while still due."}{history?" Imported paid/due amounts are recorded source values.":""}</small>
         </div>}
 
-        {tab==="all"&&<div className="ag-il-logicstrip" aria-label="Ledger logics">
-          {logicStrip.map(({key,label,value,Icon})=><button key={key} type="button" aria-pressed={logicFilter===key} className={logicFilter===key?"ag-il-logic-on":""} onClick={()=>{setLogicFilter(logicFilter===key?"":key);setEntryType("all");setPage(1);setExpanded("");}}>
-            <span className={`ag-il-logic-ic ag-il-logic-${key}`}><Icon size={15}/></span><span><small>{label}</small><b title={value}>{value}</b></span>
-          </button>)}
-        </div>}
+        {tab==="all"&&history&&Math.abs(opening)>=0.005&&<button type="button" className="ag-il-reconciliation-alert" onClick={()=>{setTab("details");setLogicFilter("");setExpanded("");}}><CircleHelp size={14}/> Review historical reconciliation difference <b>{money(opening)}</b><ChevronRight size={13}/></button>}
+
         {tab!=="details"&&<div className="ag-il-toolbar">
           {tab==="all"&&<div className="ag-il-filters" role="group" aria-label="Entry type">
-            {ENTRY_FILTERS.map(({key,label})=>{const FilterIcon={all:Layers,bill:ReceiptText,payment:HandCoins,return:Undo2,cash:Banknote,settlement:Scale}[key];return <button type="button" key={key} data-entry-type={key} aria-pressed={entryType===key} className={entryType===key?"ag-il-filter-on":""} onClick={()=>{setEntryType(key);setLogicFilter("");setExpanded("");setPage(1);}}><FilterIcon size={14} aria-hidden="true"/><span>{label}</span><small>{entryCounts[key]??0}</small></button>;})}
+            {ENTRY_FILTERS.map(({key,label})=>{const FilterIcon={all:Layers,bill:ReceiptText,payment:HandCoins,return:Undo2,cash:Banknote,settlement:Scale}[key];return <button type="button" key={key} data-entry-type={key} aria-pressed={entryType===key&&!logicFilter} className={entryType===key&&!logicFilter?"ag-il-filter-on":""} onClick={()=>{setEntryType(key);setLogicFilter("");setExpanded("");setPage(1);}}><FilterIcon size={14} aria-hidden="true"/><span>{label}</span><small>{entryCounts[key]??0}</small></button>;})}
           </div>}
+          {tab==="all"&&logicFilter&&<button type="button" className="ag-il-act ag-il-detail-filter" aria-label="Clear detail filter" onClick={()=>{setLogicFilter("");setPage(1);setExpanded("");}}>{ledgerDetailLabels[logicFilter]||"Detail filter"}<X size={13}/></button>}
           {tab==="bills"&&<div className="ag-il-bill-date-filters" role="group" aria-label="Filter invoices by date">
             <span className="ag-il-bill-date-title"><CalendarDays size={17}/><b>Invoice dates</b></span>
             <span className="ag-il-date-preset"><MuseSelect label="Invoice date range" compact width={132} value={billDatePreset} options={[{value:"any",label:"Any date"},{value:"today",label:"Today"},{value:"last7",label:"Last 7 days"},{value:"last30",label:"Last 30 days"},{value:"month",label:"This month"},{value:"custom",label:"Custom dates"}]} onChange={chooseBillPreset}/></span>
@@ -527,7 +519,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
               <div className="ag-il-ageing-grid">{ageingKeys.map(([key,label])=><div key={key} className={`ag-il-age-band ag-il-age-${key}`}><small>{label}</small><FitAmount value={buckets.get(key)??0}/></div>)}</div>
               <div className="ag-il-due-summary"><span>Invoice due <b>{money(allocs.reduce((v,a)=>v+a.pending,0))}</b></span><span>Account due <b>{money(Math.max(0,balance))}</b></span><span>Account credit <b>{money(advance)}</b></span></div>
               <p className="ag-il-details-note">Ageing uses recorded due dates and promises; unknown credit terms are kept separate. Invoice and account dues can differ due to non-bill balances.</p>
-              <dl className="ag-il-account-details">{accountDetails.map(({label,value})=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+              <dl className="ag-il-account-details">{accountDetails.map(({label,value,key})=><div key={label}><dt>{label}</dt><dd>{key?<button type="button" className="ag-il-detail-audit-link" onClick={()=>openLedgerDetail(key)} title={`View ${label.toLowerCase()} in ledger`}>{value} <ChevronRight size={12}/></button>:value}</dd></div>)}</dl>
             </article>
             <article>
               <h3><span><Sprout size={16}/> Season history</span><small>{seasons.length} periods</small></h3>

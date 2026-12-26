@@ -74,3 +74,9 @@
 .ag-lc-bill-filterbar button:focus-visible{outline:2px solid #428bd9;outline-offset:2px}
 .ag-lc-bill-filterbar .ag-lc-filter-hint{display:flex;align-items:center;gap:5px;color:#526c82;padding-left:3px;font-size:11px}
 @media(max-width:650px){.ag-lc-filterline{gap:6px}.ag-lc-scope-lock small{display:none}.ag-lc-bill-filterbar .ag-lc-status-filters button{min-height:34px;padding:5px 6px}.ag-lc-bill-filterbar .ag-lc-scopes button{font-size:11px;padding:5px 6px}.ag-lc-filter-label{font-size:10px}}
+
+/* Detail figures live in Details & Due; expose only an actionable exception. */
+.ag-il-reconciliation-alert{display:flex;align-items:center;gap:6px;margin:4px 8px;padding:6px 9px;border:1px solid #eed7ae;border-radius:6px;background:#fff8e9;color:#955a15;font-size:11px;font-weight:700;cursor:pointer;text-align:left;width:fit-content}
+.ag-il-detail-audit-link{display:inline-flex;align-items:center;gap:5px;padding:0;border:0;color:#285f85;background:transparent;font:inherit;cursor:pointer;white-space:nowrap}
+.ag-il-detail-audit-link:hover{text-decoration:underline}
+.ag-il-detail-filter{display:inline-flex;align-items:center;gap:5px;background:#eaf3fd!important;color:#245b8e!important;border-color:#c8dff4!important;white-space:nowrap}
