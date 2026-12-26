@@ -1,3 +1,4 @@
+import { collectionWorkspaceRows, scopedCollectionRows, collectionListPrint, type CollectionScope } from "./payment-workspace";
 import "./collect-payment.css";
 import { firmInterestPolicy, firmCategoryTerms, type InterestPolicy, type CategoryInterestTerms } from "./interest-policy";
 import { CategoryInterestEditor } from "./interest-policy-fields";
@@ -207,7 +208,6 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const [widths, setWidths] = useState<Record<string, number>>({});
   const [colsOpen, setColsOpen] = useState(false);
   const [collectOpen, setCollectOpen] = useState(false);
-  const [interestOpen,setInterestOpen]=useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   const [historicalAction,setHistoricalAction]=useState<HistoricalAction|"">("");
   const [historicalStatement,setHistoricalStatement]=useState(false);
@@ -463,7 +463,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
               <button key={key} type="button" role="tab" aria-selected={tab===key} className={tab===key?"ag-il-tab-on":""} onClick={()=>{if(key!==tab){clearBillDates();setBillFilter("all");setBillScope("both");}setTab(key);setEntryType("all");setLogicFilter("");setExpanded("");setColsOpen(false);setPage(1);}}><TabIcon size={17} aria-hidden="true"/>{label}{count!==null&&<span className="ag-il-tab-count">{count}</span>}</button>
             ))}
           </div>
-          <div className="ag-lc-tab-actions"><button type="button" className="ag-il-collect ag-lc-collect" onClick={openCollect} disabled={!!postingIssue&&customer.sourceImport!==true}><HandCoins size={15}/> Collect payment</button><button type="button" className="ag-il-act ag-lc-interest-action" onClick={()=>setInterestOpen(true)}><CalendarClock size={15}/> Interest / settle</button><span className={`ag-il-due-badge ${balance<=0?"ag-il-clear-badge":""}`}>{balance<0?"ADVANCE":balance>0?"DUE":"CLEAR"} <strong>{money(Math.abs(balance))}</strong></span></div>
+          <div className="ag-lc-tab-actions"><button type="button" className="ag-il-collect ag-lc-collect" onClick={openCollect} disabled={!!postingIssue&&customer.sourceImport!==true}><HandCoins size={15}/> Collect payment</button><span className={`ag-il-due-badge ${balance<=0?"ag-il-clear-badge":""}`}>{balance<0?"ADVANCE":balance>0?"DUE":"CLEAR"} <strong>{money(Math.abs(balance))}</strong></span></div>
         </header>
         <div className="ag-lc-inline-summary" aria-label="Season and previous outstanding invoices">
           <span className="ag-lc-inline-season" title={`${currentSeasonSummary.count-currentSeasonSummary.cancelled} bills · ${money(currentSeasonSummary.billed)} billed · ${money(currentSeasonSummary.settled)} settled`}><CalendarDays size={14}/><b>{season==="All seasons"?"All-season due":"Season due"}</b><strong>{money(currentSeasonSummary.due)}</strong><small>{currentSeasonSummary.partial+currentSeasonSummary.unpaid} due</small></span>
@@ -618,25 +618,26 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
         <FarmerAllBillsDialog {...props} customer={customer} bills={[...allocs.map(a=>a.bill),...cancelled]} receipts={receipts}
           initialStatement={historicalStatement} onClose={() => {setPrintOpen(false);setHistoricalStatement(false);}} />
       )}
-      {interestOpen&&<BillInterestDialog api={api} notify={notify} customer={customer} bills={invoices} receipts={receipts} settlements={settlements} season={season} hasEarlier={earlierSummary.count>0} onClose={()=>setInterestOpen(false)} onSettle={terms=>{if(customer.sourceImport===true)return;setInterestOpen(false);go("season",false,{customer:name,season,interestRate:terms.rate,interestStart:terms.start,interestPeriod:terms.period,interestScope:terms.scope,interestPolicy:terms.policy,interestSelectedIds:terms.selectedIds,interestCategoryTerms:terms.categoryTerms});}}/>}
+
       {historicalAction&&<HistoricalLedgerActionModal action={historicalAction} customer={customer} balance={balance} season={comparisonSeason} notify={notify} onClose={()=>setHistoricalAction("")}/>}
       <p className="ag-il-foot-note"><MapPin size={12} /> {text(customer.village) || "—"} · Last updated {date(today)} · Sample data on the public URL is browser-local and not synced.</p>
     </section>
   );
 }
 
-function BillInterestDialog({api,notify,customer,bills,receipts,settlements,season,onClose,onSettle}:{api:ScreenProps["api"];notify:ScreenProps["notify"];customer:Row;bills:Row[];receipts:Row[];settlements:Row[];season:string;hasEarlier:boolean;onClose:()=>void;onSettle:(terms:{rate:number;start:string;period:"Monthly"|"Annual";scope:InterestBillScope;policy:InterestPolicy;selectedIds:string[];categoryTerms:CategoryInterestTerms})=>void}){
+function BillInterestDialog({api,notify,customer,bills,receipts,settlements,season,onClose,onSettle,inline=false,initialScope="all"}:{api:ScreenProps["api"];notify:ScreenProps["notify"];customer:Row;bills:Row[];receipts:Row[];settlements:Row[];season:string;hasEarlier:boolean;inline?:boolean;initialScope?:InterestBillScope;onClose:()=>void;onSettle:(terms:{rate:number;start:string;period:"Monthly"|"Annual";scope:InterestBillScope;policy:InterestPolicy;selectedIds:string[];categoryTerms:CategoryInterestTerms})=>void}){
  const today=todayIso(),history=customer.sourceImport===true,firm=text(customer.firmId)||api.firmId||"main";
- const [scope,setScope]=useState<InterestBillScope>("all"),[end,setEnd]=useState(history?addDays(today,30):today);
+ const [scope,setScope]=useState<InterestBillScope>(initialScope),[end,setEnd]=useState(history?addDays(today,30):today);
  const [policy,setPolicy]=useState(()=>firmInterestPolicy(api.store,firm)),[selectedIds,setSelectedIds]=useState<string[]>([]),[categoryTerms,setCategoryTerms]=useState(()=>firmCategoryTerms(api.store,firm,history?today:""));
  const quote={rate:0,period:"Monthly" as const,start:"",end,scope,season,policy,selectedIds,categoryTerms};
  const result=pendingBillInterest(bills,receipts,settlements,quote,today,customer,api.store.products??[]);
- return <Modal title="Interest on outstanding bills" onClose={onClose}><div className="ag-il-form ag-fl-collectform">
+ const content=<div className="ag-il-form ag-fl-collectform">
  <div className="ag-il-formgrid"><label><span>Bills to review</span><MuseSelect label="Interest bill scope" value={scope} options={[{value:"all",label:"All unpaid bills"},{value:"season",label:"Selected season"},{value:"carry",label:"Earlier seasons"}]} onChange={v=>setScope(v as InterestBillScope)}/></label><label><span>Calculate until</span><MuseDatePicker label="Interest calculation date" value={end} min={history?today:null} max={null} jumpMonths onChange={setEnd}/></label></div>
  {history&&<p className="ag-il-details-note">Old Data: future estimates only, based on the verified imported balance. Nothing is posted.</p>}
  <CategoryInterestEditor policy={policy} terms={categoryTerms} selectedIds={selectedIds} result={result} end={end} onPolicy={setPolicy} onTerms={setCategoryTerms} onSelected={setSelectedIds} onSave={()=>{const defaults=Object.fromEntries(Object.entries(categoryTerms).map(([k,t])=>[k,{rate:t.rate,period:t.period,start:""}]));api.replace("interest-policies",[{id:"interest-policy-"+firm,firmId:firm,policy,categoryTerms:defaults}]);notify("Separate category defaults saved for this firm.");}}/>
  <p className="ag-il-details-note">Only unpaid principal earns interest. Verified repayments reduce principal; closed bills and previously charged interest are excluded.</p>
- <footer className="ag-il-formfoot"><button className="ag-btn" onClick={onClose}>Close</button>{!history&&<button className="ag-btn ag-il-newentry" disabled={!!result.problem||result.interest<=0||end!==today} onClick={()=>onSettle(quote)}>Continue to settlement</button>}</footer>{!history&&end!==today&&<small>Future or earlier dates are estimates only. Choose today to post at settlement.</small>}</div></Modal>;
+ <footer className="ag-il-formfoot"><button className="ag-btn" onClick={onClose}>{inline?"Back to bills":"Close"}</button>{!history&&<button className="ag-btn ag-il-newentry" disabled={!!result.problem||result.interest<=0||end!==today} onClick={()=>onSettle(quote)}>Review interest settlement</button>}</footer>{!history&&end!==today&&<small>Future or earlier dates are estimates only. Choose today to post at settlement.</small>}</div>;
+ return inline?content:<Modal title="Interest on outstanding bills" onClose={onClose}>{content}</Modal>;
 }
 
 type HistoricalAction=HistoricalTrialKind|"whatsapp"|"call";
@@ -717,7 +718,10 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const saveLock=useRef(false);
   const [allowAdvance,setAllowAdvance]=useState(false);
   const [previewDone,setPreviewDone]=useState(false);
-  const [showBills,setShowBills]=useState(false);
+  const [billScope,setBillScope]=useState<CollectionScope>("all");
+  const [includeClosed,setIncludeClosed]=useState(false);
+  const [billQuery,setBillQuery]=useState("");
+  const [interestPanel,setInterestPanel]=useState(false);
   const [testFiles,setTestFiles]=useState<string[]>([]);
   const [pending,setPending]=useState<{id:string;amount:number;after:number;whatsapp:boolean}|null>(null);
   const [shareSummary,setShareSummary]=useState({amount:0,after:0});
@@ -732,6 +736,20 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const interestLinks=historical?[]:allocateInterestCharges(openInterestCharges(api.store.settlements??[],api.store.receipts??[],customer.name,firm),plan.other);
   const interestApplied=roundMoney(interestLinks.reduce((n,a)=>n+a.amount,0));
   const phone=text(customer.phone).replace(/\D/g,"");
+  const currentSeason=presentSeason();
+  const allRows=useMemo(()=>collectionWorkspaceRows(bills,preview,canPreviewBills,currentSeason),[bills,preview,canPreviewBills,currentSeason]);
+  const scopedRows=scopedCollectionRows(allRows,billScope,includeClosed,billQuery);
+  const scopeCount=(scope:CollectionScope)=>scopedCollectionRows(allRows,scope,includeClosed).length;
+  const printedRows=scopedRows;
+  const billLabel=billScope==="current"?"Current season":billScope==="earlier"?"Earlier seasons":"All seasons";
+  const printBillList=()=>{if(!printedRows.length)return;props.ui.print(collectionListPrint(printedRows,billScope,customer,currentSeason,todayIso()));};
+  const openInterestSettlement=(terms:{rate:number;start:string;period:"Monthly"|"Annual";scope:InterestBillScope;policy:InterestPolicy;selectedIds:string[];categoryTerms:CategoryInterestTerms})=>{
+    if(historical)return;
+    if(attachments.length||reference.trim()||note.trim()){notify("Finish the current receipt first or clear its reference, notes and attachments before opening interest settlement.");return;}
+    onClose();
+    props.go("season",false,{customer:customer.name,season:currentSeason,interestRate:terms.rate,interestStart:terms.start,interestPeriod:terms.period,interestScope:terms.scope,interestPolicy:terms.policy,interestSelectedIds:terms.selectedIds,interestCategoryTerms:terms.categoryTerms,collectionAmount:amountValid?value:undefined,collectionMode:mode});
+  };
+
   const save=(whatsapp:boolean)=>{
     if(!valid||saved||pending||saveLock.current||(plan.advance>0&&!allowAdvance))return;
     if(historical){setPreviewDone(true);notify("Payment preview complete. No receipt or balance change saved.");return;}
@@ -753,10 +771,10 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
     notify(`Receipt ${text(receipt.no)} saved · ${money(receipt.amount)} collected · ${money(Math.abs(actual))} ${actual<0?"credit":"due"}`);
     if(pending.whatsapp)setShare(true);else onClose();
   },[pending,api.store]);
-  return <Modal title={`Collect payment — ${invoice?text(invoice.no):text(customer.name)}`} onClose={onClose} footer={<div className="ag-cp-footer">{share?<button className="ag-btn ag-il-newentry" onClick={onClose}>Done</button>:<><button className="ag-btn ag-btn-cancel" disabled={!!pending} onClick={onClose}>Cancel</button>{!historical&&<button className="ag-btn" disabled={!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)||phone.length<10} onClick={()=>save(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button>}<button className="ag-btn ag-il-newentry" disabled={!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)} onClick={()=>save(false)}><Check size={15}/>{historical?"Preview payment":"Save receipt"}</button></>}</div>}>
-    <div className="ag-il-form ag-cp-form">
+  return <Modal title={`Collect payment — ${invoice?text(invoice.no):text(customer.name)}`} onClose={onClose} footer={<div className="ag-cp-footer">{share?<button className="ag-btn ag-il-newentry" onClick={onClose}>Done</button>:<><button className="ag-btn ag-btn-cancel" disabled={!!pending} onClick={onClose}>Cancel</button>{!historical&&<button className="ag-btn" disabled={interestPanel||!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)||phone.length<10} onClick={()=>save(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button>}<button className="ag-btn ag-il-newentry" disabled={interestPanel||!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)} onClick={()=>save(false)}><Check size={15}/>{historical?"Preview payment":"Save receipt"}</button></>}</div>}>
+    <div className="ag-il-form ag-cp-form ag-cp-full">
     {share?<><div className="ag-il-preview"><b>Receipt saved</b><p>Received {money(shareSummary.amount)} · {mode}</p><p>Remaining balance {money(Math.max(0,shareSummary.after))}</p></div><a className="ag-btn ag-il-newentry" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.length===10?"91"+phone:phone}?text=${encodeURIComponent(`Namaste ${customer.name}, payment of ${money(shareSummary.amount)} received. Balance due ${money(Math.max(0,shareSummary.after))}.`)}`}>Open WhatsApp draft</a></>:<>
-      <div className="ag-cp-id"><span><ReceiptText size={16}/> Payment In <small>{historical?"Old Data · test only":"Transaction ID (auto)"}</small></span><b>{historical?"Preview – not issued":no}</b></div>
+      <aside className="ag-cp-sidebar"><div className="ag-cp-id"><span><ReceiptText size={16}/> Payment In <small>{historical?"Old Data · test only":"Transaction ID (auto)"}</small></span><b>{historical?"Preview – not issued":no}</b></div>
       {historical&&<div className="ag-cp-notice"><ShieldCheck size={16}/><span>Test preview only. Imported receipts, bills and balances will not change.</span></div>}
       <div className="ag-cp-balance"><div><small><Wallet size={14}/> {balance<0?"Current account credit":"Current account due"}</small><strong>{money(Math.abs(balance))}</strong></div><div><small>Remaining after payment</small><strong>{valid?money(Math.max(0,plan.after)):money(Math.max(0,balance))}</strong>{valid&&plan.after<0&&<small>Credit {money(-plan.after)}</small>}</div></div>
       <div className="ag-cp-payment">
@@ -764,17 +782,28 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
         <div className="ag-cp-quick">{[["Full due",targetDue],["Half",roundMoney(targetDue/2)],["₹5,000",5000],["₹10,000",10000]].map(([label,n])=><button type="button" key={label} aria-pressed={value===n} onClick={()=>{setAmount(String(n));setAllowAdvance(false);setPreviewDone(false);}}>{label}</button>)}</div>
       </div>
       <div className="ag-cp-fields"><label><span><CalendarDays size={14}/> Payment date *</span><MuseDatePicker label="Receipt date" value={receiptDate} onChange={v=>{setReceiptDate(v);setPreviewDone(false);}}/></label><label><span><Landmark size={14}/> Payment method *</span><MuseSelect label="Payment mode" value={mode} options={["Cash","UPI","Card","Bank transfer","Cheque"]} onChange={v=>{setMode(v);setPreviewDone(false);}}/></label><label className="ag-cp-wide"><span>{mode==="Cash"?"Reference (optional)":"Bank / UPI / cheque reference"}</span><input value={reference} onChange={e=>{setReference(e.target.value);setPreviewDone(false);}} placeholder="Actual external reference"/></label></div>
-      <section className="ag-cp-allocation"><header><div><b><ReceiptText size={16}/> {historical?"Illustrative bill allocation":"Bill allocation"}</b><small>{historical?"Hypothetical only · no historical links created":invoice?`${text(invoice.no)} first, then oldest unpaid`:"Oldest unpaid bills first, across all seasons"}</small></div>{canPreviewBills&&preview.bills.length>0&&<button type="button" className="ag-btn ag-btn-outline" aria-expanded={showBills} onClick={()=>setShowBills(v=>!v)}>{showBills?"Hide bills":"View bills"} <ChevronDown size={13}/></button>}</header>
-      {canPreviewBills?<><div className="ag-cp-allocation-stats"><span><b>{preview.closed}</b> closing</span><span><b>{preview.partPaid}</b> partial</span><span><b>{preview.remainingBills}</b> still due</span><span><b>{money(preview.remainingDue)}</b> bill balance</span></div>
-      {showBills&&preview.bills.length>0&&<div className="ag-lc-allocation-table ag-cp-bill-table"><table><thead><tr><th>Invoice / date</th><th>Due before</th><th>Applied</th><th>Due after</th></tr></thead><tbody>{preview.bills.map(p=><tr key={p.id}><td><b>{p.no||"Unnumbered"}</b><small>{date(p.date)} · {p.status}</small></td><td>{money(p.dueBefore)}</td><td>{money(p.applied)}</td><td><b>{money(p.dueAfter)}</b></td></tr>)}</tbody></table></div>}
-      {(interestApplied>0||plan.other-interestApplied>0.005||plan.advance>0)&&<div className="ag-cp-extra">{interestApplied>0&&<span>Assessed interest <b>{money(interestApplied)}</b></span>}{plan.other-interestApplied>0.005&&<span>Other account due <b>{money(plan.other-interestApplied)}</b></span>}{plan.advance>0&&<span>Advance credit <b>{money(plan.advance)}</b></span>}</div>}</>:<p className="ag-cp-unverified">Account-level preview only. Original bill balances or dates need reconciliation before an allocation can be shown.</p>}
-      </section>
+
       {historical?<label className="ag-cp-test-files"><span>Payment documents (test selection only)</span><input type="file" multiple aria-label="Select payment documents for preview" onChange={e=>setTestFiles(Array.from(e.target.files??[]).map(f=>f.name))}/>{testFiles.length>0&&<small>{testFiles.join(", ")} · not uploaded</small>}</label>:<ReceiptDocuments value={attachments} onChange={setAttachments} onBusy={setUploading}/>}
       <label className="ag-cp-note"><span>Note (optional)</span><input value={note} onChange={e=>{setNote(e.target.value);setPreviewDone(false);}} placeholder="Add payment note"/></label>
       {plan.advance>0&&<label><span><input type="checkbox" checked={allowAdvance} onChange={e=>{setAllowAdvance(e.target.checked);setPreviewDone(false);}}/> Confirm {money(plan.advance)} as account credit</span></label>}
       {!amountValid&&amount!==""&&<p role="alert" className="ag-cp-unverified">Enter a positive payment amount (up to 2 decimals) and valid date.</p>}
       {issue&&<p role="alert" className="ag-cp-unverified">{issue}</p>}
       {historical&&previewDone&&<div className="ag-cp-notice"><Check size={16}/> Preview complete. Balance after hypothetical payment: {money(Math.abs(plan.after))} {plan.after<0?"Cr":"Dr"}. Nothing saved.</div>}
+      </aside>
+      <section className="ag-cp-bills-panel" aria-label="Current and earlier invoices">
+        <header className="ag-cp-workhead"><div><b><ReceiptText size={19}/> All invoice numbers</b><small>{historical?"Original recorded balances · hypothetical payment only":"Oldest outstanding first · across current and earlier seasons"}</small></div><div className="ag-cp-work-actions"><button type="button" className="ag-btn ag-btn-outline" onClick={()=>setInterestPanel(v=>!v)} aria-pressed={interestPanel}><CalendarClock size={15}/> {interestPanel?"Back to bills":"Interest"}</button></div></header>
+        {interestPanel?<div className="ag-cp-interest-panel"><BillInterestDialog api={api} notify={notify} customer={customer} bills={bills} receipts={(api.store.receipts??[]).filter(r=>r.customer===customer.name)} settlements={(api.store.settlements??[]).filter(r=>r.customer===customer.name)} season={currentSeason} hasEarlier={scopeCount("earlier")>0} initialScope={billScope==="earlier"?"carry":billScope==="current"?"season":"all"} inline onClose={()=>setInterestPanel(false)} onSettle={openInterestSettlement}/></div>:<>
+        <div className="ag-cp-workbar">
+          <div className="ag-cp-scopes" role="tablist" aria-label="Bill period">{([[ "all","All bills"],["current","Current season"],["earlier","Earlier seasons"]] as const).map(([key,label])=><button type="button" role="tab" key={key} aria-selected={billScope===key} onClick={()=>setBillScope(key)}>{key==="all"&&!includeClosed?"All unpaid":label} <b>{scopeCount(key)}</b></button>)}</div>
+          <label className="ag-cp-search"><Search size={15}/><input aria-label="Search invoice number" value={billQuery} onChange={e=>setBillQuery(e.target.value)} placeholder="Search invoice no."/></label>
+          <label className="ag-cp-closed"><input type="checkbox" checked={includeClosed} onChange={e=>setIncludeClosed(e.target.checked)}/> Include closed & cancelled</label>
+          <button type="button" className="ag-btn ag-btn-outline ag-cp-print" disabled={!printedRows.length} onClick={printBillList} title={`Print ${billLabel.toLowerCase()} bill list (original recorded balances)`}><Printer size={15}/> Print list</button>
+        </div>
+        {canPreviewBills?<div className="ag-cp-allocation-stats ag-cp-workstats"><span><b>{preview.closed}</b> closing</span><span><b>{preview.partPaid}</b> partial</span><span><b>{preview.remainingBills}</b> still due</span><span><b>{money(preview.remainingDue)}</b> bill balance</span></div>:<p className="ag-cp-unverified">Recorded invoice balances are shown below. Allocation is not inferred because source balances or dates need reconciliation.</p>}
+        <div className="ag-cp-full-table"><table><thead><tr><th>Invoice no.</th><th>Bill date</th><th>Season</th><th className="ag-r">Billed</th><th className="ag-r">Settled</th><th className="ag-r">Due before</th><th className="ag-r">Applied now</th><th className="ag-r">Due after</th><th>Status</th></tr></thead><tbody>{scopedRows.map(p=><tr key={p.id} className={p.cancelled?"ag-cp-row-cancelled":""}><td><b>{p.no}</b></td><td>{date(p.date)||"Not recorded"}</td><td><span className={`ag-cp-period ag-cp-period-${p.period}`}>{p.season}</span></td><td className="ag-r">{money(p.billed)}</td><td className="ag-r">{money(p.settled)}</td><td className="ag-r">{money(p.due)}</td><td className="ag-r ag-cp-applied">{p.applied===null?"—":money(p.applied)}</td><td className="ag-r"><b>{p.after===null?"—":money(p.after)}</b></td><td><span className={`ag-cp-state ${p.cancelled?"ag-cp-state-cancelled":p.after===0||p.due===0?"ag-cp-state-paid":p.applied&&p.applied>0?"ag-cp-state-partial":"ag-cp-state-due"}`}>{p.status}</span></td></tr>)}{!scopedRows.length&&<tr><td colSpan={9}><Empty title="No matching invoices">Choose another period or clear the search.</Empty></td></tr>}</tbody></table></div>
+        <div className="ag-cp-workfoot"><small>Showing {scopedRows.length} of {allRows.length} recorded invoices · filters affect display/print only, not allocation.</small>{(interestApplied>0||plan.other-interestApplied>0.005||plan.advance>0)&&<div className="ag-cp-extra">{interestApplied>0&&<span>Assessed interest <b>{money(interestApplied)}</b></span>}{plan.other-interestApplied>0.005&&<span>Other account due <b>{money(plan.other-interestApplied)}</b></span>}{plan.advance>0&&<span>Advance credit <b>{money(plan.advance)}</b></span>}</div>}</div>
+        </>}
+      </section>
     </>}
     </div>
   </Modal>;
