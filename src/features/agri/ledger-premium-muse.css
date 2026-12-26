@@ -369,3 +369,57 @@
 
 /* Existing theme adds its own pseudo-dot; keep only the reference's explicit dot. */
 .ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-statuschips>button::before{content:none!important;display:none!important}
+
+/* One consistent card geometry and action palette for both data workspaces.
+   Missing historical fields stay marked as unavailable; disabled actions are
+   deliberately locked, not converted into active accounting transactions. */
+.ag-fl.ag-fl-khataPremium .ag-fl-premium-grid-small:not(.ag-fl-horizontal) .ag-fl-premium-card{
+  display:flex!important;flex-direction:column!important;min-height:356px!important;
+  align-items:stretch!important;align-self:stretch!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-premium-grid-small:not(.ag-fl-horizontal) .ag-fl-premium-top,
+.ag-fl.ag-fl-khataPremium .ag-fl-premium-grid-small:not(.ag-fl-horizontal) .ag-fl-cardstrip,
+.ag-fl.ag-fl-khataPremium .ag-fl-premium-grid-small:not(.ag-fl-horizontal) .ag-fl-premium-credit{
+  flex:0 0 auto!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-premium-grid-small:not(.ag-fl-horizontal) .ag-fl-premium-money{margin-top:auto!important;flex:0 0 auto!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-premium-grid-small:not(.ag-fl-horizontal) .ag-fl-p-actions{flex:0 0 auto!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-premium-credit .ag-fl-credit-left{min-height:15px!important;font-weight:750!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>:disabled{border-style:solid!important;opacity:1!important;box-shadow:none!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>.ag-fl-collect:disabled{
+  background:linear-gradient(125deg,#ff7a24,#e84c09)!important;color:#fff!important;border-color:#d64a09!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>.ag-fl-wa:disabled{background:#e1ffea!important;border-color:#23ad61!important;color:#0ca84d!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>.ag-fl-call:disabled{background:#deebff!important;border-color:#7aa4fa!important;color:#0b47ce!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>:disabled::after{right:3px;top:5px}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>:disabled::before{right:4.5px;top:2px}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>.ag-fl-collect:disabled::before{border-color:white}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>.ag-fl-collect:disabled::after{background:#fff;border-color:#fff}
+.ag-fl.ag-fl-khataPremium .ag-fl-p-edit:disabled{cursor:not-allowed!important;color:#7b8b87!important;background:#f4f6f5!important;opacity:.8!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-filter-icon{flex:none;width:15px;height:15px;stroke-width:2.3px;background:none!important;border-radius:0!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-filter-icon.ag-fl-filter-all{color:#0a626a}
+.ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-filter-icon.ag-fl-filter-due{color:#e99a00}
+.ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-filter-icon.ag-fl-filter-overdue{color:#e21e2b}
+.ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-filter-icon.ag-fl-filter-clear{color:#20a257}
+.ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-statuschips>button.ag-fl-chip-on .ag-fl-filter-icon{color:#fff!important}
+
+/* Large village lists retain the reference's short two-row toolbar. */
+.ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-villagemorewrap>button{
+  color:#075c64!important;border-color:#a7d8d2!important;background:#eaf8f4!important;font-weight:750!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-villagemore{
+  width:min(340px,calc(100vw - 24px))!important;max-height:min(390px,70vh)!important;
+  padding:10px!important;background:#fffdf9!important;border:1px solid #d7e4d9!important;
+  border-radius:14px!important;box-shadow:0 12px 35px #0a414a29!important;
+}
+.ag-fl-villagemore-header{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 8px;color:#0a626a}
+.ag-fl-villagemore-header>b{display:flex;gap:5px;align-items:center;font-size:13px}
+.ag-fl-villagemore-header>small{font-size:10px;color:#65796e}
+.ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-villagemore .ag-fl-search{min-width:0!important;width:100%!important;height:36px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-villagemore .ag-fl-villagelist{
+  display:grid!important;max-height:250px!important;overflow-y:auto!important;margin-top:7px;gap:4px!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-villagemore .ag-fl-villagelist>button{
+  border-radius:8px!important;white-space:normal!important;min-width:0!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-villagemore .ag-fl-villagelist>button>span{overflow-wrap:anywhere;min-width:0}
