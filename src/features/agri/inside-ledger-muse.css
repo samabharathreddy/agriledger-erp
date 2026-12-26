@@ -715,3 +715,20 @@
 .ag-il.ag-il-muse .ag-il-pager>button:focus-visible,.ag-il.ag-il-muse .ag-il-page-size select:focus-visible{outline:2px solid #07828a;outline-offset:2px}
 @media(max-width:1000px){.ag-il.ag-il-muse .ag-il-pagetotals{order:3;width:100%;flex:1 1 100%;justify-content:stretch}.ag-il.ag-il-muse .ag-il-pagetotals .ag-il-page-stat{flex:1 1 0}.ag-il.ag-il-muse .ag-il-pager{margin-left:auto!important}}
 @media(max-width:520px){.ag-il.ag-il-muse .ag-il-gridfoot{gap:8px;padding:8px 6px}.ag-il.ag-il-muse .ag-il-pageinfo,.ag-il.ag-il-muse .ag-il-pager{width:100%;justify-content:space-between}.ag-il.ag-il-muse .ag-il-pager{gap:3px;justify-content:center}.ag-il.ag-il-muse .ag-il-pager>button{min-width:28px!important;height:30px!important;padding:0 5px!important}.ag-il.ag-il-muse .ag-il-pagetotals .ag-il-page-stat{padding:5px 6px;gap:4px}.ag-il.ag-il-muse .ag-il-page-stat-icon{display:none!important}.ag-il.ag-il-muse .ag-il-page-stat b{font-size:11px;overflow-wrap:anywhere;white-space:normal}.ag-il.ag-il-muse .ag-il-page-stat small{font-size:9px}}
+
+/* Compact invoice amount strip: clear monetary hierarchy without a redundant due-date card. */
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-invoice-totals{display:flex;flex-wrap:wrap;align-items:stretch;gap:7px;padding:8px;background:#f6f9fc;border-top:1px solid #dce6ef}
+.ag-il.ag-il-muse .ag-il-invoice-totals .ag-il-amount-tile{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:10px;flex:1 1 146px;min-width:0;min-height:58px;box-sizing:border-box;padding:9px 11px;border:1px solid var(--tile-border);border-radius:10px;background:linear-gradient(115deg,#fff 6%,var(--tile-soft) 100%);box-shadow:0 2px 5px #1d354b0a}
+.ag-il.ag-il-muse .ag-il-amount-tile::after{content:"";position:absolute;pointer-events:none;z-index:-1;right:-13px;bottom:-22px;width:78px;height:78px;border:8px solid var(--tile-border);opacity:.38;border-radius:50%;box-shadow:0 0 0 9px var(--tile-soft)}
+.ag-il.ag-il-muse .ag-il-amount-tile::before{content:"";position:absolute;top:9px;bottom:9px;left:0;width:3px;border-radius:0 3px 3px 0;background:var(--tile-solid)}
+.ag-il.ag-il-muse .ag-il-amount-tile .ag-il-tile-icon{flex:none;width:35px;height:35px;display:grid;place-items:center;border-radius:10px;background:linear-gradient(145deg,var(--tile-solid),var(--tile-deep));color:white;box-shadow:0 3px 6px color-mix(in srgb,var(--tile-solid) 30%,transparent)}
+.ag-il.ag-il-muse .ag-il-amount-tile>div{min-width:0;display:grid;gap:4px;align-content:center;line-height:1.15}
+.ag-il.ag-il-muse .ag-il-amount-tile small{font-size:11px;color:var(--tile-deep);font-weight:800;letter-spacing:.15px;white-space:normal}
+.ag-il.ag-il-muse .ag-il-amount-tile b{font-size:16px;font-weight:850;line-height:1.15;color:var(--tile-deep);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ag-il.ag-il-muse .ag-il-tile-items{--tile-soft:#e6f6fb;--tile-border:#b0d9e7;--tile-solid:#2794b3;--tile-deep:#12576e}
+.ag-il.ag-il-muse .ag-il-tile-bill{--tile-soft:#e7efff;--tile-border:#b8cffa;--tile-solid:#4b84df;--tile-deep:#234d97}
+.ag-il.ag-il-muse .ag-il-tile-paid{--tile-soft:#e1f8ec;--tile-border:#a8dfbf;--tile-solid:#32b274;--tile-deep:#126644}
+.ag-il.ag-il-muse .ag-il-tile-due{--tile-soft:#fff0df;--tile-border:#edc79a;--tile-solid:#e58c35;--tile-deep:#9b4c13}
+.ag-il.ag-il-muse .ag-il-tile-discount{--tile-soft:#f0eaff;--tile-border:#d2c0f2;--tile-solid:#8b69d4;--tile-deep:#604196}
+.ag-il.ag-il-muse .ag-il-tile-cancelled{--tile-soft:#fde8e8;--tile-border:#edb9b9;--tile-solid:#d95a5a;--tile-deep:#982e2e}
+@media(max-width:700px){.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-invoice-totals{gap:5px;padding:6px}.ag-il.ag-il-muse .ag-il-invoice-totals .ag-il-amount-tile{flex:1 1 calc(50% - 6px);min-height:56px;padding:7px 8px;gap:7px}.ag-il.ag-il-muse .ag-il-amount-tile .ag-il-tile-icon{width:30px;height:30px;border-radius:8px}.ag-il.ag-il-muse .ag-il-amount-tile b{font-size:14px}}

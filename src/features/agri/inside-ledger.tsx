@@ -320,12 +320,12 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
                 <td className="ag-r ag-il-item-amount"><b>{itemValues[i]===null?"Not recorded":money(itemValues[i])}</b></td></tr>);})}
             </tbody>
           </table></div>:<p className="ag-il-expand-head">Item-level details are unavailable for this invoice.</p>}
-          <div className="ag-il-expand-totals">
-            {lines.length>0&&<span><small>Items total</small><b>{itemTotal===null?"Not recorded":money(itemTotal)}</b></span>}
-            {num(e.row.discount)>0&&<span><small>Discount</small><b>−{money(e.row.discount)}</b></span>}
-            <span className="ag-il-exp-total"><small>Bill total</small><b>{money(totalsOf(e.row).total)}</b></span>
-            {a&&<><span className="ag-il-exp-settled"><small>Paid / settled</small><b>{money(a.allocated)}</b></span><span className="ag-il-exp-due"><small>Balance due</small><b>{money(a.pending)}</b></span><span><small>Due date</small><b>{a.dueDate?date(a.dueDate):"Not recorded"}</b></span></>}
-            {e.cancelled&&<span className="ag-il-exp-due"><small>Cancelled</small><b>Zero effect on due</b></span>}
+          <div className="ag-il-expand-totals ag-il-invoice-totals" aria-label="Invoice amount summary">
+            {lines.length>0&&<div className="ag-il-amount-tile ag-il-tile-items"><span className="ag-il-tile-icon"><Package size={19}/></span><div><small>Items total</small><b>{itemTotal===null?"Not recorded":money(itemTotal)}</b></div></div>}
+            {num(e.row.discount)>0&&<div className="ag-il-amount-tile ag-il-tile-discount"><span className="ag-il-tile-icon"><BadgeIndianRupee size={19}/></span><div><small>Discount</small><b>−{money(e.row.discount)}</b></div></div>}
+            <div className="ag-il-amount-tile ag-il-tile-bill"><span className="ag-il-tile-icon"><ReceiptText size={19}/></span><div><small>Bill total</small><b>{money(totalsOf(e.row).total)}</b></div></div>
+            {a&&<><div className="ag-il-amount-tile ag-il-tile-paid"><span className="ag-il-tile-icon"><HandCoins size={19}/></span><div><small>Paid / settled</small><b>{money(a.allocated)}</b></div></div><div className="ag-il-amount-tile ag-il-tile-due"><span className="ag-il-tile-icon"><Wallet size={19}/></span><div><small>Balance due</small><b>{money(a.pending)}</b></div></div></>}
+            {e.cancelled&&<div className="ag-il-amount-tile ag-il-tile-cancelled"><span className="ag-il-tile-icon"><X size={19}/></span><div><small>Cancelled</small><b>Zero effect on due</b></div></div>}
           </div>
         </div>);
     }
