@@ -4,6 +4,7 @@ import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,ins
 import "./inside-ledger-muse.css";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import { historicalPaymentImportInfo, isHistoricalPaymentIn } from "./vyapar-test-data";
+import { historicalDirectPayments } from "./vyapar-direct-payments";
 import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HandCoins, Landmark, MapPin, Palette, Pencil, Phone, Plus, Printer, ReceiptText, Scale, Search, Settings2, Sprout, Tractor, Wallet, X, Undo2, Clock3, Package, BadgeIndianRupee, FileText, CalendarClock, CreditCard, CircleHelp, MessageCircle, IndianRupee, BookOpen, Users, TrendingUp, TrendingDown, Leaf, Copy, ShieldCheck, Wheat, Layers, ChevronDown, FlaskConical } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, stampText, sum, text, todayIso, totalsOf, uid } from "./format";
@@ -93,6 +94,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
 
   const invoices = useMemo(() => (store["sales-invoices"] ?? []).filter((r) => r.customer === name), [store, name]);
   const history=useMemo(()=>customer.sourceImport===true?historicalPaymentImportInfo(store,customer):null,[store,customer]);
+  const direct=useMemo(()=>historicalDirectPayments(store,customer),[store,customer]);
   const receipts = useMemo(() => (store.receipts ?? []).filter((r) => isHistoricalPaymentIn(r)?r.sourcePartyId===customer.id:r.customer===name), [store, name,customer.id]);
   const reversedReceipts=useMemo(()=>(store["receipt-reversals"]??[]).filter(r=>r.customer===name),[store,name]);
   const returns = useMemo(() => (store["sales-returns"] ?? []).filter((r) => r.customer === name), [store, name]);
@@ -116,14 +118,15 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       const isCancelled = r.status === "Cancelled";
       const status = isCancelled ? "Cancelled" : a && a.pending <= 0 ? "Paid" : a && a.overdueDays > 0 ? "Overdue" : a && a.allocated > 0 ? "Partial" : "Pending";
       const billClass=ledgerBillClass(r,products); const rateInfo=ledgerRateSummary(r);
+      const directPaid=isCancelled?0:num(direct.byBill.get(r.id)?.amount);
       list.push({
         id: `bill-${r.id}`, date: text(r.date), kind: "bill",
         title: billClass==="Unclassified"?"Sales Bill":billClass==="Mixed"?"Mixed Category Bill":`${billClass} Bill`, billClass,
-        sub: `Bill ${text(r.no)} · ${text(r.payMode) || "Credit"}`,
+        sub: `Bill ${text(r.no)} · ${text(r.payMode) || "Credit"}${directPaid>0?` · Direct payment ${money(directPaid)}`:""}`,
         category: billClass==="Unclassified"?"Bill":billClass, item: lines.map((l) => l.product).join(", ") || "—",
         qty: lines.length ? `${lines.reduce((s, l) => s + num(l.qty), 0)}` : "—",
         rate: rateInfo.value??0, rateInfo,
-        credit: 0, debit: isCancelled ? 0 : total, status,
+        credit: directPaid, debit: isCancelled ? 0 : total, status,
         statusTone: status === "Paid" ? "paid" : status === "Overdue" || status === "Cancelled" ? "bad" : status === "Partial" ? "warn" : "pending",
         row: r, season: ledgerSeason(r.date), cancelled: isCancelled,
         overdueDays: a?.overdueDays, dueDate: a?.dueDate,
@@ -159,7 +162,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     list.sort(ledgerChronologicalCompare);
     const net = list.reduce((s, e) => s + e.debit - e.credit, 0);
     return { entries: list, opening: roundMoney(balance - net) };
-  }, [invoices, receipts, reversedReceipts, returns, lent, settlements, allocById, receiptSplit, balance, products]);
+  }, [invoices, receipts, reversedReceipts, returns, lent, settlements, allocById, receiptSplit, balance, products,direct]);
 
   const seasons = useMemo(() => [...new Set([presentSeason(), ...entries.map((e) => e.season)])].sort().reverse(), [entries]);
   const [season, setSeason] = useState(presentSeason());
@@ -231,8 +234,8 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const categoryTotal=categoryPurchases.reduce((a,c)=>a+c.value,0);
 
 
-  const totalDebit = entries.reduce((v,e)=>v+e.debit,0)+Math.max(0,opening);
-  const totalCredit = entries.reduce((v,e)=>v+e.credit,0)+Math.max(0,-opening);
+  const totalDebit = entries.reduce((v,e)=>v+e.debit,0)+(history?0:Math.max(0,opening));
+  const totalCredit = entries.reduce((v,e)=>v+e.credit,0)+(history?0:Math.max(0,-opening));
   const comparisonSeason=season==="All seasons"?presentSeason():season;
   const creditTrend=history&&history.status!=="loaded"?null:ledgerSeasonTrend(entries,comparisonSeason,"credit");
   const debitTrend=ledgerSeasonTrend(entries,comparisonSeason,"debit");
@@ -241,7 +244,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const monthKey = today.slice(0, 7);
   /* Same entries as the December rows in the grid, so card = rows. */
   const thisMonthBilled = sum(entries.filter((e) => e.kind === "bill" && !e.cancelled && e.date.slice(0, 7) === monthKey) as unknown as Row[], (r) => num((r as unknown as Entry).debit));
-  const thisMonthPaid = sum(entries.filter((e) => e.kind === "payment" && e.date.slice(0, 7) === monthKey) as unknown as Row[], (r) => num((r as unknown as Entry).credit));
+  const thisMonthPaid = sum(entries.filter((e) => (e.kind === "payment" || e.kind === "bill") && e.date.slice(0, 7) === monthKey) as unknown as Row[], (r) => num((r as unknown as Entry).credit));
   const creditAvailable = Math.max(0, limit - Math.max(0, balance)) + advance;
   const phone = text(customer.phone).replace(/\s/g, "");
   const waPhone = phone.replace(/\D/g, "").length === 10 ? `91${phone.replace(/\D/g, "")}` : phone.replace(/\D/g, "");
@@ -255,10 +258,10 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       const mk = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       out.push({ mk, label: d.toLocaleDateString("en-IN", { month: "short" }),
         billed: sum(live(invoices).filter((r) => text(r.date).slice(0, 7) === mk), (r) => totalsOf(r).total),
-        collected: sum(receipts.filter((r) => text(r.date).slice(0, 7) === mk), (r) => num(r.amount)) });
+        collected: entries.filter(e=>(e.kind==="bill"||e.kind==="payment")&&!e.cancelled&&e.date.slice(0,7)===mk).reduce((n,e)=>n+e.credit,0) });
     }
     return out;
-  }, [invoices, receipts, today]);
+  }, [invoices, entries, today]);
   const cashMax = Math.max(1, ...cashMonths.flatMap((m) => [m.billed, m.collected]));
   const cashPts = (key: "billed" | "collected") => cashMonths.map((m, i) => `${(i / 5) * 100},${92 - (m[key] / cashMax) * 84}`).join(" ");
 
@@ -278,7 +281,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const scopedOverdue=scopedBills.filter(e=>(e.overdueDays??0)>0);
   const scopedCancelled=scopedBills.filter(e=>e.cancelled);
   const logicStrip=[
-    {key:"opening",label:"Opening / carried forward",value:money(carried),Icon:Wallet},
+    {key:"opening",label:history&&season==="All seasons"?"Historical reconciliation difference":"Opening / carried forward",value:money(carried),Icon:Wallet},
     {key:"billwise",label:history?"Payment-In history":"Bill-wise payment",value:`${seasonEntries.filter(e=>e.kind==="payment"&&!e.cancelled).length} receipts`,Icon:ReceiptText},
     {key:"overdue",label:"Overdue",value:scopedOverdue.length?`${scopedOverdue.length} bills · ${money(scopedOverdue.reduce((total,e)=>total+(allocById.get(e.row?.id??"")?.pending??0),0))}`:"Nil",Icon:Clock3},
     {key:"cancelled",label:"Cancelled (not counted)",value:scopedCancelled.length?`${scopedCancelled.length} · ${money(scopedCancelled.reduce((total,e)=>total+(e.row?totalsOf(e.row).total:0),0))}`:"Nil",Icon:X},
@@ -339,6 +342,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
             {a&&<><div className="ag-il-amount-tile ag-il-tile-paid"><span className="ag-il-tile-icon"><HandCoins size={19}/></span><div><small>Paid / settled</small><b>{money(a.allocated)}</b></div></div><div className="ag-il-amount-tile ag-il-tile-due"><span className="ag-il-tile-icon"><Wallet size={19}/></span><div><small>Balance due</small><b>{money(a.pending)}</b></div></div></>}
             {e.cancelled&&<div className="ag-il-amount-tile ag-il-tile-cancelled"><span className="ag-il-tile-icon"><X size={19}/></span><div><small>Cancelled</small><b>Zero effect on due</b></div></div>}
           </div>
+          {direct.byBill.has(e.row.id)&&<p className="ag-il-history-detail-note"><b>Recorded direct bill payment: </b>Cash {money(num(direct.byBill.get(e.row.id)?.cash))} · UPI {money(num(direct.byBill.get(e.row.id)?.upi))}{num(direct.byBill.get(e.row.id)?.unverifiedCredit)>0?` · Source CREDIT column (unverified): ${money(num(direct.byBill.get(e.row.id)?.unverifiedCredit))}`:""}{num(direct.byBill.get(e.row.id)?.overlapUnverified)>0?` · Possible duplicate receipt under review: ${money(num(direct.byBill.get(e.row.id)?.overlapUnverified))}`:""}. Included on this bill, not a new receipt.</p>}
         </div>);
     }
     if (e.kind === "payment" && e.row) {
@@ -413,7 +417,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
           </div>
         </section>
         <section className="ag-il-cashflow">
-          <header><b>{history?"Billed & Payment-In":"Cash Flow"}</b><small>Last 6 months</small><span>6M</span></header>
+          <header><b>{history?"Billed & Recorded Payments":"Cash Flow"}</b><small>Last 6 months</small><span>6M</span></header>
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Cash flow last 6 months">
             <polygon points={`0,100 ${cashPts("collected")} 100,100`} className="ag-il-cash-area" />
             <polyline points={cashPts("collected")} className="ag-il-cash-line" />
@@ -431,7 +435,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
         <div className="ag-il-card ag-il-kpi-balance"><span className="ag-il-card-ic"><Scale size={24}/></span><span><small>Running Balance</small><b className="ag-il-balance-label"><FitAmount as="span" value={Math.abs(balance)}/><em>{balance<0?"Cr":"Dr"}</em></b><em>Updated today ●</em></span></div>
       </div>
 
-      {history&&<div className={`ag-il-source-payments ${history.status==="loaded"?"ag-il-source-loaded":""}`}><span className="ag-il-source-pay-icon"><HandCoins size={19}/></span><span><b>{history.status==="loaded"?`${history.count} recorded Payment-In events · ${money(history.total)}`:"Payment-In source history not loaded"}</b><small>{history.status==="loaded"?`All seasons · original transaction rows · no invoice allocations inferred${history.issues.length?` · ${history.issues.length} excluded source rows`:""}. Imported account balance preserved.`:"Load or refresh the All Transactions workbook from Vyapar History to display genuine payment dates and amounts."}</small></span>{history.status==="loaded"?<button type="button" className="ag-il-source-payment-btn" onClick={()=>{setSeason("All seasons");clearBillDates();setTab("all");setEntryType("payment");setLogicFilter("");setPage(1);setExpanded("");setQuery("");}}>View all payments <ChevronRight size={14}/></button>:<button type="button" className="ag-il-source-payment-btn" onClick={()=>go("vyapar-archive")}>Load transactions <ChevronRight size={14}/></button>}</div>}
+      {history&&<div className={`ag-il-source-payments ${history.status==="loaded"?"ag-il-source-loaded":""}`}><span className="ag-il-source-pay-icon"><HandCoins size={19}/></span><span><b>{history.status==="loaded"?`${history.count} recorded Payment-In events · ${money(history.total)}`:"Payment-In source history not loaded"}</b><small>{history.status==="loaded"?`All seasons · original transaction rows · no invoice allocations inferred${history.issues.length?` · ${history.issues.length} excluded source rows`:""}. Imported account balance preserved.`:"Load or refresh the All Transactions workbook from Vyapar History to display genuine payment dates and amounts."}</small><small>{direct.loaded?`Direct bill payments (Cash / UPI): ${direct.count} bills · ${money(direct.total)} · ${Math.abs(opening)<0.005?"Reconciled":`Unreconciled difference ${money(opening)}`}${direct.unverified>0?` · Unverified source CREDIT / overlap ${money(direct.unverified)}`:""}`:"Direct bill payment source not loaded"}</small></span>{history.status==="loaded"?<button type="button" className="ag-il-source-payment-btn" onClick={()=>{setSeason("All seasons");clearBillDates();setTab("all");setEntryType("payment");setLogicFilter("");setPage(1);setExpanded("");setQuery("");}}>View all payments <ChevronRight size={14}/></button>:<button type="button" className="ag-il-source-payment-btn" onClick={()=>go("vyapar-archive")}>Load transactions <ChevronRight size={14}/></button>}</div>}
       <section className="ag-il-gridwrap">
         <header className="ag-il-tabbar">
           <div className="ag-il-tabs" role="tablist" aria-label="Farmer ledger views">

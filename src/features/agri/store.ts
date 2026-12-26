@@ -3,6 +3,7 @@ import { WORKSPACE_MODE_KEY, WORKSPACE_TAB_KEY, workspaceFlag, workspacePreferen
 import { oldestLedgerBills, usableAdvance, settlementRecovery, receiptReversalProblem, receiptPostingProblem, settlementReversalProblem, invoiceCashReceived, type SettlementAllocation, type PostedReceiptAllocation } from "./farmer-ledger-model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readArchive } from "./vyapar-archive-storage";
+import { hasCurrentHistoricalDirectPayments,refreshHistoricalDirectPayments } from "./vyapar-direct-payments";
 import { buildBulkTestData, overlayBulkTestData,hasCurrentHistoricalPaymentProjection,refreshHistoricalPaymentProjection,markPaymentSourceUnavailable,isHistoricalPaymentIn } from "./vyapar-test-data";
 import { BULK_WORKSPACE_POINTER,readBulkStore, writeBulkStore,writeBulkChanges } from "./vyapar-bulk-store";
 import { linesOf, nextNumber, num, stamp, text, todayIso, totalsOf, uid, whatsappBillText, whatsappEventText, whatsappLink } from "./format";
@@ -638,9 +639,12 @@ export function useAgriStore(): AgriStore {
               // Old cached workspaces predate Payment-In history. Migrate only
               // receipt projections, preserving all party, bill and local edits.
               // A newly uploaded archive clears the pointer, forcing refresh.
-              if(!hasCurrentHistoricalPaymentProjection(cached)){
-                try{const payments=await readArchive(["transactions"]);refreshed=refreshHistoricalPaymentProjection(cached,payments[0]);}
-                catch{refreshed=markPaymentSourceUnavailable(cached);}
+              if(!hasCurrentHistoricalPaymentProjection(cached)||!hasCurrentHistoricalDirectPayments(cached)){
+                try{
+                  const files=await readArchive(["sri-sales","odcms-sales","transactions"]);
+                  refreshed=refreshHistoricalPaymentProjection(cached,files.find(f=>f.role==="transactions"));
+                  refreshed=refreshHistoricalDirectPayments(refreshed,files);
+                }catch{refreshed=markPaymentSourceUnavailable(cached);}
               }
               const copy=ensureFirmProfiles(refreshed);
               let persisted=copy;
@@ -655,8 +659,9 @@ export function useAgriStore(): AgriStore {
             const key="v1:"+files.filter(f=>f.role!=="transactions").map(f=>f.role+":"+f.hash).sort().join("|");
             const prior=await readBulkStore(key);
             const data=prior?null:buildBulkTestData(files);
-            const copy=prior?refreshHistoricalPaymentProjection(prior,files.find(f=>f.role==="transactions")):(data?overlayBulkTestData(base,data):null);
-            if(!copy)throw Error("Incomplete bulk source files");
+            const projected=prior?refreshHistoricalPaymentProjection(prior,files.find(f=>f.role==="transactions")):(data?overlayBulkTestData(base,data):null);
+            if(!projected)throw Error("Incomplete bulk source files");
+            const copy=refreshHistoricalDirectPayments(projected,files);
             if(!prior)await writeBulkStore(key,copy);
             let persisted=copy;
             if(prior&&copy!==prior)try{await writeBulkChanges(key,prior,copy);}catch(error){console.error("Historical payment refresh could not be saved; preserving local working copy",error);persisted=prior;}
