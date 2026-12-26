@@ -123,3 +123,32 @@
   font-size:min(27px,calc(100cqi / var(--ag-amount-units,10)))!important;
   white-space:nowrap!important;overflow-wrap:normal!important;
 }
+
+/* The old Muse/D4 header set every summary card to a fixed 120px with
+   higher specificity. Populated data needs automatic height for all modes. */
+:is(.ag-page:has(>.ag-sales-head-d4:not(.ag-muse-counter-header)),.ag-page:has(>.ag-muse-counter-header)) .ag-sales-kpis-ref>article.ag-ref-kpi {
+  height:auto!important;min-height:156px!important;max-height:none!important;
+  padding:12px!important;display:flex!important;flex-direction:column!important;
+}
+.ag-page:has(>.ag-sales-head-d4) .ag-sales-kpis-ref .ag-ref-kpi-text,
+.ag-page:has(>.ag-muse-counter-header) .ag-sales-kpis-ref .ag-ref-kpi-text {
+  flex:none!important;min-height:0!important;align-content:start!important;
+}
+.ag-page:has(>.ag-sales-head-d4) .ag-sales-kpis-ref .ag-ref-kpi-text>.ag-fit-amount,
+.ag-page:has(>.ag-muse-counter-header) .ag-sales-kpis-ref .ag-ref-kpi-text>.ag-fit-amount {
+  font-size:min(25px,calc(112cqi / var(--ag-amount-units,10)))!important;line-height:1.2!important;
+}
+.ag-page .ag-sales-kpis-ref .ag-ref-kpi-foot{
+  position:static!important;inset:auto!important;flex:none!important;
+  width:auto!important;margin-top:auto!important;padding-top:6px!important;
+  white-space:normal!important;
+}
+.ag-page .ag-sales-kpis-ref .ag-ref-kpi-split .ag-ref-split-cols{
+  flex:none!important;min-height:0!important;margin-top:0!important;
+}
+.ag-page .ag-sales-kpis-ref .ag-ref-kpi-split .ag-ref-split-bar{
+  min-height:6px!important;flex:0 0 6px!important;
+}
+.ag-fl .ag-fl-vd-kpis>div .ag-fit-amount{
+  font-size:min(23px,calc(112cqi / var(--ag-amount-units,10)))!important;
+}
