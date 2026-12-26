@@ -1,3 +1,4 @@
+import { INTAKES,cropIntakeProblem,cropIntakeNumber,cropPayoutUpdateProblem,cropIntakeCancelProblem,cropIntakeEditProblem } from "./crop-intake-model";
 import { isPaddyReceipt, paddyOf, paddyReceiptProblem, paddyPayoutProblem } from "./paddy-settlement";
 import { pendingBillInterest, openInterestCharges, allocateInterestCharges, type InterestTerms } from "./ledger-interest";
 import { isInterestPolicy } from "./interest-policy";
@@ -723,6 +724,7 @@ export function useAgriStore(): AgriStore {
     ]);
     setStore((current) => {
       if(moduleId==="firms")return createLocalFirm(current,input);
+      if(moduleId===INTAKES){if(cropIntakeProblem(current,row))return current;return {...current,[INTAKES]:[{...row,no:cropIntakeNumber(current,returnFirmKey(row)),attachments:receiptAttachments(row.attachments),cropPayouts:[]},...(current[INTAKES]??[])]};}
       if(moduleId==="customers"&&((current.customers??[]).some(c=>c.id===row.id)||farmerProfileProblem(current,row)))return current;
       if(moduleId==="cash-advances"&&((current["cash-advances"]??[]).some(r=>r.id===row.id)||cashAdvanceProblem(current,row)))return current;
       if(moduleId==="sales-invoices"&&saleFarmerPostingProblem(current,row.customer,returnFirmKey(row)))return current;
@@ -754,6 +756,7 @@ export function useAgriStore(): AgriStore {
     setStore((current) => {
       const before = (current[moduleId] ?? []).find((existing) => existing.id === row.id);
       if (!before) return current;
+      if(moduleId===INTAKES){const editing=note==="Crop purchase edited";if(editing?cropIntakeEditProblem(current,before,row):cropPayoutUpdateProblem(current,before,row))return current;const saved=editing?{...before,date:row.date,cropIntake:row.cropIntake,attachments:receiptAttachments(row.attachments)}:row;return {...current,[INTAKES]:(current[INTAKES]??[]).map(v=>v.id===row.id?withHistory(saved,editing?"Crop purchase edited":"Crop payout recorded",personOf(current)):v)};}
       if (before.sourceImport===true) {
         // Only verified contact/agronomic metadata may be edited in the local
         // historical working copy. Keep the invoice linkage, original balance,
@@ -830,6 +833,7 @@ export function useAgriStore(): AgriStore {
     setStore((current) => {
       const target = (current[moduleId] ?? []).find((row) => row.id === id);
       if(target?.sourceImport===true)return current;
+      if(target&&moduleId===INTAKES){if(cropIntakeCancelProblem(current,target))return current;return {...current,[INTAKES]:(current[INTAKES]??[]).map(v=>v.id===id?withHistory({...v,status:"Reversed"},"Crop purchase reversed",personOf(current)):v)};}
       if(target&&moduleId==="customers"&&farmerDeleteProblem(current,target))return current;
       if(target&&moduleId==="cash-advances"&&cashLentCorrectionProblem(current,target))return current;
       let next = current;

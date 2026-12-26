@@ -1,0 +1,407 @@
+/** Crop procurement is independent of receipts. A voucher's available value is
+ * derived from active linked receipts and actual payouts, never a mutable counter. */
+import {
+  cropDetailsToDraft,
+  normalizeCropDetails,
+  cropQuantityForRate,
+  blankCropDetails,
+  type CropDetailDraft,
+  type CropDetails,
+} from "./crop-weighment";
+import { dueOf, nextNumber, num, text, todayIso } from "./format";
+import { farmerPostingProblem } from "./farmer-safeguards";
+import { normalizedReference } from "./payment-receipt";
+import type { Row, Store } from "./types";
+export const INTAKES = "crop-intakes";
+export const CROP_PAYOUT_MODES = ["Cash", "UPI", "Bank transfer"] as const;
+export type CropLotDraft = CropDetailDraft & {
+  crop: string;
+  unit: "kg" | "quintal" | "bag";
+  rate: string;
+};
+export type CropLot = {
+  crop: string;
+  details: CropDetails;
+  unit: CropLotDraft["unit"];
+  quantity: number;
+  rate: number;
+  gross: number;
+};
+export type CropIntake = {
+  lots: CropLot[];
+  gross: number;
+  deductions: { transport: number; loading: number; quality: number; other: number };
+  deductionReason: string;
+  net: number;
+  netKg: number;
+  bags: number;
+  slip: string;
+  warehouse: string;
+  season: string;
+  notes: string;
+};
+export type CropPayout = {
+  id: string;
+  date: string;
+  amount: number;
+  mode: (typeof CROP_PAYOUT_MODES)[number];
+  reference: string;
+};
+export const blankCropLot = (): CropLotDraft => ({
+  ...blankCropDetails(),
+  crop: "Paddy",
+  unit: "quintal",
+  rate: "",
+});
+export const roundCrop = (n: number) => Math.round(n * 100) / 100;
+const kg3 = (n: number) => Math.round(n * 1000) / 1000;
+const firmOf = (r: Row) => text(r.firmId) || "main";
+const active = (r: Row) => r.status !== "Cancelled" && r.status !== "Reversed";
+const decimal = (n: number) =>
+  Number.isFinite(n) && Math.abs(n * 100 - Math.round(n * 100)) < 0.00001;
+const validDate = (d: string) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(d) &&
+  Number.isFinite(Date.parse(d + "T00:00:00Z")) &&
+  new Date(d + "T00:00:00Z").toISOString().slice(0, 10) === d;
+export function cropIntakePlan(
+  lots: CropLotDraft[],
+  deductions: Record<keyof CropIntake["deductions"], string | number>,
+  metadata: {
+    slip: string;
+    warehouse: string;
+    season: string;
+    notes: string;
+    deductionReason: string;
+  },
+): { purchase: CropIntake | null; problem: string } {
+  const fail = (problem: string) => ({ purchase: null, problem });
+  if (!lots.length || lots.length > 50) return fail("Enter 1–50 crop lots.");
+  const normalized: CropLot[] = [];
+  for (const [i, lot] of lots.entries()) {
+    const { details, problem } = normalizeCropDetails(lot),
+      crop = text(lot.crop).trim(),
+      rate = Number(lot.rate);
+    if (problem || !details) return fail("Lot " + (i + 1) + ": " + problem);
+    if (!crop || crop.length > 80) return fail("Enter the actual crop name.");
+    if (!decimal(rate) || rate <= 0 || rate > 10000000)
+      return fail("Enter a valid positive rate for each lot.");
+    if (!["kg", "quintal", "bag"].includes(lot.unit))
+      return fail("Choose kg, quintal or bag rate.");
+    if (lot.unit === "bag" && details.bagCount === null)
+      return fail("Bag rate requires recorded bag count.");
+    const quantity =
+        lot.unit === "bag" ? details.bagCount! : cropQuantityForRate(details.netKg, lot.unit),
+      gross = roundCrop(quantity * rate);
+    if (gross <= 0 || gross > 1e10) return fail("Crop lot value is outside the permitted range.");
+    normalized.push({ crop, details, unit: lot.unit, quantity, rate, gross });
+  }
+  const d = {
+    transport: Number(deductions.transport || 0),
+    loading: Number(deductions.loading || 0),
+    quality: Number(deductions.quality || 0),
+    other: Number(deductions.other || 0),
+  };
+  if (Object.values(d).some((v) => !decimal(v) || v < 0))
+    return fail("Deductions must be nonnegative amounts, up to two decimals.");
+  const gross = roundCrop(normalized.reduce((n, l) => n + l.gross, 0)),
+    ded = roundCrop(Object.values(d).reduce((n, v) => n + v, 0)),
+    net = roundCrop(gross - ded);
+  if (net <= 0) return fail("Total deductions must be less than gross value.");
+  if ((d.quality > 0 || d.other > 0) && !metadata.deductionReason.trim())
+    return fail("Enter a reason for quality or other deductions.");
+  const slip = metadata.slip.trim(),
+    warehouse = metadata.warehouse.trim(),
+    season = metadata.season.trim();
+  if (!slip || !warehouse || !season)
+    return fail("Enter weighment slip, warehouse and crop season.");
+  if (
+    [slip, warehouse, season].some((s) => s.length > 120) ||
+    metadata.notes.length > 1000 ||
+    metadata.deductionReason.length > 300
+  )
+    return fail("Purchase reference or notes are too long.");
+  return {
+    problem: "",
+    purchase: {
+      lots: normalized,
+      gross,
+      deductions: d,
+      deductionReason: metadata.deductionReason.trim(),
+      net,
+      netKg: kg3(normalized.reduce((n, l) => n + l.details.netKg, 0)),
+      bags: normalized.reduce((n, l) => n + (l.details.bagCount ?? 0), 0),
+      slip,
+      warehouse,
+      season,
+      notes: metadata.notes.trim(),
+    },
+  };
+}
+export const cropIntakeOf = (r: Row) => r.cropIntake as CropIntake | undefined;
+export const cropIntakeNumber = (s: Store, firm: string) =>
+  nextNumber(
+    (s[INTAKES] ?? []).filter((r) => firmOf(r) === firm),
+    "no",
+    "CP",
+  );
+export const cropPayouts = (r: Row): CropPayout[] =>
+  Array.isArray(r.cropPayouts) ? (r.cropPayouts as CropPayout[]) : [];
+export const linkedCropReceipts = (s: Store, r: Row, excludeId?: string) =>
+  (s.receipts ?? []).filter(
+    (v) =>
+      v.id !== excludeId &&
+      active(v) &&
+      v.cropIntakeId === r.id &&
+      v.customer === r.customer &&
+      firmOf(v) === firmOf(r),
+  );
+export function cropIntakeBalance(s: Store, r: Row, excludeId?: string) {
+  const net = cropIntakeOf(r)?.net ?? 0,
+    adjusted = roundCrop(
+      linkedCropReceipts(s, r, excludeId).reduce((n, v) => n + num(v.amount), 0),
+    ),
+    paid = roundCrop(cropPayouts(r).reduce((n, p) => n + p.amount, 0));
+  return { net, adjusted, paid, available: active(r) ? roundCrop(net - adjusted - paid) : 0 };
+}
+export function availableCropIntakes(s: Store, farmer: Row, firm: string, date = todayIso()) {
+  return (s[INTAKES] ?? []).filter(
+    (r) =>
+      active(r) &&
+      r.customerId === farmer.id &&
+      r.customer === farmer.name &&
+      firmOf(r) === firm &&
+      text(r.date) <= date &&
+      cropIntakeBalance(s, r).available > 0,
+  );
+}
+export function cropIntakeProblem(s: Store, r: Row, today = todayIso(), editingId?: string) {
+  const p = cropIntakeOf(r),
+    firm = firmOf(r);
+  if (!p || !Array.isArray(p.lots) || !p.deductions) return "Enter crop purchase details.";
+  if (
+    r.sourceImport ||
+    r.status !== "Active" ||
+    cropPayouts(r).length ||
+    !validDate(text(r.date)) ||
+    text(r.date) > today
+  )
+    return "Choose a valid purchase date and an unposted purchase.";
+  const farmer = (s.customers ?? []).find(
+    (c) => c.id === r.customerId && c.name === r.customer && firmOf(c) === firm,
+  );
+  if (
+    !farmer ||
+    farmer.status === "Inactive" ||
+    text(farmer.name).trim().toLowerCase() === "walk-in customer"
+  )
+    return "Select a named active farmer in this firm.";
+  const partyIssue = farmerPostingProblem(s, r.customer, firm);
+  if (partyIssue) return partyIssue;
+  let expected;
+  try {
+    expected = cropIntakePlan(
+      p.lots.map((l) => ({
+        ...cropDetailsToDraft(l.details),
+        crop: l.crop,
+        unit: l.unit,
+        rate: String(l.rate),
+      })),
+      p.deductions,
+      p,
+    );
+  } catch {
+    return "Invalid crop lot details.";
+  }
+  if (expected.problem || JSON.stringify(expected.purchase) !== JSON.stringify(p))
+    return expected.problem || "Crop quantity or purchase total changed; recalculate.";
+  if (
+    (s[INTAKES] ?? []).some(
+      (v) =>
+        v.id !== editingId &&
+        (v.id === r.id ||
+          (firmOf(v) === firm &&
+            normalizedReference(cropIntakeOf(v)?.slip) === normalizedReference(p.slip))),
+    )
+  )
+    return "Purchase or weighment slip already recorded.";
+  if (
+    [...(s.receipts ?? []), ...(s["receipt-reversals"] ?? [])].some(
+      (v) =>
+        firmOf(v) === firm &&
+        !v.cropIntakeId &&
+        ["Crop settlement", "Paddy settlement"].includes(text(v.mode)) &&
+        normalizedReference(v.reference) === normalizedReference(p.slip),
+    )
+  )
+    return "Weighment slip has already been used in a crop settlement.";
+  return "";
+}
+/** Receipt snapshot describes the full original crop while offset is just this allocation. */
+export function cropReceiptSnapshot(r: Row, amount: number, balance: number) {
+  const p = cropIntakeOf(r)!;
+  return {
+    crop: [...new Set(p.lots.map((l) => l.crop))].join(", "),
+    quantity: p.netKg,
+    unit: "kg" as const,
+    rate: roundCrop(p.gross / p.netKg),
+    deduction: roundCrop(p.gross - p.net),
+    deductionReason: p.deductionReason,
+    slip: p.slip,
+    gross: p.gross,
+    net: p.net,
+    offset: amount,
+    remainingDue: roundCrop(Math.max(0, balance - amount)),
+    payout: 0,
+    payoutStatus: "None" as const,
+  };
+}
+export function cropLinkedReceiptProblem(s: Store, r: Row, today = todayIso()) {
+  const v = (s[INTAKES] ?? []).find((v) => v.id === r.cropIntakeId),
+    amount = Number(r.amount);
+  if (!v || !active(v) || !cropIntakeOf(v) || firmOf(v) !== firmOf(r) || v.customer !== r.customer)
+    return "Select an available crop purchase for this farmer and firm.";
+  const farmer = (s.customers ?? []).find(
+    (c) => c.id === v.customerId && c.name === r.customer && firmOf(c) === firmOf(r),
+  );
+  if (!farmer || farmerPostingProblem(s, r.customer, firmOf(r)))
+    return "Farmer account cannot be verified.";
+  if (
+    r.mode !== "Crop settlement" ||
+    r.againstInvoice ||
+    r.againstInvoiceId ||
+    !validDate(text(r.date)) ||
+    text(r.date) < text(v.date) ||
+    text(r.date) > today
+  )
+    return "Crop settlement must be on account, on or after purchase date.";
+  const balance = num(farmer.balance),
+    available = cropIntakeBalance(s, v, r.id).available;
+  const bills = roundCrop(
+    (s["sales-invoices"] ?? [])
+      .filter(
+        (b) => active(b) && !b.sourceImport && firmOf(b) === firmOf(r) && b.customer === r.customer,
+      )
+      .reduce((n, b) => n + dueOf(b), 0),
+  );
+  if (bills > Math.max(0, balance) + 0.005)
+    return "Invoice dues exceed account balance; reconcile first.";
+  if (
+    !decimal(amount) ||
+    amount <= 0 ||
+    amount > available + 0.005 ||
+    amount > Math.max(0, balance) + 0.005
+  )
+    return "Adjustment exceeds available crop value or farmer debt.";
+  if (JSON.stringify(cropReceiptSnapshot(v, amount, balance)) !== JSON.stringify(r.paddySettlement))
+    return "Crop settlement snapshot is stale; recalculate.";
+  if (text(r.reference) !== text(v.no) + "/" + r.id) return "Crop settlement reference is invalid.";
+  return "";
+}
+export function cropPayoutUpdateProblem(s: Store, prior: Row, next: Row, today = todayIso()) {
+  if (!active(prior) || !cropIntakeOf(prior)) return "Purchase is not active.";
+  if (
+    Object.keys(prior).some(
+      (k) => k !== "cropPayouts" && JSON.stringify(prior[k]) !== JSON.stringify(next[k]),
+    ) ||
+    Object.keys(next).some((k) => k !== "cropPayouts" && !(k in prior))
+  )
+    return "Purchase details are locked.";
+  const old = cropPayouts(prior),
+    payouts = cropPayouts(next),
+    p = payouts.at(-1);
+  if (
+    payouts.length !== old.length + 1 ||
+    JSON.stringify(old) !== JSON.stringify(payouts.slice(0, -1)) ||
+    !p ||
+    !p.id ||
+    !decimal(p.amount) ||
+    p.amount <= 0 ||
+    p.amount > cropIntakeBalance(s, prior).available + 0.005 ||
+    !validDate(p.date) ||
+    p.date < text(prior.date) ||
+    p.date > today ||
+    !CROP_PAYOUT_MODES.includes(p.mode) ||
+    (p.mode !== "Cash" && !p.reference.trim())
+  )
+    return "Enter an actual payout within the available crop balance.";
+  if (
+    (s[INTAKES] ?? []).some(
+      (v) =>
+        firmOf(v) === firmOf(prior) &&
+        cropPayouts(v).some(
+          (x) =>
+            x.id === p.id ||
+            (p.mode !== "Cash" &&
+              x.mode === p.mode &&
+              normalizedReference(x.reference) === normalizedReference(p.reference)),
+        ),
+    )
+  )
+    return "Payout reference is already recorded.";
+  return "";
+}
+export function cropIntakeCancelProblem(s: Store, r: Row) {
+  return !active(r)
+    ? "Purchase is already reversed."
+    : linkedCropReceipts(s, r).length || cropPayouts(r).length
+      ? "Reverse linked receipt allocations and reconcile actual payouts before cancelling."
+      : "";
+}
+export function cropIntakeCashbook(s: Store) {
+  return (s[INTAKES] ?? [])
+    .filter(active)
+    .flatMap((r) =>
+      cropPayouts(r).map((p) => ({
+        id: p.id,
+        date: p.date,
+        what: "Crop purchase payout to " + text(r.customer),
+        ref: text(r.no) + " · " + p.reference,
+        mode: p.mode,
+        moneyIn: 0,
+        moneyOut: p.amount,
+      })),
+    );
+}
+export function cropIntakeStock(s: Store, firm: string) {
+  const result = new Map<
+    string,
+    { crop: string; variety: string; warehouse: string; kg: number; bags: number }
+  >();
+  for (const row of s[INTAKES] ?? []) {
+    const p = cropIntakeOf(row);
+    if (!active(row) || firmOf(row) !== firm || !p) continue;
+    for (const l of p.lots) {
+      const key = JSON.stringify([l.crop, l.details.variety, p.warehouse]),
+        v = result.get(key) ?? {
+          crop: l.crop,
+          variety: l.details.variety,
+          warehouse: p.warehouse,
+          kg: 0,
+          bags: 0,
+        };
+      v.kg = kg3(v.kg + l.details.netKg);
+      v.bags += l.details.bagCount ?? 0;
+      result.set(key, v);
+    }
+  }
+  return [...result.values()];
+}
+
+/** Corrections are permitted only before any receipt or payout history exists. */
+export function cropIntakeEditProblem(s: Store, prior: Row, next: Row, today = todayIso()) {
+  if (
+    !active(prior) ||
+    cropPayouts(prior).length ||
+    [...(s.receipts ?? []), ...(s["receipt-reversals"] ?? [])].some(
+      (r) => r.cropIntakeId === prior.id,
+    )
+  )
+    return "Purchase has settlement or payout history; preserve original details and reconcile before corrections.";
+  if (
+    ["id", "no", "firmId", "customerId", "customer", "status"].some(
+      (k) => text(prior[k]) !== text(next[k]),
+    )
+  )
+    return "Purchase voucher, farmer and firm cannot be changed.";
+  return cropIntakeProblem(s, next, today, prior.id);
+}
