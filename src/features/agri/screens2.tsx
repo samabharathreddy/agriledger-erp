@@ -1419,27 +1419,25 @@ export function Customers(props: PageProps) {
               </section>
             </section>
           </div>
+        <div className="ag-fl-reference-filters">
         <div className="ag-fl-tools ag-fl-toolbar">
-          <label className="ag-fl-search"><Search size={15} /><input value={ledgerQuery} onChange={(e) => setLedgerQuery(e.target.value)} placeholder="Search farmer, village, phone, crop..." /></label>
-          <span className="ag-fl-statuschips">{["All", "Due", "Overdue", "Clear", "Over-limit"].map((st) => (
-            <button key={st} type="button" className={ledgerStatus === st ? "ag-fl-chip-on" : ""} onClick={() => setLedgerStatus(st)}>{st}</button>))}</span>
-          <select value={ledgerSort} onChange={(e) => setLedgerSort(e.target.value)} aria-label="Sort farmers">
-            {["Due first", "Name A-Z", "Village", "Bought high"].map((o) => <option key={o}>{o}</option>)}
-          </select>
+          <label className="ag-fl-search"><Search size={20} /><input aria-label="Search farmer, village or mobile" value={ledgerQuery} onChange={(e) => setLedgerQuery(e.target.value)} placeholder="Search farmer / village / mobile" /></label>
+          <span className="ag-fl-statuschips">{["All", "Due", "Overdue", "Clear"].map((st) => (
+            <button key={st} type="button" className={ledgerStatus === st ? "ag-fl-chip-on" : ""} aria-pressed={ledgerStatus === st} onClick={() => setLedgerStatus(st)}>{st !== "All" && <i className={`ag-fl-filter-dot ag-fl-filter-${st.toLowerCase()}`} aria-hidden="true" />}{st}</button>))}</span>
+          <MuseSelect label="Sort farmers" value={ledgerSort} options={[{value:"Due first",label:"Highest due"},{value:"Name A-Z",label:"Name A-Z"},{value:"Village",label:"Village"},{value:"Bought high",label:"Highest purchases"}]} onChange={setLedgerSort} compact width={136}/>
           <span className="ag-fl-viewtoggle" role="group" aria-label="Grid or list view">
-            <button type="button" title="Grid view" className={ledgerView === "grid" ? "ag-fl-chip-on" : ""} onClick={() => setLedgerView("grid")}><LayoutGrid size={15} /></button>
-            <button type="button" title="List view" className={ledgerView === "list" ? "ag-fl-chip-on" : ""} onClick={() => setLedgerView("list")}><List size={15} /></button>
+            <button type="button" title="Grid view" className={ledgerView === "grid" ? "ag-fl-chip-on" : ""} onClick={() => setLedgerView("grid")}><LayoutGrid size={18} /></button>
+            <button type="button" title="List view" className={ledgerView === "list" ? "ag-fl-chip-on" : ""} onClick={() => setLedgerView("list")}><List size={18} /></button>
           </span>
-          <span className="ag-fl-total">Total due <b>{money(totalDue)}</b></span>
         </div>
           <div className="ag-fl-village-chips" aria-label="Villages">
             <button className={ledgerVillage === "All villages" ? "ag-fl-chip-on" : ""} onClick={() => setLedgerVillage("All villages")}><MapPin size={14} /> All Villages <b>{named.length}</b></button>
             {villageFull.slice(0, 5).map((row) => <button key={row.village} className={ledgerVillage === row.village ? "ag-fl-chip-on" : ""} onClick={() => setLedgerVillage(row.village)}><MapPin size={14} /> {row.village} <b>{row.farmers}</b></button>)}
             {ledgerVillage !== "All villages" && !villageFull.slice(0, 5).some((r) => r.village === ledgerVillage) && (
               <button className="ag-fl-chip-on" onClick={() => setLedgerVillage("All villages")}><MapPin size={14} /> {ledgerVillage} ✕</button>)}
-            {villageFull.length > 0 && (
+            {villageFull.length > 5 && (
               <span className="ag-fl-villagemorewrap" ref={villageMoreRef}>
-                <button type="button" onClick={() => setVillageMore((v) => !v)}>{villageFull.length > 5 ? `+${villageFull.length - 5} More` : "More"} <ChevronDown size={14} /></button>
+                <button type="button" onClick={() => setVillageMore((v) => !v)}>{`+${villageFull.length - 5} More`} <ChevronDown size={14} /></button>
                 {villageMore && (
                   <span className={`ag-fl-villagemore${villageMoreUp ? " ag-fl-villagemore-up" : ""}`}>
                     <label className="ag-fl-search"><Search size={14} /><input value={villageSearch} onChange={(e) => setVillageSearch(e.target.value)} placeholder="Search village..." /></label>
@@ -1456,7 +1454,8 @@ export function Customers(props: PageProps) {
               </span>
             )}
           </div>
-          <p ref={ledgerCardsStart} className="ag-fl-meta">Showing {ledgerRows.length} farmers · Sorted: <b>{ledgerSort}</b> · {ledgerView==="grid"?"Grid":"List"} view{ledgerVillage !== "All villages" ? <> · Village: <b>{ledgerVillage}</b></> : null}</p>
+        </div>
+          <p ref={ledgerCardsStart} className="ag-fl-meta">Showing {ledgerRows.length} farmers · Sorted: <b>{ledgerSort}</b> · {ledgerView==="grid"?"Grid":"List"} view · Total due <b>{money(totalDue)}</b>{(overLimit > 0 || ledgerStatus === "Over-limit") && <> · <button type="button" className="ag-fl-overlimit-filter" aria-pressed={ledgerStatus === "Over-limit"} onClick={() => setLedgerStatus(ledgerStatus === "Over-limit" ? "All" : "Over-limit")}>Over-limit ({overLimit})</button></>}{ledgerVillage !== "All villages" ? <> · Village: <b>{ledgerVillage}</b></> : null}</p>
           {(
           <div className={`ag-fl-premium-grid ag-fl-premium-grid-small ${ledgerView==="list"?"ag-fl-horizontal":""}`}>{boundedFarmers.map((c) => { const boughtAmt = bought.get(text(c.name)) ?? 0; const paidAmt = paidMap.get(text(c.name)) ?? 0; const usedPct = num(c.creditLimit) > 0 ? Math.max(0,Math.min(100, Math.round((num(c.balance) / num(c.creditLimit)) * 100))) : 0; const lp = lastPaidOf(c); const billCount = billCountMap.get(text(c.name))??0; const creditLeft = Math.max(0, num(c.creditLimit) - num(c.balance)); const dueAge=dueAgeOf(c), overdueDays=Math.max(0,dueAge-num(c.creditDays)); return (
             <article key={c.id} className={`ag-fl-premium-card ag-fl-card-small ${num(c.balance)>0?"ag-fl-due":"ag-fl-clear"}`}>
