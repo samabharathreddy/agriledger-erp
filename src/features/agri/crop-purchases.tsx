@@ -20,7 +20,7 @@ export function CropPurchases(props:ScreenProps&{openNew?:boolean;onOpened?:()=>
  const crops=useMemo(()=>[...new Set([...CROP_TYPES.filter(c=>c!=="Other"),...rows.map(r=>r.crop)])],[rows]);
  const filtered=useMemo(()=>rows.filter(r=>(category==="All"||r.crop===category)&&(status==="Reversed"?r.reversed:!r.reversed&&(status==="All"||r.purchase.payoutStatus===status))&&(!from||text(r.receipt.date)>=from)&&(!to||text(r.receipt.date)<=to)&&(!query.trim()||[r.crop,r.receipt.customer,r.receipt.no,r.purchase.slip,...r.links.map(a=>a.no)].some(v=>text(v).toLowerCase().includes(query.trim().toLowerCase())))),[rows,category,status,from,to,query]);
  const total=cropPurchaseTotals(filtered),pages=Math.max(1,Math.ceil(filtered.length/size)),safePage=Math.min(page,pages),visible=filtered.slice((safePage-1)*size,safePage*size);
- const farmers=(api.store.customers??[]).filter(f=>(text(f.firmId)||"main")===firm&&text(f.name).trim()&&text(f.status)!=="Inactive");
+ const farmers=(api.store.customers??[]).filter(f=>(text(f.firmId)||"main")===firm&&text(f.name).trim()&&text(f.name).trim().toLowerCase()!=="walk-in customer"&&text(f.status)!=="Inactive");
  const candidates=farmers.filter(f=>!farmerQuery.trim()||[f.name,f.phone,f.village].some(v=>text(v).toLowerCase().includes(farmerQuery.trim().toLowerCase()))).slice(0,30);
  const activeCustomer=customer?farmers.find(f=>f.id===customer.id)??customer:null;
  const pickedPayout=rows.find(r=>r.receipt.id===payoutId);

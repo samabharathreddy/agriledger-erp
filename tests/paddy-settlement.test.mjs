@@ -110,3 +110,10 @@ test("Two crop purchases close different original invoices with exact per-vouche
  assert.deepEqual(cropPurchaseTotals(cropPurchaseRows(s,firm)),{count:2,net:44000,adjusted:40000,invoiceAdjusted:40000,pending:4000,paid:0});
  const i=cropAllocationIndex(s["sales-invoices"],s.receipts);assert.equal(i.get("a").amount,25000);assert.equal(i.get("a").vouchers.length,2);assert.equal(i.get("b").amount,15000);
 });
+test("Anonymous walk-in account cannot receive a crop purchase payout",async()=>{
+ const {CROP_MODE}=await import("../src/features/agri/paddy-settlement.ts");
+ const s={customers:[{id:"walk",name:"Walk-in customer",firmId:firm,balance:0}],"sales-invoices":[]};
+ const p=paddySettlementPlan(0,draft({crop:"Paddy"}),date,date).plan;
+ const r={id:"anonymous",customer:"Walk-in customer",firmId:firm,date,mode:CROP_MODE,amount:0,reference:p.slip,paddySettlement:p};
+ assert.match(paddyReceiptProblem(s,r,date),/named farmer/);
+});

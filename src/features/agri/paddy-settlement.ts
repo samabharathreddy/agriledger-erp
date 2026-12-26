@@ -43,7 +43,8 @@ export const cropName=(p:PaddySettlement|null|undefined)=>text(p?.crop)||"Paddy"
 export function paddyReceiptProblem(store:Store,row:Row,today=todayIso()){
  if(!isPaddyReceipt(row))return row.paddySettlement?"Crop details require Crop settlement mode.":"";
  const firm=text(row.firmId)||"main",p=paddyOf(row),farmer=(store.customers??[]).filter(c=>c.name===row.customer&&(text(c.firmId)||"main")===firm);
- if(!p||farmer.length!==1||farmer[0].sourceImport===true)return "Paddy settlement requires a live farmer account and crop details.";
+ if(!p||farmer.length!==1||farmer[0].sourceImport===true)return "Crop settlement requires a live farmer account and crop details.";
+ if(text(row.customer).trim().toLowerCase()==="walk-in customer")return "Select a named farmer or supplier for crop purchase; the walk-in account cannot hold a farmer payout.";
  if(row.againstInvoice||row.againstInvoiceId)return "Crop settlement must be allocated against the full farmer account.";
  if(row.mode===CROP_MODE&&!text(p.crop).trim())return "Choose the actual crop.";
  if(row.mode===PADDY_MODE&&p.crop&&p.crop!=="Paddy")return "Use Crop settlement for crops other than paddy.";
