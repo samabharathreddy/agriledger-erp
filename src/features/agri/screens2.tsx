@@ -1254,6 +1254,8 @@ export function Customers(props: PageProps) {
   const clearCount = named.filter((c) => num(c.balance) <= 0).length;
   const latestReceiptByParty=new Map<string,Row>();for(const r of receiptsAll){const key=text(r.customer),prev=latestReceiptByParty.get(key);if(!prev||text(r.date)>text(prev.date))latestReceiptByParty.set(key,r)}
   const lastPaidOf=(c:Row)=>latestReceiptByParty.get(text(c.name));
+  const latestLedgerReceipt=receiptsAll.reduce<Row|undefined>((latest,r)=>namedNames.has(text(r.customer))&&num(r.amount)>0&&!["cancelled","reversed","void"].includes(text(r.status).toLowerCase())&&(!latest||text(r.date)>text(latest.date))?r:latest,undefined);
+  const settlementRate=overviewBought?Math.round(overviewCollected/overviewBought*100):0;
   const dueAgeOf = (c: Row) => { const rows = (invoicesByParty.get(text(c.name))??[]).filter(r=>dueOf(r)>0); return rows.length ? Math.max(...rows.map((r) => -daysUntil(r.date, today))) : 0; };
   const agePill = (c: Row) => { const a = Math.max(0,dueAgeOf(c)-num(c.creditDays)); if (num(c.balance) <= 0) return <span className="ag-fl-pill ag-fl-pill-ok">Cleared</span>; if (a <= 0) return <span className="ag-fl-pill ag-fl-pill-warn">Due now</span>; return <span className={`ag-fl-pill ${a > 60 ? "ag-fl-pill-bad" : a > 30 ? "ag-fl-pill-warn" : "ag-fl-pill-warn"}`}>{a} {a === 1 ? "day" : "days"} overdue</span>; };
   const villageFull = villageDues.map((row) => { const mine = named.filter((c) => text(c.village) === row.village); const billedV = sum(mine, (c) => bought.get(text(c.name)) ?? 0); const collectedV = sum(mine, (c) => paidMap.get(text(c.name)) ?? 0); const cashV = sum(mine, (c) => cashMap.get(text(c.name)) ?? 0); return { ...row, billed: billedV, collected: collectedV, cash: cashV, pct: billedV ? Math.round((collectedV / billedV) * 100) : 100, farmers: mine.length }; });
@@ -1329,22 +1331,23 @@ export function Customers(props: PageProps) {
         {ledgerDesign === "khataPremium" && (<>
           <div className="ag-fl-vd-top">
             <div className="ag-fl-vd-intro">
-              <span className="ag-fl-vd-badge"><Sprout size={14} /> FARMER LEDGER</span>
+              <span className="ag-fl-vd-badge"><Sprout size={14} /> FARMER LEDGER · {seasonOf(today)}</span>
               <h3>Farmer Ledger.<br />Village Dues.<br /><em>Perfectly in Order.</em></h3>
               <p>Track, collect and reconcile every farmer due in one clean ledger — fertiliser, pesticide and seed bills, village by village.</p>
               <div className="ag-fl-vd-btns">
                 <button className="ag-fl-vd-primary" onClick={() => setLedgerDesign("village")}>View Village Dues →</button>
                 <button className="ag-fl-vd-ghost" onClick={() => { const csv = ["Farmer,Village,Phone,Bought,Balance Due", ...named.map((c) => [text(c.name), text(c.village), text(c.phone), bought.get(text(c.name)) ?? 0, num(c.balance)].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))].join("\n"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "farmer-ledger.csv"; a.click(); URL.revokeObjectURL(a.href); }}><Download size={15} /> Download Ledger</button>
               </div>
-              <p className="ag-fl-vd-trust"><Users size={15} /> {named.length} farmers · {villages.length} villages · {clearCount} clear accounts</p>
+              <div className="ag-fl-vd-hero-foot"><div className="ag-fl-vd-trust"><span className="ag-fl-trust-icon"><Users size={20}/></span><span><b>{villages.length} villages · {named.length} farmers</b><small>{text(activeFirm.shopName)} · {clearCount} clear accounts</small></span></div>
+                {latestLedgerReceipt&&<div className="ag-fl-vd-recent"><CheckCircle2 size={19}/><span><b>Payment Received</b><small>{money(latestLedgerReceipt.amount)} · {text(latestLedgerReceipt.customer)}</small></span><time>{date(latestLedgerReceipt.date)}</time></div>}</div>
             </div>
             <section className="ag-fl-vd-overview" aria-label="Village dues overview">
               <header><span className="ag-fl-vd-home"><Building2 size={20} /></span><span className="ag-grow"><b>Village Dues Overview</b><small><MapPin size={12} /> {ledgerVillage === "All villages" ? "All villages" : ledgerVillage} · Updated today</small></span><span className="ag-fl-vd-live">● Live Ledger</span></header>
               <div className="ag-fl-vd-kpis">
-                <div className="ag-fl-kpi-total"><span className="ag-fl-vd-ic ag-fl-vd-ic-b">₹</span><small>NET BILLED</small><FitAmount value={overviewBought}/><em>{sum(named,(c)=>billCountMap.get(text(c.name))??0)} bills · excluding returns</em></div>
-                <div className="ag-fl-kpi-collected"><span className="ag-fl-vd-ic ag-fl-vd-ic-g"><CheckCircle2 size={16} /></span><small>BILLS SETTLED</small><FitAmount value={overviewCollected}/><em>Receipts on account: {money(overviewReceipts)}</em></div>
-                <div className="ag-fl-kpi-due"><span className="ag-fl-vd-ic ag-fl-vd-ic-o"><Clock3 size={16} /></span><small>DUE (INCL. CASH LENT)</small><FitAmount value={totalDue}/><em>{debtors.length} farmers owing · incl. cash lent {money(sum(named,(c)=>cashMap.get(text(c.name))??0))}</em></div>
-                <div className="ag-fl-kpi-rate"><span className="ag-fl-vd-ic ag-fl-vd-ic-v"><Target size={16} /></span><small>SETTLEMENT RATE</small><b>{overviewBought ? Math.round((overviewCollected/overviewBought)*100) : 0}%</b><em>{named.length} farmers · {villages.length} villages</em></div>
+                <div className="ag-fl-kpi-total"><div className="ag-fl-vd-kpi-head"><span className="ag-fl-vd-ic ag-fl-vd-ic-b"><Wallet size={16}/></span><small>NET BILLED</small></div><FitAmount value={overviewBought}/><em>{sum(named,(c)=>billCountMap.get(text(c.name))??0)} bills · excluding returns</em></div>
+                <div className="ag-fl-kpi-collected"><div className="ag-fl-vd-kpi-head"><span className="ag-fl-vd-ic ag-fl-vd-ic-g"><CheckCircle2 size={16} /></span><small>BILLS SETTLED</small></div><FitAmount value={overviewCollected}/><em>Receipts on account: {money(overviewReceipts)}</em></div>
+                <div className="ag-fl-kpi-due"><div className="ag-fl-vd-kpi-head"><span className="ag-fl-vd-ic ag-fl-vd-ic-o"><Clock3 size={16} /></span><small>DUE (INCL. CASH LENT)</small></div><FitAmount value={totalDue}/><em>{debtors.length} farmers owing · incl. cash lent {money(sum(named,(c)=>cashMap.get(text(c.name))??0))}</em></div>
+                <div className="ag-fl-kpi-rate"><div className="ag-fl-vd-kpi-head"><span className="ag-fl-vd-ic ag-fl-vd-ic-v"><Target size={16} /></span><small>SETTLEMENT RATE</small></div><b>{settlementRate}%</b><em>{clearCount} clear of {named.length} farmers</em><span className="ag-fl-vd-rate-ring" aria-hidden="true" style={{"--fl-rate":Math.max(0,Math.min(100,settlementRate))+"%"} as CSSProperties}><span>{settlementRate}%</span></span></div>
               </div>
               <section className="ag-fl-trend" aria-label="Collection trend">
                 <header><b>Bill Settlement by Invoice Date</b><span className="ag-fl-trend-views">{(["line","bars","lollipop","donut"] as const).map((v) => <button key={v} type="button" className={trendView===v?"ag-fl-chip-on":""} onClick={() => setTrendView(v)}>{v[0].toUpperCase()+v.slice(1)}</button>)}</span></header>
@@ -1385,9 +1388,9 @@ export function Customers(props: PageProps) {
                 )}
                 <p className="ag-fl-meta"><i className="ag-fl-dot" style={{background:"var(--ag-good)"}} /> Settled · <i className="ag-fl-dot" style={{background:"var(--ag-info)"}} /> Billed · {trendSeason}{trendFrom||trendTo ? ` · ${trendFrom||"…"} to ${trendTo||"…"}` : ""} · Named farmers only (Walk-in excluded, same as cards)</p>
                 <div className="ag-fl-trend-totals" aria-label="Collection trend totals">
-                  <span><small>Billed ({trendMonths.map((m) => m.label.split(" ")[0]).join(" + ") || trendSeason})</small><b>{money(trendTotal)}</b></span>
-                  <span><small>Settled</small><b>{money(trendCollected)}</b></span>
-                  <span><small>Bill due in period</small><b>{money(trendDue)}</b></span>
+                  <span><small>Billed ({trendMonths.map((m) => m.label.split(" ")[0]).join(" + ") || trendSeason})</small><FitAmount value={trendTotal}/></span>
+                  <span><small>Settled</small><FitAmount value={trendCollected}/></span>
+                  <span><small>Bill due in period</small><FitAmount value={trendDue}/></span>
                   <span><small>Settlement rate</small><b>{trendRate}%</b></span>
                 </div>
                 <p className="ag-fl-meta ag-fl-trend-recon">{trendSeason === "All seasons" && !trendFrom && !trendTo
@@ -1439,17 +1442,18 @@ export function Customers(props: PageProps) {
             <article key={c.id} className={`ag-fl-premium-card ag-fl-card-small ${num(c.balance)>0?"ag-fl-due":"ag-fl-clear"}`}>
               <div className="ag-fl-premium-top">{text(c.photo) ? <img className="ag-fl-cardphoto" src={text(c.photo)} alt="" /> : <span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span>}
                 <span className="ag-grow"><b title={text(c.name)}>{text(c.name)}</b>
-                  <span className="ag-fl-cardmeta">{villageBadge(c)}{text(c.mandal) ? <small>{text(c.mandal)}</small> : null}<small>{text(c.type)}</small></span>
-                  {text(c.phone) ? c.sourceImport===true?<small className="ag-fl-cardphone"><Phone size={12}/> {text(c.phone)}</small>:<a className="ag-fl-cardphone" href={`tel:${text(c.phone).replace(/\s/g, "")}`}><Phone size={12} /> {text(c.phone)}</a> : <small className="ag-fl-cardphone-none">Phone not added</small>}
-                  {text(c.crops) ? <small><Sprout size={12} /> {text(c.crops)}</small> : null}</span>{agePill(c)}</div>
+                  <small className="ag-fl-card-subline">{text(c.type)||"Party"} · {billCount} bills</small>
+                  <span className="ag-fl-cardmeta">{villageBadge(c)}{text(c.mandal)&&text(c.mandal)!==text(c.village) ? <small>{text(c.mandal)}</small> : null}
+                    {text(c.phone) ? c.sourceImport===true?<small className="ag-fl-cardphone"><Phone size={12}/> {text(c.phone)}</small>:<a className="ag-fl-cardphone" href={`tel:${text(c.phone).replace(/\s/g, "")}`}><Phone size={12} /> {text(c.phone)}</a> : <small className="ag-fl-cardphone-none">Phone not added</small>}</span>
+                  <small className="ag-fl-card-crops"><Sprout size={12}/>{text(c.crops)||"No crop set"}{num(c.creditDays)>0? ` · ${num(c.creditDays)} days credit` : ""}</small></span>{agePill(c)}</div>
               <div className="ag-fl-cardstrip">
-                <span><small>Bills</small><b>{billCount}</b></span>
-                <span><small>Last Payment</small><b>{lp ? `${moneyShort(lp.amount)} · ${date(lp.date)}` : "—"}</b></span>
-                <span><small>Due Age</small><b>{num(c.balance) > 0 ? `${dueAgeOf(c)} days` : "Clear"}</b></span>
+                <span><small><ReceiptText size={11}/> Bills</small><b>{billCount}</b></span>
+                <span><small><Wallet size={11}/> Last Payment</small><b title={lp ? `${money(lp.amount)} · ${date(lp.date)}` : "No receipt"}>{lp ? `${moneyShort(lp.amount)} · ${date(lp.date).slice(0,6)}` : "—"}</b></span>
+                <span><small><Clock3 size={11}/> Due Age</small><b>{num(c.balance) > 0 ? `${dueAgeOf(c)} days` : "Clear"}</b></span>
               </div>
-              <div className="ag-fl-premium-credit"><span>Credit {num(c.creditDays) > 0 ? `· ${num(c.creditDays)} days` : ""}</span>
-                <small>{num(c.creditLimit) > 0 ? `${usedPct}% used · ${money(creditLeft)} left of ${money(c.creditLimit)}` : "No credit limit"}</small>
-                <span className="ag-fl-meter"><i style={{ width: `${usedPct}%` }} /></span></div>
+              <div className="ag-fl-premium-credit"><span><CreditCard size={12}/> Credit Limit</span>
+                <small>{num(c.creditLimit)>0? <>Used {money(c.balance)} of {money(c.creditLimit)} <b>{usedPct}%</b></>:"No credit limit"}</small>
+                <span className="ag-fl-meter"><i style={{ width: `${usedPct}%` }} /></span>{num(c.creditLimit)>0&&<small className="ag-fl-credit-left">{money(creditLeft)} credit left</small>}</div>
               {(cashMap.get(text(c.name)) ?? 0) > 0 && <small className="ag-fl-cashnote">Balance incl. cash lent {money(cashMap.get(text(c.name)) ?? 0)} (not in Bought)</small>}<div className="ag-fl-premium-money"><span><small>Bought</small><FitAmount value={boughtAmt}/></span><span><small>Bill settled</small><FitAmount value={paidAmt}/></span><span><small>Balance Due</small><FitAmount className={num(c.balance)>0?"ag-fl-red":"ag-fl-green"} value={c.balance}/></span></div>
               {farmerActions(c)}
             </article>); })}{ledgerRows.length === 0 && <Empty title="No farmer found" />}</div>)}
