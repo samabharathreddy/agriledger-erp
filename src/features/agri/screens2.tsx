@@ -1401,7 +1401,7 @@ export function Customers(props: PageProps) {
                     </div>
                   </div>
                 )}
-                <p className="ag-fl-meta"><i className="ag-fl-dot" style={{background:"var(--ag-good)"}} /> Settled · <i className="ag-fl-dot" style={{background:"var(--ag-info)"}} /> Billed · {trendSeason}{trendFrom||trendTo ? ` · ${trendFrom||"…"} to ${trendTo||"…"}` : ""} · Named farmers only (Walk-in excluded, same as cards)</p>
+                <p className="ag-fl-meta"><i className="ag-fl-dot" style={{background:"var(--ag-good)"}} /> Settled · <i className="ag-fl-dot" style={{background:trendView==="donut"?"var(--ag-warn)":"var(--ag-info)"}} /> {trendView==="donut"?"Due":"Billed"} · {trendSeason}{trendFrom||trendTo ? ` · ${trendFrom||"…"} to ${trendTo||"…"}` : ""} · Named farmers only (Walk-in excluded, same as cards)</p>
                 <div className="ag-fl-trend-totals" aria-label="Collection trend totals">
                   <span><small>Billed ({trendMonths.map((m) => m.label.split(" ")[0]).join(" + ") || trendSeason})</small><FitAmount value={trendTotal}/></span>
                   <span><small>Settled</small><FitAmount value={trendCollected}/></span>
