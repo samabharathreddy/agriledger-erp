@@ -1,3 +1,4 @@
+import { paddyOf } from "./paddy-settlement";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { FarmerAllBillsSheet, FarmerAllBillsSummary } from "./farmer-all-bills-sheet";
 import type { FarmerBillsPrintModel } from "./farmer-all-bills-print";
@@ -159,6 +160,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
           ["Invoice allocation","Not recorded in source"],
         ]},note:"Historical reference only. No new receipt, invoice allocation or balance change was posted."+(row.sourceDescription?" Source description: "+text(row.sourceDescription):""),
       };
+      {const p=paddyOf(row);if(p)return {title:"Paddy settlement voucher",number:text(row.no),date:text(row.date),partyLabel:"Farmer",partyName:text(row.customer),partyLines:customerLines(store,row.customer),voucher:{sentence:"Non-cash farmer account adjustment against paddy received",amount:p.offset,rows:[["Weighing / purchase slip",p.slip],["Paddy weight",String(p.quantity)+" "+p.unit],["Rate per "+p.unit,money(p.rate)],["Gross crop value",money(p.gross)],["Deductions",money(p.deduction)+(p.deductionReason?" · "+p.deductionReason:"")],["Net crop value",money(p.net)],["Debt adjusted",money(p.offset)],["Farmer due after adjustment",money(p.remainingDue)],["Farmer payout",money(p.payout)+" · "+p.payoutStatus],...(p.payoutStatus==="Paid"?[["Payout date",date(p.payoutDate)],["Payout mode",text(p.payoutMode)],["Payout reference",text(p.payoutReference)]] as [string,string][]:[]),...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[])]},note:"Crop receipt / debt adjustment only; not a sales invoice or a cash collection. "+text(row.notes),receiver:"Farmer's signature"};}
       return {
         title: "Payment receipt",
         number: text(row.no),

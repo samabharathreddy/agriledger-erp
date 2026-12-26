@@ -1,3 +1,4 @@
+import { isPaddyReceipt, paddyReceiptProblem, paddyOf } from "./paddy-settlement";
 import { duplicatePaymentReference, eligibleReceiptBills, paymentModes, receiptFirm } from "./payment-receipt";
 import { dueOf, num, text, totalsOf, todayIso, seasonOf } from "./format";
 import type { Row } from "./types";
@@ -69,6 +70,7 @@ export function settlementRecovery(store:import("./types").Store):import("./type
 export type PostedReceiptAllocation={invoiceId:string;no:string;amount:number};
 export function receiptReversalProblem(store:import("./types").Store,receipt:Row):string{
   if(receipt.sourceImport===true)return "Historical source Payment-In records are read-only; no live receipt was posted to reverse.";
+  if(paddyOf(receipt)?.payoutStatus==="Paid")return "Paddy payout already recorded. Reconcile the actual payout and crop return before reversal.";
   if(!Array.isArray(receipt.postedAllocations))return "Historical receipt has no verified allocation snapshot. Reconcile it before reversal.";
   if(text(receipt.notes).startsWith("Season settlement "))return "Reverse the linked season settlement as a whole, not its receipt.";
   const firm=text(receipt.firmId)||"main";
@@ -100,7 +102,8 @@ export function settlementReversalProblem(store:import("./types").Store,row:Row)
 export function receiptPostingProblem(store:import("./types").Store,r:Row):string{
   if(r.sourceImport===true)return "Historical source Payment-In records cannot be posted as live receipts.";
   if(!Number.isFinite(Number(r.amount))||num(r.amount)<=0||Math.abs(num(r.amount)*100-Math.round(num(r.amount)*100))>0.00001)return "Enter a positive receipt amount with up to two decimal places.";
-  if(r.mode!==undefined&&!paymentModes.includes(text(r.mode)))return "Choose a valid payment mode.";
+  const cropProblem=paddyReceiptProblem(store,r);if(cropProblem)return cropProblem;
+  if(r.mode!==undefined&&!isPaddyReceipt(r)&&!paymentModes.includes(text(r.mode)))return "Choose a valid payment mode.";
   if(duplicatePaymentReference(store,r))return "This payment reference is already recorded in this firm. Check for a duplicate receipt.";
   if(r.date){
     const d=text(r.date),parsed=Date.parse(d+"T00:00:00Z");

@@ -1,3 +1,4 @@
+import { isPaddyReceipt, paddyCashbookEntries, paddyPendingPayable } from "./paddy-settlement";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { buildSalesIndex,boundedPage } from "./bulk-performance";
 import { LiveIstClock } from "./live-clock";
@@ -191,7 +192,10 @@ export function Dashboard({ api, go }: ScreenProps) {
   const bills = store["purchase-bills"] ?? [];
   const licences = store.licences ?? [];
   const customers = store.customers ?? [];
-  const receipts = store.receipts ?? [];
+  const allPaymentRecords=store.receipts??[];
+  const receipts=allPaymentRecords.filter(r=>!isPaddyReceipt(r));
+  const paddyReceipts=allPaymentRecords.filter(isPaddyReceipt);
+  const paddyPayouts=paddyCashbookEntries(paddyReceipts);
   const index=useMemo(()=>buildSalesIndex(invoices,customers),[invoices,customers]);
 
   const inRange = (row: Row, from: number, to: number) => {
@@ -237,6 +241,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const accountReceivable=sum(customers,c=>Math.max(0,num(c.balance)));
   const nonInvoiceDue=sum(customers,c=>Math.max(0,num(c.balance)-invoiceDueOf(text(c.name))));
   const payable = sum(store.suppliers ?? [], (s) => num(s.balance));
+  const paddyPayable=paddyPendingPayable(paddyReceipts);
   /* Amount to Get/Pay calendar filters: due date = promise/due date on the
      bill, else bill date + farmer credit days. Filters really filter. */
   const invDueDate=(r:Row)=>index.dueDates.get(r.id)||text(r.date);
@@ -376,7 +381,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const grossProfit=Math.max(0,monthSalesNoGst-costOfGoods);
   const monthExpenses=sum((store.expenses??[]).filter(inMonth),r=>num(r.amount));
   const netProfit=grossProfit-monthExpenses;
-  const stillCredit=Math.max(0,monthSales-monthCollected);
+  const stillCredit=sum(monthInvoices,dueOf);
   const effPct=monthSales?Math.round(monthCollected/monthSales*100):0;
   const unpaidInvoices=invoices.filter(r=>invDueAmt(r)>0);
   const aging=[["0–30 days",0,30],["31–60 days",31,60],["60+ days",61,99999]].map(([label,lo,hi])=>{const rows=unpaidInvoices.filter(r=>{const age=-daysUntil(r.date,viewDate);return age>=Number(lo)&&age<=Number(hi)});return{label:String(label),count:rows.length,amt:sum(rows,invDueAmt)}});
@@ -386,8 +391,8 @@ export function Dashboard({ api, go }: ScreenProps) {
   const cashBal=balBy(["Cash"]), upiBal=balBy(["UPI"]), bankBal=Math.max(0,sum(allReceipts,r=>num(r.amount))-cashBal-upiBal);
   const totalBal=cashBal+upiBal+bankBal;
   const postedReturnRefunds=(store["sales-returns"]??[]).filter(r=>r.status==="Refunded"&&num(r.refundAmount)>0);
-  const moneyOutMonth=sum(bills.filter(inMonth),r=>num(r.paid))+monthExpenses+sum(postedReturnRefunds.filter(inMonth),r=>num(r.refundAmount));
-  const moneyOutAll=sum(bills,r=>num(r.paid))+sum(store.expenses??[],r=>num(r.amount))+sum(postedReturnRefunds,r=>num(r.refundAmount));
+  const moneyOutMonth=sum(bills.filter(inMonth),r=>num(r.paid))+monthExpenses+sum(postedReturnRefunds.filter(inMonth),r=>num(r.refundAmount))+paddyPayouts.filter(r=>r.date>=monthStart&&r.date<=viewDate).reduce((n,r)=>n+r.moneyOut,0);
+  const moneyOutAll=sum(bills,r=>num(r.paid))+sum(store.expenses??[],r=>num(r.amount))+sum(postedReturnRefunds,r=>num(r.refundAmount))+paddyPayouts.reduce((n,r)=>n+r.moneyOut,0);
   const netBal=Math.max(0,totalBal-moneyOutAll);
   const gstCollected=sum(monthInvoices,r=>totalsOf(r).tax);
   const gstPaid=sum(bills.filter(inMonth),r=>totalsOf(r).tax);
@@ -404,7 +409,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const overdueGetCount=debtors.filter(c=>debtorDueDate(text(c.name))<viewDate).length;
   const seasonTarget=seasonTargetOf(selSeason.name);
   const seasonPct=Math.min(100,Math.round(seasonSales/seasonTarget*100));
-  const seasonDue=Math.max(0,seasonSales-seasonCollected);
+  const seasonDue=sum(invoices.filter(inSel),dueOf);
   const daysLeft=Math.max(0,daysUntil(selSeason.end,viewDate));
   const seasonStages=selSeason.name.startsWith("Kharif")?[["Sowing","Jun"],["Vegetative","Jul-Aug"],["Flowering","Sep"],["Harvest","Sep-Oct"]]:selSeason.name.startsWith("Summer")?[["Sowing","Apr"],["Vegetative","Apr-May"],["Flowering","May"],["Harvest","May-Jun"]]:[["Sowing","Oct-Nov"],["Vegetative","Dec-Jan"],["Flowering","Feb"],["Harvest","Mar"]];
   const stageNow=viewDate<selSeason.start?-1:viewDate>selSeason.end?4:Math.min(3,Math.floor(seasonDone/25));
@@ -557,7 +562,7 @@ export function Dashboard({ api, go }: ScreenProps) {
         <button onClick={()=>go("receipts")}>
           <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Wallet size={18} /></span><small>TODAY COLLECTIONS</small></span><b>{money(dayCollected)}</b>
           <span className="ag-dashd-kpi-foot"><span>Cash {money(dayCash)} · UPI {money(dayUpi)} · Bank {money(dayBank)}</span><svg viewBox="0 0 72 28" aria-hidden="true"><polyline points={spark(last7Coll)} /></svg></span>
-          <em>{dayCollected?"Collections received":"No collections yet"}</em>
+          <em>{dayCollected?"Collections received":"No money collections yet"}{paddyReceipts.some(r=>r.date===viewDate)?` · Paddy adjusted ${money(sum(paddyReceipts.filter(r=>r.date===viewDate),r=>num(r.amount)))}`:""}</em>
         </button>
         <button onClick={()=>go("customers")}>
           <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Users size={18} /></span><small>FARMERS SERVED TODAY</small></span><b>{dayFarmers}</b>
@@ -582,7 +587,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <div className="ag-muse-foot"><button className="ag-muse-collect" onClick={()=>go("dues")}>Collect</button><button className="ag-muse-link orange" onClick={()=>go("dues")}>All Dues <ArrowRight size={15}/></button></div>
         </section>
         <section className="ag-muse-card ag-widget-amount" data-widget="amountPay" style={{display:widgetOn("amountPay")?undefined:"none",order:orderOf("amountPay")}}>
-          <div className="ag-muse-head"><div><h2>Amount to Pay</h2><p>You owe suppliers this money</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Truck size={20}/></span></div>
+          <div className="ag-muse-head"><div><h2>Amount to Pay</h2><p>You owe suppliers this money{paddyPayable>0?` · Farmer paddy payout pending ${money(paddyPayable)} (separate)`:""}</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Truck size={20}/></span></div>
           <b className="ag-muse-big ag-muse-orange">{money(payAmount)}</b>
           <p className="ag-muse-sub">{supplierRows.length} of {supplierRows.length} suppliers · {overdueBills.length?`${overdueBills.length} overdue`:"Nothing overdue"} · Oldest due {supplierRows.length?date(text(bills.filter(b=>Math.max(0,totalsOf(b).total-num(b.paid))>0).map(b=>text(b.dueDate)||text(b.date)).sort()[0]||viewDate)):date(viewDate)}</p>
           <div className="ag-muse-filterrow"><div className="ag-muse-seg">{["All","Today due","This week","Overdue"].map(f=><button key={f} className={payFilter===f?"ag-on":""} onClick={()=>setPayFilter(f)}>{f}</button>)}</div><span className="ag-muse-asof ag-dashd-rel">As of <button data-cal-trigger aria-expanded={asofCal==="pay"} aria-label="Choose as-of date" onClick={()=>{setAsofCal(asofCal==="pay"?"":"pay");setCalOpen(false)}}><CalendarDays size={14}/> {date(viewDate)} <ChevronDown size={13}/></button>{asofCal==="pay" && <span className="ag-dashd-pop ag-dashd-cal-pop ag-asof-cal-pop"><SmallCalendar footer="yesterday" value={viewDate} max={today} dots={calDotDates} holidays={HOLIDAYS} onPick={(iso)=>{if(iso)setViewDate(iso);setAsofCal("")}} /></span>}</span></div>
@@ -924,7 +929,8 @@ export function Cashbook({ api, go }: ScreenProps) {
   const entries = useMemo(
     () =>
       [
-        ...(store.receipts ?? []).filter(r=>!isHistoricalPaymentIn(r)).map((r) => ({ id: r.id, date: text(r.date), what: `Received from ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: num(r.amount), moneyOut: 0 })),
+        ...(store.receipts ?? []).filter(r=>!isHistoricalPaymentIn(r)&&!isPaddyReceipt(r)).map((r) => ({ id: r.id, date: text(r.date), what: `Received from ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: num(r.amount), moneyOut: 0 })),
+        ...paddyCashbookEntries(store.receipts??[]),
         ...(store["supplier-payments"] ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `Paid to ${text(r.supplier)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
         ...(store["sales-returns"]??[]).filter(r=>r.status==="Refunded"&&num(r.refundAmount)>0).map(r=>({id:`refund-${r.id}`,date:text(r.date),what:`Recorded return refund to ${text(r.customer)}`,ref:`${text(r.no)} · ${text(r.invoiceNo)}`,mode:r.refundMode==="Cash refund"?"Cash":r.refundMode==="UPI refund"?"UPI":"Bank transfer",moneyIn:0,moneyOut:num(r.refundAmount)})),
         ...(store["cash-advances"] ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `Cash lent to ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
@@ -942,7 +948,7 @@ export function Cashbook({ api, go }: ScreenProps) {
       <header className="ag-page-head">
         <div>
           <h1>Cash and bank book</h1>
-          <p>{api.bulkTest?"Operational working-copy cash movement only. Historical Payment-In source records are not posted to this cashbook; see Vyapar History for complete source transactions.":"Built from customer receipts, supplier payments, recorded return refunds and expenses. Nothing is typed here twice."}</p>
+          <p>{api.bulkTest?"Operational working-copy cash movement only. Historical Payment-In source records are not posted to this cashbook; see Vyapar History for complete source transactions.":"Built from monetary receipts, supplier payments, return refunds, actual paddy payouts and expenses. Paddy debt offsets are not cash in."}</p>
         </div>
         <div className="ag-actions ag-noprint">
           <PrintPageButton />

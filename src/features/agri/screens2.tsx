@@ -1,3 +1,4 @@
+import { isPaddyReceipt } from "./paddy-settlement";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import { dailySalesSummary, postedSalesRows } from "./invoice-grid-utils";
 import { boundedPage } from "./bulk-performance";
@@ -1274,7 +1275,8 @@ export function Customers(props: PageProps) {
 
   const receiptsAll = (api.store.receipts ?? []).filter(r=>inFirm(r)&&namedNames.has(text(r.customer))&&!["cancelled","reversed","void"].includes(text(r.status).toLowerCase()));
   const monthKey = today.slice(0, 7);
-  const collectedMonth = sum(receiptsAll.filter((r) => text(r.date).slice(0, 7) === monthKey), (r) => num(r.amount));
+  const collectedMonth = sum(receiptsAll.filter((r) => !isPaddyReceipt(r)&&text(r.date).slice(0, 7) === monthKey), (r) => num(r.amount));
+  const paddyMonth=sum(receiptsAll.filter(r=>isPaddyReceipt(r)&&text(r.date).slice(0,7)===monthKey),r=>num(r.amount));
   const seasonOf = (iso: string) => { const y = Number(iso.slice(0,4)), m = Number(iso.slice(5,7)); if (m >= 11) return `Rabi ${y}-${String(y+1).slice(2)}`; if (m <= 3) return `Rabi ${y-1}-${String(y).slice(2)}`; if (m <= 5) return `Summer ${y}`; return `Kharif ${y}`; };
   const trendSeasons = [...new Set([seasonOf(today), ...[...scopedInvoices,...receiptsAll].map(r=>r.date).filter(isValidLedgerDate).map(seasonOf)])].sort().reverse();
   const trendOptions={season:trendSeason,from:trendFrom,to:trendTo,today};
@@ -1541,12 +1543,12 @@ export function Customers(props: PageProps) {
             </article>); })}{ledgerRows.length === 0 && <Empty title="No farmer found" />}</div>)}
         </>)}
         {ledgerDesign === "khata" && (<>
-          {kpiRow([["Total Farmers", String(named.length), `${debtors.length} with dues`], ["Total Dues Outstanding", money(totalDue), `from ${debtors.length} farmers · ${money(overdue60)} overdue`], ["Collected This Month", money(collectedMonth), `${receiptsAll.filter((r) => text(r.date).slice(0, 7) === monthKey).length} payments`], ["Clear Accounts", String(clearCount), `${named.length ? Math.round((clearCount / named.length) * 100) : 0}% of farmers`]])}
+          {kpiRow([["Total Farmers", String(named.length), `${debtors.length} with dues`], ["Total Dues Outstanding", money(totalDue), `from ${debtors.length} farmers · ${money(overdue60)} overdue`], ["Collected This Month", money(collectedMonth), `${receiptsAll.filter((r) => !isPaddyReceipt(r)&&text(r.date).slice(0, 7) === monthKey).length} money payments${paddyMonth?" · Paddy adjusted "+money(paddyMonth):""}`], ["Clear Accounts", String(clearCount), `${named.length ? Math.round((clearCount / named.length) * 100) : 0}% of farmers`]])}
           <div className="ag-fl-collection"><section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>Farmer Cards</h2><small>{debtors.length} with dues</small></header><div className="ag-fl-cards ag-fl-cards-one">{boundedFarmers.map((c) => (<article key={c.id} className="ag-fl-khatacard"><button className="ag-fl-card-main ag-grow" onClick={() => setLedgerPick(c.id)}><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b>{villageBadge(c)}<small>{farmerMeta(c)}</small></span></button><span className="ag-fl-amount"><small>Balance Due</small><b>{money(c.balance)}</b></span>{agePill(c)}{farmerActions(c)}</article>))}</div></section>
           <div className="ag-fl-side">{miniLedger()}{targetPanel}{topDues}</div></div>
         </>)}
         {ledgerDesign === "village" && (<>
-          {kpiRow([["Total Due", money(totalDue), `${debtors.length} farmers · ${villages.length} villages`], ["Overdue (60+ days)", money(overdue60), "needs follow-up"], ["Collected (This Month)", money(collectedMonth), `${receiptsAll.filter((r) => text(r.date).slice(0, 7) === monthKey).length} payments`], ["Clear (Zero Balance)", String(clearCount), `${named.length ? Math.round((clearCount / named.length) * 100) : 0}% of farmers`]])}
+          {kpiRow([["Total Due", money(totalDue), `${debtors.length} farmers · ${villages.length} villages`], ["Overdue (60+ days)", money(overdue60), "needs follow-up"], ["Collected (This Month)", money(collectedMonth), `${receiptsAll.filter((r) => !isPaddyReceipt(r)&&text(r.date).slice(0, 7) === monthKey).length} money payments${paddyMonth?" · Paddy adjusted "+money(paddyMonth):""}`], ["Clear (Zero Balance)", String(clearCount), `${named.length ? Math.round((clearCount / named.length) * 100) : 0}% of farmers`]])}
           <div className="ag-fl-village">
             <section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2><MapPin size={17} className="ag-fl-icon-orange" /> Village Dues</h2><button className="ag-link" onClick={() => setLedgerVillage("All villages")}>All Villages ›</button></header>
               <ul className="ag-mini">{villageFull.map((row) => (<li key={row.village}><button className={`ag-mini-open ag-fl-villagerow ${ledgerVillage === row.village ? "ag-fl-on" : ""}`} onClick={() => setLedgerVillage(ledgerVillage === row.village ? "All villages" : row.village)}><span className="ag-grow"><span className="ag-fl-village-badge"><MapPin size={13} />{villageLabel(row.village)}</span><small>{row.farmers} farmers · {row.pct}% collected</small><span className="ag-fl-meter"><i style={{ width: `${row.pct}%` }} /></span><small>Collected {money(row.collected)} / Bought {money(row.billed)}{row.cash>0?` · principal lent ${money(row.cash)}`:""}</small></span><b className="ag-num">{money(row.due)}</b></button></li>))}</ul>

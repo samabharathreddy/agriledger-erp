@@ -1,3 +1,4 @@
+import { isPaddyReceipt, paddyOf, paddyReceiptProblem, paddyPayoutProblem } from "./paddy-settlement";
 import { pendingBillInterest, openInterestCharges, allocateInterestCharges, type InterestTerms } from "./ledger-interest";
 import { isInterestPolicy } from "./interest-policy";
 import { eligibleReceiptBills, receiptNumber, receiptLinksBill, paymentModes, receiptAttachments } from "./payment-receipt";
@@ -450,7 +451,7 @@ export const applyEffects = (input: Store, moduleId: string, row: Row): Store =>
       return adjustBatch(store, text(row.product), text(row.batch), delta, firm);
     }
     case "receipts": {
-      if(row.sourceImport===true)return store;
+      if(row.sourceImport===true||paddyReceiptProblem(store,row))return store;
       const before=store;
       store=adjustBalance(store,"customers",text(row.customer),-num(row.amount),firm);
       if(row.againstInvoice){
@@ -730,7 +731,7 @@ export function useAgriStore(): AgriStore {
       if(moduleId==="sales-returns" && returnInvoice(current,row)?.sourceImport===true)return current;
       if(moduleId==="receipts"){
         const firm=returnFirmKey(row);
-        if(!row.date||!paymentModes.includes(text(row.mode))||receiptPostingProblem(current,row)||!(current.customers??[]).some(c=>c.name===row.customer&&returnFirmKey(c)===firm)||[...(current.receipts??[]),...(current["receipt-reversals"]??[])].some(r=>r.id===row.id))return current;
+        if(!row.date||(!isPaddyReceipt(row)&&!paymentModes.includes(text(row.mode)))||receiptPostingProblem(current,row)||!(current.customers??[]).some(c=>c.name===row.customer&&returnFirmKey(c)===firm)||[...(current.receipts??[]),...(current["receipt-reversals"]??[])].some(r=>r.id===row.id))return current;
         row.no=receiptNumber(current,firm);
         row.attachments=receiptAttachments(row.attachments);
         delete row.postedAllocations;delete row.postedInterestAllocations;delete row.ledgerAllocation;delete row.unappliedAdvance;delete row.appliedAmount;
@@ -744,6 +745,7 @@ export function useAgriStore(): AgriStore {
       }
       const next = applyEffects({ ...current, [moduleId]: [row, ...(current[moduleId] ?? [])] }, moduleId, row);
       const saved = (next[moduleId] ?? []).find((r) => r.id === row.id) ?? row;
+      if(moduleId==="receipts"&&isPaddyReceipt(saved))return next;
       return queueWhatsApp(next, moduleId, moduleId === "sales-invoices" ? "New bill" : `${WA_EVENTS[moduleId] ?? "Update"} saved`, saved);
     });
   }, []);
@@ -802,7 +804,9 @@ export function useAgriStore(): AgriStore {
       }
       if(moduleId==="receipts"){
         if(["customer","amount","againstInvoice","againstInvoiceId","firmId","no","date","mode","reference"].some(k=>text(before[k])!==text(row[k])))return current;
-        row={...before,notes:row.notes,attachments:receiptAttachments(row.attachments??before.attachments)};
+        const cropUpdate=note==="Paddy payout recorded";
+        if(cropUpdate&&paddyPayoutProblem(current,before,row))return current;
+        row={...before,notes:row.notes,attachments:receiptAttachments(row.attachments??before.attachments),...(cropUpdate?{paddySettlement:paddyOf(row)}:{})};
       }
       if (moduleId === "sales-returns") {
         next=replaceSalesReturn(current,row);
@@ -816,6 +820,7 @@ export function useAgriStore(): AgriStore {
         [moduleId]: (next[moduleId] ?? []).map((existing) =>
           existing.id === row.id ? withHistory(row, note, personOf(current), diffDetails(before, row)) : existing),
       };
+      if(moduleId==="receipts"&&isPaddyReceipt(row))return done;
       return queueWhatsApp(done, moduleId,
         moduleId === "sales-invoices" ? (row.status === "Cancelled" ? "Bill cancelled" : "Bill updated") : `${WA_EVENTS[moduleId] ?? "Update"} updated`, row);
     });

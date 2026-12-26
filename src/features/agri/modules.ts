@@ -1,3 +1,4 @@
+import { isPaddyReceipt,paddyPendingPayable } from "./paddy-settlement";
 import { PRINT_DESIGNS } from "./invoice-designs";
 import {
   ArrowLeftRight,
@@ -974,7 +975,7 @@ export const MODULES: ModuleDef[] = [
     id: "receipts",
     title: "Payment In",
     singular: "receipt",
-    description: "Money received from customers against their dues.",
+    description: "Money received and non-cash paddy adjustments against farmer dues.",
     icon: HandCoins,
     kind: "records",
     idPrefix: "RC",
@@ -987,7 +988,9 @@ export const MODULES: ModuleDef[] = [
       { key: "amount", label: "Amount", kind: "money" },
     ],
     stats: (rows) => [
-      { label: "Received", value: moneyShort(sum(rows, (r) => num(r.amount))), note: `${rows.length} receipts`, tone: "good" },
+      { label: "Money received", value: moneyShort(sum(rows.filter(r=>!isPaddyReceipt(r)), (r) => num(r.amount))), note: `${rows.filter(r=>!isPaddyReceipt(r)).length} receipts`, tone: "good" },
+      {label:"Paddy adjusted",value:moneyShort(sum(rows.filter(isPaddyReceipt),r=>num(r.amount))),note:"Non-cash settlement"},
+      {label:"Paddy payout pending",value:moneyShort(paddyPendingPayable(rows)),tone:"warn"},
       { label: "In cash", value: moneyShort(sum(rows.filter((r) => r.mode === "Cash"), (r) => num(r.amount))) },
     ],
     sections: [

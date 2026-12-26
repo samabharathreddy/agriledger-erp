@@ -1,3 +1,4 @@
+import { PADDY_MODE, PADDY_PAYOUT_MODES, paddyOf, blankPaddyDraft, paddySettlementPlan, type PaddyDraft } from "./paddy-settlement";
 import { collectionWorkspaceRows, collectionAccountBreakdown, collectionCashLentVouchers, scopedCollectionRows, sortCollectionRows, collectionViewTotals, collectionInterestSelected, collectionGridInterestAllowed, toggleCollectionInterest, collectionGridInterestQuote, type CollectionInterestInput, type CollectionInterestMode, collectionListPrint, type CollectionScope, type CollectionCategoryFilter, type CollectionSort, type CollectionSortKey } from "./payment-workspace";
 import "./collect-payment.css";
 import { firmInterestPolicy, firmCategoryTerms, type InterestPolicy, type CategoryInterestTerms } from "./interest-policy";
@@ -142,8 +143,8 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       });
     });
     receipts.forEach((r) => list.push({
-      id: `pay-${r.id}`, date: text(r.date), kind: "payment", title: isHistoricalPaymentIn(r)?"Payment-In":"Payment received",
-      sub: isHistoricalPaymentIn(r)?`Ref ${text(r.sourceReferenceNo)||"Not recorded"} · ${text(r.mode)}`:`Receipt ${text(r.no)} · ${text(r.mode)}${r.reference ? ` · ${text(r.reference)}` : ""}`,
+      id: `pay-${r.id}`, date: text(r.date), kind: "payment", title: isHistoricalPaymentIn(r)?"Payment-In":r.mode===PADDY_MODE?"Paddy settled":"Payment received",
+      sub: isHistoricalPaymentIn(r)?`Ref ${text(r.sourceReferenceNo)||"Not recorded"} · ${text(r.mode)}`:`Receipt ${text(r.no)} · ${text(r.mode)}${r.reference ? ` · ${text(r.reference)}` : ""}${paddyOf(r)?` · Net crop ${money(paddyOf(r)!.net)} · Payout ${money(paddyOf(r)!.payout)} (${paddyOf(r)!.payoutStatus})`:""}`,
       category: "Payment", item: (receiptSplit.get(r.id) ?? []).map((s) => s.no).join(", ") || "On account",
       qty: "—", rate: 0, credit: num(r.amount), debit: 0, status: "Paid", statusTone: "paid",
       row: r, season: ledgerSeason(r.date),
@@ -709,6 +710,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const no=receiptNumber(api.store,firm);
   const [amount,setAmount]=useState(String(targetDue||""));
   const [mode,setMode]=useState("Cash");
+  const [paddy,setPaddy]=useState<PaddyDraft>(blankPaddyDraft);
   const [receiptDate,setReceiptDate]=useState(todayIso());
   const [note,setNote]=useState("");
   const [reference,setReference]=useState("");
@@ -730,13 +732,18 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const [testFiles,setTestFiles]=useState<string[]>([]);
   const [pending,setPending]=useState<{id:string;amount:number;after:number;whatsapp:boolean}|null>(null);
   const [shareSummary,setShareSummary]=useState({amount:0,after:0});
-  const value=Number(amount),amountValid=Number.isFinite(value)&&value>0&&Math.abs(value*100-Math.round(value*100))<0.00001&&receiptDate<=todayIso()&&isValidLedgerDate(receiptDate);
-  const issue=amountValid&&!historical?receiptPostingProblem(api.store,{id:"preview",customer:customer.name,firmId:text(customer.firmId)||api.firmId||"main",amount:value,date:receiptDate,mode,reference,againstInvoice:invoice?.no,againstInvoiceId:invoice?.id,excessOnAccount:true}):"";
-  const valid=amountValid&&!issue&&!uploading;
+  const paddyMode=mode===PADDY_MODE;
+  const paddyQuote=paddyMode?paddySettlementPlan(balance,paddy,receiptDate):null;
+  const paddyPlan=paddyQuote?.plan;
+  const paddyEstimate=paddyPlan??(paddyMode?paddySettlementPlan(balance,{...paddy,slip:paddy.slip||"Preview only",payoutStatus:"Pending"},receiptDate).plan:null);
+  const setPaddyField=(patch:Partial<PaddyDraft>)=>{setPaddy(prev=>({...prev,...patch}));setPreviewDone(false);};
+  const value=paddyMode?paddyPlan?.offset??0:Number(amount),amountValid=Number.isFinite(value)&&value>0&&Math.abs(value*100-Math.round(value*100))<0.00001&&receiptDate<=todayIso()&&isValidLedgerDate(receiptDate);
+  const issue=amountValid&&!historical?receiptPostingProblem(api.store,{id:"preview",customer:customer.name,firmId:text(customer.firmId)||api.firmId||"main",amount:value,date:receiptDate,mode,reference:paddyMode?paddy.slip:reference,againstInvoice:paddyMode?undefined:invoice?.no,againstInvoiceId:paddyMode?undefined:invoice?.id,excessOnAccount:true,...(paddyMode?{paddySettlement:paddyPlan}:{})}):"";
+  const valid=amountValid&&!issue&&!uploading&&(!paddyMode||!!paddyPlan);
   const bills=historical?(historicalPreview?.bills??[]):(api.store["sales-invoices"]??[]).filter(r=>r.customer===customer.name&&(text(r.firmId)||"main")===firm&&r.sourceImport!==true);
   const historicalBillDue=roundMoney(bills.reduce((n,r)=>n+ledgerBill(r).due,0));
   const canPreviewBills=!historical||Boolean(historicalPreview?.verified&&Math.abs(historicalBillDue-Math.max(0,balance))<0.005&&bills.filter(r=>ledgerBill(r).due>0).every(r=>isValidLedgerDate(r.date)&&typeof r.sourceDue==="number"&&r.sourceDue>=0&&Math.abs(r.sourceDue-ledgerBill(r).due)<0.005));
-  const preview=receiptAllocationPreview(canPreviewBills?bills:[],balance,valid?value:0,invoice?.id);
+  const preview=receiptAllocationPreview(canPreviewBills?bills:[],balance,valid?value:0,paddyMode?undefined:invoice?.id);
   const plan=preview.plan;
   const interestCharges=historical?[]:openInterestCharges(api.store.settlements??[],api.store.receipts??[],customer.name,firm);
   const interestLinks=allocateInterestCharges(interestCharges,plan.other);
@@ -770,6 +777,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const printBillList=()=>{if(!printedRows.length)return;props.ui.print(collectionListPrint(printedRows,billScope,customer,currentSeason,todayIso()));};
   const openInterestSettlement=(terms:{rate:number;start:string;period:"Monthly"|"Annual";scope:InterestBillScope;policy:InterestPolicy;selectedIds:string[];categoryTerms:CategoryInterestTerms})=>{
     if(historical)return;
+    if(paddyMode){notify("Paddy settlement adjusts existing dues. Review any new interest separately before recording the crop.");return;}
     if(attachments.length||reference.trim()||note.trim()){notify("Finish the current receipt first or clear its reference, notes and attachments before opening interest settlement.");return;}
     onClose();
     props.go("season",false,{customer:customer.name,season:currentSeason,interestRate:terms.rate,interestStart:terms.start,interestPeriod:terms.period,interestScope:terms.scope,interestPolicy:terms.policy,interestSelectedIds:terms.selectedIds,interestCategoryTerms:terms.categoryTerms,collectionAmount:amountValid?value:undefined,collectionMode:mode});
@@ -783,7 +791,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
     const id=uid();
     const ledgerAllocation=[...plan.split.map(p=>({no:p.no,amount:p.amount})),...(plan.other>0?[{no:"Opening / other due",amount:plan.other}]:[]),...(plan.advance>0?[{no:"Advance (Cr)",amount:plan.advance}]:[])];
     setPending({id,amount:value,after:plan.after,whatsapp});
-    api.create("receipts",{id,no,firmId:firm,date:receiptDate,customer:customer.name,amount:value,mode,reference,againstInvoice:invoice?.no||"",againstInvoiceId:invoice?.id||"",excessOnAccount:true,attachments,ledgerAllocation,notes:note||"Automatic bill allocation"});
+    api.create("receipts",{id,no,firmId:firm,date:receiptDate,customer:customer.name,amount:value,mode,reference:paddyMode?paddy.slip.trim():reference,againstInvoice:paddyMode?"":invoice?.no||"",againstInvoiceId:paddyMode?"":invoice?.id||"",excessOnAccount:true,attachments,ledgerAllocation,notes:note||"Automatic bill allocation",...(paddyMode?{paddySettlement:paddyPlan}:{})});
   };
   const [share,setShare]=useState(false);
   useEffect(()=>{
@@ -793,25 +801,33 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
     if(!receipt){saveLock.current=false;notify("Receipt not saved. Check the date and account restrictions before retrying.");return;}
     const actual=num((api.store.customers??[]).find(c=>c.id===customer.id)?.balance);
     setSaved(true);setShareSummary({amount:num(receipt.amount),after:actual});
-    notify(`Receipt ${text(receipt.no)} saved · ${money(receipt.amount)} collected · ${money(Math.abs(actual))} ${actual<0?"credit":"due"}`);
+    notify(paddyMode?`Paddy settlement ${text(receipt.no)} saved · ${money(receipt.amount)} adjusted · ${money(Math.abs(actual))} remaining due`:`Receipt ${text(receipt.no)} saved · ${money(receipt.amount)} collected · ${money(Math.abs(actual))} ${actual<0?"credit":"due"}`);
     if(pending.whatsapp)setShare(true);else onClose();
   },[pending,api.store]);
-  return <Modal title={`Collect payment — ${invoice?text(invoice.no):text(customer.name)}`} onClose={onClose} footer={<div className="ag-cp-footer">{share?<button className="ag-btn ag-il-newentry" onClick={onClose}>Done</button>:<><button className="ag-btn ag-btn-cancel" disabled={!!pending} onClick={onClose}>Cancel</button>{!historical&&<button className="ag-btn" disabled={interestPanel||!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)||phone.length<10} onClick={()=>save(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button>}<button className="ag-btn ag-il-newentry" disabled={interestPanel||!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)} onClick={()=>save(false)}><Check size={15}/>{historical?"Preview payment":"Save receipt"}</button></>}</div>}>
+  return <Modal title={`Collect payment — ${invoice?text(invoice.no):text(customer.name)}`} onClose={onClose} footer={<div className="ag-cp-footer">{share?<button className="ag-btn ag-il-newentry" onClick={onClose}>Done</button>:<><button className="ag-btn ag-btn-cancel" disabled={!!pending} onClick={onClose}>Cancel</button>{!historical&&!paddyMode&&<button className="ag-btn" disabled={interestPanel||!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)||phone.length<10} onClick={()=>save(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button>}<button className="ag-btn ag-il-newentry" disabled={interestPanel||!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)} onClick={()=>save(false)}><Check size={15}/>{historical?"Preview payment":paddyMode?"Save paddy settlement":"Save receipt"}</button></>}</div>}>
     <div className="ag-il-form ag-cp-form ag-cp-full">
     {share?<><div className="ag-il-preview"><b>Receipt saved</b><p>Received {money(shareSummary.amount)} · {mode}</p><p>Remaining balance {money(Math.max(0,shareSummary.after))}</p></div><a className="ag-btn ag-il-newentry" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.length===10?"91"+phone:phone}?text=${encodeURIComponent(`Namaste ${customer.name}, payment of ${money(shareSummary.amount)} received. Balance due ${money(Math.max(0,shareSummary.after))}.`)}`}>Open WhatsApp draft</a></>:<>
       <aside className="ag-cp-sidebar"><div className="ag-cp-id"><span><ReceiptText size={16}/> Payment In <small>{historical?"Old Data · test only":"Transaction ID (auto)"}</small></span><b>{historical?"Preview – not issued":no}</b></div>
       {historical&&<div className="ag-cp-notice"><ShieldCheck size={16}/><span>Test preview only. Imported receipts, bills and balances will not change.</span></div>}
       <div className="ag-cp-balance"><div><small><Wallet size={14}/> {balance<0?"Current account credit":"Current account due"}</small><strong>{money(Math.abs(balance))}</strong></div><div><small>Remaining after payment</small><strong>{valid?money(Math.max(0,plan.after)):money(Math.max(0,balance))}</strong>{valid&&plan.after<0&&<small>Credit {money(-plan.after)}</small>}</div></div>
-      <div className="ag-cp-payment">
+      <div className="ag-cp-fields"><label><span><CalendarDays size={14}/> Payment date *</span><MuseDatePicker label="Receipt date" value={receiptDate} onChange={v=>{setReceiptDate(v);setPreviewDone(false);}}/></label><label><span><Landmark size={14}/> Payment method *</span><MuseSelect label="Payment mode" value={mode} options={["Cash","UPI","Card","Bank transfer","Cheque",PADDY_MODE]} onChange={v=>{setMode(v);setPreviewDone(false);setAllowAdvance(false);}}/></label>{!paddyMode&&<label className="ag-cp-wide"><span>{mode==="Cash"?"Reference (optional)":"Bank / UPI / cheque reference"}</span><input value={reference} onChange={e=>{setReference(e.target.value);setPreviewDone(false);}} placeholder="Actual external reference"/></label>}</div>
+      {!paddyMode?<div className="ag-cp-payment">
         <label><span>Amount received (₹) <strong className="ag-fl-required">*</strong></span><input aria-label="Amount received" inputMode="decimal" value={amount} onChange={e=>{setAmount(e.target.value);setAllowAdvance(false);setPreviewDone(false);}}/></label>
         <div className="ag-cp-quick">{[["Full due",targetDue],["Half",roundMoney(targetDue/2)],["₹5,000",5000],["₹10,000",10000]].map(([label,n])=><button type="button" key={label} aria-pressed={value===n} onClick={()=>{setAmount(String(n));setAllowAdvance(false);setPreviewDone(false);}}>{label}</button>)}</div>
-      </div>
-      <div className="ag-cp-fields"><label><span><CalendarDays size={14}/> Payment date *</span><MuseDatePicker label="Receipt date" value={receiptDate} onChange={v=>{setReceiptDate(v);setPreviewDone(false);}}/></label><label><span><Landmark size={14}/> Payment method *</span><MuseSelect label="Payment mode" value={mode} options={["Cash","UPI","Card","Bank transfer","Cheque"]} onChange={v=>{setMode(v);setPreviewDone(false);}}/></label><label className="ag-cp-wide"><span>{mode==="Cash"?"Reference (optional)":"Bank / UPI / cheque reference"}</span><input value={reference} onChange={e=>{setReference(e.target.value);setPreviewDone(false);}} placeholder="Actual external reference"/></label></div>
+      </div>:<section className="ag-paddy-form"><header><Wheat size={17}/><b>Paddy received from farmer</b><small>Non-cash settlement</small></header><div className="ag-paddy-inputs">
+      <label><span>Weight *</span><input aria-label="Paddy weight" inputMode="decimal" value={paddy.quantity} onChange={e=>setPaddyField({quantity:e.target.value})}/></label><label><span>Unit *</span><select aria-label="Paddy weight unit" value={paddy.unit} onChange={e=>setPaddyField({unit:e.target.value as PaddyDraft["unit"]})}><option value="quintal">Quintal</option><option value="kg">kg</option></select></label>
+      <label><span>Rate per {paddy.unit} ₹ *</span><input aria-label="Paddy rate" inputMode="decimal" value={paddy.rate} onChange={e=>setPaddyField({rate:e.target.value})}/></label><label><span>Deductions ₹</span><input aria-label="Paddy deductions" inputMode="decimal" value={paddy.deduction} onChange={e=>setPaddyField({deduction:e.target.value})}/></label>
+      {Number(paddy.deduction)>0&&<label className="ag-paddy-wide"><span>Deduction reason *</span><input value={paddy.deductionReason} onChange={e=>setPaddyField({deductionReason:e.target.value})}/></label>}
+      <label className="ag-paddy-wide"><span>Weighing / purchase slip no. *</span><input aria-label="Paddy slip number" value={paddy.slip} onChange={e=>setPaddyField({slip:e.target.value})}/></label></div>
+      {paddyEstimate&&<div className="ag-paddy-summary"><span>Gross crop value <b>{money(paddyEstimate.gross)}</b></span><span>Less deductions <b>{money(paddyEstimate.deduction)}</b></span><span>Net crop value <b>{money(paddyEstimate.net)}</b></span><span>Adjusted against farmer dues <b>{money(paddyEstimate.offset)}</b></span><span>Remaining farmer due <b>{money(paddyEstimate.remainingDue)}</b></span><span className="ag-paddy-payable">Pay farmer balance <b>{money(paddyEstimate.payout)}</b></span></div>}
+      {!!(Number(paddy.quantity)>0&&Number(paddy.rate)>0&&Number(paddy.quantity)*Number(paddy.rate)-Number(paddy.deduction||0)>balance)&&<div className="ag-paddy-inputs"><label className="ag-paddy-wide"><span>Farmer payout status</span><select aria-label="Paddy payout status" value={paddy.payoutStatus} onChange={e=>setPaddyField({payoutStatus:e.target.value as PaddyDraft["payoutStatus"],confirmPaid:false})}><option>Pending</option><option value="Paid">Paid now (already paid)</option></select></label>{paddy.payoutStatus==="Paid"&&<><label><span>Payout method</span><select value={paddy.payoutMode} onChange={e=>setPaddyField({payoutMode:e.target.value as PaddyDraft["payoutMode"],confirmPaid:false})}>{PADDY_PAYOUT_MODES.map(m=><option key={m}>{m}</option>)}</select></label><label><span>Payout reference</span><input value={paddy.payoutReference} onChange={e=>setPaddyField({payoutReference:e.target.value,confirmPaid:false})}/></label><label className="ag-paddy-wide ag-paddy-check"><input type="checkbox" checked={paddy.confirmPaid} onChange={e=>setPaddyField({confirmPaid:e.target.checked})}/> I already paid the farmer this balance.</label></>}</div>}
+      {paddyQuote?.problem&&<small className="ag-cp-unverified">{paddyQuote.problem}</small>}<small>Only the debt adjustment settles bills. Excess is a separate farmer payout, never advance credit or cash received.</small></section>}
+
 
       {historical?<label className="ag-cp-test-files"><span>Payment documents (test selection only)</span><input type="file" multiple aria-label="Select payment documents for preview" onChange={e=>setTestFiles(Array.from(e.target.files??[]).map(f=>f.name))}/>{testFiles.length>0&&<small>{testFiles.join(", ")} · not uploaded</small>}</label>:<ReceiptDocuments value={attachments} onChange={setAttachments} onBusy={setUploading}/>}
       <label className="ag-cp-note"><span>Note (optional)</span><input value={note} onChange={e=>{setNote(e.target.value);setPreviewDone(false);}} placeholder="Add payment note"/></label>
       {plan.advance>0&&<label><span><input type="checkbox" checked={allowAdvance} onChange={e=>{setAllowAdvance(e.target.checked);setPreviewDone(false);}}/> Confirm {money(plan.advance)} as account credit</span></label>}
-      {!amountValid&&amount!==""&&<p role="alert" className="ag-cp-unverified">Enter a positive payment amount (up to 2 decimals) and valid date.</p>}
+      {!paddyMode&&!amountValid&&amount!==""&&<p role="alert" className="ag-cp-unverified">Enter a positive payment amount (up to 2 decimals) and valid date.</p>}
       {issue&&<p role="alert" className="ag-cp-unverified">{issue}</p>}
       {historical&&previewDone&&<div className="ag-cp-notice"><Check size={16}/> Preview complete. Balance after hypothetical payment: {money(Math.abs(plan.after))} {plan.after<0?"Cr":"Dr"}. Nothing saved.</div>}
       </aside>
