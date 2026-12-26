@@ -5,6 +5,7 @@ import {
   cropIntakeCancelProblem,
   cropIntakeEditProblem,
   cropPayoutUpdateProblem,
+  cropPayoutAvailable,
   cropIntakeStock,
   cropPayouts,
   linkedCropReceipts,
@@ -122,12 +123,20 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
             l.details.lotNo,
           ]),
           ...linkedCropReceipts(api.store, v.r).map((r) => r.no),
+          ...(api.store["receipt-reversals"] ?? [])
+            .filter(
+              (r) =>
+                r.cropIntakeId === v.r.id &&
+                (text(r.firmId) || "main") === firm &&
+                r.customer === v.r.customer,
+            )
+            .map((r) => r.no),
         ].some((x) => text(x).toLowerCase().includes(query.toLowerCase()))),
   );
   const pages = Math.max(1, Math.ceil(filtered.length / size)),
     current = Math.min(page, pages),
     visible = filtered.slice((current - 1) * size, current * size),
-    sel = rows.find((v) => v.r.id === selected),
+    sel = filtered.find((v) => v.r.id === selected),
     payRow = rows.find((v) => v.r.id === pay),
     collectRow = rows.find((v) => v.r.id === collect),
     farmer = collectRow
@@ -152,7 +161,7 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
   }, [api.store, payPending]);
   const startPay = (v: (typeof rows)[number]) => {
     setPay(v.r.id);
-    setPayAmount(String(v.b.available));
+    setPayAmount(String(cropPayoutAvailable(api.store, v.r)));
     setPayDate(todayIso());
     setPayMode("Cash");
     setPayRef("");
@@ -516,7 +525,8 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
               </button>
               <button
                 className="ag-btn ag-btn-outline"
-                disabled={sel.b.available <= 0 || sel.status === "Reversed"}
+                disabled={cropPayoutAvailable(api.store, sel.r) <= 0 || sel.status === "Reversed"}
+                title="Pay only the amount remaining after reserving outstanding farmer dues"
                 onClick={() => startPay(sel)}
               >
                 Record payout
@@ -681,14 +691,7 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
       {legacy.length > 0 && (
         <details
           className="ag-cr-stock"
-          open={
-            !!props.prefill?.cropReceiptQuery &&
-            !rows.some((v) =>
-              linkedCropReceipts(api.store, v.r).some(
-                (r) => r.no === props.prefill?.cropReceiptQuery,
-              ),
-            )
-          }
+          open={legacy.some((v) => text(v.receipt.no) === text(props.prefill?.cropReceiptQuery))}
         >
           <summary>Earlier combined crop settlement vouchers ({legacy.length})</summary>
           <LegacyCropPurchases {...props} />
@@ -718,7 +721,10 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
           }
         >
           <div className="ag-paddy-form">
-            <b>Available {money(payRow.b.available)}</b>
+            <b>
+              Available {money(payRow.b.available)} · Payable after reserving farmer dues{" "}
+              {money(cropPayoutAvailable(api.store, payRow.r))}
+            </b>
             <div className="ag-paddy-inputs">
               <label>
                 Amount ₹

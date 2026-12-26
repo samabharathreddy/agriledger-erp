@@ -25,12 +25,12 @@ Each allocation is a distinct RC receipt with original CP voucher ID and referen
 Net purchase − active crop settlement receipts − actual recorded payouts = available
 purchase value. The register derives this balance every time; there is no editable
 "remaining amount" counter. Record a partial or full payout only after money is actually
-paid to the farmer. Payouts are outgoing cashbook entries; crop adjustments never count
+paid to the farmer. Current farmer dues are reserved before payout, so the purchase cannot be overpaid instead of settling debt. Payouts are outgoing cashbook entries; crop adjustments never count
 as cash collected. Available value stays attached to the original voucher for later use.
 
 ## 4. Corrections and history
 
-Every purchase number remains consumed. A purchase can be reversed only when no active
+Every purchase number remains consumed. Editing is allowed only before any settlement/payout history exists. A purchase can be reversed only when no active
 settlement or payout exists. Reverse a linked receipt first to restore the original bill
 allocation and voucher value; paid payouts require financial reconciliation. Reversed
 intakes stay in history and are excluded from stock and active totals. Existing combined

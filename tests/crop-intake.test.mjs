@@ -239,3 +239,28 @@ test("clear farmer gets full available payout, and payout cannot exceed availabl
   assert.equal(cropPayoutUpdateProblem(s, v, { ...v, cropPayouts: [p] }), "");
   assert.ok(cropPayoutUpdateProblem(s, v, { ...v, cropPayouts: [{ ...p, amount: 43501 }] }));
 });
+test("farmer dues are reserved before crop payout, preventing money from being paid out instead of offsetting debt", async () => {
+  const { cropPayoutAvailable } = await import("../src/features/agri/crop-intake-model.ts");
+  const s = base(),
+    v = voucher();
+  s[INTAKES].push(v);
+  assert.equal(cropPayoutAvailable(s, v), 25900);
+  const p = { id: "reserve", date: day, amount: 26000, mode: "Cash", reference: "" };
+  assert.match(cropPayoutUpdateProblem(s, v, { ...v, cropPayouts: [p] }), /reserving farmer dues/);
+  assert.equal(cropPayoutUpdateProblem(s, v, { ...v, cropPayouts: [{ ...p, amount: 25900 }] }), "");
+});
+test("legacy payout reference cannot be reused by a new voucher", () => {
+  const s = base(),
+    v = voucher();
+  s.receipts.push({
+    id: "legacy",
+    firmId: "main",
+    mode: "Paddy settlement",
+    reference: "OTHER-SLIP",
+    paddySettlement: { payoutStatus: "Paid", payoutMode: "UPI", payoutReference: "UTR-OLD" },
+  });
+  assert.equal(cropIntakeProblem(s, v), "");
+  s[INTAKES].push(v);
+  const p = { id: "newpayout", date: day, amount: 500, mode: "UPI", reference: "UTR-OLD" };
+  assert.match(cropPayoutUpdateProblem(s, v, { ...v, cropPayouts: [p] }), /already recorded/);
+});

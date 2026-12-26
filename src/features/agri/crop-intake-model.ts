@@ -297,6 +297,16 @@ export function cropLinkedReceiptProblem(s: Store, r: Row, today = todayIso()) {
   if (text(r.reference) !== text(v.no) + "/" + r.id) return "Crop settlement reference is invalid.";
   return "";
 }
+/** Reserve this farmer's outstanding debt before releasing cash from a purchase. */
+export function cropPayoutAvailable(s: Store, r: Row) {
+  const farmer = (s.customers ?? []).find(
+    (c) => c.id === r.customerId && c.name === r.customer && firmOf(c) === firmOf(r),
+  );
+  if (!farmer || farmerPostingProblem(s, r.customer, firmOf(r))) return 0;
+  return roundCrop(
+    Math.max(0, cropIntakeBalance(s, r).available - Math.max(0, num(farmer.balance))),
+  );
+}
 export function cropPayoutUpdateProblem(s: Store, prior: Row, next: Row, today = todayIso()) {
   if (!active(prior) || !cropIntakeOf(prior)) return "Purchase is not active.";
   if (
@@ -316,15 +326,27 @@ export function cropPayoutUpdateProblem(s: Store, prior: Row, next: Row, today =
     !p.id ||
     !decimal(p.amount) ||
     p.amount <= 0 ||
-    p.amount > cropIntakeBalance(s, prior).available + 0.005 ||
+    p.amount > cropPayoutAvailable(s, prior) + 0.005 ||
     !validDate(p.date) ||
     p.date < text(prior.date) ||
     p.date > today ||
     !CROP_PAYOUT_MODES.includes(p.mode) ||
     (p.mode !== "Cash" && !p.reference.trim())
   )
-    return "Enter an actual payout within the available crop balance.";
+    return "Enter an actual payout within the balance remaining after reserving farmer dues.";
   if (
+    (p.mode !== "Cash" &&
+      (s.receipts ?? []).some((v) => {
+        const legacy = v.paddySettlement as
+          { payoutStatus?: string; payoutMode?: string; payoutReference?: string } | undefined;
+        return (
+          firmOf(v) === firmOf(prior) &&
+          active(v) &&
+          legacy?.payoutStatus === "Paid" &&
+          legacy.payoutMode === p.mode &&
+          normalizedReference(legacy.payoutReference) === normalizedReference(p.reference)
+        );
+      })) ||
     (s[INTAKES] ?? []).some(
       (v) =>
         firmOf(v) === firmOf(prior) &&
@@ -348,19 +370,17 @@ export function cropIntakeCancelProblem(s: Store, r: Row) {
       : "";
 }
 export function cropIntakeCashbook(s: Store) {
-  return (s[INTAKES] ?? [])
-    .filter(active)
-    .flatMap((r) =>
-      cropPayouts(r).map((p) => ({
-        id: p.id,
-        date: p.date,
-        what: "Crop purchase payout to " + text(r.customer),
-        ref: text(r.no) + " · " + p.reference,
-        mode: p.mode,
-        moneyIn: 0,
-        moneyOut: p.amount,
-      })),
-    );
+  return (s[INTAKES] ?? []).filter(active).flatMap((r) =>
+    cropPayouts(r).map((p) => ({
+      id: p.id,
+      date: p.date,
+      what: "Crop purchase payout to " + text(r.customer),
+      ref: text(r.no) + " · " + p.reference,
+      mode: p.mode,
+      moneyIn: 0,
+      moneyOut: p.amount,
+    })),
+  );
 }
 export function cropIntakeStock(s: Store, firm: string) {
   const result = new Map<
