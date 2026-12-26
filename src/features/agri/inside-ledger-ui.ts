@@ -157,10 +157,25 @@ export function ledgerBillTitle(row:Row,products:LedgerClassCatalog){
   const kind=ledgerBillClass(row,products);
   return kind==="Unclassified"?"Sales Bill":kind==="Mixed"?"Mixed Category Bill":`${kind} Bill`;
 }
+export type LedgerCategoryItem={id:string;billId:string;invoice:string;date:string;product:string;batch:string;quantity:number|null;unit:string;sourceCategory:string;sourceFirm:string;amount:number;category:LedgerProductClass};
+/** Single evidence source for the category totals and drill-down; excludes the same cancelled and unrecorded lines. */
+function* ledgerCategoryRows(bills:Row[],products:LedgerClassCatalog):Generator<LedgerCategoryItem>{
+  for(const row of bills){
+    if(text(row.status).toLowerCase()==="cancelled")continue;
+    for(const [i,line] of linesOf(row).entries()){
+      const amount=insideLineValue(row,line);
+      if(amount===null||amount<=0)continue;
+      yield {id:`${row.id}:${i}`,billId:row.id,invoice:text(row.no),date:text(row.date),product:text(line.product),batch:text(line.batch),quantity:finite(line.qty)?Number(line.qty):null,unit:text(line.unit),sourceCategory:text(line.category)||text(line.description),sourceFirm:text(row.sourceFirm),amount,category:ledgerLineClass(line,products,row)};
+    }
+  }
+}
 export function insideCategoryPurchases(bills:Row[],products:LedgerClassCatalog){
   const sums:Record<LedgerProductClass,number>={Fertilizer:0,Pesticide:0,Seed:0,Unclassified:0};
-  for(const row of bills){if(text(row.status).toLowerCase()==="cancelled")continue;for(const l of linesOf(row)){const amount=insideLineValue(row,l);if(amount===null||amount<=0)continue;const category=ledgerLineClass(l,products,row);sums[category]+=amount;}}
+  for(const item of ledgerCategoryRows(bills,products))sums[item.category]+=item.amount;
   return (Object.keys(sums) as LedgerProductClass[]).map(category=>({category,value:Math.round(sums[category]*100)/100}));
+}
+export function ledgerCategoryItems(bills:Row[],products:LedgerClassCatalog,category:LedgerProductClass):LedgerCategoryItem[]{
+  return [...ledgerCategoryRows(bills,products)].filter(item=>item.category===category).sort((a,b)=>b.date.localeCompare(a.date)||a.invoice.localeCompare(b.invoice)||a.id.localeCompare(b.id));
 }
 /** Fit all default ledger columns on common desktop widths; explicitly resized
  * columns remain under user control, with horizontal scroll on narrow screens. */

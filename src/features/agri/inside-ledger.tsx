@@ -1,6 +1,6 @@
 import { FarmerAllBillsDialog } from "./farmer-all-bills-dialog";
 import { billDueDate,farmerAgeingBucket,isValidLedgerDate } from "./farmer-ledger-analytics";
-import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerBillClass, ledgerBillTitle, ledgerLineClass, ledgerProductClassIndex, insideCategoryPurchases, ledgerGridColumn, ledgerSeasonTrend, ledgerPageTokens, ledgerLineRate, ledgerRateSummary, ledgerVisibleColumns, ledgerScopedBillEntries, ledgerBillPresetRange, type BillDatePreset, type LedgerRateSummary, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
+import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerBillClass, ledgerBillTitle, ledgerLineClass, ledgerProductClassIndex, insideCategoryPurchases, ledgerCategoryItems, type LedgerCategoryItem, type LedgerProductClass, ledgerGridColumn, ledgerSeasonTrend, ledgerPageTokens, ledgerLineRate, ledgerRateSummary, ledgerVisibleColumns, ledgerScopedBillEntries, ledgerBillPresetRange, type BillDatePreset, type LedgerRateSummary, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
 import "./inside-ledger-muse.css";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import { historicalPaymentImportInfo, isHistoricalPaymentIn } from "./vyapar-test-data";
@@ -164,6 +164,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const seasons = useMemo(() => [...new Set([presentSeason(), ...entries.map((e) => e.season)])].sort().reverse(), [entries]);
   const [season, setSeason] = useState(presentSeason());
   const [tab, setTab] = useState<"all" | "bills" | "details">("all");
+  const [categoryDetail,setCategoryDetail]=useState<LedgerProductClass|"">("");
   const [billDates,setBillDates]=useState({from:"",to:""});
   const [billDatePreset,setBillDatePreset]=useState<BillDatePreset|"custom">("any");
   const billDatesActive=!!(billDates.from||billDates.to);
@@ -493,8 +494,8 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
               <dl className="ag-il-farmer-fields">{[["Name",customer.name],["Mobile",customer.phone],["Village",customer.village],["Mandal",customer.mandal],["District",customer.district],["State",customer.state],["Crops",customer.crops],["Land",customer.landAcres??customer.acres??customer.land],["GSTIN",customer.gstin],["Credit days",creditTermsKnown?customer.creditDays:"Not recorded"],["Credit limit",text(customer.creditLimit).trim()!==""?money(limit):"Not recorded"],["Aadhaar",customer.aadhaarNo||customer.aadhaar?maskAadhaar(customer.aadhaarNo??customer.aadhaar):"Not added"]].map(([l,v])=><div key={String(l)}><dt>{String(l)}</dt><dd>{text(v)||"Not added"}</dd></div>)}</dl>
             </article>
             <article><h3><span><Package size={16}/> Purchases by Category</span><small>Billed item value</small></h3>
-              {categoryTotal>0?<div className="ag-il-top-products ag-il-category-summary">{categoryPurchases.map(({category,value})=>{const Icon=category==="Fertilizer"?Sprout:category==="Pesticide"?ShieldCheck:category==="Seed"?Wheat:ReceiptText;return <div key={category} className={`ag-il-product-category ag-il-category-${category.toLowerCase()}`}><span className="ag-il-product-rank"><Icon size={17}/></span><span className="ag-il-product-content"><span><b>{category==="Unclassified"?"Category not recorded":category}</b><strong>{money(value)}</strong></span><span className="ag-il-product-track"><i style={{width:`${value/categoryTotal*100}%`}}/></span></span></div>})}</div>:<p className="ag-il-details-note">No recorded item values are available.</p>}
-              <p className="ag-il-details-note">Grouped from recorded item values and explicit categories/series; cancelled bills and unrecorded amounts excluded.</p>
+              {categoryTotal>0?<div className="ag-il-top-products ag-il-category-summary">{categoryPurchases.map(({category,value})=>{const Icon=category==="Fertilizer"?Sprout:category==="Pesticide"?ShieldCheck:category==="Seed"?Wheat:ReceiptText;return <button type="button" key={category} className={`ag-il-product-category ag-il-category-${category.toLowerCase()}`} aria-label={`View ${category==="Unclassified"?"unclassified":category} invoice items`} onClick={()=>setCategoryDetail(category)} disabled={value<=0}><span className="ag-il-product-rank"><Icon size={17}/></span><span className="ag-il-product-content"><span><b>{category==="Unclassified"?"Category not recorded":category}</b><strong>{money(value)}</strong></span><span className="ag-il-product-track"><i style={{width:`${value/categoryTotal*100}%`}}/></span></span><ChevronRight className="ag-il-category-link" size={15} aria-hidden="true"/></button>})}</div>:<p className="ag-il-details-note">No recorded item values are available.</p>}
+              <p className="ag-il-details-note">Select a category to see its exact invoice items. Cancelled bills and unrecorded amounts are excluded.</p>
             </article>
           </div>
         </div>:<>
@@ -566,6 +567,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
         </>}
       </section>
 
+      {categoryDetail&&<LedgerCategoryDetailModal category={categoryDetail} items={ledgerCategoryItems(invoices,products,categoryDetail)} onClose={()=>setCategoryDetail("")} onOpenInvoice={item=>{setCategoryDetail("");setSeason("All seasons");clearBillDates();setTab("all");setEntryType("bill");setLogicFilter("");setQuery(item.invoice);setExpanded(`bill-${item.billId}`);setPage(1);}}/>}
       {collectOpen && (
         <CollectModal {...props} customer={customer} balance={balance}
           onClose={() => setCollectOpen(false)} />
@@ -584,6 +586,25 @@ type HistoricalAction=HistoricalTrialKind|"whatsapp"|"call";
 const trendLabel=(trend:number|null)=>trend===null?"No last-season data":trend===0?"→ 0.0% vs last season":`${trend>0?"↑ +":"↓ "}${trend.toFixed(1)}% vs last season`;
 /** Archived records are source evidence. These screens let staff inspect the
  * contact or test the workflow without transmitting anything or changing balances. */
+
+function LedgerCategoryDetailModal({category,items,onClose,onOpenInvoice}:{category:LedgerProductClass;items:LedgerCategoryItem[];onClose:()=>void;onOpenInvoice:(item:LedgerCategoryItem)=>void}){
+ const [query,setQuery]=useState(""),[page,setPage]=useState(1);
+ const visible=items.filter(item=>!query.trim()||`${item.product} ${item.invoice} ${item.batch} ${item.sourceCategory} ${item.sourceFirm} ${item.date}`.toLowerCase().includes(query.trim().toLowerCase()));
+ const total=roundMoney(items.reduce((sum,item)=>sum+item.amount,0));
+ const filteredTotal=roundMoney(visible.reduce((sum,item)=>sum+item.amount,0));
+ const pages=Math.max(1,Math.ceil(visible.length/12)),safe=Math.min(page,pages),pageItems=visible.slice((safe-1)*12,safe*12);
+ const label=category==="Unclassified"?"Category not recorded":category;
+ const download=()=>{const rows=[["Invoice","Invoice date","Product","Batch","Quantity","Unit","Recorded category / description","Source firm","Amount"],...visible.map(item=>[item.invoice,item.date,item.product,item.batch,item.quantity??"",item.unit,item.sourceCategory,item.sourceFirm,item.amount])];const csv=rows.map(row=>row.map(insideLedgerCsvCell).join(",")).join("\r\n");const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));const a=document.createElement("a");a.href=url;a.download=`ledger-${category.toLowerCase()}-items.csv`;a.click();URL.revokeObjectURL(url);};
+ return <Modal title={`${label} · invoice item list`} onClose={onClose}>
+   <div className="ag-il-category-drill">
+    <div className="ag-il-category-drill-summary"><div><small>Recorded item value · all seasons</small><b>{money(total)}</b></div><div><small>Invoice item rows</small><b>{items.length.toLocaleString("en-IN")}</b></div><div><small>Matching items</small><b>{visible.length.toLocaleString("en-IN")} · {money(filteredTotal)}</b></div></div>
+    {category==="Unclassified"&&<p className="ag-il-category-drill-note"><CircleHelp size={16}/> These items lack a confirmed category or have conflicting category evidence. This is billed item value, not an additional pending balance. Recorded source labels are shown as-is.</p>}
+    <div className="ag-il-category-drill-tools"><label><Search size={16}/><input aria-label="Search category invoice items" placeholder="Search invoice, product, category or batch" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/></label><button type="button" className="ag-btn ag-btn-soft" disabled={!visible.length} onClick={download}><Download size={15}/> Download list</button></div>
+    <div className="ag-il-category-drill-scroll"><table><thead><tr><th>Invoice / Date</th><th>Product / Batch</th><th>Recorded category</th><th className="ag-r">Qty / Unit</th><th className="ag-r">Item value</th></tr></thead><tbody>{pageItems.map(item=><tr key={item.id}><td>{item.invoice?<button type="button" className="ag-il-category-drill-invoice" onClick={()=>onOpenInvoice(item)}>{item.invoice} <ChevronRight size={12}/></button>:<b>No number</b>}<small>{item.date?date(item.date):"Date not recorded"}{item.sourceFirm?` · ${item.sourceFirm}`:""}</small></td><td><b>{item.product||"Product not recorded"}</b><small>{item.batch||"Batch not recorded"}</small></td><td>{item.sourceCategory||"Not recorded"}</td><td className="ag-r">{item.quantity===null?"—":item.quantity}{item.unit?` ${item.unit}`:""}</td><td className="ag-r"><strong>{money(item.amount)}</strong></td></tr>)}{!pageItems.length&&<tr><td colSpan={5}>No matching invoice items.</td></tr>}</tbody></table></div>
+    <div className="ag-il-category-drill-footer"><span>Showing {visible.length?(safe-1)*12+1:0}–{Math.min(visible.length,safe*12)} of {visible.length} items</span><div><button type="button" aria-label="Previous item page" disabled={safe<=1} onClick={()=>setPage(safe-1)}><ChevronLeft size={16}/></button><b>{safe} / {pages}</b><button type="button" aria-label="Next item page" disabled={safe>=pages} onClick={()=>setPage(safe+1)}><ChevronRight size={16}/></button></div></div>
+   </div>
+ </Modal>;
+}
 function HistoricalLedgerActionModal({action,customer,balance,season,notify,onClose}:{action:HistoricalAction;customer:Row;balance:number;season:string;notify:(message:string)=>void;onClose:()=>void}){
   const [amount,setAmount]=useState(action==="collect"?String(Math.max(0,balance)||""):"");
   const [interest,setInterest]=useState("0"),[discount,setDiscount]=useState("0");

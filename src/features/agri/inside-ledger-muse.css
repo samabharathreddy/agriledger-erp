@@ -791,3 +791,39 @@
 .ag-muse-date-pop .ag-muse-date-jump select{min-width:62px!important;width:auto!important;padding:5px 9px!important}
 .ag-muse-date-pop .ag-muse-date-jump{flex:1 1 auto;justify-content:center}
 @media(max-width:640px){.ag-il.ag-il-muse .ag-il-bill-date-filters{width:100%;flex:1 1 100%}.ag-il.ag-il-muse .ag-il-bill-date-field{flex:1 1 155px}.ag-il.ag-il-muse .ag-il-bill-date-field .ag-muse-date-trigger{width:100%!important;min-width:124px!important;max-width:none!important}}
+
+/* Category totals drill down to the identical recorded invoice-item set. */
+.ag-il.ag-il-muse .ag-il-category-summary>.ag-il-product-category{display:flex;align-items:center;gap:7px;min-width:0;width:100%;text-align:left;cursor:pointer;font:inherit;color:var(--cat-ink);transition:border-color .12s,box-shadow .12s}
+.ag-il.ag-il-muse .ag-il-category-summary>.ag-il-product-category:not(:disabled):hover{border-color:var(--cat-solid);box-shadow:0 2px 5px #223f5712}
+.ag-il.ag-il-muse .ag-il-category-summary>.ag-il-product-category:disabled{cursor:default}
+.ag-il.ag-il-muse .ag-il-category-summary .ag-il-category-link{flex:none;color:var(--cat-ink)}
+.ag-il.ag-il-muse .ag-il-category-summary>.ag-il-product-category:disabled .ag-il-category-link{visibility:hidden}
+.ag-modal:has(.ag-il-category-drill){width:min(1000px,calc(100vw - 32px))!important;max-width:1000px!important}
+.ag-il-category-drill{display:grid;gap:10px;color:#243e54;font-size:12px;min-width:0}
+.ag-il-category-drill-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.ag-il-category-drill-summary>div{display:grid;gap:5px;padding:10px 12px;border-radius:9px;border:1px solid #c5d8eb;background:linear-gradient(135deg,#e6effa,#fff)}
+.ag-il-category-drill-summary>div:nth-child(2){background:linear-gradient(135deg,#e4f6ed,#fff);border-color:#b9e0cc}
+.ag-il-category-drill-summary>div:nth-child(3){background:linear-gradient(135deg,#fff1e0,#fff);border-color:#efcba4}
+.ag-il-category-drill-summary small{font-weight:750;color:#526b82;font-size:11px}
+.ag-il-category-drill-summary b{font-size:17px;color:#214e73;font-weight:850;overflow-wrap:anywhere}
+.ag-il-category-drill-note{display:flex;align-items:flex-start;gap:7px;background:#fff8e9;color:#775c29;border:1px solid #e8d6a8;padding:8px 10px;border-radius:8px;font-size:11.5px;line-height:1.4;margin:0}
+.ag-il-category-drill-note svg{flex:none;margin-top:1px}
+.ag-il-category-drill-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ag-il-category-drill-tools label{display:flex;align-items:center;gap:7px;flex:1 1 230px;border:1px solid #c8d8e7;border-radius:8px;background:#fff;padding:0 9px;height:35px;color:#52728e}
+.ag-il-category-drill-tools label input{flex:1;min-width:0;width:100%;font-size:12px;height:29px;border:0!important;outline:0;box-shadow:none!important;background:transparent}
+.ag-il-category-drill-tools .ag-btn{white-space:nowrap;height:35px}
+.ag-il-category-drill-scroll{max-width:100%;overflow-x:auto;border:1px solid #d6e2ed;border-radius:8px}
+.ag-il-category-drill-scroll table{width:100%;min-width:670px;border-collapse:collapse;font-size:12px;background:white}
+.ag-il-category-drill-scroll th{background:#e4edf8;padding:8px;text-align:left;color:#284f76;font-weight:800;white-space:nowrap}
+.ag-il-category-drill-scroll td{padding:7px 8px;border-bottom:1px solid #e7edf3;vertical-align:middle;color:#334c61;overflow-wrap:anywhere}
+.ag-il-category-drill-scroll tr:nth-child(2n) td{background:#f6f9fc}
+.ag-il-category-drill-scroll th.ag-r,.ag-il-category-drill-scroll td.ag-r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ag-il-category-drill-scroll td small{display:block;color:#627b90;font-size:10.5px;margin-top:3px;line-height:1.2}
+.ag-il-category-drill-scroll td strong{color:#173d5b;font-weight:850}
+.ag-il-category-drill-invoice{display:inline-flex;align-items:center;gap:3px;color:#255d95;background:transparent;border:0;padding:0;font:inherit;font-weight:850;cursor:pointer}
+.ag-il-category-drill-invoice:hover{text-decoration:underline}
+.ag-il-category-drill-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#536e85;font-weight:700}
+.ag-il-category-drill-footer>div{display:flex;align-items:center;gap:8px}
+.ag-il-category-drill-footer button{display:grid;place-items:center;width:30px;height:30px;border:1px solid #b9cddf;border-radius:7px;background:#fff;color:#274e75;cursor:pointer}
+.ag-il-category-drill-footer button:disabled{opacity:.4;cursor:not-allowed}
+@media(max-width:650px){.ag-il-category-drill-summary{grid-template-columns:1fr 1fr}.ag-il-category-drill-summary>div:first-child{grid-column:1/-1}.ag-il-category-drill-summary b{font-size:14px}}

@@ -175,3 +175,15 @@ test("Ledger/Bills season scope stays 32 ledger entries to 30 bills when custom 
  assert.equal(ledgerScopedBillEntries(entries,"Rabi 2025-26",{from:"",to:""}).length,30);
  assert.equal(ledgerScopedBillEntries(entries,"All seasons",{from:"",to:""}).length,33);
 });
+
+
+test("Category list exactly reconciles to summary for unknown, recorded and excluded invoice rows",async()=>{
+ const {ledgerCategoryItems,insideCategoryPurchases}=await import("../src/features/agri/inside-ledger-ui.ts");
+ const line={product:"Item A",batch:"B123",qty:3,rate:100,gst:0,sourceAmount:300,category:"Brand only"};
+ const bills=[{id:"a",no:"BERCCOL123",date:"2026-06-01",sourceImport:true,lines:[line,{...line,sourceAmount:100.25,product:"Item B"}]},{id:"b",no:"F123",date:"2026-01-01",sourceImport:true,lines:[{...line,product:"Known fertilizer",category:"Fertilizer",sourceAmount:50}]},{id:"c",no:"C1",status:"Cancelled",sourceImport:true,lines:[{...line,sourceAmount:999}]},{id:"d",no:"D1",sourceImport:true,lines:[{...line,sourceAmount:undefined}]},{id:"e",no:"E1",sourceImport:true,lines:[{...line,sourceAmount:-5}]}];
+ const summary=insideCategoryPurchases(bills,[]);
+ const list=ledgerCategoryItems(bills,[],"Unclassified");
+ assert.equal(list.length,2);assert.equal(list.reduce((s,x)=>s+x.amount,0),summary.find(x=>x.category==="Unclassified").value);
+ assert.equal(list[0].invoice,"BERCCOL123");assert.equal(list[0].sourceCategory,"Brand only");assert.equal(list[0].quantity,3);
+ assert.deepEqual(ledgerCategoryItems(bills,[],"Fertilizer").map(x=>x.amount),[50]);
+});
