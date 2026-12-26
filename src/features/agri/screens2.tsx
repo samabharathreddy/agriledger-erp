@@ -1438,24 +1438,36 @@ export function Customers(props: PageProps) {
           </div>
           <p className="ag-fl-meta">{api.bulkTest&&ledgerRows.length>48&&<span><button className="ag-btn ag-btn-soft" disabled={bulkPage<=1} onClick={()=>setBulkPage(p=>p-1)}>‹ Previous</button> Page {bulkPage} of {Math.ceil(ledgerRows.length/48)} <button className="ag-btn ag-btn-soft" disabled={bulkPage*48>=ledgerRows.length} onClick={()=>setBulkPage(p=>p+1)}>Next ›</button> · </span>}Showing {ledgerRows.length} farmers · Sorted: <b>{ledgerSort}</b> · {ledgerView==="grid"?"Grid":"List"} view{ledgerVillage !== "All villages" ? <> · Village: <b>{ledgerVillage}</b></> : null}</p>
           {(
-          <div className={`ag-fl-premium-grid ag-fl-premium-grid-small ${ledgerView==="list"?"ag-fl-horizontal":""}`}>{boundedFarmers.map((c) => { const boughtAmt = bought.get(text(c.name)) ?? 0; const paidAmt = paidMap.get(text(c.name)) ?? 0; const usedPct = num(c.creditLimit) > 0 ? Math.max(0,Math.min(100, Math.round((num(c.balance) / num(c.creditLimit)) * 100))) : 0; const lp = lastPaidOf(c); const billCount = billCountMap.get(text(c.name))??0; const creditLeft = Math.max(0, num(c.creditLimit) - num(c.balance)); return (
+          <div className={`ag-fl-premium-grid ag-fl-premium-grid-small ${ledgerView==="list"?"ag-fl-horizontal":""}`}>{boundedFarmers.map((c) => { const boughtAmt = bought.get(text(c.name)) ?? 0; const paidAmt = paidMap.get(text(c.name)) ?? 0; const usedPct = num(c.creditLimit) > 0 ? Math.max(0,Math.min(100, Math.round((num(c.balance) / num(c.creditLimit)) * 100))) : 0; const lp = lastPaidOf(c); const billCount = billCountMap.get(text(c.name))??0; const creditLeft = Math.max(0, num(c.creditLimit) - num(c.balance)); const dueAge=dueAgeOf(c), overdueDays=Math.max(0,dueAge-num(c.creditDays)); return (
             <article key={c.id} className={`ag-fl-premium-card ag-fl-card-small ${num(c.balance)>0?"ag-fl-due":"ag-fl-clear"}`}>
-              <div className="ag-fl-premium-top">{text(c.photo) ? <img className="ag-fl-cardphoto" src={text(c.photo)} alt="" /> : <span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span>}
-                <span className="ag-grow"><b title={text(c.name)}>{text(c.name)}</b>
-                  <small className="ag-fl-card-subline">{text(c.type)||"Party"} · {billCount} bills</small>
-                  <span className="ag-fl-cardmeta">{villageBadge(c)}{text(c.mandal)&&text(c.mandal)!==text(c.village) ? <small>{text(c.mandal)}</small> : null}
-                    {text(c.phone) ? c.sourceImport===true?<small className="ag-fl-cardphone"><Phone size={12}/> {text(c.phone)}</small>:<a className="ag-fl-cardphone" href={`tel:${text(c.phone).replace(/\s/g, "")}`}><Phone size={12} /> {text(c.phone)}</a> : <small className="ag-fl-cardphone-none">Phone not added</small>}</span>
-                  <small className="ag-fl-card-crops"><Sprout size={12}/>{text(c.crops)||"No crop set"}{num(c.creditDays)>0? ` · ${num(c.creditDays)} days credit` : ""}</small></span>{agePill(c)}</div>
+              <div className="ag-fl-premium-top">
+                <div className="ag-fl-p-card-identity">{text(c.photo) ? <img className="ag-fl-cardphoto" src={text(c.photo)} alt="" /> : <span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span>}
+                  <div className="ag-grow"><b title={text(c.name)}>{text(c.name)}</b><small className="ag-fl-card-subline">{text(c.type)||"Party"} · {billCount} bills</small></div>
+                  <span className={`ag-fl-p-card-status ${num(c.balance)<=0?"is-clear":overdueDays>0?"is-overdue":"is-due"}`} title={num(c.balance)<=0?"Clear account":`${overdueDays} days overdue`}><Clock3 size={13}/>{num(c.balance)<=0?"CLEAR":overdueDays>0?"OVERDUE":"DUE"}</span>
+                </div>
+                <div className="ag-fl-p-contact-row">
+                  <span className="ag-fl-p-village"><span className="ag-fl-p-contact-icon"><MapPin size={15}/></span><span><b>{text(c.village)||"Village not added"}</b>{text(c.mandal)&&text(c.mandal)!==text(c.village)&&<small>{text(c.mandal)}</small>}</span></span>
+                  <span className="ag-fl-p-phone"><span className="ag-fl-p-contact-icon"><Phone size={14}/></span>{text(c.phone)?c.sourceImport===true?<b>{text(c.phone)}</b>:<a href={`tel:${text(c.phone).replace(/\s/g,"")}`}>{text(c.phone)}</a>:<small>Phone not added</small>}</span>
+                </div>
+                <div className="ag-fl-p-crops"><span className="ag-fl-p-contact-icon"><Wheat size={15}/></span><b>{text(c.crops)||"No crop set"}</b>{num(c.creditDays)>0&&<small>· {num(c.creditDays)} days credit</small>}</div>
+              </div>
               <div className="ag-fl-cardstrip">
                 <span><small><ReceiptText size={11}/> Bills</small><b>{billCount}</b></span>
                 <span><small><Wallet size={11}/> Last Payment</small><b title={lp ? `${money(lp.amount)} · ${date(lp.date)}` : "No receipt"}>{lp ? `${moneyShort(lp.amount)} · ${date(lp.date).slice(0,6)}` : "—"}</b></span>
-                <span><small><Clock3 size={11}/> Due Age</small><b>{num(c.balance) > 0 ? `${dueAgeOf(c)} days` : "Clear"}</b></span>
+                <span><small><Clock3 size={11}/> Due Age</small><b>{num(c.balance) > 0 ? `${dueAge} days` : "Clear"}</b></span>
               </div>
               <div className="ag-fl-premium-credit"><span><CreditCard size={12}/> Credit Limit</span>
                 <small>{num(c.creditLimit)>0? <>Used {money(c.balance)} of {money(c.creditLimit)} <b>{usedPct}%</b></>:"No credit limit"}</small>
                 <span className="ag-fl-meter"><i style={{ width: `${usedPct}%` }} /></span>{num(c.creditLimit)>0&&<small className="ag-fl-credit-left">{money(creditLeft)} credit left</small>}</div>
               {(cashMap.get(text(c.name)) ?? 0) > 0 && <small className="ag-fl-cashnote">Balance incl. cash lent {money(cashMap.get(text(c.name)) ?? 0)} (not in Bought)</small>}<div className="ag-fl-premium-money"><span><small>Bought</small><FitAmount value={boughtAmt}/></span><span><small>Bill settled</small><FitAmount value={paidAmt}/></span><span><small>Balance Due</small><FitAmount className={num(c.balance)>0?"ag-fl-red":"ag-fl-green"} value={c.balance}/></span></div>
-              {farmerActions(c)}
+              <div className="ag-fl-p-actions">
+                <button type="button" className="ag-fl-collect" disabled={c.sourceImport===true||num(c.balance)<=0} title={c.sourceImport===true?"Imported historical data · reconcile before collecting":"Collect payment"} onClick={()=>setCollectId(c.id)}><HandCoins size={16}/> Collect</button>
+                {c.sourceImport===true||!text(c.phone)?<button type="button" className="ag-fl-wa" disabled title={c.sourceImport===true?"WhatsApp disabled for imported data":"Phone not added"} aria-label="WhatsApp unavailable"><WhatsAppIcon size={19}/></button>:<a className="ag-fl-wa" title="WhatsApp" aria-label="WhatsApp" target="_blank" rel="noreferrer" href={whatsappLink(c.phone,`Namaste ${text(c.name)}, your balance due is ${money(c.balance)}. Please pay when possible.`)}><WhatsAppIcon size={19}/></a>}
+                {c.sourceImport===true||!text(c.phone)?<button type="button" className="ag-fl-call" disabled title={c.sourceImport===true?"Call disabled for imported data":"Phone not added"}><Phone size={15}/> Call</button>:<a className="ag-fl-call" title="Call" href={`tel:${text(c.phone).replace(/\s/g,"")}`}><Phone size={15}/> Call</a>}
+                <button type="button" className="ag-fl-ledger" title="Ledger" onClick={()=>setOpenId(c.id)}><BookOpen size={15}/> Ledger</button>
+              </div>
+              {c.sourceImport!==true&&<button type="button" className="ag-fl-p-edit" title="Edit farmer" aria-label="Edit farmer" onClick={()=>setFarmerForm(c.id)}><Pencil size={13}/></button>}
+
             </article>); })}{ledgerRows.length === 0 && <Empty title="No farmer found" />}</div>)}
         </>)}
         {ledgerDesign === "khata" && (<>
