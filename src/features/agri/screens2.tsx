@@ -1320,11 +1320,9 @@ export function Customers(props: PageProps) {
           {addFirmOpen&&<FirmSetupDialog existingNames={firms.map(f=>text(f.shopName))} onClose={()=>setAddFirmOpen(false)} onSave={profile=>{const id=uid();api.create("firms",{...profile,id});setAddFirmOpen(false);setFirmId(id);props.notify(`${text(profile.shopName)} firm added successfully · Shop profile saved`);}}/>}
 
           <span className="ag-fl-datepill"><CalendarDays size={14} /> {date(today)} · {seasonOf(today)}</span>
-          <label className="ag-fl-design" title="Change Farmers Ledger theme"><LayoutGrid size={15} /><span>Theme</span>
-            <select aria-label="Farmers Ledger theme" value={ledgerDesign} onChange={(e) => setLedgerDesign(e.target.value as LedgerDesign)}>
-              {LEDGER_DESIGNS.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-            </select>
-          </label>
+          <div className="ag-fl-design" title="Change Farmers Ledger theme"><LayoutGrid size={15} /><span>Theme</span>
+            <MuseSelect label="Farmers Ledger theme" value={ledgerDesign} options={LEDGER_DESIGNS.map(d=>({value:d.id,label:d.label}))} onChange={value=>setLedgerDesign(value as LedgerDesign)} compact width={205}/>
+          </div>
           <button type="button" className="ag-fl-bell" title="Notifications" onClick={() => go("dues")}><Bell size={17} />{debtors.length > 0 && <i>{debtors.length}</i>}</button>
           <button type="button" className="ag-fl-newfarmer" onClick={() => setFarmerForm("new")}><Plus size={16} /> New Farmer Entry</button>
         </header>
@@ -1539,7 +1537,7 @@ export function Customers(props: PageProps) {
           </nav>
           <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
             <span>Page {farmerPage.page} of {farmerPage.pages}</span>
-            <label style={{display:"flex",alignItems:"center",gap:6,whiteSpace:"nowrap"}}>Per page <select aria-label="Farmers per page" value={farmerPageSize} onChange={e=>{setBulkPage(1);setFarmerPageSize(ledgerPageSizeOf(e.target.value));}}>{LEDGER_PAGE_SIZES.map(size=><option key={size} value={size}>{size}</option>)}</select></label>
+            <label style={{display:"flex",alignItems:"center",gap:6,whiteSpace:"nowrap"}}>Per page <MuseSelect label="Farmers per page" value={String(farmerPageSize)} options={LEDGER_PAGE_SIZES.map(String)} onChange={value=>{setBulkPage(1);setFarmerPageSize(ledgerPageSizeOf(value));}} compact width={140}/></label>
           </div>
         </footer>
       </section>
