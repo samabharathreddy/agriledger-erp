@@ -1018,6 +1018,31 @@ const LEDGER_SORT_MODES=["Due first","Name A-Z","Village","Bought high"] as cons
 const LEDGER_SORT_KEY="agriledger-ledger-sort";
 const ledgerSortOf=(value:unknown):string=>LEDGER_SORT_MODES.some(mode=>mode===value)?String(value):"Due first";
 
+const HISTORICAL_PROFILE_FIELDS=[["phone","Mobile number"],["altPhone","Alternate mobile"],["email","Email"],["village","Village"],["mandal","Mandal"],["district","District"],["state","State"],["pin","PIN code"],["address","Address"],["crops","Crops"]] as const;
+
+function HistoricalFarmerProfile({customer,api,notify,onBack}: Pick<ScreenProps,"api"|"notify"> & {customer:Row;onBack:()=>void}) {
+  const [form,setForm]=useState<Record<string,string>>(()=>Object.fromEntries(HISTORICAL_PROFILE_FIELDS.map(([key])=>[key,text(customer[key])])));
+  const save=()=>{
+    const changed:Row={id:customer.id,firmId:customer.firmId};
+    for(const [key] of HISTORICAL_PROFILE_FIELDS){
+      const value=form[key].trim();
+      if(value===text(customer[key]))continue;
+      if((key==="phone"||key==="altPhone")&&value&&!/^(?:91)?[6-9][0-9]{9}$/.test(value.replace(/[+\s()-]/g,""))){notify("Enter a valid 10-digit mobile number");return;}
+      if(key==="pin"&&value&&!/^\d{6}$/.test(value)){notify("Enter a valid 6-digit PIN code");return;}
+      changed[key]=value;
+    }
+    if(Object.keys(changed).length===2){notify("No profile changes to save");onBack();return;}
+    api.update("customers",changed,"Historical farmer profile edited");
+    notify("Farmer profile updated");
+    onBack();
+  };
+  return <Modal title="Edit farmer profile" onClose={onBack} footer={<div className="ag-muse-collect-foot"><button type="button" className="ag-btn ag-btn-outline" onClick={onBack}>Cancel</button><button type="button" className="ag-btn ag-btn-primary" onClick={save}><Check size={16}/> Save changes</button></div>}>
+    <div className="ag-muse-collect"><div className="ag-muse-collect-cards"><div><small>Farmer / party</small><b>{text(customer.name)}</b></div><div><small>Historical balance (protected)</small><b>{money(customer.balance)}</b></div></div>
+    <p className="ag-muse-collect-notice">Edit contact and farming details here. Imported bills, balances, party name and original source data are protected.</p>
+    <div className="ag-muse-collect-fields">{HISTORICAL_PROFILE_FIELDS.map(([key,label])=><label key={key} className={key==="address"||key==="crops"?"ag-muse-wide":undefined}>{label}<input value={form[key]} onChange={e=>setForm(prev=>({...prev,[key]:e.target.value}))} inputMode={key==="phone"||key==="altPhone"?"tel":key==="pin"?"numeric":undefined}/></label>)}</div></div>
+  </Modal>;
+}
+
 export function Customers(props: PageProps) {
   const { api, go } = props;
   const [openId, setOpenId] = useState(text(props.prefill?.openId));
@@ -1128,19 +1153,21 @@ export function Customers(props: PageProps) {
     return map;
   }, [api.store["cash-advances"]]);
 
-  if (farmerForm) {
-    const editing = farmerForm === "new" ? undefined : customers.find((c) => c.id === farmerForm);
+  const editing=farmerForm&&farmerForm!=="new"?customers.find(c=>c.id===farmerForm):undefined;
+  const historicalEdit=editing?.sourceImport===true?<HistoricalFarmerProfile key={editing.id} customer={editing} api={api} notify={props.notify} onBack={()=>setFarmerForm("")}/>:null;
+  if (farmerForm&&!historicalEdit) {
+    if(farmerForm!=="new"&&!editing)return <><Empty title="Farmer not found"/><button className="ag-btn ag-btn-outline" onClick={()=>setFarmerForm("")}>Back to farmers</button></>;
     return <NewFarmerEntry {...props} customer={editing} firmId={activeFirm.id} shopName={text(activeFirm.shopName)}
       onBack={() => setFarmerForm("")} onSaved={(row) => { setFarmerForm(""); setOpenId(row.id); }} />;
   }
   if (picked) {
     return (
-      <InsideLedger
+      <><InsideLedger
         {...props}
         customer={picked}
         onBack={() => setOpenId("")}
-        onEdit={() => picked.sourceImport===true?props.notify("Imported party is a source snapshot."):setFarmerForm(picked.id)}
-      />
+        onEdit={() => setFarmerForm(picked.id)}
+      />{historicalEdit}</>
     );
   }
 
@@ -1176,7 +1203,7 @@ export function Customers(props: PageProps) {
     { label: "0-30 days", from: 0, to: 30 }, { label: "31-60 days", from: 31, to: 60 },
     { label: "61-90 days", from: 61, to: 90 }, { label: "Over 90 days", from: 91, to: 99999 },
   ].map((bucket) => ({ ...bucket, value: sum(invoices.filter((r) => { const age = -daysUntil(r.date, today); return age >= bucket.from && age <= bucket.to; }), dueOf) }));
-  const farmerActions = (c: Row) => c.sourceImport===true?<span className="ag-fl-actions"><button className="ag-fl-icon ag-fl-ledger" title="Ledger" onClick={()=>setOpenId(c.id)}><BookOpen size={14}/> Ledger</button></span>:(
+  const farmerActions = (c: Row) => c.sourceImport===true?<span className="ag-fl-actions"><button className="ag-fl-icon ag-fl-ledger" title="Ledger" onClick={()=>setOpenId(c.id)}><BookOpen size={14}/> Ledger</button><button className="ag-fl-icon ag-fl-edit" title="Edit farmer" onClick={()=>setFarmerForm(c.id)}><Pencil size={14}/></button></span>:(
     <span className="ag-fl-actions">
       <button className="ag-fl-collect" disabled={num(c.balance)<=0} onClick={() => setCollectId(c.id)}><HandCoins size={14} /> Collect</button>
       {text(c.phone) && <a className="ag-fl-icon ag-fl-wa" title="WhatsApp" target="_blank" rel="noreferrer" href={whatsappLink(c.phone, `Namaste ${text(c.name)}, your balance due is ${money(c.balance)}. Please pay when possible.`)}><WhatsAppIcon size={16} /></a>}
@@ -1493,7 +1520,7 @@ export function Customers(props: PageProps) {
                 <button type="button" className="ag-fl-ledger" title="Ledger" onClick={()=>setOpenId(c.id)}><BookOpen size={15}/> Ledger</button>
               </div>
               {ledgerView==="list"&&<div className="ag-fl-p-list-endstatus"><span className={`ag-fl-p-card-status ${num(c.balance)<=0?"is-clear":overdueDays>0?"is-overdue":"is-due"}`} title={num(c.balance)<=0?"Clear account":overdueDays>0?`${overdueDays} days overdue`:"Payment due"}>{num(c.balance)<=0?<CheckCircle2 size={13}/>:<Clock3 size={13}/>}{num(c.balance)<=0?"CLEAR":overdueDays>0?"OVERDUE":"DUE"}</span></div>}
-              <button type="button" className="ag-fl-p-edit" disabled={c.sourceImport===true} title={c.sourceImport===true?"Imported historical record · reconcile before editing":"Edit farmer"} aria-label={c.sourceImport===true?"Edit farmer unavailable for historical data":"Edit farmer"} onClick={()=>{if(c.sourceImport!==true)setFarmerForm(c.id)}}><Pencil size={13}/></button>
+              <button type="button" className="ag-fl-p-edit" title="Edit farmer" aria-label="Edit farmer" onClick={()=>setFarmerForm(c.id)}><Pencil size={13}/></button>
 
             </article>); })}{ledgerRows.length === 0 && <Empty title="No farmer found" />}</div>)}
         </>)}
@@ -1551,6 +1578,6 @@ export function Customers(props: PageProps) {
     </>
   );
 
-  return <>{above}</>;
+  return <>{above}{historicalEdit}</>;
 }
 

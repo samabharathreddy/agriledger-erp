@@ -10,6 +10,18 @@ import { DEMO_COUNTER_OPENINGS } from "./sale-search";
 import type { Row, Store } from "./types";
 import { prepareSalesReturn, returnInvoice, returnStockErrors, roundMoney, linkedReturns, returnFirmKey } from "./return-plan";
 
+/** Change only profile metadata in the local archive working copy. */
+export function editHistoricalFarmerProfile(current:Store,row:Row):Store{
+  const before=(current.customers??[]).find(c=>c.id===row.id&&returnFirmKey(c)===returnFirmKey(row));
+  if(!before||before.sourceImport!==true)return current;
+  const fields=["phone","altPhone","email","village","mandal","district","state","pin","address","crops"];
+  const profile:Row={...before};
+  let changed=false;
+  for(const key of fields)if(typeof row[key]==="string"&&row[key]!==before[key]){profile[key]=row[key];changed=true;}
+  if(!changed)return current;
+  return {...current,customers:(current.customers??[]).map(existing=>existing===before?withHistory(profile,"Historical farmer profile edited",personOf(current),diffDetails(before,profile)):existing)};
+}
+
 /** Bump the suffix when the shape of saved data changes, so old data is not misread. */
 const STORAGE_KEY = "agriledger-data-v5";
 
@@ -680,7 +692,14 @@ export function useAgriStore(): AgriStore {
   const update = useCallback((moduleId: string, row: Row, note = "Edited") => {
     setStore((current) => {
       const before = (current[moduleId] ?? []).find((existing) => existing.id === row.id);
-      if (!before || before.sourceImport===true) return current;
+      if (!before) return current;
+      if (before.sourceImport===true) {
+        // Only verified contact/agronomic metadata may be edited in the local
+        // historical working copy. Keep the invoice linkage, original balance,
+        // source identity, and financial postings untouched.
+        if(moduleId!=="customers" || note!=="Historical farmer profile edited" || returnFirmKey(before)!==returnFirmKey(row))return current;
+        return editHistoricalFarmerProfile(current,row);
+      }
       let next = current;
       // Editing a bill reconciles qty and money exactly: undo the old bill's
       // stock/due, then apply the new bill's. Cancelled bills hold neither.
