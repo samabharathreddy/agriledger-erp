@@ -1,5 +1,5 @@
-import { firmInterestPolicy, type InterestPolicy } from "./interest-policy";
-import { InterestPolicyFields } from "./interest-policy-fields";
+import { firmInterestPolicy, firmCategoryTerms, type InterestPolicy, type CategoryInterestTerms } from "./interest-policy";
+import { CategoryInterestEditor } from "./interest-policy-fields";
 import { receiptNumber, type ReceiptAttachment } from "./payment-receipt";
 import { ReceiptDocuments } from "./receipt-documents";
 import { FarmerAllBillsDialog } from "./farmer-all-bills-dialog";
@@ -611,31 +611,27 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
         <FarmerAllBillsDialog {...props} customer={customer} bills={[...allocs.map(a=>a.bill),...cancelled]} receipts={receipts}
           initialStatement={historicalStatement} onClose={() => {setPrintOpen(false);setHistoricalStatement(false);}} />
       )}
-      {interestOpen&&<BillInterestDialog api={api} notify={notify} customer={customer} bills={invoices} receipts={receipts} settlements={settlements} season={season} hasEarlier={earlierSummary.count>0} onClose={()=>setInterestOpen(false)} onSettle={terms=>{if(customer.sourceImport===true)return;setInterestOpen(false);go("season",false,{customer:name,season,interestRate:terms.rate,interestStart:terms.start,interestPeriod:terms.period,interestScope:terms.scope,interestPolicy:terms.policy,interestSelectedIds:terms.selectedIds});}}/>}
+      {interestOpen&&<BillInterestDialog api={api} notify={notify} customer={customer} bills={invoices} receipts={receipts} settlements={settlements} season={season} hasEarlier={earlierSummary.count>0} onClose={()=>setInterestOpen(false)} onSettle={terms=>{if(customer.sourceImport===true)return;setInterestOpen(false);go("season",false,{customer:name,season,interestRate:terms.rate,interestStart:terms.start,interestPeriod:terms.period,interestScope:terms.scope,interestPolicy:terms.policy,interestSelectedIds:terms.selectedIds,interestCategoryTerms:terms.categoryTerms});}}/>}
       {historicalAction&&<HistoricalLedgerActionModal action={historicalAction} customer={customer} balance={balance} season={comparisonSeason} notify={notify} onClose={()=>setHistoricalAction("")}/>}
       <p className="ag-il-foot-note"><MapPin size={12} /> {text(customer.village) || "—"} · Last updated {date(today)} · Sample data on the public URL is browser-local and not synced.</p>
     </section>
   );
 }
 
-function BillInterestDialog({api,notify,customer,bills,receipts,settlements,season,hasEarlier,onClose,onSettle}:{api:ScreenProps["api"];notify:ScreenProps["notify"];customer:Row;bills:Row[];receipts:Row[];settlements:Row[];season:string;hasEarlier:boolean;onClose:()=>void;onSettle:(terms:{rate:number;start:string;period:"Monthly"|"Annual";scope:InterestBillScope;policy:InterestPolicy;selectedIds:string[]})=>void}){
- const today=todayIso(),history=customer.sourceImport===true;
- const [rate,setRate]=useState(""),[period,setPeriod]=useState<"Monthly"|"Annual">("Monthly"),[scope,setScope]=useState<InterestBillScope>("all"),[start,setStart]=useState(history?today:""),[end,setEnd]=useState(history?addDays(today,30):today);
- const firm=text(customer.firmId)||api.firmId||"main";
- const [policy,setPolicy]=useState(()=>firmInterestPolicy(api.store,firm)),[selectedIds,setSelectedIds]=useState<string[]>([]);
- const result=pendingBillInterest(bills,receipts,settlements,{rate:Number(rate||0),period,start,end,scope,season,policy,selectedIds},today,customer,api.store.products??[]);
- return <Modal title="Interest on outstanding bills" onClose={onClose}><div className="ag-il-form ag-fl-collectform"><div className="ag-lc-inline-summary"><span>All scoped due <b>{money(result.totalPrincipal)}</b></span><span>Interest eligible <b>{money(result.principal)}</b> · {result.count} bills</span><span>Interest <b>{result.problem?"Review":money(result.interest)}</b></span></div>
- <InterestPolicyFields policy={policy} onChange={p=>{setPolicy(p);setSelectedIds([]);}} onSave={()=>{api.replace("interest-policies",[{id:"interest-policy-"+firm,firmId:firm,policy}]);notify("Interest defaults saved for this firm only.");}}/>
-
- {history&&<p className="ag-il-details-note">Old Data is a source snapshot. No retrospective interest or payment allocations are guessed. From today's recorded due, you may preview future interest assuming no repayment; no amount is posted.</p>}
- <label><span>Which outstanding bills?</span><MuseSelect label="Interest bill scope" value={scope} options={[{value:"all",label:"All unpaid original bills"},{value:"season",label:"Selected season unpaid"},{value:"carry",label:"Previous seasons unpaid"}]} onChange={v=>setScope(v as InterestBillScope)}/></label>
- <div className="ag-il-formgrid"><label><span>Agreed simple interest rate (%) *</span><input inputMode="decimal" value={rate} onChange={e=>setRate(e.target.value)} placeholder="Enter agreed rate"/></label><label><span>Rate period</span><MuseSelect label="Interest period" value={period} options={["Monthly","Annual"]} onChange={v=>setPeriod(v as "Monthly"|"Annual")}/></label></div>
- <div className="ag-il-formgrid"><label><span>Agreed start *</span><MuseDatePicker label="Interest start date" value={start} min={history?today:null} max={end} onChange={setStart}/></label><label><span>Calculate until</span><MuseDatePicker label="Interest calculation date" value={end} min={start||null} max={null} jumpMonths onChange={setEnd}/></label></div>
- <p className="ag-il-details-note">Simple interest • {period==="Monthly"?"30-day month":"365-day year"} • reduces at each verified receipt. Closed bills excluded. {result.previousInterest?`Prior posted interest through ${date(result.previousInterest)}.`:""}</p>
- {result.problem&&<p role="alert" className="ag-il-details-note">{result.problem}</p>}
- {result.rows.length>0&&<div className="ag-lc-allocation-table"><table><thead><tr><th>Original bill / category</th><th>Unpaid principal</th><th>Interest</th></tr></thead><tbody>{result.rows.map(r=><tr key={r.id}><td>{r.category!=="Mixed"&&r.category!=="Unclassified"&&policy[r.category as keyof InterestPolicy]==="select"&&<input type="checkbox" aria-label={`Include interest for ${r.no}`} checked={selectedIds.includes(r.id)} onChange={e=>setSelectedIds(ids=>e.target.checked?[...ids,r.id]:ids.filter(id=>id!==r.id))}/>} <b>{r.no}</b><small>{r.category} · {date(r.date)} · {r.problem||r.reason}</small></td><td>{money(r.due)}</td><td>{r.problem?"Verify":r.eligible?money(r.interest):"No interest"}</td></tr>)}</tbody></table></div>}
- <footer className="ag-il-formfoot"><button className="ag-btn" onClick={onClose}>Close</button>{!history&&<button className="ag-btn ag-il-newentry" disabled={!!result.problem||result.count===0||Number(rate)<=0||!rate||end!==today} onClick={()=>onSettle({rate:Number(rate),start,period,scope,policy,selectedIds})}>Continue to settlement</button>}</footer>{!history&&end!==today&&<small>Future or earlier dates are estimates only; choose today to post at settlement.</small>}</div></Modal>;
+function BillInterestDialog({api,notify,customer,bills,receipts,settlements,season,onClose,onSettle}:{api:ScreenProps["api"];notify:ScreenProps["notify"];customer:Row;bills:Row[];receipts:Row[];settlements:Row[];season:string;hasEarlier:boolean;onClose:()=>void;onSettle:(terms:{rate:number;start:string;period:"Monthly"|"Annual";scope:InterestBillScope;policy:InterestPolicy;selectedIds:string[];categoryTerms:CategoryInterestTerms})=>void}){
+ const today=todayIso(),history=customer.sourceImport===true,firm=text(customer.firmId)||api.firmId||"main";
+ const [scope,setScope]=useState<InterestBillScope>("all"),[end,setEnd]=useState(history?addDays(today,30):today);
+ const [policy,setPolicy]=useState(()=>firmInterestPolicy(api.store,firm)),[selectedIds,setSelectedIds]=useState<string[]>([]),[categoryTerms,setCategoryTerms]=useState(()=>firmCategoryTerms(api.store,firm,history?today:""));
+ const quote={rate:0,period:"Monthly" as const,start:"",end,scope,season,policy,selectedIds,categoryTerms};
+ const result=pendingBillInterest(bills,receipts,settlements,quote,today,customer,api.store.products??[]);
+ return <Modal title="Interest on outstanding bills" onClose={onClose}><div className="ag-il-form ag-fl-collectform">
+ <div className="ag-il-formgrid"><label><span>Bills to review</span><MuseSelect label="Interest bill scope" value={scope} options={[{value:"all",label:"All unpaid bills"},{value:"season",label:"Selected season"},{value:"carry",label:"Earlier seasons"}]} onChange={v=>setScope(v as InterestBillScope)}/></label><label><span>Calculate until</span><MuseDatePicker label="Interest calculation date" value={end} min={history?today:null} max={null} jumpMonths onChange={setEnd}/></label></div>
+ {history&&<p className="ag-il-details-note">Old Data: future estimates only, based on the verified imported balance. Nothing is posted.</p>}
+ <CategoryInterestEditor policy={policy} terms={categoryTerms} selectedIds={selectedIds} result={result} end={end} onPolicy={setPolicy} onTerms={setCategoryTerms} onSelected={setSelectedIds} onSave={()=>{const defaults=Object.fromEntries(Object.entries(categoryTerms).map(([k,t])=>[k,{rate:t.rate,period:t.period,start:""}]));api.replace("interest-policies",[{id:"interest-policy-"+firm,firmId:firm,policy,categoryTerms:defaults}]);notify("Separate category defaults saved for this firm.");}}/>
+ <p className="ag-il-details-note">Only unpaid principal earns interest. Verified repayments reduce principal; closed bills and previously charged interest are excluded.</p>
+ <footer className="ag-il-formfoot"><button className="ag-btn" onClick={onClose}>Close</button>{!history&&<button className="ag-btn ag-il-newentry" disabled={!!result.problem||result.interest<=0||end!==today} onClick={()=>onSettle(quote)}>Continue to settlement</button>}</footer>{!history&&end!==today&&<small>Future or earlier dates are estimates only. Choose today to post at settlement.</small>}</div></Modal>;
 }
+
 type HistoricalAction=HistoricalTrialKind|"whatsapp"|"call";
 const trendLabel=(trend:number|null)=>trend===null?"No last-season data":trend===0?"→ 0.0% vs last season":`${trend>0?"↑ +":"↓ "}${trend.toFixed(1)}% vs last season`;
 /** Archived records are source evidence. These screens let staff inspect the

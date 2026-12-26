@@ -1,0 +1,17 @@
+.ag-category-interest{display:grid;gap:8px;min-width:0;font-size:12px;color:#18344c}
+.ag-ci-section{--ci-accent:#287a56;border:1px solid #d7e5e1;border-radius:9px;overflow:hidden;background:#fff}
+.ag-ci-seed{--ci-accent:#5264bb;border-color:#e0e4f4}
+.ag-ci-pesticide{--ci-accent:#ae6928;border-color:#f1e3d3}
+.ag-ci-header{display:flex;align-items:center;gap:8px;padding:8px 10px;background:linear-gradient(110deg,color-mix(in srgb,var(--ci-accent) 11%,white),white)}
+.ag-ci-icon{display:grid;place-items:center;width:31px;height:31px;flex:none;border-radius:8px;background:color-mix(in srgb,var(--ci-accent) 15%,white);color:var(--ci-accent)}
+.ag-ci-header>div{flex:1;min-width:0}.ag-ci-header b{font-size:14px}.ag-ci-header small{display:block;color:#557086;margin-top:3px}
+.ag-ci-rule{margin:0!important;min-width:104px;width:125px}.ag-ci-sr{position:absolute;clip:rect(0,0,0,0);width:1px;height:1px;overflow:hidden}
+.ag-ci-fields{display:grid;grid-template-columns:1fr 1fr 1.45fr;gap:7px;padding:6px 10px}.ag-ci-fields label{min-width:0;margin:0!important}
+.ag-ci-fields input,.ag-ci-fields select,.ag-ci-rule select{height:33px!important;padding:5px 7px!important;font-size:12px!important;min-width:0;width:100%;border:1px solid #cbd8e3!important;border-radius:6px}
+.ag-ci-footer{display:flex;align-items:center;gap:7px;justify-content:space-between;padding:7px 10px;border-top:1px solid #e6edf2;color:#476477}.ag-ci-footer>b{color:var(--ci-accent);margin-left:auto;white-space:nowrap}
+.ag-ci-view{padding:3px 6px;display:flex;gap:3px;align-items:center;border:0;color:#245d8c;background:#eaf2fa;border-radius:5px;cursor:pointer;font-size:11px}
+.ag-ci-total{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px;background:#eef5fb;border-radius:7px;padding:7px 10px}.ag-ci-total span{display:grid;gap:3px;font-size:11px}.ag-ci-total b{font-size:14px}
+.ag-ci-unknown{padding:7px 10px;color:#6b7280;background:#f7f8fa;border-radius:6px}.ag-ci-unknown summary{cursor:pointer}.ag-ci-unknown div{padding:4px 0}
+.ag-ci-alert{font-size:12px;color:#a1263c;margin:0;padding:5px 8px;background:#fff2f3;border-radius:5px}
+.ag-ci-section .ag-lc-allocation-table{max-height:210px;margin:0 8px 8px}
+@media(max-width:500px){.ag-ci-fields{grid-template-columns:1fr 1fr}.ag-ci-fields label:last-child{grid-column:1/-1}}

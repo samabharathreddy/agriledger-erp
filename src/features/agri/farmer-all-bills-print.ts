@@ -1,4 +1,4 @@
-import { interestEligibility, type InterestPolicy } from "./interest-policy";
+import { interestEligibility, type InterestPolicy, type CategoryInterestTerms, type InterestCategory } from "./interest-policy";
 import { pendingBillInterest } from "./ledger-interest";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import type { Line, Row } from "./types";
@@ -10,7 +10,7 @@ import { roundMoney } from "./return-plan";
 export type AllBillsOptions={
   season:string;scope:"all"|"pending"|"paid";showCancelled:boolean;itemWise:boolean;payments:boolean;
   interestOn:boolean;method:"months"|"date"|"bag";rate:string;customRate:string;months:string;
-  customMonths:string;tillDate:string;dateBasis:"bill"|"due";perBag:string;interestPolicy?:InterestPolicy;interestSelectedIds?:string[];
+  customMonths:string;tillDate:string;dateBasis:"bill"|"due";perBag:string;interestPolicy?:InterestPolicy;interestSelectedIds?:string[];categoryTerms?:CategoryInterestTerms;categoryBagRates?:Partial<Record<InterestCategory,string>>;
 };
 export const defaultAllBillsOptions=(today:string):AllBillsOptions=>({
   season:seasonOf(today),scope:"all",showCancelled:false,itemWise:true,payments:true,interestOn:false,
@@ -42,27 +42,29 @@ export function exactPendingBags(bill:Row):number|null{
   return roundMoney(lines.filter(l=>isBag(l.unit)).reduce((n,l)=>n+num(l.qty),0));
 }
 
-export function interestPreview(block:FarmerBillPrintBlock,opt:AllBillsOptions,farmer:Row,receipts:Row[]=[],today=opt.tillDate,settlements:Row[]=[]):{interest:number;problem:string}{
+export function interestPreview(block:FarmerBillPrintBlock,opt:AllBillsOptions,farmer:Row,receipts:Row[]=[],today=opt.tillDate,settlements:Row[]=[],category?:InterestCategory):{interest:number;problem:string}{
   if(!opt.interestOn||block.pending<=0||block.status==="Cancelled")return {interest:0,problem:""};
   const months=asPositive(opt.months==="custom"?opt.customMonths:opt.months);
   if(opt.method==="bag"){
-    const rate=asPositive(opt.perBag);
+    const rate=asPositive(category&&opt.categoryBagRates?opt.categoryBagRates[category]??"":opt.perBag);
     if(rate===null||months===null)return {interest:0,problem:"Enter a valid positive bag rate and duration."};
     if(block.knownBags===null)return {interest:0,problem:`Bill ${text(block.bill.no)||block.bill.id} has no verified pending bag quantity. Choose an amount-based method.`};
     return {interest:roundMoney(block.knownBags*rate*months),problem:""};
   }
-  const rate=asPositive(opt.rate==="custom"?opt.customRate:opt.rate);
-  if(rate===null)return {interest:0,problem:"Enter a valid positive interest rate."};
+  const individual=category&&opt.categoryTerms?opt.categoryTerms[category]:undefined;
+  const rate=asPositive(individual?.rate??(opt.rate==="custom"?opt.customRate:opt.rate));
+  const period=individual?.period??"Monthly";
+  if(rate===null||rate>100)return {interest:0,problem:category?`Enter an agreed ${category.toLowerCase()} rate.`:"Enter a valid positive interest rate."};
   if(opt.method==="date"){
     if(!isValidLedgerDate(opt.tillDate))return {interest:0,problem:"Choose a valid calculation date."};
-    const start=opt.dateBasis==="bill"?(isValidLedgerDate(block.bill.date)?block.bill.date:null):billDueDate(farmer,block.bill);
+    const start=individual?.start||(opt.dateBasis==="bill"?(isValidLedgerDate(block.bill.date)?block.bill.date:null):billDueDate(farmer,block.bill));
     if(!start)return {interest:0,problem:`Bill ${text(block.bill.no)||block.bill.id} has no verified ${opt.dateBasis} date. Choose another method.`};
     if(start>=opt.tillDate)return {interest:0,problem:""};
-    const calculated=pendingBillInterest([block.bill],receipts,settlements,{rate,period:"Monthly",start,end:opt.tillDate,scope:"all",season:"All seasons"},today,farmer);
+    const calculated=pendingBillInterest([block.bill],receipts,settlements,{rate,period,start,end:opt.tillDate,scope:"all",season:"All seasons"},today,farmer);
     return {interest:calculated.problem?0:calculated.interest,problem:calculated.rows[0]?.problem||calculated.problem};
   }
   if(months===null)return {interest:0,problem:"Enter a valid positive duration in months."};
-  return {interest:roundMoney(block.pending*(rate/100)*months),problem:""};
+  return {interest:roundMoney(block.pending*(rate/100)*months*(period==="Annual"?30/365:1)),problem:""};
 }
 
 function recordedPaymentAllocations(receipt:Row,allBills:Row[]):PaymentAllocation[]{
@@ -101,8 +103,9 @@ export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:
   const blocks:FarmerBillPrintBlock[]=ordered.map(b=>{
     const a=ledgerBill(b);
     const block:FarmerBillPrintBlock={bill:b,netBilled:a.billed,settled:a.settled,pending:a.due,interest:0,status:a.due<=0?"Paid":a.settled>0?"Partial":"Pending",dueDate:billDueDate(customer,b),knownBags:exactPendingBags(b),lines:linesOf(b)};
-    const eligible=!opts.interestPolicy||interestEligibility(b,products,opts.interestPolicy,opts.interestSelectedIds??[]).eligible;
-    const result=eligible?interestPreview(block,opts,customer,receipts,today,settlements):{interest:0,problem:""};
+    const categoryRule=opts.interestPolicy?interestEligibility(b,products,opts.interestPolicy,opts.interestSelectedIds??[]):null;
+    const eligible=!categoryRule||categoryRule.eligible;
+    const result=eligible?interestPreview(block,opts,customer,receipts,today,settlements,categoryRule?.category as InterestCategory|undefined):{interest:0,problem:""};
     if(result.problem&&!problem)problem=result.problem;
     block.interest=result.interest;
     return block;
@@ -150,7 +153,7 @@ export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:
   const itemCount=ordered.reduce((s,r)=>s+linesOf(r).length,0);
   const pageEstimate=Math.max(1,Math.ceil((9+blocks.length*4+(opts.itemWise?itemCount:0)+(opts.payments?paymentRows.length+2:0))/40));
   const rate=opts.rate==="custom"?opts.customRate:opts.rate,months=opts.months==="custom"?opts.customMonths:opts.months;
-  const explanation=!opts.interestOn?"No interest added.":opts.method==="bag"?`₹${opts.perBag} per verified pending bag/month × ${months} months.`:opts.method==="date"?`₹${rate} per ₹100/month from recorded ${opts.dateBasis} date to ${date(opts.tillDate)} (30-day months, verified reducing principal).`:`₹${rate} per ₹100/month × ${months} months, prospective estimate assuming no further repayment.`;
+  const explanation=!opts.interestOn?"No interest added.":opts.categoryTerms?`Independent category rates · ${opts.method==="date"?"verified reducing principal through "+date(opts.tillDate):opts.method==="bag"?"verified pending bags × "+months+" months":"pending principal × "+months+" months (prospective estimate)"}.`:opts.method==="bag"?`₹${opts.perBag} per verified pending bag/month × ${months} months.`:opts.method==="date"?`₹${rate} per ₹100/month from recorded ${opts.dateBasis} date to ${date(opts.tillDate)} (30-day months, verified reducing principal).`:`₹${rate} per ₹100/month × ${months} months, prospective estimate assuming no further repayment.`;
   return {options:opts,blocks,payments:paymentRows,totalBilled:totals.billed,settled:totals.settled,pending,accountAdjustment,amountDue,interest,payable,paidCount,partialCount,pendingCount,cancelledCount,billCount:ordered.length,itemCount,pendingBags,unlinkedPayments,excludedCancelled:seasonCancelled.length-cancelledCount,explanation:explanation+(opts.interestOn&&opts.interestPolicy?" Only eligible category/selected bills included.":""),problem,historical:customer.sourceImport===true,reportDate:today,scopeLabel:opts.scope==="all"?"All bills":opts.scope==="pending"?"Pending & partial bills":"Paid bills",pageEstimate};
 }
 export function printLineValue(line:Line){
