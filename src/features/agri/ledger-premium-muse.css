@@ -366,3 +366,6 @@
   .ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-village-chips>button,
   .ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-villagemorewrap>button{min-height:42px!important;padding:0 13px!important;font-size:14px!important}
 }
+
+/* Existing theme adds its own pseudo-dot; keep only the reference's explicit dot. */
+.ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-statuschips>button::before{content:none!important;display:none!important}
