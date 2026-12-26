@@ -1423,7 +1423,7 @@ export function Customers(props: PageProps) {
         <div className="ag-fl-tools ag-fl-toolbar">
           <label className="ag-fl-search"><Search size={20} /><input aria-label="Search farmer, village or mobile" value={ledgerQuery} onChange={(e) => setLedgerQuery(e.target.value)} placeholder="Search farmer / village / mobile" /></label>
           <span className="ag-fl-statuschips">{["All", "Due", "Overdue", "Clear"].map((st) => (
-            <button key={st} type="button" className={ledgerStatus === st ? "ag-fl-chip-on" : ""} aria-pressed={ledgerStatus === st} onClick={() => setLedgerStatus(st)}>{st !== "All" && <i className={`ag-fl-filter-dot ag-fl-filter-${st.toLowerCase()}`} aria-hidden="true" />}{st}</button>))}</span>
+            <button key={st} type="button" className={ledgerStatus === st ? "ag-fl-chip-on" : ""} aria-pressed={ledgerStatus === st} onClick={() => setLedgerStatus(st)}>{st === "All" ? <LayoutGrid className="ag-fl-filter-icon ag-fl-filter-all" size={15} aria-hidden="true"/> : st === "Due" ? <Clock3 className="ag-fl-filter-icon ag-fl-filter-due" size={15} aria-hidden="true"/> : st === "Overdue" ? <Timer className="ag-fl-filter-icon ag-fl-filter-overdue" size={15} aria-hidden="true"/> : <CheckCircle2 className="ag-fl-filter-icon ag-fl-filter-clear" size={15} aria-hidden="true"/>}{st}</button>))}</span>
           <MuseSelect label="Sort farmers" value={ledgerSort} options={[{value:"Due first",label:"Highest due"},{value:"Name A-Z",label:"Name A-Z"},{value:"Village",label:"Village"},{value:"Bought high",label:"Highest purchases"}]} onChange={setLedgerSort} compact width={136}/>
           <span className="ag-fl-viewtoggle" role="group" aria-label="Grid or list view">
             <button type="button" title="Grid view" className={ledgerView === "grid" ? "ag-fl-chip-on" : ""} onClick={() => setLedgerView("grid")}><LayoutGrid size={18} /></button>
@@ -1437,17 +1437,18 @@ export function Customers(props: PageProps) {
               <button className="ag-fl-chip-on" onClick={() => setLedgerVillage("All villages")}><MapPin size={14} /> {ledgerVillage} ✕</button>)}
             {villageFull.length > 5 && (
               <span className="ag-fl-villagemorewrap" ref={villageMoreRef}>
-                <button type="button" onClick={() => setVillageMore((v) => !v)}>{`+${villageFull.length - 5} More`} <ChevronDown size={14} /></button>
+                <button type="button" aria-label={`Browse all ${villageFull.length} villages`} aria-expanded={villageMore} onClick={() => {setVillageSearch("");setVillageMore((v) => !v)}}><MapPin size={14}/><span>+{villageFull.length - 5} Villages</span><ChevronDown size={14} /></button>
                 {villageMore && (
                   <span className={`ag-fl-villagemore${villageMoreUp ? " ag-fl-villagemore-up" : ""}`}>
-                    <label className="ag-fl-search"><Search size={14} /><input value={villageSearch} onChange={(e) => setVillageSearch(e.target.value)} placeholder="Search village..." /></label>
+                    <span className="ag-fl-villagemore-header"><b><MapPin size={15}/> All {villageFull.length} villages</b><small>Choose a village</small></span>
+                    <label className="ag-fl-search"><Search size={14} /><input aria-label="Search all villages" value={villageSearch} onChange={(e) => setVillageSearch(e.target.value)} placeholder={`Search ${villageFull.length} villages...`} /></label>
                     <span className="ag-fl-villagelist">
-                      {villageFull.slice(5).filter((r) => r.village.toLowerCase().includes(villageSearch.trim().toLowerCase())).map((row) => (
+                      {villageFull.filter((r) => r.village.toLowerCase().includes(villageSearch.trim().toLowerCase())).map((row) => (
                         <button key={row.village} type="button" className={ledgerVillage === row.village ? "ag-fl-chip-on" : ""}
                           onClick={() => { setLedgerVillage(row.village); setVillageMore(false); }}>
                           <MapPin size={13} /> <span className="ag-grow">{row.village}</span><b>{row.farmers}</b><small>{money(row.due)} due{row.cash>0?` incl. cash lent ${money(row.cash)}`:" (bills only)"}</small>
                         </button>))}
-                      {villageFull.length <= 5 && <small className="ag-fl-meta">All {villageFull.length} villages are shown above. More villages will appear here.</small>}
+                      {!villageFull.some(r=>r.village.toLowerCase().includes(villageSearch.trim().toLowerCase())) && <small className="ag-fl-meta">No villages match your search.</small>}
                     </span>
                   </span>
                 )}
@@ -1477,7 +1478,7 @@ export function Customers(props: PageProps) {
               </div>
               <div className="ag-fl-premium-credit"><span><CreditCard size={12}/> Credit Limit</span>
                 <small>{num(c.creditLimit)>0? <>Used {money(c.balance)} of {money(c.creditLimit)} <b>{usedPct}%</b></>:"No credit limit"}</small>
-                <span className="ag-fl-meter"><i style={{ width: `${usedPct}%` }} /></span>{num(c.creditLimit)>0&&<small className="ag-fl-credit-left">{money(creditLeft)} credit left</small>}</div>
+                <span className="ag-fl-meter"><i style={{ width: `${usedPct}%` }} /></span><small className="ag-fl-credit-left">{num(c.creditLimit)>0 ? `${money(creditLeft)} credit left` : c.sourceImport===true ? "Credit limit not recorded" : "No credit limit set"}</small></div>
               {(cashMap.get(text(c.name)) ?? 0) > 0 && <small className="ag-fl-cashnote">Balance incl. cash lent {money(cashMap.get(text(c.name)) ?? 0)} (not in Bought)</small>}<div className="ag-fl-premium-money"><span><small>Bought</small><FitAmount value={boughtAmt}/></span><span><small>Bill settled</small><FitAmount value={paidAmt}/></span><span><small>Balance Due</small><FitAmount className={num(c.balance)>0?"ag-fl-red":"ag-fl-green"} value={c.balance}/></span></div>
               <div className="ag-fl-p-actions">
                 <button type="button" className="ag-fl-collect" disabled={c.sourceImport===true||num(c.balance)<=0} title={c.sourceImport===true?"Imported historical data · reconcile before collecting":"Collect payment"} onClick={()=>setCollectId(c.id)}><HandCoins size={16}/> Collect</button>
@@ -1485,7 +1486,7 @@ export function Customers(props: PageProps) {
                 {c.sourceImport===true||!text(c.phone)?<button type="button" className="ag-fl-call" disabled title={c.sourceImport===true?"Call disabled for imported data":"Phone not added"}><Phone size={15}/> Call</button>:<a className="ag-fl-call" title="Call" href={`tel:${text(c.phone).replace(/\s/g,"")}`}><Phone size={15}/> Call</a>}
                 <button type="button" className="ag-fl-ledger" title="Ledger" onClick={()=>setOpenId(c.id)}><BookOpen size={15}/> Ledger</button>
               </div>
-              {c.sourceImport!==true&&<button type="button" className="ag-fl-p-edit" title="Edit farmer" aria-label="Edit farmer" onClick={()=>setFarmerForm(c.id)}><Pencil size={13}/></button>}
+              <button type="button" className="ag-fl-p-edit" disabled={c.sourceImport===true} title={c.sourceImport===true?"Imported historical record · reconcile before editing":"Edit farmer"} aria-label={c.sourceImport===true?"Edit farmer unavailable for historical data":"Edit farmer"} onClick={()=>{if(c.sourceImport!==true)setFarmerForm(c.id)}}><Pencil size={13}/></button>
 
             </article>); })}{ledgerRows.length === 0 && <Empty title="No farmer found" />}</div>)}
         </>)}
