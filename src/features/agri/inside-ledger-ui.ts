@@ -1,6 +1,6 @@
 import { date, lineTax, lineTaxable, linesOf, num, stampText, text } from "./format";
 import { isValidLedgerDate } from "./farmer-ledger-analytics";
-import { ledgerPostingTime } from "./farmer-ledger-model";
+import { ledgerBill,ledgerPostingTime } from "./farmer-ledger-model";
 import type { Line, Row } from "./types";
 
 export const INSIDE_LEDGER_THEMES=[
@@ -235,8 +235,34 @@ export function ledgerBillPresetRange(preset:BillDatePreset,today:string):{from:
   return {from:d.toISOString().slice(0,10),to:today};
 }
 
-/** Bills always use the selected season unless the user explicitly selects a visible date range. */
-export function ledgerScopedBillEntries<T extends {kind:string;season:string;date:unknown}>(entries:readonly T[],season:string,dates:{from:string;to:string}):T[]{
-  const custom=!!(dates.from||dates.to);
-  return entries.filter(e=>e.kind==="bill"&&(custom?ledgerBillDateMatches(e.date,dates.from,dates.to):season==="All seasons"||e.season===season));
+export type LedgerBillScope="season"|"both"|"carry";
+export type LedgerBillFilter="all"|"closed"|"partial"|"unpaid"|"outstanding"|"cancelled";
+export function ledgerSeasonStart(season:string):string|null{
+ const m=/^(Rabi|Kharif|Summer) (\d{4})(?:-\d{2})?$/.exec(season);
+ return m?`${m[2]}-${m[1]==="Rabi"?"11":m[1]==="Kharif"?"06":"04"}-01`:null;
+}
+export function ledgerBillState(row:Row):Exclude<LedgerBillFilter,"all"|"outstanding">{
+ if(text(row.status).toLowerCase()==="cancelled")return "cancelled";
+ const a=ledgerBill(row);
+ return a.due<=0?"closed":a.settled>0?"partial":"unpaid";
+}
+export function ledgerBillFilterMatches(row:Row,filter:LedgerBillFilter){
+ const state=ledgerBillState(row);
+ return filter==="all"||filter===state||(filter==="outstanding"&&(state==="partial"||state==="unpaid"));
+}
+export function ledgerCarriedBill(e:{kind:string;season:string;date:unknown;row?:Row},season:string){
+ const start=ledgerSeasonStart(season);
+ return !!(start&&e.kind==="bill"&&e.row&&isValidLedgerDate(e.date)&&String(e.date)<start&&ledgerBillFilterMatches(e.row,"outstanding"));
+}
+/** Carried invoices are the original earlier invoices that are still due, not
+ * recreated sales. Explicit date filters override the season/scope. */
+export function ledgerScopedBillEntries<T extends {kind:string;season:string;date:unknown;row?:Row}>(entries:readonly T[],season:string,dates:{from:string;to:string},scope:LedgerBillScope="season"):T[]{
+ const custom=!!(dates.from||dates.to);
+ return entries.filter(e=>e.kind==="bill"&&(custom?ledgerBillDateMatches(e.date,dates.from,dates.to):season==="All seasons"||(scope!=="carry"&&e.season===season)||(scope!=="season"&&ledgerCarriedBill(e,season))));
+}
+export function ledgerBillScopeSummary(entries:readonly {row?:Row}[]){
+ const result={count:0,billed:0,settled:0,due:0,closed:0,partial:0,unpaid:0,cancelled:0};
+ for(const e of entries){if(!e.row)continue;result.count++;const s=ledgerBillState(e.row);result[s]++;const b=ledgerBill(e.row);
+ result.billed+=Math.round(b.billed*100);result.settled+=Math.round(b.settled*100);result.due+=Math.round(b.due*100);}
+ return {...result,billed:result.billed/100,settled:result.settled/100,due:result.due/100};
 }

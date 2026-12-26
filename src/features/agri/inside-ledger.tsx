@@ -1,11 +1,13 @@
 import { FarmerAllBillsDialog } from "./farmer-all-bills-dialog";
 import { billDueDate,farmerAgeingBucket,isValidLedgerDate } from "./farmer-ledger-analytics";
-import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerBillClass, ledgerBillTitle, ledgerLineClass, ledgerProductClassIndex, insideCategoryPurchases, ledgerCategoryItems, type LedgerCategoryItem, type LedgerProductClass, ledgerGridColumn, ledgerSeasonTrend, ledgerPageTokens, ledgerLineRate, ledgerRateSummary, ledgerVisibleColumns, ledgerScopedBillEntries, ledgerBillPresetRange, type BillDatePreset, type LedgerRateSummary, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
+import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerBillClass, ledgerBillTitle, ledgerLineClass, ledgerProductClassIndex, insideCategoryPurchases, ledgerCategoryItems, type LedgerCategoryItem, type LedgerProductClass, ledgerGridColumn, ledgerSeasonTrend, ledgerPageTokens, ledgerLineRate, ledgerRateSummary, ledgerVisibleColumns, ledgerScopedBillEntries, ledgerSeasonStart,ledgerCarriedBill,ledgerBillState,ledgerBillFilterMatches,ledgerBillScopeSummary,type LedgerBillScope,type LedgerBillFilter, ledgerBillPresetRange, type BillDatePreset, type LedgerRateSummary, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
 import "./inside-ledger-muse.css";
+import "./ledger-carry.css";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import { historicalPaymentImportInfo, isHistoricalPaymentIn } from "./vyapar-test-data";
 import { historicalDirectPayments } from "./vyapar-direct-payments";
 import { cashLentInterestEstimate } from "./cash-lent-model";
+import { pendingBillInterest,type InterestBillScope } from "./ledger-interest";
 import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HandCoins, Landmark, MapPin, Palette, Pencil, Phone, Plus, Printer, ReceiptText, Scale, Search, Settings2, Sprout, Tractor, Wallet, X, Undo2, Clock3, Package, BadgeIndianRupee, FileText, CalendarClock, CreditCard, CircleHelp, MessageCircle, IndianRupee, BookOpen, Users, TrendingUp, TrendingDown, Leaf, Copy, ShieldCheck, Wheat, Layers, ChevronDown, FlaskConical } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, stampText, sum, text, todayIso, totalsOf, uid } from "./format";
@@ -13,7 +15,7 @@ import { buildDoc, statementDoc } from "./print";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
 import { Empty, FitAmount, Modal, RowMenu, type Action } from "./ui";
-import { collectionPlan, ledgerBill, ledgerChronologicalCompare, ledgerPostingTime, receiptReversalProblem } from "./farmer-ledger-model";
+import { collectionPlan,receiptAllocationPreview,postedPaymentsForBill,receiptPostingProblem, ledgerBill, ledgerChronologicalCompare, ledgerPostingTime, receiptReversalProblem } from "./farmer-ledger-model";
 import { MuseDatePicker, MuseSelect } from "./muse-controls";
 import { returnLedgerCredit, roundMoney } from "./return-plan";
 
@@ -117,7 +119,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     invoices.forEach((r) => {
       const lines = linesOf(r); const total = totalsOf(r).total; const a = allocById.get(r.id);
       const isCancelled = r.status === "Cancelled";
-      const status = isCancelled ? "Cancelled" : a && a.pending <= 0 ? "Paid" : a && a.overdueDays > 0 ? "Overdue" : a && a.allocated > 0 ? "Partial" : "Pending";
+      const status = isCancelled ? "Cancelled" : a && a.pending <= 0 ? "Paid" : a && a.allocated > 0 ? "Partial" : "Unpaid";
       const billClass=ledgerBillClass(r,products); const rateInfo=ledgerRateSummary(r);
       const directPaid=isCancelled?0:num(direct.byBill.get(r.id)?.amount);
       list.push({
@@ -128,7 +130,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
         qty: lines.length ? `${lines.reduce((s, l) => s + num(l.qty), 0)}` : "—",
         rate: rateInfo.value??0, rateInfo,
         credit: directPaid, debit: isCancelled ? 0 : total, status,
-        statusTone: status === "Paid" ? "paid" : status === "Overdue" || status === "Cancelled" ? "bad" : status === "Partial" ? "warn" : "pending",
+        statusTone: status === "Paid" ? "paid" : (a?.overdueDays??0)>0 || status === "Cancelled" ? "bad" : status === "Partial" ? "warn" : "pending",
         row: r, season: ledgerSeason(r.date), cancelled: isCancelled,
         overdueDays: a?.overdueDays, dueDate: a?.dueDate,
       });
@@ -165,9 +167,11 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     return { entries: list, opening: roundMoney(balance - net) };
   }, [invoices, receipts, reversedReceipts, returns, lent, settlements, allocById, receiptSplit, balance, products,direct]);
 
-  const seasons = useMemo(() => [...new Set([presentSeason(), ...entries.map((e) => e.season)])].sort().reverse(), [entries]);
+  const seasons = useMemo(() => [...new Set([presentSeason(), ...entries.map((e) => e.season)])].sort((a,b)=>(ledgerSeasonStart(b)??"").localeCompare(ledgerSeasonStart(a)??"")), [entries]);
   const [season, setSeason] = useState(presentSeason());
   const [tab, setTab] = useState<"all" | "bills" | "details">("all");
+  const [billScope,setBillScope]=useState<LedgerBillScope>("both");
+  const [billFilter,setBillFilter]=useState<LedgerBillFilter>("all");
   const [categoryDetail,setCategoryDetail]=useState<LedgerProductClass|"">("");
   const [billDates,setBillDates]=useState({from:"",to:""});
   const [billDatePreset,setBillDatePreset]=useState<BillDatePreset|"custom">("any");
@@ -183,7 +187,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const [expanded, setExpanded] = useState("");
   const [checked, setChecked] = useState<string[]>([]);
   const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(10);
+  const [perPage, setPerPage] = useState(12);
   const resetBillDateSelection=()=>{setPage(1);setExpanded("");setChecked([]);};
   const chooseBillPreset=(value:string)=>{const preset=value as BillDatePreset|"custom";setBillDatePreset(preset);if(preset!=="custom"){setBillDates(ledgerBillPresetRange(preset,today));resetBillDateSelection();}};
   const changeBillDate=(key:"from"|"to",value:string)=>{setBillDates(prev=>({...prev,[key]:value}));setBillDatePreset("custom");resetBillDateSelection();};
@@ -198,14 +202,15 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const [widths, setWidths] = useState<Record<string, number>>({});
   const [colsOpen, setColsOpen] = useState(false);
   const [collectOpen, setCollectOpen] = useState(false);
+  const [interestOpen,setInterestOpen]=useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   const [historicalAction,setHistoricalAction]=useState<HistoricalAction|"">("");
   const [historicalStatement,setHistoricalStatement]=useState(false);
   const saveCols = (next: ColKey[]) => { setCols(next); try { window.localStorage.setItem(COLS_KEY, JSON.stringify(next)); } catch { /* ignore */ } };
 
   /* Carried forward into the selected season + running balance per entry. */
-  const seasonStart = season === "All seasons" ? "" : entries.filter((e) => e.season === season).map((e) => e.date).sort()[0] ?? today;
-  const carried = opening + entries.filter((e) => season !== "All seasons" && e.date < seasonStart).reduce((s, e) => s + e.debit - e.credit, 0);
+  const seasonStart=ledgerSeasonStart(season)??"";
+  const carried = opening + entries.filter((e) => !!seasonStart && isValidLedgerDate(e.date) && e.date < seasonStart).reduce((s, e) => s + e.debit - e.credit, 0);
   const withBalance = useMemo(() => {
     let running = opening;
     return entries.map((e) => { running += e.debit - e.credit; return { ...e, balance: roundMoney(running) }; });
@@ -214,14 +219,20 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const seasonEntries=withBalance.filter(e=>season==="All seasons"||e.season===season);
   const searchEntries=seasonEntries.filter(e=>!query.trim()||`${e.title} ${e.sub} ${e.item} ${e.category} ${e.status} ${date(e.date)}`.toLowerCase().includes(query.trim().toLowerCase()));
   const entryCounts=Object.fromEntries(ENTRY_FILTERS.map(f=>[f.key,searchEntries.filter(e=>insideEntryMatches(e,f.key)).length]));
-  const dateFilteredBills=ledgerScopedBillEntries(withBalance,season,tab==="bills"?billDates:{from:"",to:""});
+  const currentSeasonBills=ledgerScopedBillEntries(withBalance,season,{from:"",to:""},"season");
+  const earlierDueBills=withBalance.filter(e=>ledgerCarriedBill(e,season));
+  const currentSeasonSummary=ledgerBillScopeSummary(currentSeasonBills);
+  const earlierSummary=ledgerBillScopeSummary(earlierDueBills);
+  const allOutstandingSummary=ledgerBillScopeSummary(withBalance.filter(e=>e.kind==="bill"&&e.row&&ledgerBillFilterMatches(e.row,"outstanding")));
+  const dateFilteredBills=ledgerScopedBillEntries(withBalance,season,tab==="bills"?billDates:{from:"",to:""},billScope);
   const billSearchEntries=dateFilteredBills.filter(e=>!query.trim()||`${e.title} ${e.sub} ${e.item} ${e.category} ${e.status} ${date(e.date)}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const visible=tab==="bills"?billSearchEntries:searchEntries.filter(e=>insideEntryMatches(e,entryType)&&(!logicFilter||(
+  const summaryForScope=ledgerBillScopeSummary(billSearchEntries);
+  const visible=tab==="bills"?billSearchEntries.filter(e=>e.row&&ledgerBillFilterMatches(e.row,billFilter)):searchEntries.filter(e=>insideEntryMatches(e,entryType)&&(!logicFilter||(
     logicFilter==="opening"?false:logicFilter==="overdue"?(e.overdueDays??0)>0:logicFilter==="cancelled"?!!e.cancelled&&e.kind==="bill":
     logicFilter==="advance"?e.kind==="payment"&&(receiptSplit.get(e.row?.id??"")??[]).some(s=>s.no.startsWith("Advance")):logicFilter==="billwise"?e.kind==="payment"&&!e.cancelled:true)));
   const sortValue=(e:(typeof visible)[number],key:ColKey):string|number=>
-    key==="credit"?e.credit:key==="debit"?(tab==="bills"&&e.row?totalsOf(e.row).total:e.debit):key==="balance"?(tab==="bills"?allocById.get(e.row?.id??"")?.pending??0:e.balance):
-    key==="rate"?e.rate:key==="entry"?(tab==="bills"?text(e.row?.no):e.title):key==="item"?e.item:key==="category"?e.category:key==="status"?e.status:key==="season"?e.season:key==="qty"?num(e.qty):e.date;
+    key==="credit"?(tab==="bills"&&e.row?ledgerBill(e.row).settled:e.credit):key==="debit"?(tab==="bills"&&e.row?ledgerBill(e.row).billed:e.debit):key==="balance"?(tab==="bills"?allocById.get(e.row?.id??"")?.pending??0:e.balance):
+    key==="rate"?e.rate:key==="entry"?(tab==="bills"?text(e.row?.no):e.title):key==="item"?e.item:key==="category"?e.category:key==="status"?(tab==="bills"&&e.row?ledgerBillState(e.row):e.status):key==="season"?e.season:key==="qty"?num(e.qty):e.date;
   const sortedVisible = [...visible].sort((a, b) => { if(currentSort.key==="date")return ledgerChronologicalCompare(a,b)*currentSort.dir; if(currentSort.key==="rate"){const ar=a.rateInfo?.value,br=b.rateInfo?.value;const ak=ar!==null&&ar!==undefined,bk=br!==null&&br!==undefined;if(ak&&bk)return (ar-br)*currentSort.dir;if(ak!==bk)return ak?-1:1;return ledgerChronologicalCompare(a,b);} const x = sortValue(a,currentSort.key), y=sortValue(b,currentSort.key); return (typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y)))*currentSort.dir; });
   const pageCount = Math.max(1, Math.ceil(sortedVisible.length / perPage));
   const safePage = Math.min(page, pageCount);
@@ -241,6 +252,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const creditTrend=history&&history.status!=="loaded"?null:ledgerSeasonTrend(entries,comparisonSeason,"credit");
   const debitTrend=ledgerSeasonTrend(entries,comparisonSeason,"debit");
   const showStatement=()=>{if(customer.sourceImport===true){setHistoricalStatement(true);setPrintOpen(true);}else ui.print(statementDoc(store,"customer",name));};
+  const openCarry=()=>{clearBillDates();setQuery("");setTab("bills");setBillScope("carry");setBillFilter("outstanding");setPage(1);setExpanded("");};
   const openCollect=()=>{if(customer.sourceImport===true){setHistoricalAction("collect");return;}if(postingIssue){notify(postingIssue);return;}setCollectOpen(true);};
   const monthKey = today.slice(0, 7);
   /* Same entries as the December rows in the grid, so card = rows. */
@@ -268,8 +280,8 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
 
   const exportCsv=()=>{
     const ledgerValue=(e:(typeof sortedVisible)[number],key:ColKey):unknown=>key==="entry"?`${e.title} (${e.sub})`:key==="season"?e.season:key==="rate"?(e.rateInfo?.value??(e.rateInfo?.kind==="multiple"?"Multiple rates":e.rateInfo?.kind==="unknown"?"Not recorded":"")):e[key as keyof typeof e]??"";
-    const header=tab==="bills"?["Invoice","Date","Season","Items","Amount","Balance","Status"]:cols.map(key=>COLUMNS.find(c=>c.key===key)!.label);
-    const values=tab==="bills"?sortedVisible.map(e=>[text(e.row?.no),e.date,e.season,e.row?linesOf(e.row).length:0,e.row?totalsOf(e.row).total:0,e.cancelled?0:allocById.get(e.row?.id??"")?.pending??0,e.status]):sortedVisible.map(e=>cols.map(key=>ledgerValue(e,key)));
+    const header=tab==="bills"?["Invoice","Date","Season","Carried outstanding","Items","Net billed","Settled","Due","Status"]:cols.map(key=>COLUMNS.find(c=>c.key===key)!.label);
+    const values=tab==="bills"?sortedVisible.map(e=>[text(e.row?.no),e.date,e.season,ledgerCarriedBill(e,season)?"Yes":"No",e.row?linesOf(e.row).length:0,e.row?ledgerBill(e.row).billed:0,e.row?ledgerBill(e.row).settled:0,e.row?ledgerBill(e.row).due:0,e.row?ledgerBillState(e.row):e.status]):sortedVisible.map(e=>cols.map(key=>ledgerValue(e,key)));
     if(tab==="all"&&logicFilter==="opening")values.unshift(cols.map(key=>key==="entry"?"Opening / Carried forward":key==="balance"?carried:""));
     const csv=[header,...values].map(row=>row.map(insideLedgerCsvCell).join(",")).join("\r\n");
     const a=document.createElement("a");
@@ -344,6 +356,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
             {e.cancelled&&<div className="ag-il-amount-tile ag-il-tile-cancelled"><span className="ag-il-tile-icon"><X size={19}/></span><div><small>Cancelled</small><b>Zero effect on due</b></div></div>}
           </div>
           {direct.byBill.has(e.row.id)&&<p className="ag-il-history-detail-note"><b>Recorded direct bill payment: </b>Cash {money(num(direct.byBill.get(e.row.id)?.cash))} · UPI {money(num(direct.byBill.get(e.row.id)?.upi))}{num(direct.byBill.get(e.row.id)?.unverifiedCredit)>0?` · Source CREDIT column (unverified): ${money(num(direct.byBill.get(e.row.id)?.unverifiedCredit))}`:""}{num(direct.byBill.get(e.row.id)?.overlapUnverified)>0?` · Possible duplicate receipt under review: ${money(num(direct.byBill.get(e.row.id)?.overlapUnverified))}`:""}. Included on this bill, not a new receipt.</p>}
+          {(() => {const links=postedPaymentsForBill(e.row!,receipts);return <section className="ag-lc-payment-links"><b><HandCoins size={15}/> Payments applied to this invoice</b>{links.length?<table><thead><tr><th>Receipt</th><th>Date</th><th>Mode</th><th className="ag-r">Applied</th></tr></thead><tbody>{links.map(p=><tr key={p.id}><td>{p.no}</td><td>{date(p.date)}</td><td>{p.mode}</td><td className="ag-r">{money(p.amount)}</td></tr>)}</tbody></table>:<small>{e.row?.sourceImport===true?"Historical receipt allocation not recorded; use the original bill's settled/due amounts.":"No posted receipt allocation for this invoice."}</small>}</section>})()}
         </div>);
     }
     if(e.kind==="cash"&&e.row){
@@ -445,12 +458,18 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       <section className="ag-il-gridwrap">
         <header className="ag-il-tabbar">
           <div className="ag-il-tabs" role="tablist" aria-label="Farmer ledger views">
-            {([["all","Ledger",BookOpen,searchEntries.length],["bills","Bills",ReceiptText,tab==="bills"?billSearchEntries.length:searchEntries.filter(e=>e.kind==="bill").length],["details","Details & Due",Users,null]] as const).map(([key,label,TabIcon,count])=>(
-              <button key={key} type="button" role="tab" aria-selected={tab===key} className={tab===key?"ag-il-tab-on":""} onClick={()=>{if(key!==tab)clearBillDates();setTab(key);setEntryType("all");setLogicFilter("");setExpanded("");setColsOpen(false);setPage(1);}}><TabIcon size={17} aria-hidden="true"/>{label}{count!==null&&<span className="ag-il-tab-count">{count}</span>}</button>
+            {([["all","Ledger",BookOpen,searchEntries.length],["bills","Bills",ReceiptText,tab==="bills"?visible.length:dateFilteredBills.length],["details","Details & Due",Users,null]] as const).map(([key,label,TabIcon,count])=>(
+              <button key={key} type="button" role="tab" aria-selected={tab===key} className={tab===key?"ag-il-tab-on":""} onClick={()=>{if(key!==tab){clearBillDates();setBillFilter("all");setBillScope("both");}setTab(key);setEntryType("all");setLogicFilter("");setExpanded("");setColsOpen(false);setPage(1);}}><TabIcon size={17} aria-hidden="true"/>{label}{count!==null&&<span className="ag-il-tab-count">{count}</span>}</button>
             ))}
           </div>
-          <span className={`ag-il-due-badge ${balance<=0?"ag-il-clear-badge":""}`}>{balance<0?"ADVANCE":balance>0?"DUE":"CLEAR"} <strong>{money(Math.abs(balance))}</strong></span>
+          <div className="ag-lc-tab-actions"><button type="button" className="ag-il-collect ag-lc-collect" onClick={openCollect} disabled={!!postingIssue&&customer.sourceImport!==true}><HandCoins size={15}/> Collect payment</button><button type="button" className="ag-il-act ag-lc-interest-action" onClick={()=>setInterestOpen(true)}><CalendarClock size={15}/> Interest / settle</button><span className={`ag-il-due-badge ${balance<=0?"ag-il-clear-badge":""}`}>{balance<0?"ADVANCE":balance>0?"DUE":"CLEAR"} <strong>{money(Math.abs(balance))}</strong></span></div>
         </header>
+        <div className="ag-lc-summary" aria-label="Season and previous outstanding invoices">
+          <article className="ag-lc-season"><span><CalendarDays size={15}/> {season==="All seasons"?"All bill seasons":season}</span><b>{money(currentSeasonSummary.billed)}</b><small>{currentSeasonSummary.count-currentSeasonSummary.cancelled} bills · {money(currentSeasonSummary.settled)} settled · {money(currentSeasonSummary.due)} due</small></article>
+          <button className="ag-lc-carry" type="button" disabled={season==="All seasons"||earlierSummary.count===0} onClick={openCarry}><span><ArrowUpRight size={15}/> Older bills still due</span><b>{money(earlierSummary.due)}</b><small>{earlierSummary.count} original bills · {earlierSummary.partial} partial · View carried bills <ChevronRight size={12}/></small></button>
+          <article className="ag-lc-outstanding"><span><Wallet size={15}/> All outstanding bills</span><b>{money(allOutstandingSummary.due)}</b><small>{allOutstandingSummary.count} bills · separate from any cash lent or account adjustment</small></article>
+        </div>
+        {tab==="bills"&&<div className="ag-lc-bill-controls"><div role="group" aria-label="Invoice season scope" className="ag-lc-scopes">{([[ "both","Season + earlier due"],["season","Season only"],["carry","Earlier due only"]] as const).map(([value,label])=><button type="button" key={value} aria-pressed={billScope===value} disabled={season==="All seasons"||billDatesActive} onClick={()=>{setBillScope(value);setBillFilter("all");resetBillDateSelection();}}>{label}</button>)}</div><div role="group" aria-label="Bill settlement status" className="ag-lc-status-filters">{([["all","All",summaryForScope.count],["closed","Paid / closed",summaryForScope.closed],["partial","Partial",summaryForScope.partial],["unpaid","Unpaid",summaryForScope.unpaid],["outstanding","Outstanding",summaryForScope.partial+summaryForScope.unpaid],["cancelled","Cancelled",summaryForScope.cancelled]] as const).map(([value,label,count])=><button type="button" key={value} className={"ag-lc-filter-"+value} aria-pressed={billFilter===value} onClick={()=>{setBillFilter(value);resetBillDateSelection();}}>{label} <b>{count}</b></button>)}</div><small>{billDatesActive?"Custom dates override season scope.":season==="All seasons"?"All original invoices.":"Earlier invoices appear only while they currently remain unpaid; no duplicate sale is created."}{history?" Imported paid/due values are source snapshots; payment links are not inferred.":""}</small></div>}
         {tab==="all"&&<div className="ag-il-logicstrip" aria-label="Ledger logics">
           {logicStrip.map(({key,label,value,Icon})=><button key={key} type="button" aria-pressed={logicFilter===key} className={logicFilter===key?"ag-il-logic-on":""} onClick={()=>{setLogicFilter(logicFilter===key?"":key);setEntryType("all");setPage(1);setExpanded("");}}>
             <span className={`ag-il-logic-ic ag-il-logic-${key}`}><Icon size={15}/></span><span><small>{label}</small><b title={value}>{value}</b></span>
@@ -469,7 +488,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
           </div>}
           <span className="ag-grow"/>
           <div className="ag-il-grid-tools">
-            <span className="ag-il-season"><CalendarDays size={14}/><MuseSelect label="Season" value={tab==="bills"&&billDatesActive?"All seasons":season} options={[{value:presentSeason(),label:seasonLabel(today)+" (present)"},...seasons.filter(s=>s!==presentSeason()).map(s=>({value:s,label:s.replace("-","–")})),{value:"All seasons",label:"All Seasons"}]} onChange={value=>{setSeason(value);clearBillDates();setPage(1);setExpanded("");}} compact width={156}/></span>
+            <span className="ag-il-season"><CalendarDays size={14}/><MuseSelect label="Season" value={tab==="bills"&&billDatesActive?"All seasons":season} options={[{value:presentSeason(),label:seasonLabel(today)+" (present)"},...seasons.filter(s=>s!==presentSeason()).map(s=>({value:s,label:s.replace("-","–")})),{value:"All seasons",label:"All Seasons"}]} onChange={value=>{setSeason(value);setBillScope("both");setBillFilter("all");clearBillDates();setPage(1);setExpanded("");}} compact width={156}/></span>
             <button type="button" className="ag-il-act ag-il-printall" onClick={()=>setPrintOpen(true)}><Printer size={14}/> Print all bills</button>
             {tab==="all"&&<span className="ag-il-colswrap">
               <button type="button" className="ag-il-act" aria-expanded={colsOpen} onClick={()=>setColsOpen(v=>!v)}><Settings2 size={14}/> Columns {cols.length}/{COLUMNS.length}</button>
@@ -534,14 +553,14 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
                 </Fragment>)}
                 {pageRows.length===0&&logicFilter!=="opening"&&<tr><td colSpan={cols.length+2}><Empty title="No matching entries">Choose another entry type, season or search.</Empty></td></tr>}
               </tbody>
-            </table>:<table className="ag-il-grid ag-il-bills-grid" style={{minWidth:860,tableLayout:"fixed"}}>
-              <colgroup>{[40,136,112,108,140,118,118,108,90].map((w,i)=><col key={i} style={{width:w}}/>)}</colgroup>
-              <thead><tr><th className="ag-il-check"><input type="checkbox" aria-label="Select all bills" checked={pageRows.length>0&&pageRows.every(e=>checked.includes(e.id))} onChange={ev=>setChecked(ev.target.checked?[...new Set([...checked,...pageRows.map(e=>e.id)])]:checked.filter(id=>!pageRows.some(e=>e.id===id)))}/></th>{([["entry","Invoice"],["date","Date"],["season","Season"],["item","Items"],["debit","Amount"],["balance","Balance"],["status","Status"]] as const).map(([key,label])=><th key={key} className={key==="debit"||key==="balance"?"ag-r":""}><button type="button" className="ag-il-th" onClick={()=>changeSort(key)}>{label} {sortLabel(key)}</button></th>)}<th className="ag-il-actions-cell">Actions</th></tr></thead>
+            </table>:<table className="ag-il-grid ag-il-bills-grid" style={{minWidth:930,tableLayout:"fixed"}}>
+              <colgroup>{[33,125,95,115,112,100,100,100,101,64].map((w,i)=><col key={i} style={{width:w}}/>)}</colgroup>
+              <thead><tr><th className="ag-il-check"><input type="checkbox" aria-label="Select all bills" checked={pageRows.length>0&&pageRows.every(e=>checked.includes(e.id))} onChange={ev=>setChecked(ev.target.checked?[...new Set([...checked,...pageRows.map(e=>e.id)])]:checked.filter(id=>!pageRows.some(e=>e.id===id)))}/></th>{([["entry","Invoice"],["date","Date"],["season","Season"],["item","Items"],["debit","Net billed"],["credit","Settled"],["balance","Due"],["status","Status"]] as const).map(([key,label])=><th key={key} className={key==="debit"||key==="credit"||key==="balance"?"ag-r":""}><button type="button" className="ag-il-th" onClick={()=>changeSort(key)}>{label} {sortLabel(key)}</button></th>)}<th className="ag-il-actions-cell">Actions</th></tr></thead>
               <tbody>{pageRows.map(e=><Fragment key={e.id}>
                 <tr className={`ag-il-data-row ${e.cancelled?"ag-il-cancelled":""} ${expanded===e.id?"ag-il-row-open":""}`} onClick={()=>toggleDetails(e.id)}>
                   <td className="ag-il-check" onClick={ev=>ev.stopPropagation()}><input type="checkbox" aria-label={`Select invoice ${text(e.row?.no)||e.id}`} checked={checked.includes(e.id)} onChange={ev=>setChecked(ev.target.checked?[...checked,e.id]:checked.filter(id=>id!==e.id))}/></td>
-                  <td><span className="ag-il-invoice-id" title={text(e.row?.no)}>{text(e.row?.no)||"Not recorded"}</span></td><td>{cell(e,"date")}</td><td>{cell(e,"season")}</td><td>{cell(e,"item")}</td>
-                  <td className="ag-r ag-num">{e.row?<span className="ag-il-cell-money"><FitAmount as="span" value={totalsOf(e.row).total}/></span>:"—"}</td><td className="ag-r ag-num ag-il-number-balance"><span className="ag-il-cell-money"><FitAmount as="span" value={e.cancelled?0:allocById.get(e.row?.id??"")?.pending??0}/></span></td><td>{cell(e,"status")}</td>
+                  <td><span className="ag-il-invoice-id" title={text(e.row?.no)}>{text(e.row?.no)||"Not recorded"}</span></td><td>{cell(e,"date")}</td><td>{cell(e,"season")}{ledgerCarriedBill(e,season)&&<small className="ag-lc-carried-tag">Carried due</small>}</td><td>{cell(e,"item")}</td>
+                  <td className="ag-r ag-num">{e.row?<span className="ag-il-cell-money"><FitAmount as="span" value={ledgerBill(e.row).billed}/></span>:"—"}</td><td className="ag-r ag-num ag-lc-settled"><FitAmount as="span" value={e.row?ledgerBill(e.row).settled:0}/></td><td className="ag-r ag-num ag-il-number-balance"><span className="ag-il-cell-money"><FitAmount as="span" value={e.row?ledgerBill(e.row).due:0}/></span></td><td><span className={`ag-lc-billstate ag-lc-state-${e.row?ledgerBillState(e.row):"unpaid"}`}>{e.row?({closed:"Paid / closed",partial:"Partial",unpaid:"Unpaid",cancelled:"Cancelled"}[ledgerBillState(e.row)]):"Unpaid"}</span>{(e.overdueDays??0)>0&&<small className="ag-lc-overdue">{e.overdueDays}d overdue</small>}</td>
                   <td className="ag-il-actions-cell" onClick={ev=>ev.stopPropagation()}>
                     <div className="ag-il-bill-actions">
                       {e.row&&e.row.sourceImport!==true&&<button type="button" className="ag-il-bill-print" aria-label={`Print invoice ${text(e.row.no)}`} title="Print bill" onClick={()=>printBill(e.row!)}><Printer size={15}/></button>}
@@ -549,14 +568,14 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
                     </div>
                   </td>
                 </tr>
-                {expanded===e.id&&<tr className="ag-il-expandrow"><td colSpan={9}>{expandRow(e)}</td></tr>}
-              </Fragment>)}{pageRows.length===0&&<tr><td colSpan={9}><Empty title="No matching bills">Choose another invoice date range, season or search.</Empty></td></tr>}</tbody>
+                {expanded===e.id&&<tr className="ag-il-expandrow"><td colSpan={10}>{expandRow(e)}</td></tr>}
+              </Fragment>)}{pageRows.length===0&&<tr><td colSpan={10}><Empty title="No matching bills">Choose another invoice date range, season or search.</Empty></td></tr>}</tbody>
             </table>}
           </div>
           <footer className="ag-il-gridfoot">
             <div className="ag-il-pageinfo">
               <span className="ag-il-pageshow"><small>Showing</small> <b>{sortedVisible.length===0?0:(safePage-1)*perPage+1}–{Math.min(sortedVisible.length,safePage*perPage)}</b> <small>of</small> <b>{sortedVisible.length.toLocaleString("en-IN")}</b> <small>{tab==="bills"?"bills":"entries"}</small></span>
-              <label className="ag-il-page-size"><select aria-label="Rows per page" value={perPage} onChange={ev=>{setPerPage(Number(ev.target.value));setPage(1);setExpanded("");}}>{[10,12,20,30,50].map(n=><option key={n} value={n}>{n} / page</option>)}</select><ChevronDown size={14} aria-hidden="true"/></label>
+              <span className="ag-lc-page-size"><MuseSelect label="Rows per page" value={String(perPage)} width={102} compact simple popupClassName="ag-lc-page-pop" options={[10,12,20,30,50].map(n=>({value:String(n),label:`${n} / page`}))} onChange={v=>{setPerPage(Number(v));setPage(1);setExpanded("");}}/></span>
               {checked.some(id=>visible.some(e=>e.id===id))&&<span className="ag-il-selected-count">{checked.filter(id=>visible.some(e=>e.id===id)).length} selected</span>}
             </div>
             <div className="ag-il-pagetotals" aria-label="Totals for the current page">{tab==="all"?<>
@@ -586,12 +605,27 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
         <FarmerAllBillsDialog {...props} customer={customer} bills={[...allocs.map(a=>a.bill),...cancelled]} receipts={receipts}
           initialStatement={historicalStatement} onClose={() => {setPrintOpen(false);setHistoricalStatement(false);}} />
       )}
+      {interestOpen&&<BillInterestDialog customer={customer} bills={invoices} receipts={receipts} settlements={settlements} season={season} hasEarlier={earlierSummary.count>0} onClose={()=>setInterestOpen(false)} onSettle={terms=>{if(customer.sourceImport===true)return;setInterestOpen(false);go("season",false,{customer:name,season,interestRate:terms.rate,interestStart:terms.start,interestPeriod:terms.period,interestScope:terms.scope});}}/>}
       {historicalAction&&<HistoricalLedgerActionModal action={historicalAction} customer={customer} balance={balance} season={comparisonSeason} notify={notify} onClose={()=>setHistoricalAction("")}/>}
       <p className="ag-il-foot-note"><MapPin size={12} /> {text(customer.village) || "—"} · Last updated {date(today)} · Sample data on the public URL is browser-local and not synced.</p>
     </section>
   );
 }
 
+function BillInterestDialog({customer,bills,receipts,settlements,season,hasEarlier,onClose,onSettle}:{customer:Row;bills:Row[];receipts:Row[];settlements:Row[];season:string;hasEarlier:boolean;onClose:()=>void;onSettle:(terms:{rate:number;start:string;period:"Monthly"|"Annual";scope:InterestBillScope})=>void}){
+ const today=todayIso(),history=customer.sourceImport===true;
+ const [rate,setRate]=useState(""),[period,setPeriod]=useState<"Monthly"|"Annual">("Monthly"),[scope,setScope]=useState<InterestBillScope>(hasEarlier?"carry":"all"),[start,setStart]=useState(history?today:""),[end,setEnd]=useState(history?addDays(today,30):today);
+ const result=pendingBillInterest(bills,receipts,settlements,{rate:Number(rate||0),period,start,end,scope,season},today,customer);
+ return <Modal title="Interest on outstanding bills" onClose={onClose}><div className="ag-il-form ag-fl-collectform"><div className="ag-lc-summary"><article className="ag-lc-season"><span>Original unpaid principal</span><b>{money(result.principal)}</b><small>{result.count} bills</small></article><article className="ag-lc-carry"><span>Interest preview</span><b>{money(result.interest)}</b><small>Separate, not sales</small></article><article className="ag-lc-outstanding"><span>Principal + interest</span><b>{money(result.principal+result.interest)}</b><small>Selected bills only</small></article></div>
+ {history&&<p className="ag-il-details-note">Old Data is a source snapshot. No retrospective interest or payment allocations are guessed. From today's recorded due, you may preview future interest assuming no repayment; no amount is posted.</p>}
+ <label><span>Which outstanding bills?</span><MuseSelect label="Interest bill scope" value={scope} options={[{value:"all",label:"All unpaid original bills"},{value:"season",label:"Selected season unpaid"},{value:"carry",label:"Previous seasons unpaid"}]} onChange={v=>setScope(v as InterestBillScope)}/></label>
+ <div className="ag-il-formgrid"><label><span>Agreed simple interest rate (%) *</span><input inputMode="decimal" value={rate} onChange={e=>setRate(e.target.value)} placeholder="Enter agreed rate"/></label><label><span>Rate period</span><MuseSelect label="Interest period" value={period} options={["Monthly","Annual"]} onChange={v=>setPeriod(v as "Monthly"|"Annual")}/></label></div>
+ <div className="ag-il-formgrid"><label><span>Agreed start *</span><MuseDatePicker label="Interest start date" value={start} min={history?today:null} max={end} onChange={setStart}/></label><label><span>Calculate until</span><MuseDatePicker label="Interest calculation date" value={end} min={start||null} max={null} jumpMonths onChange={setEnd}/></label></div>
+ <p className="ag-il-details-note">Simple interest • {period==="Monthly"?"30-day month":"365-day year"} • reduces at each verified receipt. Closed bills excluded. {result.previousInterest?`Prior posted interest through ${date(result.previousInterest)}.`:""}</p>
+ {result.problem&&<p role="alert" className="ag-il-details-note">{result.problem}</p>}
+ {result.rows.length>0&&<div className="ag-lc-allocation-table"><table><thead><tr><th>Original bill</th><th>Unpaid principal</th><th>Interest</th></tr></thead><tbody>{result.rows.map(r=><tr key={r.id}><td>{r.no}<small>{date(r.date)}{r.problem?` · ${r.problem}`:""}</small></td><td>{money(r.due)}</td><td>{r.problem?"Verify":money(r.interest)}</td></tr>)}</tbody></table></div>}
+ <footer className="ag-il-formfoot"><button className="ag-btn" onClick={onClose}>Close</button>{!history&&<button className="ag-btn ag-il-newentry" disabled={!!result.problem||Number(rate)<=0||!rate||end!==today} onClick={()=>onSettle({rate:Number(rate),start,period,scope})}>Continue to settlement</button>}</footer>{!history&&end!==today&&<small>Future or earlier dates are estimates only; choose today to post at settlement.</small>}</div></Modal>;
+}
 type HistoricalAction=HistoricalTrialKind|"whatsapp"|"call";
 const trendLabel=(trend:number|null)=>trend===null?"No last-season data":trend===0?"→ 0.0% vs last season":`${trend>0?"↑ +":"↓ "}${trend.toFixed(1)}% vs last season`;
 /** Archived records are source evidence. These screens let staff inspect the
@@ -661,34 +695,50 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const [note,setNote]=useState("");
   const [reference,setReference]=useState("");
   const [saved,setSaved]=useState(false);
+  const [pending,setPending]=useState<{id:string;amount:number;after:number;whatsapp:boolean}|null>(null);
   const [shareSummary,setShareSummary]=useState({amount:0,after:0});
-  const value=Number(amount),valid=Number.isFinite(value)&&value>0&&Math.abs(value*100-Math.round(value*100))<0.00001&&receiptDate<=todayIso()&&!!receiptDate;
+  const value=Number(amount),amountValid=Number.isFinite(value)&&value>0&&Math.abs(value*100-Math.round(value*100))<0.00001&&receiptDate<=todayIso()&&isValidLedgerDate(receiptDate);
+  const issue=amountValid?receiptPostingProblem(api.store,{id:"preview",customer:customer.name,firmId:text(customer.firmId)||api.firmId||"main",amount:value,date:receiptDate}):"";
+  const valid=amountValid&&!issue;
   const bills=(api.store["sales-invoices"]??[]).filter(r=>r.customer===customer.name);
-  const plan=collectionPlan(bills,balance,valid?value:0);
+  const preview=receiptAllocationPreview(bills,balance,valid?value:0);
+  const plan=preview.plan;
   const summary=ledgerBillTotalsForCollect(bills);
   const phone=text(customer.phone).replace(/\D/g,"");
   const save=(whatsapp:boolean)=>{
-    if(!valid||saved)return;
+    if(!valid||saved||pending)return;
     const issue=farmerPostingProblem(api.store,customer.name,text(customer.firmId)||api.firmId||"main");if(issue){notify(issue);return;}
-    setSaved(true);
-    setShareSummary({amount:value,after:plan.after});
+    const id=uid();
     const ledgerAllocation=[...plan.split.map(p=>({no:p.no,amount:p.amount})),...(plan.other>0?[{no:"Opening / other due",amount:plan.other}]:[]),...(plan.advance>0?[{no:"Advance (Cr)",amount:plan.advance}]:[])];
-    api.create("receipts",{id:uid(),no:nextNumber([...(api.store.receipts??[]),...(api.store["receipt-reversals"]??[])],"no","RC"),date:receiptDate,customer:customer.name,amount:value,mode,reference,againstInvoice:"",ledgerAllocation,notes:note||"Oldest outstanding bills first"});
-    notify(`Collected ${money(value)} · ${plan.after>=0?`${money(plan.after)} due`:`${money(-plan.after)} account credit`}`);
-    if(whatsapp){setShare(true);}else onClose();
+    setPending({id,amount:value,after:plan.after,whatsapp});
+    api.create("receipts",{id,no:nextNumber([...(api.store.receipts??[]),...(api.store["receipt-reversals"]??[])],"no","RC"),date:receiptDate,customer:customer.name,amount:value,mode,reference,againstInvoice:"",ledgerAllocation,notes:note||"Oldest outstanding bills first"});
   };
   const [share,setShare]=useState(false);
+  useEffect(()=>{
+    if(!pending)return;
+    const receipt=(api.store.receipts??[]).find(r=>r.id===pending.id);
+    setPending(null);
+    if(!receipt){notify("Receipt not saved. Check the date and account restrictions before retrying.");return;}
+    const actual=num((api.store.customers??[]).find(c=>c.id===customer.id)?.balance);
+    setSaved(true);setShareSummary({amount:num(receipt.amount),after:actual});
+    notify(`Receipt ${text(receipt.no)} saved · ${money(receipt.amount)} collected · ${money(Math.abs(actual))} ${actual<0?"credit":"due"}`);
+    if(pending.whatsapp)setShare(true);else onClose();
+  },[pending,api.store]);
   return <Modal title={`Collect payment — ${text(customer.name)}`} onClose={onClose}>
     <div className="ag-il-form ag-fl-collectform">
     {share?<><div className="ag-il-preview"><b>Receipt saved</b><p>Received {money(shareSummary.amount)} · {mode}</p><p>Remaining balance {money(Math.max(0,shareSummary.after))}</p></div><a className="ag-btn ag-il-newentry" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.length===10?"91"+phone:phone}?text=${encodeURIComponent(`Namaste ${customer.name}, payment of ${money(shareSummary.amount)} received. Balance due ${money(Math.max(0,shareSummary.after))}.`)}`}>Open WhatsApp draft</a><button className="ag-btn" onClick={onClose}>Done</button></>:<>
       <div className="ag-fl-receipt-kpis"><span><small>Farmer</small><b>{text(customer.name)}</b></span><span><small>Net billed</small><b>{money(summary.billed)}</b></span><span><small>Bill settled</small><b>{money(summary.settled)}</b></span><span><small>Account due</small><b>{money(Math.max(0,balance))}</b></span></div>
       <label><span>Amount received (₹) <strong className="ag-fl-required">*</strong></span><input inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value.replace(/[^0-9.]/g,""))}/></label>
       <div className="ag-fl-quickpay">{[["Full",Math.max(0,balance)],["Half",roundMoney(Math.max(0,balance)/2)],["₹1k",1000],["₹5k",5000],["₹10k",10000],["Full + ₹5k",Math.max(0,balance)+5000]].map(([label,n])=><button type="button" key={label} className={value===n?"ag-fl-chip-on":""} onClick={()=>setAmount(String(n))}>{label}</button>)}</div>
+      <div className="ag-il-preview"><b>Bill-wise allocation · oldest unpaid first, across all seasons</b>
+       <div className="ag-lc-allocation-summary"><div><small>Bills closing now</small><b>{preview.closed}</b></div><div><small>Part-paid now</small><b>{preview.partPaid}</b></div><div><small>Untouched</small><b>{preview.untouched}</b></div><div><small>Still outstanding</small><b>{preview.remainingBills}</b></div></div>
+       {preview.bills.length>0&&<div className="ag-lc-allocation-table"><table><thead><tr><th>Invoice / season</th><th>Due before</th><th>Applied now</th><th>Due after</th></tr></thead><tbody>{preview.bills.map(p=><tr key={p.id}><td><b>{p.no||"Unnumbered"}</b><small>{p.season} · {p.status}</small></td><td>{money(p.dueBefore)}</td><td>{money(p.applied)}</td><td><b>{money(p.dueAfter)}</b></td></tr>)}</tbody></table></div>}
+       <ul>{plan.other>0&&<li><span>Other account due (not a bill)</span><b>{money(plan.other)}</b></li>}{plan.advance>0&&<li><span>Unapplied account credit</span><b>{money(plan.advance)}</b></li>}<li><span>Remaining original bill dues</span><b>{money(preview.remainingDue)}</b></li><li><span>Account after receipt</span><b>{money(Math.abs(plan.after))} {plan.after<0?"Cr":"Dr"}</b></li></ul></div>
       <div className="ag-il-formgrid"><label><span>Receipt date *</span><MuseDatePicker label="Receipt date" value={receiptDate} onChange={setReceiptDate}/></label><label><span>Payment mode *</span><MuseSelect label="Payment mode" value={mode} options={["Cash","UPI","Card","Bank transfer","Cheque"]} onChange={setMode}/></label></div>
       <label><span>Reference / transaction ID</span><input value={reference} onChange={e=>setReference(e.target.value)}/></label>
       <label><span>Note</span><input value={note} onChange={e=>setNote(e.target.value)}/></label>
-      <div className="ag-il-preview"><b>Bill-wise allocation · oldest outstanding first</b><ul>{plan.split.map(p=><li key={p.id}><span>{p.no}</span><b>{money(p.amount)}</b><small>{p.pendingAfter>0?`${money(p.pendingAfter)} still due`:"Settled"}</small></li>)}{plan.other>0&&<li><span>Opening / other due</span><b>{money(plan.other)}</b></li>}{plan.advance>0&&<li><span>Advance (account credit)</span><b>{money(plan.advance)}</b></li>}<li><span>Account after receipt</span><b>{money(Math.abs(plan.after))} {plan.after<0?"Cr":"Dr"}</b></li></ul></div>
-      <footer className="ag-il-formfoot"><button className="ag-btn ag-btn-cancel" onClick={onClose}>Cancel</button><button className="ag-btn" disabled={!valid||saved||phone.length<10} onClick={()=>save(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button><button className="ag-btn ag-il-newentry" disabled={!valid||saved} onClick={()=>save(false)}><Check size={15}/> Save receipt</button></footer>
+      {issue&&<p role="alert" className="ag-il-details-note">{issue}</p>}
+      <footer className="ag-il-formfoot"><button className="ag-btn ag-btn-cancel" onClick={onClose}>Cancel</button><button className="ag-btn" disabled={!valid||saved||!!pending||phone.length<10} onClick={()=>save(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button><button className="ag-btn ag-il-newentry" disabled={!valid||saved||!!pending} onClick={()=>save(false)}><Check size={15}/> Save receipt</button></footer>
     </>}
     </div>
   </Modal>;

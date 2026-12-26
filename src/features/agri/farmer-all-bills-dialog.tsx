@@ -11,7 +11,7 @@ import "./farmer-all-bills-print.css";
 
 const optsKey="agriledger-print-all-bills-v2";
 const cleanNumber=(v:string)=>v.replace(/[^0-9.]/g,"");
-export function FarmerAllBillsDialog({customer,bills,receipts,ui,onClose,initialStatement=false}:ScreenProps & {customer:Row;bills:Row[];receipts:Row[];onClose:()=>void;initialStatement?:boolean}){
+export function FarmerAllBillsDialog({customer,bills,receipts,api,ui,onClose,initialStatement=false}:ScreenProps & {customer:Row;bills:Row[];receipts:Row[];onClose:()=>void;initialStatement?:boolean}){
   const today=todayIso(),current=seasonOf(today),year=Number(today.slice(0,4)),month=Number(today.slice(5,7));
   const kharif=`Kharif ${month<6?year-1:year}`;
   const seasons=[...new Set([current,kharif,...bills.map(b=>b.date).filter(isValidLedgerDate).map(seasonOf)])];
@@ -29,7 +29,7 @@ export function FarmerAllBillsDialog({customer,bills,receipts,ui,onClose,initial
     try{window.localStorage.setItem(optsKey,JSON.stringify({itemWise:next.itemWise,payments:next.payments}));}catch{/* private mode */}
     return next;
   });
-  const model=useMemo(()=>buildFarmerBillsPrintModel(customer,bills,receipts,opts,today),[customer,bills,receipts,opts,today]);
+  const model=useMemo(()=>buildFarmerBillsPrintModel(customer,bills,receipts,opts,today,api.store.settlements??[]),[customer,bills,receipts,opts,today,api.store.settlements]);
   const disabled=!!model.problem||(!model.blocks.length&&!model.payments.length&&!model.accountAdjustment);
   const print=()=>{
     if(disabled)return;

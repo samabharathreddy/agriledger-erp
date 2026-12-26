@@ -1,4 +1,4 @@
-import { dueOf, num, text, totalsOf } from "./format";
+import { dueOf, num, text, totalsOf, todayIso, seasonOf } from "./format";
 import type { Row } from "./types";
 const round=(n:number)=>Math.round(n*100)/100;
 export function ledgerBill(row:Row){
@@ -20,6 +20,23 @@ export function collectionPlan(rows:Row[],balance:number,amount:number){
   const other=round(Math.min(left,Math.max(0,balance-applied)));
   const advance=round(left-other);
   return {split,other,advance,after:round(balance-amount)};
+}
+/** Exact oldest-first receipt outcome including untouched outstanding bills. */
+export function receiptAllocationPreview(rows:Row[],balance:number,amount:number){
+ const plan=collectionPlan(rows,balance,amount),map=new Map(plan.split.map(p=>[p.id,p]));
+ const bills=oldestLedgerBills(rows).map(r=>{
+  const b=ledgerBill(r),p=map.get(r.id),applied=p?.amount??0,after=p?.pendingAfter??b.due;
+  return {id:r.id,no:text(r.no),date:text(r.date),season:seasonOf(text(r.date)),billed:b.billed,settledBefore:b.settled,dueBefore:b.due,applied,dueAfter:after,status:after<=0?"Closed":applied>0?"Part-paid":b.settled>0?"Partial · unchanged":"Unpaid · unchanged"};
+ });
+ return {plan,bills,closed:bills.filter(b=>b.dueAfter<=0).length,partPaid:bills.filter(b=>b.applied>0&&b.dueAfter>0).length,untouched:bills.filter(b=>b.applied===0).length,remainingBills:bills.filter(b=>b.dueAfter>0).length,remainingDue:round(bills.reduce((n,b)=>n+b.dueAfter,0))};
+}
+/** Read actual posted bill links only. Historical receipts may have no links. */
+export function postedPaymentsForBill(bill:Row,receipts:Row[]){
+ return receipts.filter(r=>r.status!=="Cancelled"&&r.status!=="Reversed"&&r.customer===bill.customer&&(text(r.firmId)||"main")===(text(bill.firmId)||"main")).flatMap(r=>{
+  const allocations=Array.isArray(r.postedAllocations)?r.postedAllocations as PostedReceiptAllocation[]:[];
+  const amount=round(allocations.filter(a=>a.invoiceId===bill.id).reduce((n,a)=>n+num(a.amount),0));
+  return amount>0?[{id:r.id,no:text(r.no),date:text(r.date),mode:text(r.mode),amount}]:[];
+ }).sort((a,b)=>a.date.localeCompare(b.date)||a.no.localeCompare(b.no));
 }
 export function printAccountAdjustment(balance:number,allBillDue:number,allSeasons:boolean,scope:string){
   return allSeasons&&scope!=="paid"?round(balance-allBillDue):0;
@@ -78,7 +95,13 @@ export function settlementReversalProblem(store:import("./types").Store,row:Row)
 
 export function receiptPostingProblem(store:import("./types").Store,r:Row):string{
   if(r.sourceImport===true)return "Historical source Payment-In records cannot be posted as live receipts.";
-  if(!Number.isFinite(Number(r.amount))||num(r.amount)<=0)return "Enter a positive receipt amount.";
+  if(!Number.isFinite(Number(r.amount))||num(r.amount)<=0||Math.abs(num(r.amount)*100-Math.round(num(r.amount)*100))>0.00001)return "Enter a positive receipt amount with up to two decimal places.";
+  if(r.date){
+    const d=text(r.date),parsed=Date.parse(d+"T00:00:00Z");
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(parsed)||new Date(parsed).toISOString().slice(0,10)!==d||d>todayIso())return "Enter a valid receipt date, not in the future.";
+    const firm=text(r.firmId)||"main";
+    if(["sales-invoices","receipts","sales-returns","cash-advances","settlements"].some(module=>(store[module]??[]).some(x=>x.id!==r.id&&x.customer===r.customer&&(text(x.firmId)||"main")===firm&&x.status!=="Cancelled"&&x.status!=="Reversed"&&text(x.date)>d)))return "A later transaction already exists. Reconcile it before posting a backdated receipt.";
+  }
   if(r.againstInvoice){
     const firm=text(r.firmId)||"main";
     const invoice=(store["sales-invoices"]??[]).find(b=>b.no===r.againstInvoice&&b.customer===r.customer&&(text(b.firmId)||"main")===firm&&b.status!=="Cancelled");
