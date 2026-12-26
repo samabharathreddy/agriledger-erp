@@ -1,64 +1,773 @@
-import { useEffect,useMemo,useState } from "react";
-import { Wheat, Sprout, Wallet, HandCoins, Search, Plus, Printer, ChevronLeft, ChevronRight, ChevronDown, ReceiptText, CheckCircle2, ArrowUpRight, CalendarDays, Undo2 } from "lucide-react";
-import { cropPurchaseRows,cropPurchaseTotals,CROP_TYPES,paddyOf,paddyPayoutProblem,PADDY_PAYOUT_MODES } from "./paddy-settlement";
+import { CropPurchaseEntry } from "./crop-purchase-entry";
+import {
+  cropIntakeOf,
+  cropIntakeBalance,
+  cropIntakeCancelProblem,
+  cropIntakeEditProblem,
+  cropPayoutUpdateProblem,
+  cropIntakeStock,
+  cropPayouts,
+  linkedCropReceipts,
+  INTAKES,
+  CROP_PAYOUT_MODES,
+  type CropPayout,
+} from "./crop-intake-model";
+import { cropIntakePrint } from "./crop-purchase-print";
+import { ReceiptDocuments } from "./receipt-documents";
+import { uid } from "./format";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Wheat,
+  Sprout,
+  Wallet,
+  HandCoins,
+  Search,
+  Plus,
+  Printer,
+  ChevronLeft,
+  ChevronRight,
+  ReceiptText,
+  ArrowUpRight,
+  Undo2,
+} from "lucide-react";
+import { cropPurchaseRows } from "./paddy-settlement";
+import { LegacyCropPurchases } from "./crop-purchases-legacy";
 import { CollectModal } from "./inside-ledger";
-import { buildDoc } from "./print";
-import { date,money,num,text,todayIso } from "./format";
+import { date, money, num, text, todayIso } from "./format";
 import { receiptReversalProblem } from "./farmer-ledger-model";
-import { farmerPostingProblem } from "./farmer-safeguards";
 import type { ScreenProps } from "./shell";
-import type { Row } from "./types";
 import { Modal, Empty } from "./ui";
 import "./crop-purchases.css";
 
-export function CropPurchases(props:ScreenProps&{openNew?:boolean;onOpened?:()=>void}){
- const {api,ui,go,notify}=props,firm=api.firmId||"main";
- const [picker,setPicker]=useState(!!props.openNew),[farmerQuery,setFarmerQuery]=useState(""),[customer,setCustomer]=useState<Row|null>(null);
- const [category,setCategory]=useState("All"),[status,setStatus]=useState("All"),[query,setQuery]=useState(text(props.prefill?.cropReceiptQuery)),[from,setFrom]=useState(""),[to,setTo]=useState(""),[page,setPage]=useState(1),[size,setSize]=useState(12),[expanded,setExpanded]=useState("");
- const [payoutId,setPayoutId]=useState(""),[payoutDate,setPayoutDate]=useState(todayIso()),[payoutMode,setPayoutMode]=useState<typeof PADDY_PAYOUT_MODES[number]>("Cash"),[payoutRef,setPayoutRef]=useState(""),[confirmed,setConfirmed]=useState(false),[awaiting,setAwaiting]=useState("");
- const rows=useMemo(()=>cropPurchaseRows(api.store,firm,true),[api.store,firm]);
- const crops=useMemo(()=>[...new Set([...CROP_TYPES.filter(c=>c!=="Other"),...rows.map(r=>r.crop)])],[rows]);
- const filtered=useMemo(()=>rows.filter(r=>(category==="All"||r.crop===category)&&(status==="Reversed"?r.reversed:!r.reversed&&(status==="All"||r.purchase.payoutStatus===status))&&(!from||text(r.receipt.date)>=from)&&(!to||text(r.receipt.date)<=to)&&(!query.trim()||[r.crop,r.receipt.customer,r.receipt.no,r.purchase.slip,...r.links.map(a=>a.no)].some(v=>text(v).toLowerCase().includes(query.trim().toLowerCase())))),[rows,category,status,from,to,query]);
- const total=cropPurchaseTotals(filtered),pages=Math.max(1,Math.ceil(filtered.length/size)),safePage=Math.min(page,pages),visible=filtered.slice((safePage-1)*size,safePage*size);
- const farmers=(api.store.customers??[]).filter(f=>(text(f.firmId)||"main")===firm&&text(f.name).trim()&&text(f.name).trim().toLowerCase()!=="walk-in customer"&&text(f.status)!=="Inactive");
- const candidates=farmers.filter(f=>!farmerQuery.trim()||[f.name,f.phone,f.village].some(v=>text(v).toLowerCase().includes(farmerQuery.trim().toLowerCase()))).slice(0,30);
- const activeCustomer=customer?farmers.find(f=>f.id===customer.id)??customer:null;
- const pickedPayout=rows.find(r=>r.receipt.id===payoutId);
- const openPayout=(r:Row)=>{setPayoutId(r.id);setPayoutDate(todayIso());setPayoutMode("Cash");setPayoutRef("");setConfirmed(false);setAwaiting("");};
- const closePayout=()=>{setPayoutId("");setConfirmed(false);setAwaiting("");};
- // Verify only the saved snapshot before reporting a payout; no external money movement.
- const currentPayout=awaiting?rows.find(r=>r.receipt.id===awaiting):undefined;
- const payoutSaved=pickedPayout?.purchase.payoutStatus==="Paid";
- useEffect(()=>{if(!awaiting)return;if(currentPayout?.purchase.payoutStatus==="Paid"){notify("Farmer payout recorded · no additional sale bill adjustment.");setAwaiting("");}else{notify("Payout was not saved. Check the current record and try again.");setAwaiting("");}},[awaiting,api.store]);
- const postPayout=()=>{
-  if(!pickedPayout||!confirmed||awaiting)return;
-  const next={...pickedPayout.receipt,paddySettlement:{...pickedPayout.purchase,payoutStatus:"Paid",payoutDate,payoutMode,payoutReference:payoutRef.trim()}};
-  const issue=paddyPayoutProblem(api.store,pickedPayout.receipt,next);if(issue){notify(issue);return;}
-  setAwaiting(pickedPayout.receipt.id);api.update("receipts",next,"Paddy payout recorded");
- };
- const openFarmer=(f:Row)=>{
-  if(f.sourceImport!==true){const issue=farmerPostingProblem(api.store,f.name,firm);if(issue){notify(issue);return;}}
-  setCustomer(f);setPicker(false);
- };
- const historicalBills=activeCustomer?.sourceImport===true?(api.store["sales-invoices"]??[]).filter(b=>b.sourceImport===true&&b.customer===activeCustomer.name&&(text(b.firmId)||"main")===firm):[];
- const reverseCrop=(r:Row)=>{const issue=receiptReversalProblem(api.store,r);if(issue){notify(issue);return;}ui.confirm({title:`Reverse crop purchase ${text(r.no)}?`,body:"Only reverse if the physical crop transaction has been cancelled or returned. This restores the recorded bill allocations and removes any pending payout; it does not move stock or money.",action:"Reverse purchase",danger:true,onConfirm:()=>api.remove("receipts",r.id)});};
- const showVoucher=(r:Row)=>{const doc=buildDoc("receipts",r,api.store);if(doc)ui.print(doc);};
- const setFilter=(cb:()=>void)=>{cb();setPage(1)};
- return <section className="ag-crop-page">
-  <header className="ag-crop-head"><span className="ag-crop-logo"><Wheat size={25}/></span><div><small>PROCUREMENT · FARMER SETTLEMENT</small><h1>Crop Purchases</h1><p>Buy paddy, maize, cotton and other produce. Automatically settle outstanding bills and record farmer payouts.</p></div><button className="ag-btn ag-crop-new" onClick={()=>{setFarmerQuery("");setPicker(true)}}><Plus size={18}/> New crop purchase</button></header>
-  {api.bulkTest&&<p className="ag-crop-notice">Old Data is an imported test workspace. Purchases from historical farmers are previews only; no original records are changed.</p>}
-  <div className="ag-crop-kpis"><div><span><Sprout size={17}/> Net purchased</span><b>{money(total.net)}</b><small>{total.count} active vouchers</small></div><div><span><ReceiptText size={17}/> Account adjusted</span><b>{money(total.adjusted)}</b><small>{money(total.invoiceAdjusted)} directly linked to sale bills</small></div><div><span><HandCoins size={17}/> Farmer payout pending</span><b>{money(total.pending)}</b><small>{money(total.paid)} recorded paid</small></div></div>
-  <div className="ag-crop-toolbar"><label><Search size={15}/><input aria-label="Search crop purchases" placeholder="Search voucher, farmer, slip or sale bill" value={query} onChange={e=>setFilter(()=>setQuery(e.target.value))}/></label><label>Crop<select aria-label="Filter crop" value={category} onChange={e=>setFilter(()=>setCategory(e.target.value))}><option>All</option>{crops.map(c=><option key={c}>{c}</option>)}</select></label><label>Payout<select aria-label="Filter farmer payout" value={status} onChange={e=>setFilter(()=>setStatus(e.target.value))}><option>All</option><option>Pending</option><option>Paid</option><option value="None">No payout</option><option>Reversed</option></select></label><label><CalendarDays size={14}/> From<input aria-label="Crop purchases from date" type="date" value={from} max={to||undefined} onChange={e=>setFilter(()=>setFrom(e.target.value))}/></label><label>To<input aria-label="Crop purchases to date" type="date" value={to} min={from||undefined} onChange={e=>setFilter(()=>setTo(e.target.value))}/></label><button className="ag-btn ag-btn-outline" onClick={()=>{setQuery("");setCategory("All");setStatus("All");setFrom("");setTo("");setPage(1)}}>Clear</button></div>
-  <div className="ag-crop-tablewrap"><table className="ag-crop-table"><thead><tr><th>S.No</th><th>Voucher / date</th><th>Farmer</th><th>Crop</th><th className="ag-r">Weight</th><th className="ag-r">Rate</th><th className="ag-r">Net value</th><th className="ag-r">Dues adjusted</th><th className="ag-r">Farmer payout</th><th>Linked bills</th><th>Actions</th></tr></thead><tbody>{visible.map((r,i)=><CropRow key={r.receipt.id} row={r} index={(safePage-1)*size+i+1} expanded={expanded===r.receipt.id} toggle={()=>setExpanded(expanded===r.receipt.id?"":r.receipt.id)} onBill={b=>go("sales-invoices",false,{query:b.no,previewInvoiceId:b.id})} onPrint={()=>showVoucher(r.receipt)} onPayout={()=>openPayout(r.receipt)} onReverse={()=>reverseCrop(r.receipt)}/>)}{!visible.length&&<tr><td colSpan={11}><Empty title="No crop purchases yet">Record a crop purchase here or choose Crop purchase / settlement in Collect Payment. Both appear in this same register.</Empty></td></tr>}</tbody></table></div>
-  <footer className="ag-crop-foot"><small>{filtered.length?((safePage-1)*size+1)+"–"+Math.min(safePage*size,filtered.length):"0"} of {filtered.length} purchases · 1 voucher per transaction</small><div><button className="ag-btn ag-btn-outline" disabled={safePage<=1} onClick={()=>setPage(safePage-1)}><ChevronLeft size={15}/> Prev</button><b>{safePage}/{pages}</b><button className="ag-btn ag-btn-outline" disabled={safePage>=pages} onClick={()=>setPage(safePage+1)}>Next <ChevronRight size={15}/></button><select aria-label="Crop purchases per page" value={size} onChange={e=>{setSize(Number(e.target.value));setPage(1)}}>{[12,20,30,50].map(n=><option key={n}>{n}</option>)}</select></div></footer>
-  <p className="ag-crop-note">Crop purchases record the received weight and value, existing farmer-debt offset and actual payout. No product sale, fertilizer stock movement or tax invoice is created. A purchase can be made even when the farmer has no due.</p>
-  {picker&&<Modal title="Select farmer for crop purchase" onClose={()=>setPicker(false)}><div className="ag-crop-picker"><label><Search size={16}/><input aria-label="Search crop farmer" placeholder="Search name, village or mobile" value={farmerQuery} onChange={e=>setFarmerQuery(e.target.value)}/></label><div>{candidates.map(f=><button type="button" key={f.id} onClick={()=>openFarmer(f)}><span><b>{text(f.name)}</b><small>{text(f.village)||"Village not recorded"} · {text(f.phone)||"No mobile"}</small></span><span className={num(f.balance)>0?"ag-crop-due":"ag-crop-clear"}>{num(f.balance)>0?money(f.balance)+" due":num(f.balance)<0?money(-num(f.balance))+" credit":"Clear account"}<ArrowUpRight size={14}/></span></button>)}{!candidates.length&&<p>No matching farmer in this shop.</p>}</div><small>Showing up to 30 farmers. Search to locate others.</small></div></Modal>}
-  {activeCustomer&&<CollectModal {...props} key={activeCustomer.id} customer={activeCustomer} balance={num(activeCustomer.balance)} cropPurchase historicalPreview={activeCustomer.sourceImport===true?{bills:historicalBills,verified:false}:undefined} onClose={()=>setCustomer(null)}/>}
-  {pickedPayout&&<Modal title={`Farmer payout — ${text(pickedPayout.receipt.no)}`} onClose={closePayout} footer={<button className="ag-btn ag-crop-new" disabled={!payoutSaved&&(!confirmed||!!awaiting)} onClick={payoutSaved?closePayout:postPayout}>{payoutSaved?"Done":"Record actual payout"}</button>}><div className="ag-paddy-form"><header><Wallet size={18}/><b>{text(pickedPayout.receipt.customer)}</b></header><div className="ag-paddy-summary"><span>Crop <b>{pickedPayout.crop}</b></span><span>Farmer payout <b>{money(pickedPayout.purchase.payout)}</b></span><span>Status <b>{pickedPayout.purchase.payoutStatus}</b></span></div>{payoutSaved?<p><CheckCircle2 size={16}/> Payout recorded. Cashbook reflects the actual outgoing payment; no second bill adjustment.</p>:<><div className="ag-paddy-inputs"><label><span>Date paid *</span><input aria-label="Actual crop payout date" type="date" min={text(pickedPayout.receipt.date)} max={todayIso()} value={payoutDate} onChange={e=>setPayoutDate(e.target.value)}/></label><label><span>Method *</span><select aria-label="Actual crop payout mode" value={payoutMode} onChange={e=>setPayoutMode(e.target.value as typeof payoutMode)}>{PADDY_PAYOUT_MODES.map(m=><option key={m}>{m}</option>)}</select></label><label className="ag-paddy-wide"><span>Reference</span><input value={payoutRef} onChange={e=>setPayoutRef(e.target.value)}/></label></div><label className="ag-paddy-check"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> I have already paid the farmer this amount.</label>{awaiting&&!payoutSaved&&<small>Checking saved payout. If not recorded, close and reopen to verify.</small>}<small>Records an actual payment; does not transfer funds.</small></>}</div></Modal>}
- </section>;
-}
-function CropRow({row:r,index,expanded,toggle,onBill,onPrint,onPayout,onReverse}:{row:ReturnType<typeof cropPurchaseRows>[number];index:number;expanded:boolean;toggle:()=>void;onBill:(b:Row)=>void;onPrint:()=>void;onPayout:()=>void;onReverse:()=>void}){
- const p=r.purchase;
- return <><tr className={r.reversed?"ag-crop-reversed":""}><td>{index}</td><td><button className="ag-crop-link" onClick={toggle}>{text(r.receipt.no)} <ChevronDown size={12}/></button><small>{date(r.receipt.date)} · {p.slip}</small></td><td><b>{text(r.receipt.customer)}</b></td><td><span className="ag-crop-chip">{r.crop}</span></td><td className="ag-r">{p.quantity.toLocaleString("en-IN")} {p.unit}</td><td className="ag-r">{money(p.rate)}</td><td className="ag-r"><b>{money(p.net)}</b></td><td className="ag-r ag-crop-green">{money(p.offset)}</td><td className="ag-r"><b>{money(p.payout)}</b><small className={p.payoutStatus==="Pending"?"ag-crop-due":"ag-crop-clear"}>{r.reversed?"Reversed":p.payoutStatus==="None"?"Not required":p.payoutStatus}</small></td><td><button className="ag-crop-link" onClick={toggle}>{r.links.length} bills <ChevronDown size={12}/></button></td><td><div className="ag-crop-actions"><button title="Print crop voucher" aria-label={`Print ${text(r.receipt.no)}`} onClick={onPrint}><Printer size={16}/></button>{!r.reversed&&p.payoutStatus==="Pending"&&<button title="Record farmer payout" aria-label={`Record payout ${text(r.receipt.no)}`} onClick={onPayout}><Wallet size={16}/></button>}{!r.reversed&&<button title="Reverse crop purchase" aria-label={`Reverse ${text(r.receipt.no)}`} onClick={onReverse}><Undo2 size={16}/></button>}<button title="View linked bills" aria-expanded={expanded} onClick={toggle}><ReceiptText size={16}/></button></div></td></tr>
- {expanded&&<tr className="ag-crop-detail"><td colSpan={11}><div>{r.reversed&&<span className="ag-crop-due"><b>Reversed · archived allocations only</b></span>}<span>Gross <b>{money(p.gross)}</b></span><span>Deductions <b>{money(p.deduction)}</b>{p.deductionReason?" · "+p.deductionReason:""}</span><span>Bill allocations <b>{money(r.allocated)}</b></span><span>Other assessed / account dues <b>{money(r.otherAdjusted)}</b></span></div>{r.links.length?<table><thead><tr><th>Original invoice</th><th>Bill date</th><th>Adjusted by this crop</th><th>Current status</th></tr></thead><tbody>{r.links.map(a=><tr key={a.id}><td>{a.bill?<button className="ag-crop-link" onClick={()=>onBill(a.bill!)}>{a.no} <ArrowUpRight size={12}/></button>:a.no}</td><td>{a.bill?date(a.bill.date):"Not available"}</td><td>{money(a.amount)}</td><td>{a.bill?text(a.bill.status):"Review link"}</td></tr>)}</tbody></table>:<p>No sale bills adjusted by this voucher. {p.offset===0?"Crop-only purchase.":"Non-invoice account adjustment."}</p>}{!r.verified&&<p>Original bill links are incomplete. Review before corrections.</p>}</td></tr>}</>;
+export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened?: () => void }) {
+  const { api, notify, ui, go } = props,
+    firm = api.firmId || "main";
+  const [entry, setEntry] = useState(!!props.openNew || !!props.prefill?.cropEntry),
+    [editId, setEditId] = useState(""),
+    [selected, setSelected] = useState(""),
+    [query, setQuery] = useState(text(props.prefill?.cropReceiptQuery)),
+    [status, setStatus] = useState("All"),
+    [category, setCategory] = useState("All"),
+    [season, setSeason] = useState("All"),
+    [from, setFrom] = useState(""),
+    [to, setTo] = useState(""),
+    [page, setPage] = useState(1),
+    [size, setSize] = useState(12),
+    [collect, setCollect] = useState(""),
+    [pay, setPay] = useState(""),
+    [payAmount, setPayAmount] = useState(""),
+    [payDate, setPayDate] = useState(todayIso()),
+    [payMode, setPayMode] = useState<CropPayout["mode"]>("Cash"),
+    [payRef, setPayRef] = useState(""),
+    [confirmed, setConfirmed] = useState(false),
+    [payPending, setPayPending] = useState<{ id: string; purchaseId: string } | null>(null);
+  const rows = useMemo(
+    () =>
+      (api.store[INTAKES] ?? [])
+        .filter((r) => (text(r.firmId) || "main") === firm && cropIntakeOf(r))
+        .map((r) => {
+          const p = cropIntakeOf(r)!,
+            b = cropIntakeBalance(api.store, r);
+          return {
+            r,
+            p,
+            b,
+            status:
+              r.status === "Reversed"
+                ? "Reversed"
+                : b.available > 0
+                  ? b.adjusted + b.paid > 0
+                    ? "Partial"
+                    : "Available"
+                  : b.paid > 0
+                    ? "Paid"
+                    : "Adjusted",
+          };
+        })
+        .sort(
+          (a, b) =>
+            text(b.r.date).localeCompare(text(a.r.date)) ||
+            text(b.r.no).localeCompare(text(a.r.no), undefined, { numeric: true }),
+        ),
+    [api.store, firm],
+  );
+  const active = rows.filter((v) => v.status !== "Reversed"),
+    total = active.reduce(
+      (a, v) => ({
+        net: a.net + v.b.net,
+        adjusted: a.adjusted + v.b.adjusted,
+        paid: a.paid + v.b.paid,
+        available: a.available + v.b.available,
+        kg: a.kg + v.p.netKg,
+        bags: a.bags + v.p.bags,
+      }),
+      { net: 0, adjusted: 0, paid: 0, available: 0, kg: 0, bags: 0 },
+    );
+  const filtered = rows.filter(
+    (v) =>
+      (status === "All" ? v.status !== "Reversed" : v.status === status) &&
+      (category === "All" || v.p.lots.some((l) => l.crop === category)) &&
+      (season === "All" || v.p.season === season) &&
+      (!from || text(v.r.date) >= from) &&
+      (!to || text(v.r.date) <= to) &&
+      (!query ||
+        [
+          v.r.no,
+          v.r.customer,
+          v.p.slip,
+          ...v.p.lots.flatMap((l) => [
+            l.crop,
+            l.details.variety,
+            l.details.company,
+            l.details.lotNo,
+          ]),
+          ...linkedCropReceipts(api.store, v.r).map((r) => r.no),
+        ].some((x) => text(x).toLowerCase().includes(query.toLowerCase()))),
+  );
+  const pages = Math.max(1, Math.ceil(filtered.length / size)),
+    current = Math.min(page, pages),
+    visible = filtered.slice((current - 1) * size, current * size),
+    sel = rows.find((v) => v.r.id === selected),
+    payRow = rows.find((v) => v.r.id === pay),
+    collectRow = rows.find((v) => v.r.id === collect),
+    farmer = collectRow
+      ? (api.store.customers ?? []).find((f) => f.id === collectRow.r.customerId)
+      : undefined;
+  const legacy = cropPurchaseRows(api.store, firm, true);
+  const stock = cropIntakeStock(api.store, firm);
+  useEffect(() => {
+    if (props.openNew) {
+      setEntry(true);
+      props.onOpened?.();
+    }
+  }, [props.openNew]);
+  useEffect(() => {
+    if (!payPending) return;
+    const v = (api.store[INTAKES] ?? []).find((r) => r.id === payPending.purchaseId);
+    setPayPending(null);
+    if (v && cropPayouts(v).some((p) => p.id === payPending.id)) {
+      setPay("");
+      notify("Actual farmer payout recorded in cashbook.");
+    } else notify("Payout not saved. Check remaining balance and reference.");
+  }, [api.store, payPending]);
+  const startPay = (v: (typeof rows)[number]) => {
+    setPay(v.r.id);
+    setPayAmount(String(v.b.available));
+    setPayDate(todayIso());
+    setPayMode("Cash");
+    setPayRef("");
+    setConfirmed(false);
+  };
+  const savePay = () => {
+    if (!payRow || !confirmed || payPending) return;
+    const p: CropPayout = {
+        id: uid(),
+        amount: Number(payAmount),
+        date: payDate,
+        mode: payMode,
+        reference: payRef.trim(),
+      },
+      next = { ...payRow.r, cropPayouts: [...cropPayouts(payRow.r), p] },
+      issue = cropPayoutUpdateProblem(api.store, payRow.r, next);
+    if (issue) {
+      notify(issue);
+      return;
+    }
+    setPayPending({ purchaseId: payRow.r.id, id: p.id });
+    api.update(INTAKES, next, "Crop payout recorded");
+  };
+  const reverse = (v: (typeof rows)[number]) => {
+    const issue = cropIntakeCancelProblem(api.store, v.r);
+    if (issue) {
+      notify(issue);
+      return;
+    }
+    ui.confirm({
+      title: "Reverse " + text(v.r.no) + "?",
+      body: "Confirm the physical crop intake has been cancelled or returned. This removes the recorded received stock and preserves the voucher history.",
+      action: "Reverse purchase",
+      danger: true,
+      onConfirm: () => api.remove(INTAKES, v.r.id),
+    });
+  };
+  const reset = (fn: () => void) => {
+    fn();
+    setPage(1);
+  };
+  const exportRows = () => {
+    const lines = [
+      [
+        "Voucher",
+        "Date",
+        "Farmer",
+        "Crop",
+        "Variety",
+        "Company",
+        "Net kg",
+        "Net purchase",
+        "Adjusted",
+        "Payout",
+        "Available",
+        "Status",
+      ],
+      ...filtered.map((v) => [
+        v.r.no,
+        v.r.date,
+        v.r.customer,
+        v.p.lots.map((l) => l.crop).join("; "),
+        v.p.lots.map((l) => l.details.variety).join("; "),
+        v.p.lots.map((l) => l.details.company).join("; "),
+        v.p.netKg,
+        v.b.net,
+        v.b.adjusted,
+        v.b.paid,
+        v.b.available,
+        v.status,
+      ]),
+    ];
+    const csv = lines
+      .map((r) => r.map((v) => '"' + text(v).replace(/"/g, '""') + '"').join(","))
+      .join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
+    a.download = "Crop-purchases.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  if (entry)
+    return (
+      <CropPurchaseEntry
+        {...props}
+        initialFarmerId={text(props.prefill?.cropFarmerId)}
+        editRow={rows.find((v) => v.r.id === editId)?.r}
+        onClose={() => {
+          setEntry(false);
+          setEditId("");
+        }}
+        onSaved={(id) => {
+          setEntry(false);
+          setEditId("");
+          setSelected(id);
+          setQuery("");
+          setStatus("All");
+          setCategory("All");
+          setSeason("All");
+          setFrom("");
+          setTo("");
+          setPage(1);
+        }}
+      />
+    );
+  return (
+    <section className="ag-crop-page ag-cr-register">
+      <header className="ag-crop-head">
+        <span className="ag-crop-logo">
+          <Wheat size={24} />
+        </span>
+        <div>
+          <small>STOCK & PURCHASE · PROCUREMENT</small>
+          <h1>Crop Purchases</h1>
+          <p>Purchase register · physical intake, settlement and actual farmer payouts</p>
+        </div>
+        <button
+          className="ag-btn ag-crop-new"
+          onClick={() => {
+            setEditId("");
+            setEntry(true);
+          }}
+        >
+          <Plus size={17} /> New purchase
+        </button>
+      </header>
+      <div className="ag-crop-kpis">
+        <div>
+          <span>
+            <Sprout size={17} /> Net purchased
+          </span>
+          <b>{money(total.net)}</b>
+          <small>
+            {active.length} purchases · {total.kg.toLocaleString("en-IN")} kg
+          </small>
+        </div>
+        <div>
+          <span>
+            <ReceiptText size={17} /> Adjusted to account
+          </span>
+          <b>{money(total.adjusted)}</b>
+          <small>Non-cash settlement</small>
+        </div>
+        <div>
+          <span>
+            <Wallet size={17} /> Payouts recorded
+          </span>
+          <b>{money(total.paid)}</b>
+          <small>Actual money paid</small>
+        </div>
+        <div>
+          <span>
+            <HandCoins size={17} /> Available to settle / pay
+          </span>
+          <b>{money(total.available)}</b>
+          <small>Not yet used or paid</small>
+        </div>
+      </div>
+      <div className="ag-cr-card">
+        <h3>
+          <ReceiptText size={18} /> Purchase register{" "}
+          <button className="ag-btn ag-btn-outline" onClick={exportRows}>
+            Export CSV
+          </button>
+          <button
+            className="ag-btn ag-btn-outline"
+            disabled={!filtered.length}
+            onClick={() => ui.print(filtered.map((v) => cropIntakePrint(v.r, api.store)))}
+          >
+            <Printer size={15} /> Print vouchers
+          </button>
+        </h3>
+        <div className="ag-crop-toolbar">
+          <label>
+            <Search size={15} />
+            <input
+              aria-label="Search crop purchases"
+              value={query}
+              placeholder="Farmer / voucher / variety"
+              onChange={(e) => reset(() => setQuery(e.target.value))}
+            />
+          </label>
+          <label>
+            Crop
+            <select value={category} onChange={(e) => reset(() => setCategory(e.target.value))}>
+              <option>All</option>
+              {[...new Set(rows.flatMap((v) => v.p.lots.map((l) => l.crop)))].map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Season
+            <select value={season} onChange={(e) => reset(() => setSeason(e.target.value))}>
+              <option>All</option>
+              {[...new Set(rows.map((v) => v.p.season))].map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            From
+            <input
+              type="date"
+              value={from}
+              max={to || undefined}
+              onChange={(e) => reset(() => setFrom(e.target.value))}
+            />
+          </label>
+          <label>
+            To
+            <input
+              type="date"
+              value={to}
+              min={from || undefined}
+              onChange={(e) => reset(() => setTo(e.target.value))}
+            />
+          </label>
+          <button
+            className="ag-btn ag-btn-outline"
+            onClick={() => {
+              setQuery("");
+              setCategory("All");
+              setSeason("All");
+              setFrom("");
+              setTo("");
+              setStatus("All");
+              setPage(1);
+            }}
+          >
+            Clear
+          </button>
+        </div>
+        <div className="ag-cr-tabs">
+          {["All", "Available", "Partial", "Adjusted", "Paid", "Reversed"].map((s) => (
+            <button
+              key={s}
+              className={s === status ? "active" : ""}
+              onClick={() => reset(() => setStatus(s))}
+            >
+              {s} {s === "All" ? active.length : rows.filter((r) => r.status === s).length}
+            </button>
+          ))}
+        </div>
+        <div className="ag-crop-tablewrap ag-cr-scroll">
+          <table className="ag-crop-table">
+            <thead>
+              <tr>
+                {[
+                  "S.No",
+                  "Voucher / Date",
+                  "Farmer",
+                  "Crop / Variety",
+                  "Bags / Net kg",
+                  "Net value",
+                  "Adjusted",
+                  "Payout",
+                  "Available",
+                  "Status",
+                  "Actions",
+                ].map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((v, i) => (
+                <tr
+                  key={v.r.id}
+                  onClick={() => setSelected(v.r.id)}
+                  style={selected === v.r.id ? { background: "#e7f0fc" } : undefined}
+                >
+                  <td>{(current - 1) * size + i + 1}</td>
+                  <td>
+                    <button className="ag-crop-link" onClick={() => setSelected(v.r.id)}>
+                      {text(v.r.no)}
+                    </button>
+                    <small>{date(v.r.date)}</small>
+                  </td>
+                  <td>
+                    <b>{text(v.r.customer)}</b>
+                  </td>
+                  <td>
+                    <b>{[...new Set(v.p.lots.map((l) => l.crop))].join(", ")}</b>
+                    <small>{[...new Set(v.p.lots.map((l) => l.details.variety))].join(", ")}</small>
+                  </td>
+                  <td>
+                    {v.p.bags} / {v.p.netKg.toLocaleString("en-IN")}
+                  </td>
+                  <td>
+                    <b>{money(v.b.net)}</b>
+                  </td>
+                  <td className="ag-crop-green">{money(v.b.adjusted)}</td>
+                  <td>{money(v.b.paid)}</td>
+                  <td className="ag-crop-due">{money(v.b.available)}</td>
+                  <td>
+                    <span className="ag-crop-chip">{v.status}</span>
+                  </td>
+                  <td>
+                    <div className="ag-crop-actions">
+                      <button
+                        title="Print purchase voucher"
+                        onClick={() => ui.print(cropIntakePrint(v.r, api.store))}
+                      >
+                        <Printer size={16} />
+                      </button>
+                      <button
+                        title="Reverse purchase"
+                        disabled={v.status === "Reversed"}
+                        onClick={() => reverse(v)}
+                      >
+                        <Undo2 size={16} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {!visible.length && (
+                <tr>
+                  <td colSpan={11}>
+                    <Empty title="No matching crop purchases">
+                      Use New purchase to enter a crop lot. Saved vouchers appear here and in
+                      Collect Payment.
+                    </Empty>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {sel && (
+          <>
+            <div className="ag-cr-selected">
+              <div>
+                <b>
+                  {text(sel.r.no)} · {text(sel.r.customer)} · {money(sel.b.available)} available
+                </b>
+                <small>
+                  {sel.p.slip} · {sel.p.warehouse} · {sel.p.season}
+                </small>
+              </div>
+              <button
+                className="ag-btn ag-btn-outline"
+                onClick={() => ui.print(cropIntakePrint(sel.r, api.store))}
+              >
+                View voucher
+              </button>
+              <button
+                className="ag-btn ag-btn-outline"
+                onClick={() => {
+                  const issue = cropIntakeEditProblem(api.store, sel.r, sel.r);
+                  if (issue) {
+                    notify(issue);
+                    return;
+                  }
+                  setEditId(sel.r.id);
+                  setEntry(true);
+                }}
+              >
+                Edit
+              </button>
+              <button
+                className="ag-btn ag-btn-outline"
+                disabled={sel.b.available <= 0 || sel.status === "Reversed"}
+                onClick={() => startPay(sel)}
+              >
+                Record payout
+              </button>
+              <button
+                className="ag-btn ag-crop-new"
+                disabled={sel.b.available <= 0 || sel.status === "Reversed"}
+                onClick={() => setCollect(sel.r.id)}
+              >
+                Collect payment <ArrowUpRight size={14} />
+              </button>
+            </div>
+            <details className="ag-cr-stock">
+              <summary>Lot details, documents and linked settlements</summary>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Crop / variety</th>
+                    <th>Company</th>
+                    <th>Grade / lot</th>
+                    <th>Weight</th>
+                    <th>Rate</th>
+                    <th>Gross</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sel.p.lots.map((l, i) => (
+                    <tr key={i}>
+                      <td>
+                        {l.crop} · {l.details.variety}
+                      </td>
+                      <td>{l.details.company || "Not recorded"}</td>
+                      <td>
+                        {l.details.grade} · {l.details.lotNo}
+                      </td>
+                      <td>{l.details.netKg} kg</td>
+                      <td>
+                        {money(l.rate)} / {l.unit}
+                      </td>
+                      <td>{money(l.gross)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <ReceiptDocuments value={sel.r.attachments} readOnly />
+              {linkedCropReceipts(api.store, sel.r).map((r) => (
+                <p key={r.id}>
+                  {text(r.no)} · {date(r.date)} · {money(r.amount)} adjusted{" "}
+                  {Array.isArray(r.postedAllocations) &&
+                    r.postedAllocations.map((a) => (
+                      <button
+                        key={a.invoiceId}
+                        className="ag-crop-link"
+                        onClick={() =>
+                          go("sales-invoices", false, {
+                            query: a.no,
+                            previewInvoiceId: a.invoiceId,
+                          })
+                        }
+                      >
+                        {a.no}: {money(a.amount)}
+                      </button>
+                    ))}{" "}
+                  <button
+                    className="ag-btn ag-btn-outline"
+                    onClick={() => {
+                      const issue = receiptReversalProblem(api.store, r);
+                      if (issue) {
+                        notify(issue);
+                        return;
+                      }
+                      ui.confirm({
+                        title: "Reverse crop settlement?",
+                        body: "Restore the allocated bill dues and return this amount to the purchase voucher's available value. Crop intake stays recorded.",
+                        action: "Reverse settlement",
+                        danger: true,
+                        onConfirm: () => api.remove("receipts", r.id),
+                      });
+                    }}
+                  >
+                    Reverse settlement
+                  </button>
+                </p>
+              ))}
+              {cropPayouts(sel.r).map((p) => (
+                <p key={p.id}>
+                  Payout {date(p.date)} · {p.mode} · {money(p.amount)} · {p.reference}
+                </p>
+              ))}
+            </details>
+          </>
+        )}
+        <footer className="ag-crop-foot">
+          <small>
+            {filtered.length} purchases · filtered value{" "}
+            {money(filtered.reduce((n, v) => n + v.b.net, 0))}
+          </small>
+          <div>
+            <button
+              className="ag-btn ag-btn-outline"
+              disabled={current <= 1}
+              onClick={() => setPage(current - 1)}
+            >
+              <ChevronLeft size={15} />
+            </button>
+            <b>
+              {current}/{pages}
+            </b>
+            <button
+              className="ag-btn ag-btn-outline"
+              disabled={current >= pages}
+              onClick={() => setPage(current + 1)}
+            >
+              <ChevronRight size={15} />
+            </button>
+            <select
+              aria-label="Purchases per page"
+              value={size}
+              onChange={(e) => {
+                setSize(Number(e.target.value));
+                setPage(1);
+              }}
+            >
+              {[12, 20, 30, 50].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </div>
+        </footer>
+      </div>
+      <details className="ag-cr-stock">
+        <summary>
+          Crop stock inward · {total.bags} bags · {total.kg.toLocaleString("en-IN")} kg
+        </summary>
+        <p>
+          Received quantity by crop, variety and warehouse. This is intake, not a
+          resale/physical-stock reconciliation.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Crop</th>
+              <th>Variety</th>
+              <th>Warehouse</th>
+              <th>Bags</th>
+              <th>Received kg</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stock.map((v, i) => (
+              <tr key={i}>
+                <td>{v.crop}</td>
+                <td>{v.variety}</td>
+                <td>{v.warehouse}</td>
+                <td>{v.bags}</td>
+                <td>{v.kg}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+      {legacy.length > 0 && (
+        <details
+          className="ag-cr-stock"
+          open={
+            !!props.prefill?.cropReceiptQuery &&
+            !rows.some((v) =>
+              linkedCropReceipts(api.store, v.r).some(
+                (r) => r.no === props.prefill?.cropReceiptQuery,
+              ),
+            )
+          }
+        >
+          <summary>Earlier combined crop settlement vouchers ({legacy.length})</summary>
+          <LegacyCropPurchases {...props} />
+        </details>
+      )}
+      {farmer && collectRow && (
+        <CollectModal
+          {...props}
+          customer={farmer}
+          balance={num(farmer.balance)}
+          initialCropIntakeId={collectRow.r.id}
+          onClose={() => setCollect("")}
+        />
+      )}
+      {payRow && (
+        <Modal
+          title={"Actual farmer payout · " + text(payRow.r.no)}
+          onClose={() => setPay("")}
+          footer={
+            <button
+              className="ag-btn ag-crop-new"
+              disabled={!confirmed || !!payPending}
+              onClick={savePay}
+            >
+              Record payout
+            </button>
+          }
+        >
+          <div className="ag-paddy-form">
+            <b>Available {money(payRow.b.available)}</b>
+            <div className="ag-paddy-inputs">
+              <label>
+                Amount ₹
+                <input
+                  value={payAmount}
+                  onChange={(e) => setPayAmount(e.target.value)}
+                  inputMode="decimal"
+                />
+              </label>
+              <label>
+                Date
+                <input
+                  type="date"
+                  value={payDate}
+                  min={text(payRow.r.date)}
+                  max={todayIso()}
+                  onChange={(e) => setPayDate(e.target.value)}
+                />
+              </label>
+              <label>
+                Mode
+                <select
+                  value={payMode}
+                  onChange={(e) => setPayMode(e.target.value as CropPayout["mode"])}
+                >
+                  {CROP_PAYOUT_MODES.map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Reference
+                <input value={payRef} onChange={(e) => setPayRef(e.target.value)} />
+              </label>
+            </div>
+            <label className="ag-paddy-check">
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(e) => setConfirmed(e.target.checked)}
+              />{" "}
+              I already paid this amount to the farmer.
+            </label>
+            <small>
+              No transfer is initiated. The actual outgoing payment is recorded separately.
+            </small>
+          </div>
+        </Modal>
+      )}
+    </section>
+  );
 }

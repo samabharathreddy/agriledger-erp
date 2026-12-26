@@ -1,3 +1,4 @@
+import {cropIntakeCashbook,cropIntakeBalance,INTAKES} from "./crop-intake-model";
 import { isPaddyReceipt, paddyCashbookEntries, paddyPendingPayable } from "./paddy-settlement";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { buildSalesIndex,boundedPage } from "./bulk-performance";
@@ -195,7 +196,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const allPaymentRecords=store.receipts??[];
   const receipts=allPaymentRecords.filter(r=>!isPaddyReceipt(r));
   const paddyReceipts=allPaymentRecords.filter(isPaddyReceipt);
-  const paddyPayouts=paddyCashbookEntries(paddyReceipts);
+  const paddyPayouts=[...paddyCashbookEntries(paddyReceipts),...cropIntakeCashbook(store)];
   const index=useMemo(()=>buildSalesIndex(invoices,customers),[invoices,customers]);
 
   const inRange = (row: Row, from: number, to: number) => {
@@ -241,7 +242,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const accountReceivable=sum(customers,c=>Math.max(0,num(c.balance)));
   const nonInvoiceDue=sum(customers,c=>Math.max(0,num(c.balance)-invoiceDueOf(text(c.name))));
   const payable = sum(store.suppliers ?? [], (s) => num(s.balance));
-  const paddyPayable=paddyPendingPayable(paddyReceipts);
+  const paddyPayable=paddyPendingPayable(paddyReceipts)+(store[INTAKES]??[]).reduce((n,r)=>n+Math.max(0,cropIntakeBalance(store,r).available),0);
   /* Amount to Get/Pay calendar filters: due date = promise/due date on the
      bill, else bill date + farmer credit days. Filters really filter. */
   const invDueDate=(r:Row)=>index.dueDates.get(r.id)||text(r.date);
@@ -931,6 +932,7 @@ export function Cashbook({ api, go }: ScreenProps) {
       [
         ...(store.receipts ?? []).filter(r=>!isHistoricalPaymentIn(r)&&!isPaddyReceipt(r)).map((r) => ({ id: r.id, date: text(r.date), what: `Received from ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: num(r.amount), moneyOut: 0 })),
         ...paddyCashbookEntries(store.receipts??[]),
+        ...cropIntakeCashbook(store),
         ...(store["supplier-payments"] ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `Paid to ${text(r.supplier)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
         ...(store["sales-returns"]??[]).filter(r=>r.status==="Refunded"&&num(r.refundAmount)>0).map(r=>({id:`refund-${r.id}`,date:text(r.date),what:`Recorded return refund to ${text(r.customer)}`,ref:`${text(r.no)} · ${text(r.invoiceNo)}`,mode:r.refundMode==="Cash refund"?"Cash":r.refundMode==="UPI refund"?"UPI":"Bank transfer",moneyIn:0,moneyOut:num(r.refundAmount)})),
         ...(store["cash-advances"] ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `Cash lent to ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),

@@ -1,0 +1,69 @@
+# Crop Purchases — workflow and code guide
+
+## 1. Create purchase
+
+In **New Data → Crop Purchases → New purchase**, select a named farmer and the billing firm,
+date and season. Add one or more crop lots with variety, company/mill, grade, lot number,
+moisture and vehicle. Each lot supports bags × net kg, gross minus tare (weighbridge),
+or actual loose kg; rates can be per kg, quintal, or bag when a bag count exists.
+Enter weighment slip, warehouse, optional documents and explicit deductions.
+Save creates a CP voucher and received crop stock, **not** a payment or sales invoice.
+A historical imported farmer is read-only.
+
+## 2. Settle the debt
+
+Open the farmer's Collect Payment and select **Crop Settlement (saved purchase)**.
+Only active vouchers for the same farmer, firm and date with remaining value are shown.
+The selected voucher automatically loads crop details, available value, and the maximum
+possible offset. Choose a smaller amount for partial settlement if needed.
+The existing receipt engine allocates oldest unpaid bills first across seasons and
+applies any verified residual to account dues. It reduces debt, not sales revenue.
+Each allocation is a distinct RC receipt with original CP voucher ID and reference.
+
+## 3. Pay or carry forward the remaining value
+
+Net purchase − active crop settlement receipts − actual recorded payouts = available
+purchase value. The register derives this balance every time; there is no editable
+"remaining amount" counter. Record a partial or full payout only after money is actually
+paid to the farmer. Payouts are outgoing cashbook entries; crop adjustments never count
+as cash collected. Available value stays attached to the original voucher for later use.
+
+## 4. Corrections and history
+
+Every purchase number remains consumed. A purchase can be reversed only when no active
+settlement or payout exists. Reverse a linked receipt first to restore the original bill
+allocation and voucher value; paid payouts require financial reconciliation. Reversed
+intakes stay in history and are excluded from stock and active totals. Existing combined
+crop settlement receipts remain visible separately; they are not migrated or reposted.
+
+## 5. Code map
+
+- `crop-weighment.ts`: physical quantity calculation, conversion and validation.
+- `crop-intake-model.ts`: canonical multi-lot purchase, voucher balances, settlement
+  validation, payout guards and stock inward aggregation.
+- `crop-purchase-entry.tsx`: full-page purchase entry; separate from payment collection.
+- `crop-purchase-entry.css`: navy/teal design and responsive entry/register UI.
+- `crop-purchases.tsx`: register, filters, pagination, linked payments, payouts,
+  vouchers, CSV, stock inward and legacy combined receipts.
+- `crop-purchase-print.ts`: purchase voucher production; same print/PDF framework.
+- `inside-ledger.tsx`: Collect Payment dropdown and automatic saved voucher details.
+- `paddy-settlement.ts`, `store.ts`: preserve legacy receipt support and enforce
+  validations at the transaction boundary; new CP record does not alter account debt.
+- `screens.tsx`, `print.tsx`: cashbook/dashboard payout values and linked RC print.
+- `tests/crop-intake.test.mjs`: weight, price, allocation, payout, isolation and reversal.
+
+## 6. Test
+
+Run `node --test --test-concurrency=1 tests/*.mjs`. In the browser, use an isolated
+New Data test farmer. Create a 40-bag, 50 kg/bag purchase at ₹2,200/quintal with ₹500
+transport deduction: ₹43,500. Verify no immediate farmer-debt change, then apply
+₹10,000 and remaining dues independently, check sales bill statuses and available
+purchase value. Record payouts only if simulated/authorized; reverse test receipts
+and intake if no payout was made.
+
+## 7. Remaining production scope
+
+Stock inward is the sum of received lots, not a full crop resale/wastage/transfer or
+physical-stock reconciliation. Secure multi-tenant database, durable cross-device
+sync, and transaction-level idempotency across concurrent devices are future work.
+Browser-local records and attachments are not a production accounting database.
