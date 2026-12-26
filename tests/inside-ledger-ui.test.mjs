@@ -106,3 +106,15 @@ test("Confirmed historical NONE series is pesticide only in the Sri Venkateswara
  assert.equal(ledgerBillTitle(sri,conflict),"Pesticide Bill");
  assert.deepEqual(insideCategoryPurchases([sri],[]),[{category:"Fertilizer",value:0},{category:"Pesticide",value:100},{category:"Seed",value:0},{category:"Unclassified",value:0}]);
 });
+
+
+test("Ledger pagination displays all four pages without gaps and bounds large page sets",async()=>{
+ const {ledgerPageTokens}=await import("../src/features/agri/inside-ledger-ui.ts");
+ assert.deepEqual(ledgerPageTokens(1,4),[1,2,3,4]);
+ assert.deepEqual(ledgerPageTokens(4,4),[1,2,3,4]);
+ assert.deepEqual(ledgerPageTokens(1,14),[1,2,3,4,5,"gap",14]);
+ assert.deepEqual(ledgerPageTokens(7,14),[1,"gap",6,7,8,"gap",14]);
+ assert.deepEqual(ledgerPageTokens(13,14),[1,"gap",10,11,12,13,14]);
+ assert.deepEqual(ledgerPageTokens(99,0),[1]);
+ assert.equal(ledgerPageTokens(500000,1000000).length,7);
+});

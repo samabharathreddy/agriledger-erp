@@ -1,6 +1,6 @@
 import { FarmerAllBillsDialog } from "./farmer-all-bills-dialog";
 import { billDueDate,farmerAgeingBucket,isValidLedgerDate } from "./farmer-ledger-analytics";
-import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerBillClass, ledgerBillTitle, ledgerLineClass, ledgerProductClassIndex, insideCategoryPurchases, ledgerGridColumn, ledgerSeasonTrend, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
+import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerBillClass, ledgerBillTitle, ledgerLineClass, ledgerProductClassIndex, insideCategoryPurchases, ledgerGridColumn, ledgerSeasonTrend, ledgerPageTokens, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
 import "./inside-ledger-muse.css";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import { historicalPaymentImportInfo, isHistoricalPaymentIn } from "./vyapar-test-data";
@@ -525,19 +525,25 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
             </table>}
           </div>
           <footer className="ag-il-gridfoot">
-            <span>Showing {sortedVisible.length===0?0:(safePage-1)*perPage+1}–{Math.min(sortedVisible.length,safePage*perPage)} of {sortedVisible.length} {tab==="bills"?"bills":"entries"}</span>
-            <label><select aria-label="Rows per page" value={perPage} onChange={ev=>{setPerPage(Number(ev.target.value));setPage(1);setExpanded("");}}>{[10,12,20,30,50].map(n=><option key={n} value={n}>{n} / page</option>)}</select></label>
-            {checked.some(id=>visible.some(e=>e.id===id))&&<span className="ag-il-selected-count">{checked.filter(id=>visible.some(e=>e.id===id)).length} selected</span>}
-            <span className="ag-il-pagetotals">{tab==="all"?<>
-              <span><small>Page Credit</small><b className="ag-il-positive">{money(pageCredit)}</b></span><span><small>Page Debit</small><b>{money(pageDebit)}</b></span><span><small>Net due added</small><b>{money(pageDebit-pageCredit)}</b></span>
+            <div className="ag-il-pageinfo">
+              <span className="ag-il-pageshow"><small>Showing</small> <b>{sortedVisible.length===0?0:(safePage-1)*perPage+1}–{Math.min(sortedVisible.length,safePage*perPage)}</b> <small>of</small> <b>{sortedVisible.length.toLocaleString("en-IN")}</b> <small>{tab==="bills"?"bills":"entries"}</small></span>
+              <label className="ag-il-page-size"><select aria-label="Rows per page" value={perPage} onChange={ev=>{setPerPage(Number(ev.target.value));setPage(1);setExpanded("");}}>{[10,12,20,30,50].map(n=><option key={n} value={n}>{n} / page</option>)}</select><ChevronDown size={14} aria-hidden="true"/></label>
+              {checked.some(id=>visible.some(e=>e.id===id))&&<span className="ag-il-selected-count">{checked.filter(id=>visible.some(e=>e.id===id)).length} selected</span>}
+            </div>
+            <div className="ag-il-pagetotals" aria-label="Totals for the current page">{tab==="all"?<>
+              <div className="ag-il-page-stat ag-il-page-credit"><span className="ag-il-page-stat-icon"><ArrowDownLeft size={15}/></span><div><small>Page Credit</small><b>{money(pageCredit)}</b></div></div>
+              <div className="ag-il-page-stat ag-il-page-debit"><span className="ag-il-page-stat-icon"><ArrowUpRight size={15}/></span><div><small>Page Debit</small><b>{money(pageDebit)}</b></div></div>
+              <div className="ag-il-page-stat ag-il-page-net"><span className="ag-il-page-stat-icon"><Scale size={15}/></span><div><small>Net due added</small><b>{money(pageDebit-pageCredit)}</b></div></div>
             </>:<>
-              <span><small>Page Billed</small><b>{money(billPageTotals.billed)}</b></span><span><small>Page Settled</small><b className="ag-il-positive">{money(billPageTotals.paid)}</b></span><span><small>Page Due</small><b>{money(billPageTotals.due)}</b></span>
-            </>}</span>
-            <span className="ag-il-pager">
-              <button type="button" aria-label="Previous page" disabled={safePage<=1} onClick={()=>{setPage(safePage-1);setExpanded("");}}><ChevronLeft size={15}/></button>
-              {Array.from({length:pageCount},(_,i)=>i+1).filter(p=>p===1||p===pageCount||Math.abs(p-safePage)<=1).map((p,i,arr)=><span key={p}>{i>0&&arr[i-1]<p-1?<em>…</em>:null}<button type="button" aria-current={p===safePage?"page":undefined} className={p===safePage?"ag-il-page-on":""} onClick={()=>{setPage(p);setExpanded("");}}>{p}</button></span>)}
-              <button type="button" aria-label="Next page" disabled={safePage>=pageCount} onClick={()=>{setPage(safePage+1);setExpanded("");}}><ChevronRight size={15}/></button>
-            </span>
+              <div className="ag-il-page-stat ag-il-page-debit"><span className="ag-il-page-stat-icon"><ReceiptText size={15}/></span><div><small>Page Billed</small><b>{money(billPageTotals.billed)}</b></div></div>
+              <div className="ag-il-page-stat ag-il-page-credit"><span className="ag-il-page-stat-icon"><Check size={15}/></span><div><small>Page Settled</small><b>{money(billPageTotals.paid)}</b></div></div>
+              <div className="ag-il-page-stat ag-il-page-net"><span className="ag-il-page-stat-icon"><Scale size={15}/></span><div><small>Page Due</small><b>{money(billPageTotals.due)}</b></div></div>
+            </>}</div>
+            <nav className="ag-il-pager" aria-label="Ledger pagination">
+              <button type="button" className="ag-il-page-arrow" aria-label="Previous page" disabled={safePage<=1} onClick={()=>{setPage(safePage-1);setExpanded("");}}><ChevronLeft size={16}/></button>
+              {ledgerPageTokens(safePage,pageCount).map((p,i)=>p==="gap"?<span className="ag-il-page-gap" aria-hidden="true" key={`gap-${i}`}>…</span>:<button key={p} type="button" aria-label={`Page ${p} of ${pageCount}`} aria-current={p===safePage?"page":undefined} className={p===safePage?"ag-il-page-on":""} onClick={()=>{setPage(p);setExpanded("");}}>{p}</button>)}
+              <button type="button" className="ag-il-page-arrow" aria-label="Next page" disabled={safePage>=pageCount} onClick={()=>{setPage(safePage+1);setExpanded("");}}><ChevronRight size={16}/></button>
+            </nav>
           </footer>
         </>}
       </section>

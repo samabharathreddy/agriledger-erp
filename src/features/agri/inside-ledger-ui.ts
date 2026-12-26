@@ -168,3 +168,13 @@ const gridDefaults:Record<string,number>={date:98,entry:173,category:76,item:102
 export function ledgerGridColumn(key:string,requested?:number):number{
   return requested===undefined?(gridDefaults[key]??75):insideColumnWidth(key,requested);
 }
+
+/** Bounded inline pagination: all small page sets, and at most seven tokens for large sets. */
+export function ledgerPageTokens(page:number,total:number):(number|"gap")[]{
+  const n=Math.max(1,Math.floor(Number.isFinite(total)?total:1));
+  const p=Math.min(n,Math.max(1,Math.floor(Number.isFinite(page)?page:1)));
+  if(n<=7)return Array.from({length:n},(_,i)=>i+1);
+  if(p<=4)return [1,2,3,4,5,"gap",n];
+  if(p>=n-3)return [1,"gap",n-4,n-3,n-2,n-1,n];
+  return [1,"gap",p-1,p,p+1,"gap",n];
+}
