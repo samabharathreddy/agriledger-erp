@@ -634,3 +634,18 @@
 .ag-fl.ag-fl-khataPremium .ag-fl-trend-views button.ag-fl-chip-on{color:white!important;background:linear-gradient(135deg,#168477,#075861)!important;box-shadow:0 2px 6px #0a626a25}
 .ag-fl.ag-fl-khataPremium .ag-fl-trend-views button:not(.ag-fl-chip-on):hover{background:#eaf5ef!important}
 .ag-fl.ag-fl-khataPremium .ag-fl-trend>header{flex-wrap:wrap!important;gap:5px!important}
+
+/* Compact donut must retain a visible colored ring around the center. */
+.ag-fl.ag-fl-khataPremium .ag-fl-donutwrap{display:flex!important;align-items:center!important;gap:14px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-donut{
+ box-sizing:border-box!important;flex:0 0 88px!important;width:88px!important;height:88px!important;
+ display:grid!important;place-items:center!important;border:0!important;border-radius:50%!important;overflow:hidden!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-donut>span{
+ display:grid!important;align-content:center!important;justify-items:center!important;gap:2px!important;
+ width:62px!important;height:62px!important;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;
+ background:#fffdf9!important;border:0!important;border-radius:50%!important;box-shadow:none!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-donut>span b{font-size:17px!important;line-height:1!important;color:#0a626a!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-donut>span small{font-size:9px!important;color:#65776e!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-trend-bars>span>i{width:18px!important;max-width:25%!important;border-radius:5px 5px 0 0!important}
