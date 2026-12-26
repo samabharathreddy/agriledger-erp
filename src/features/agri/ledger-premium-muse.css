@@ -722,3 +722,70 @@
   .ag-page:has(> .ag-fl.ag-fl-khataPremium){padding:5px 5px 10px!important}
   .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-premium-card{padding:8px!important}
 }
+
+/* Billing firm switcher: one clear identity, three compact counts and a
+   dedicated outstanding amount. The full card remains the switch target. */
+.ag-fl .ag-fl-firmwrap{position:relative}
+.ag-fl .ag-fl-firm[aria-expanded="true"]{border-color:#30a69c!important;box-shadow:0 0 0 3px #28a79b20!important}
+.ag-fl .ag-fl-firm[aria-expanded="true"]>svg{transform:rotate(180deg)}
+.ag-fl .ag-fl-firmmenu.ag-fl-firmmenu-v2{
+  display:flex!important;flex-direction:column;gap:8px!important;
+  position:absolute;top:calc(100% + 8px);left:0;right:auto!important;
+  width:min(410px,calc(100vw - 24px))!important;min-width:0!important;max-width:calc(100vw - 24px)!important;
+  max-height:min(72vh,620px);padding:10px!important;box-sizing:border-box;
+  border:1px solid #d9e6df!important;border-radius:17px!important;background:#fffefa!important;
+  box-shadow:0 18px 45px #173f3530,0 4px 12px #173f3512!important;overflow:hidden!important;
+  z-index:50;
+}
+.ag-fl .ag-fl-fm-header{display:flex;align-items:center;gap:9px;min-width:0;padding:7px 7px 9px;border-bottom:1px solid #dfece6}
+.ag-fl .ag-fl-fm-headicon{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#e5f6ef,#ccf0e5);color:#057c70}
+.ag-fl .ag-fl-fm-header>span:nth-child(2){flex:1;min-width:0}
+.ag-fl .ag-fl-fm-header b{display:block;color:#123e3a;line-height:1.25;font-size:14px;font-weight:850}
+.ag-fl .ag-fl-fm-header small{display:block;margin-top:3px;color:#647b73;font-size:11px;font-weight:550;line-height:1.3}
+.ag-fl .ag-fl-fm-count{background:#eaf5f0;color:#246a5e;padding:5px 8px;border-radius:20px;font-size:10px;font-weight:850;white-space:nowrap}
+.ag-fl .ag-fl-fm-search{display:flex;align-items:center;gap:7px;padding:7px 9px;border:1px solid #d8e6df;border-radius:10px;color:#0c8d7e;background:white}
+.ag-fl .ag-fl-fm-search input{min-width:0;flex:1;background:transparent;border:0;outline:0;font-size:12px;color:#123e3a}
+.ag-fl .ag-fl-fm-search:focus-within{border-color:#0c8d7e}
+.ag-fl .ag-fl-fm-list{display:flex;flex-direction:column;gap:7px;overflow:auto;min-height:0;padding:1px 2px 1px 1px;overscroll-behavior:contain;scrollbar-width:thin}
+.ag-fl .ag-fl-firmmenu-v2 .ag-fl-fm-card{
+  display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:7px!important;
+  min-width:0!important;width:100%!important;box-sizing:border-box;
+  text-align:left!important;padding:9px!important;border:1px solid #e3eae4!important;border-radius:12px!important;
+  background:white!important;color:#163b38!important;cursor:pointer;transition:border-color .16s,background .16s,box-shadow .16s;
+}
+.ag-fl .ag-fl-firmmenu-v2 .ag-fl-fm-card:hover{background:#f4fbf7!important;border-color:#93cbbd!important;box-shadow:0 3px 9px #075b4a11}
+.ag-fl .ag-fl-firmmenu-v2 .ag-fl-fm-card.ag-fl-firm-on{border-color:#69c9aa!important;background:linear-gradient(135deg,#eefbf6,#f6fcf9)!important;box-shadow:inset 3px 0 0 #099b7c}
+.ag-fl .ag-fl-fm-identity{display:flex;align-items:center;gap:9px;min-width:0}
+.ag-fl .ag-fl-fm-identity>img,.ag-fl .ag-fl-fm-identity>.ag-fl-firmlogo{width:40px!important;height:40px!important;flex:0 0 40px!important;border-radius:11px!important;object-fit:cover;display:grid!important;place-items:center;font-size:15px;font-weight:850}
+.ag-fl .ag-fl-fm-identity>.ag-fl-firmlogo{background:linear-gradient(135deg,#e9e2fa,#f7f2ff)!important;color:#7343b4!important;box-shadow:none!important}
+.ag-fl .ag-fl-fm-card.ag-fl-firm-on .ag-fl-firmlogo{background:linear-gradient(135deg,#d9f4e6,#bde9d4)!important;color:#087b57!important}
+.ag-fl .ag-fl-fm-name{min-width:0;flex:1}
+.ag-fl .ag-fl-fm-name>b{display:block;color:#143d39!important;font-size:13px!important;line-height:1.25!important;font-weight:850!important;overflow-wrap:anywhere}
+.ag-fl .ag-fl-fm-name>small{display:block;margin-top:2px;font-size:10px!important;color:#6c7e78!important;font-weight:650!important}
+.ag-fl .ag-fl-fm-status{display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:none;white-space:nowrap;color:#2b659d;background:#ebf3fc;padding:5px 7px;border-radius:7px;font-size:10px;font-weight:800}
+.ag-fl .ag-fl-fm-status.is-active{color:#087850;background:#d8f4e5}
+.ag-fl .ag-fl-fm-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.ag-fl .ag-fl-fm-metrics>span{display:flex;align-items:center;gap:5px;min-width:0;padding:5px 6px;border-radius:7px;color:#216ebb;background:#edf5ff}
+.ag-fl .ag-fl-fm-metrics>span:nth-child(2){background:#fff4e5;color:#be7017}
+.ag-fl .ag-fl-fm-metrics>span:nth-child(3){background:#f1ebff;color:#7952b9}
+.ag-fl .ag-fl-fm-metrics>span>svg{flex:none}
+.ag-fl .ag-fl-fm-metrics>span>span{min-width:0}
+.ag-fl .ag-fl-fm-metrics b,.ag-fl .ag-fl-fm-metrics small{display:block;white-space:nowrap;font-size:12px!important;font-weight:850!important;line-height:1.2;color:inherit!important}
+.ag-fl .ag-fl-fm-metrics small{font-size:9px!important;font-weight:650!important;margin-top:2px}
+.ag-fl .ag-fl-fm-due{display:flex;justify-content:space-between;align-items:center;gap:6px;background:#eff7f2;border-radius:7px;color:#18815d;padding:5px 7px}
+.ag-fl .ag-fl-fm-due.is-due{background:#fff0e5;color:#b95315}
+.ag-fl .ag-fl-fm-due>span{display:inline-flex;align-items:center;gap:5px;min-width:0;white-space:nowrap;font-size:10px;font-weight:700}
+.ag-fl .ag-fl-fm-due>b{font-size:13px!important;line-height:1.25!important;white-space:nowrap;color:inherit!important;font-weight:850!important;font-variant-numeric:tabular-nums}
+.ag-fl .ag-fl-fm-empty{color:#6c7e78;text-align:center;padding:14px}
+.ag-fl .ag-fl-fm-footer{display:grid;grid-template-columns:1.1fr 1fr;gap:7px;padding-top:3px;border-top:1px solid #dfece6}
+.ag-fl .ag-fl-fm-footer>button{display:flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;min-width:0;padding:9px 4px!important;border-radius:9px!important;font-size:12px!important;font-weight:800!important;white-space:nowrap}
+.ag-fl .ag-fl-fm-footer>.ag-fl-fm-create{border:1px solid #0c8a6e!important;background:linear-gradient(135deg,#13a579,#087c6a)!important;color:white!important;box-shadow:0 3px 9px #05765a22}
+.ag-fl .ag-fl-fm-footer>.ag-fl-fm-profile{border:1px solid #cfe3dc!important;color:#126b60!important;background:#f1f8f5!important}
+.ag-fl .ag-fl-firmmenu-v2 button:focus-visible{outline:2px solid #1e8d81!important;outline-offset:2px}
+@media(max-width:480px){
+ .ag-fl .ag-fl-firmmenu.ag-fl-firmmenu-v2{width:min(360px,calc(100vw - 20px))!important;max-width:calc(100vw - 20px)!important}
+ .ag-fl .ag-fl-fm-metrics>span{padding:5px 3px;gap:3px}
+ .ag-fl .ag-fl-fm-metrics>span>svg{width:12px}
+ .ag-fl .ag-fl-fm-due>b{font-size:12px!important}
+}
+@media(prefers-reduced-motion:reduce){.ag-fl .ag-fl-firmmenu-v2 button{transition:none}}

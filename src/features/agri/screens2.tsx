@@ -1064,7 +1064,18 @@ export function Customers(props: PageProps) {
   const firmId=api.firmId||"main";
   const setFirmId=(id:string)=>api.selectFirm?.(id);
   const [firmMenu, setFirmMenu] = useState(false);
+  const [firmQuery,setFirmQuery]=useState("");
+  const firmMenuRef=useRef<HTMLDivElement>(null);
+  const firmTriggerRef=useRef<HTMLButtonElement>(null);
   const [addFirmOpen,setAddFirmOpen]=useState(false);
+  useEffect(()=>{
+    if(!firmMenu){setFirmQuery("");return;}
+    const outside=(event:MouseEvent)=>{if(event.target instanceof Node&&!firmMenuRef.current?.contains(event.target))setFirmMenu(false);};
+    const escape=(event:KeyboardEvent)=>{if(event.key==="Escape"){setFirmMenu(false);firmTriggerRef.current?.focus();}};
+    document.addEventListener("mousedown",outside);
+    document.addEventListener("keydown",escape);
+    return()=>{document.removeEventListener("mousedown",outside);document.removeEventListener("keydown",escape);};
+  },[firmMenu]);
   const [villageMore, setVillageMore] = useState(false);
   const [villageMoreUp, setVillageMoreUp] = useState(false);
   const villageMoreRef = useRef<HTMLSpanElement>(null);
@@ -1119,13 +1130,18 @@ export function Customers(props: PageProps) {
   const firms: Row[] = [{ id: "main", shopName: text(shopRow.shopName) || "Main firm", logo: text(shopRow.logo) }, ...(api.store.firms ?? [])].map(f=>{const profile=((api.allFirmsStore??api.store).shop??[]).find(r=>(text(r.firmId)||"main")===f.id);return {...f,shopName:text(profile?.shopName)||text(f.shopName),logo:text(profile?.logo)||text(f.logo)}});
   const activeFirm = firms.find((f) => f.id === firmId) ?? firms[0];
   const inFirm = (row: Row) => (text(row.firmId) || "main") === activeFirm.id;
-  const firmCounts = (id: string) => {
-    const mine = (row: Row) => (text(row.firmId) || "main") === id;
-    const all=api.allFirmsStore??api.store;
-    const fc = (all.customers ?? []).filter((c) => mine(c) && c.name !== "Walk-in customer");
-    return { farmers: fc.length, bills: (all["sales-invoices"] ?? []).filter(mine).length,
-      products: (all.products ?? []).filter(mine).length, due: sum(fc, (c) => num(c.balance)) };
-  };
+  const allFirmRecords=api.allFirmsStore??api.store;
+  const firmStats=useMemo(()=>{
+    type Counts={farmers:number;bills:number;products:number;due:number};
+    const map=new Map<string,Counts>();
+    const get=(row:Row)=>{const key=text(row.firmId)||"main";let counts=map.get(key);if(!counts){counts={farmers:0,bills:0,products:0,due:0};map.set(key,counts);}return counts;};
+    if(!firmMenu)return map;
+    for(const row of allFirmRecords.customers??[])if(row.name!=="Walk-in customer"){const c=get(row);c.farmers++;c.due+=num(row.balance);}
+    for(const row of allFirmRecords["sales-invoices"]??[])get(row).bills++;
+    for(const row of allFirmRecords.products??[])get(row).products++;
+    return map;
+  },[firmMenu,allFirmRecords]);
+  const firmCounts=(id:string)=>firmStats.get(id)??{farmers:0,bills:0,products:0,due:0};
   const customers = (api.store.customers ?? []).filter(inFirm);
   const invoices = useMemo(()=>live((api.store["sales-invoices"] ?? []).filter(r=>(text(r.firmId)||"main")===activeFirm.id)),[api.store["sales-invoices"],activeFirm.id]);
   const invoicesByParty=useMemo(()=>{const m=new Map<string,Row[]>();for(const r of invoices){const k=text(r.customer),a=m.get(k)??[];a.push(r);m.set(k,a)}return m},[invoices]);
@@ -1334,24 +1350,38 @@ export function Customers(props: PageProps) {
     <>
       <section className={`ag-fl ag-fl-${ledgerDesign}`}>
         <header className="ag-fl-head ag-fl-headbar">
-          <div className="ag-fl-firmwrap">
-            <button type="button" className="ag-fl-firm" onClick={() => setFirmMenu((v) => !v)} aria-haspopup="menu" aria-expanded={firmMenu}>
-              {text(activeFirm.logo) ? <img src={text(activeFirm.logo)} alt="" /> : <span className="ag-fl-firmlogo"><Sprout size={18} /></span>}
+          <div className="ag-fl-firmwrap" ref={firmMenuRef}>
+            <button ref={firmTriggerRef} type="button" className="ag-fl-firm" onClick={() => setFirmMenu((v) => !v)} aria-haspopup="dialog" aria-expanded={firmMenu} aria-label={`Switch firm, current firm ${text(activeFirm.shopName)}`}>
+              {text(activeFirm.logo) ? <img src={text(activeFirm.logo)} alt="" /> : <span className="ag-fl-firmlogo"><Sprout size={20} /></span>}
               <span className="ag-fl-firmname"><b>{text(activeFirm.shopName)}</b><small>Fertilizer • Pesticide • Seed</small></span>
               <ChevronDown size={16} />
             </button>
             {firmMenu && (
-              <div className="ag-fl-firmmenu" role="menu">
-                {firms.map((f) => { const counts = firmCounts(f.id); return (
-                  <button key={f.id} type="button" className={f.id === activeFirm.id ? "ag-fl-firm-on" : ""}
-                    onClick={() => { setFirmId(f.id); setFirmMenu(false); setLedgerVillage("All villages"); }}>
-                    {text(f.logo) ? <img src={text(f.logo)} alt="" /> : <span className="ag-fl-firmlogo">{initialsOf(text(f.shopName))}</span>}
-                    <span className="ag-grow"><b>{text(f.shopName)}</b>
-                      <small>{counts.farmers} farmers · {counts.bills} bills · {counts.products} products · {money(counts.due)} due</small></span>
-                    {f.id === activeFirm.id ? <Check size={16} /> : <small>Use</small>}
-                  </button>); })}
-                <div className="ag-fl-firmadd"><button type="button" onClick={()=>{setFirmMenu(false);setAddFirmOpen(true);}}><Plus size={15}/> Add new firm</button></div>
-                <button type="button" className="ag-fl-firmlink" onClick={() => { setFirmMenu(false); go("shop"); }}>Add logo photo in Shop Profile</button>
+              <div className="ag-fl-firmmenu ag-fl-firmmenu-v2" role="dialog" aria-label="Switch billing firm">
+                <div className="ag-fl-fm-header"><span className="ag-fl-fm-headicon"><Building2 size={19}/></span><span><b>Switch billing firm</b><small>Choose the shop you want to work in</small></span><span className="ag-fl-fm-count">{firms.length} {firms.length===1?"firm":"firms"}</span></div>
+                {firms.length>5&&<label className="ag-fl-fm-search"><Search size={16}/><input autoFocus value={firmQuery} onChange={e=>setFirmQuery(e.target.value)} placeholder="Search firms" aria-label="Search firms"/></label>}
+                <div className="ag-fl-fm-list">
+                  {firms.filter(f=>text(f.shopName).toLowerCase().includes(firmQuery.trim().toLowerCase())).map((f) => { const counts = firmCounts(f.id); const active=f.id===activeFirm.id; return (
+                    <button key={f.id} type="button" className={`ag-fl-fm-card ${active?"ag-fl-firm-on":""}`} aria-pressed={active}
+                      onClick={() => { setFirmId(f.id); setFirmMenu(false); setLedgerVillage("All villages"); firmTriggerRef.current?.focus(); }}>
+                      <span className="ag-fl-fm-identity">
+                        {text(f.logo) ? <img src={text(f.logo)} alt="" /> : <span className="ag-fl-firmlogo">{initialsOf(text(f.shopName))||<Building2 size={20}/>}</span>}
+                        <span className="ag-fl-fm-name"><b>{text(f.shopName)}</b><small>{active?"Current billing firm":"Available firm"}</small></span>
+                        <span className={`ag-fl-fm-status ${active?"is-active":""}`}>{active?<><CheckCircle2 size={13}/> Active</>:<>Switch <ChevronRight size={13}/></>}</span>
+                      </span>
+                      <span className="ag-fl-fm-metrics">
+                        <span><Users size={14}/><span><b>{counts.farmers.toLocaleString("en-IN")}</b><small>Farmers</small></span></span>
+                        <span><ReceiptText size={14}/><span><b>{counts.bills.toLocaleString("en-IN")}</b><small>Bills</small></span></span>
+                        <span><ShoppingCart size={14}/><span><b>{counts.products.toLocaleString("en-IN")}</b><small>Products</small></span></span>
+                      </span>
+                      <span className={`ag-fl-fm-due ${counts.due>0?"is-due":"is-clear"}`}><span><Wallet size={14}/> Balance due</span><b>{money(counts.due)}</b></span>
+                    </button>); })}
+                  {!firms.some(f=>text(f.shopName).toLowerCase().includes(firmQuery.trim().toLowerCase()))&&<small className="ag-fl-fm-empty">No matching firm</small>}
+                </div>
+                <div className="ag-fl-fm-footer">
+                  <button type="button" className="ag-fl-fm-create" onClick={()=>{setFirmMenu(false);setAddFirmOpen(true);}}><Plus size={17}/> Add new firm</button>
+                  <button type="button" className="ag-fl-fm-profile" onClick={() => { setFirmMenu(false); go("shop"); }}><Settings size={16}/> Shop profile</button>
+                </div>
               </div>
             )}
           </div>
