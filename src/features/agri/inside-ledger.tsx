@@ -325,10 +325,10 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
           <div className="ag-il-money"><small>🍃 Net Balance</small><b>{money(Math.abs(balance))} <em>{balance < 0 ? "Cr" : "Dr"}</em></b>
             <span>{balance > 0 ? `Outstanding ${money(balance)}` : balance < 0 ? `Advance ${money(-balance)}` : "Fully settled"}</span></div>
           <div className="ag-il-actions">
-            <button type="button" className="ag-il-collect" onClick={() => setCollectOpen(true)}><HandCoins size={15} /> Collect payment</button>
-            {waPhone && <a className="ag-il-act" target="_blank" rel="noreferrer" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${name}, your balance due is ${money(Math.max(0, balance))}. Please pay when possible.`)}`}><WhatsAppIcon size={15} /> WhatsApp</a>}
-            {phone && <a className="ag-il-act" href={`tel:${phone}`}><Phone size={14} /> Call</a>}
-            <button type="button" className="ag-il-act" onClick={() => ui.print(statementDoc(store, "customer", name))}><Printer size={14} /> Statement</button>
+            <button type="button" className="ag-il-collect" disabled={customer.sourceImport===true} onClick={() => setCollectOpen(true)}><HandCoins size={15} /> Collect payment</button>
+            {customer.sourceImport!==true && waPhone && <a className="ag-il-act" target="_blank" rel="noreferrer" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${name}, your balance due is ${money(Math.max(0, balance))}. Please pay when possible.`)}`}><WhatsAppIcon size={15} /> WhatsApp</a>}
+            {customer.sourceImport!==true && phone && <a className="ag-il-act" href={`tel:${phone}`}><Phone size={14} /> Call</a>}
+            <button type="button" className="ag-il-act" disabled={customer.sourceImport===true} onClick={() => ui.print(statementDoc(store, "customer", name))}><Printer size={14} /> Statement</button>
             <button type="button" className="ag-il-act ag-il-printall" onClick={() => setPrintOpen(true)}><Printer size={14} /> Print all bills</button>
             <button type="button" className="ag-il-act" onClick={() => go("cash-advances", true, { customer: name })}><Banknote size={14} /> Lend cash</button>
             <button type="button" className="ag-il-act" onClick={() => go("season", false, { customer: name })}><Sprout size={14} /> Settle season</button>
@@ -435,10 +435,10 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
                         {expanded === `menu-${e.id}` && (
                           <span className="ag-il-menu">
                             <button type="button" onClick={() => setExpanded(e.id)}>View items</button>
-                            {e.kind === "bill" && e.row && <button type="button" onClick={() => { const doc = buildDoc("sales-invoices", e.row!, store); if (doc) ui.print(doc); }}>Print bill</button>}
-                            <button type="button" onClick={() => setCollectOpen(true)}>Collect</button>
+                            {e.kind === "bill" && e.row && e.row.sourceImport!==true && <button type="button" onClick={() => { const doc = buildDoc("sales-invoices", e.row!, store); if (doc) ui.print(doc); }}>Print bill</button>}
+                            <button type="button" disabled={customer.sourceImport===true} onClick={() => setCollectOpen(true)}>Collect</button>
                             {e.kind==="payment"&&e.row&&!e.cancelled&&<button type="button" onClick={()=>{const r=e.row!;const error=receiptReversalProblem(store,r);if(error){notify(error);return;}ui.confirm({title:`Reverse receipt ${text(r.no)}?`,body:"Restore the original bill allocations and account balance; retain the receipt in history. No cash refund is posted.",action:"Reverse receipt",danger:true,onConfirm:()=>{api.remove("receipts",r.id);setExpanded("");notify("Receipt reversed");}});}}>Reverse receipt</button>}
-                            {waPhone && <a target="_blank" rel="noreferrer" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${name}, ${e.sub} — balance due ${money(Math.max(0, balance))}.`)}`}>WhatsApp</a>}
+                            {customer.sourceImport!==true && waPhone && <a target="_blank" rel="noreferrer" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${name}, ${e.sub} — balance due ${money(Math.max(0, balance))}.`)}`}>WhatsApp</a>}
                           </span>)}
                       </span>
                     </td>

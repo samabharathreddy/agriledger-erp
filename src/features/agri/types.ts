@@ -21,6 +21,10 @@ export interface Line {
   description?: string;
   /** Optional original display values; rate remains the authoritative net taxable rate. */
   discountPercent?: number;
+  /** Exact archived item values, displayed only in the local bulk fixture. */
+  sourceAmount?: number;
+  sourceTax?: number;
+  category?: string;
   listedUnitPrice?: number;
 }
 

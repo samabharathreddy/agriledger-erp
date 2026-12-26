@@ -67,8 +67,8 @@ export const daysUntil = (iso: unknown, from: string = todayIso()): number => {
   return Math.round((parse(target) - parse(from)) / 86400000);
 };
 
-export const lineTaxable = (line: Line): number => num(line.qty) * num(line.rate);
-export const lineTax = (line: Line): number => (lineTaxable(line) * num(line.gst)) / 100;
+export const lineTaxable = (line: Line): number => line.sourceAmount!==undefined ? num(line.sourceAmount)-num(line.sourceTax) : num(line.qty) * num(line.rate);
+export const lineTax = (line: Line): number => line.sourceTax!==undefined ? num(line.sourceTax) : (lineTaxable(line) * num(line.gst)) / 100;
 
 export const linesOf = (row: Record<string, unknown>): Line[] =>
   Array.isArray(row.lines) ? (row.lines as Line[]) : [];
@@ -81,6 +81,7 @@ export interface Totals {
 
 /** Bill totals: taxable value + GST, less discount, plus freight where present. */
 export const totalsOf = (row: Record<string, unknown>): Totals => {
+  if(row.sourceImport===true && typeof row.sourceTotal==="number")return {total:row.sourceTotal,taxable:num(row.sourceTaxable),tax:num(row.sourceTax)};
   const lines = linesOf(row);
   const taxable = lines.reduce((sum, line) => sum + lineTaxable(line), 0);
   const tax = lines.reduce((sum, line) => sum + lineTax(line), 0);
@@ -125,7 +126,7 @@ export const live = (rows: Row[]): Row[] => rows.filter((row) => row.status !== 
 
 /** What is still unpaid on a bill. Cancelled bills owe nothing. */
 export const dueOf = (row: Row): number =>
-  row.status === "Cancelled" ? 0 : Math.max(0, totalsOf(row).total - num(row.paid) - num(row.returnedAmount));
+  row.status === "Cancelled" ? 0 : row.sourceImport===true && typeof row.sourceDue==="number" ? Math.max(0,row.sourceDue) : Math.max(0, totalsOf(row).total - num(row.paid) - num(row.returnedAmount));
 
 export const stamp = (): string => new Date().toISOString();
 

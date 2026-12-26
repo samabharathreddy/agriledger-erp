@@ -1,5 +1,8 @@
 import { oldestLedgerBills, usableAdvance, settlementRecovery, receiptReversalProblem, receiptPostingProblem, settlementReversalProblem, invoiceCashReceived, type SettlementAllocation, type PostedReceiptAllocation } from "./farmer-ledger-model";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { readArchive } from "./vyapar-archive-storage";
+import { buildBulkTestData, overlayBulkTestData } from "./vyapar-test-data";
+import { readBulkStore, writeBulkStore } from "./vyapar-bulk-store";
 import { linesOf, nextNumber, num, stamp, text, todayIso, totalsOf, uid, whatsappBillText, whatsappEventText, whatsappLink } from "./format";
 import { MODULES } from "./modules";
 import { DEMO_COUNTER_OPENINGS } from "./sale-search";
@@ -552,6 +555,8 @@ export interface AgriStore {
   store: Store;
   /** False until the browser has loaded saved data. Screens wait for this. */
   ready: boolean;
+  /** Local copied test workspace from the imported reports. */
+  bulkTest?: boolean;
   create: (moduleId: string, row: Row) => void;
   /** `note` is the line written to the record's history. Defaults to "Edited". */
   update: (moduleId: string, row: Row, note?: string) => void;
@@ -576,6 +581,7 @@ export interface AgriStore {
 export function useAgriStore(): AgriStore {
   const [store, setStore] = useState<Store>({});
   const [ready, setReady] = useState(false);
+  const [bulkKey,setBulkKey]=useState("");
 
   // Browser storage is read after mount only, so server rendering never touches it.
   useEffect(() => {
@@ -588,18 +594,37 @@ export function useAgriStore(): AgriStore {
     }
     // Drop null/corrupt rows from older saved data so no screen crashes reading fields.
     const clean = loaded ? Object.fromEntries(Object.entries(loaded).map(([k, v]) => [k, Array.isArray(v) ? v.filter((r) => r && typeof r === "object") : v])) as Store : null;
-    setStore(ensureFirmProfiles(clean ? { ...seedStore(), ...clean } : seedStore()));
-    setReady(true);
+    const base=ensureFirmProfiles(clean ? { ...seedStore(), ...clean } : seedStore());
+    let alive=true;
+    (async()=>{
+      try {
+        if(window.localStorage.getItem("agri-bulk-test-disabled")!=="1"){
+          const files=await readArchive();
+          const data=buildBulkTestData(files);
+          if(data){
+            const key="v1:"+files.filter(f=>f.role!=="transactions").map(f=>f.role+":"+f.hash).sort().join("|");
+            const prior=await readBulkStore(key);
+            const copy=prior??overlayBulkTestData(base,data);
+            if(!prior)await writeBulkStore(key,copy);
+            if(alive){setBulkKey(key);setStore(ensureFirmProfiles(copy));setReady(true)}
+            return;
+          }
+        }
+      }catch(error){console.error("Local bulk test workspace could not load",error)}
+      if(alive){setStore(base);setReady(true)}
+    })();
+    return()=>{alive=false};
   }, []);
 
   useEffect(() => {
     if (!ready) return;
+    if(bulkKey){void writeBulkStore(bulkKey,store).catch(error=>console.error("Bulk test workspace save failed",error));return;}
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
     } catch {
       // Storage can be full or blocked; the app keeps working for this visit.
     }
-  }, [store, ready]);
+  }, [store, ready, bulkKey]);
 
   const create = useCallback((moduleId: string, input: Row) => {
     const row = withHistory({...input,postedAt:stamp()}, "Created", personOf(), [
@@ -608,6 +633,9 @@ export function useAgriStore(): AgriStore {
     ]);
     setStore((current) => {
       if(moduleId==="firms")return createLocalFirm(current,input);
+      // Historical data is a fixture, not a stock or receivable posting.
+      if(moduleId==="receipts" && (current.customers??[]).some(c=>c.sourceImport===true&&c.name===row.customer&&returnFirmKey(c)===returnFirmKey(row)))return current;
+      if(moduleId==="sales-returns" && returnInvoice(current,row)?.sourceImport===true)return current;
       if(moduleId==="receipts"){
         const firm=returnFirmKey(row);
         if(receiptPostingProblem(current,row)||!(current.customers??[]).some(c=>c.name===row.customer&&returnFirmKey(c)===firm))return current;
@@ -630,7 +658,7 @@ export function useAgriStore(): AgriStore {
   const update = useCallback((moduleId: string, row: Row, note = "Edited") => {
     setStore((current) => {
       const before = (current[moduleId] ?? []).find((existing) => existing.id === row.id);
-      if (!before) return current;
+      if (!before || before.sourceImport===true) return current;
       let next = current;
       // Editing a bill reconciles qty and money exactly: undo the old bill's
       // stock/due, then apply the new bill's. Cancelled bills hold neither.
@@ -686,6 +714,7 @@ export function useAgriStore(): AgriStore {
   const remove = useCallback((moduleId: string, id: string) => {
     setStore((current) => {
       const target = (current[moduleId] ?? []).find((row) => row.id === id);
+      if(target?.sourceImport===true)return current;
       let next = current;
       // Deleting a live invoice must not leave its stock and due behind.
       if(target && moduleId==="sales-invoices" && (hasLinkedReturns(current,target)||num(target.settlementDiscount)+num(target.settlementWriteOff)>0))return current;
@@ -710,7 +739,7 @@ export function useAgriStore(): AgriStore {
   const cancelInvoice = useCallback((id: string) => {
     setStore((current) => {
       const target = (current["sales-invoices"] ?? []).find((row) => row.id === id);
-      if (!target || target.status === "Cancelled" || hasLinkedReturns(current,target)||num(target.settlementDiscount)+num(target.settlementWriteOff)>0) return current;
+      if (!target || target.sourceImport===true || target.status === "Cancelled" || hasLinkedReturns(current,target)||num(target.settlementDiscount)+num(target.settlementWriteOff)>0) return current;
       const next = reverseSale(current, target,true);
       return queueWhatsApp({
         ...next,
@@ -729,10 +758,10 @@ export function useAgriStore(): AgriStore {
     setStore((current) => ({ ...current, [moduleId]: firmId?replaceFirmRows(current[moduleId]??[],rows,firmId):rows }));
   }, []);
 
-  const settleSeason = useCallback((input: SettlementInput) => {setStore(current=>applySeasonSettlement(current,input));}, []);
+  const settleSeason = useCallback((input: SettlementInput) => {setStore(current=>(current.customers??[]).some(c=>c.sourceImport===true&&c.name===input.customer&&returnFirmKey(c)===(input.firmId||"main"))?current:applySeasonSettlement(current,input));}, []);
 
   const restoreBackup = useCallback((data: Store) => setStore(ensureFirmProfiles({ ...seedStore(), ...data })), []);
-  const resetToSample = useCallback(() => setStore(seedStore()), []);
+  const resetToSample = useCallback(() => {if(!bulkKey)setStore(seedStore())}, [bulkKey]);
 
-  return useMemo(()=>({ store, ready, create, update, remove, replace, settleSeason, cancelInvoice, restoreBackup, resetToSample }),[store,ready,create,update,remove,replace,settleSeason,cancelInvoice,restoreBackup,resetToSample]);
+  return useMemo(()=>({ store, ready, bulkTest:!!bulkKey, create, update, remove, replace, settleSeason, cancelInvoice, restoreBackup, resetToSample }),[store,ready,bulkKey,create,update,remove,replace,settleSeason,cancelInvoice,restoreBackup,resetToSample]);
 }

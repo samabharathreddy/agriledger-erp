@@ -262,7 +262,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
     if (started.current) return;
     started.current = true;
     const wanted = text(prefill?.customer);
-    const editing = invoices.find(row=>row.id===text(prefill?.editInvoiceId)&&row.status!=="Cancelled"&&!num(row.returnedAmount));
+    const editing = invoices.find(row=>row.id===text(prefill?.editInvoiceId)&&row.sourceImport!==true&&row.status!=="Cancelled"&&!num(row.returnedAmount));
     if (editing) {
       const existing=bills.find(entry=>entry.editingInvoiceId===editing.id);
       if(existing){if(existing.held)write(bills.map(entry=>entry.id===existing.id?{...entry,held:false}:entry));setActiveId(existing.id);return;}

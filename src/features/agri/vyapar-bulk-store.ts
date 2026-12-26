@@ -1,0 +1,5 @@
+import type { Store } from "./types";
+const DB="agriledger-bulk-test-v1",TABLE="working-copies";
+const open=()=>new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(TABLE);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error("Bulk test workspace unavailable."))});
+export async function readBulkStore(key:string):Promise<Store|undefined>{const db=await open();try{return await new Promise((resolve,reject)=>{const r=db.transaction(TABLE,"readonly").objectStore(TABLE).get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}finally{db.close()}}
+export async function writeBulkStore(key:string,store:Store):Promise<void>{const db=await open();try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction(TABLE,"readwrite");tx.objectStore(TABLE).put(store,key);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}finally{db.close()}}

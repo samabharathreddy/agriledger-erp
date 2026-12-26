@@ -1,6 +1,4 @@
 import { VyaparArchive } from "./vyapar-archive-screen";
-import { hasArchive } from "./vyapar-archive-storage";
-import { historyModuleView } from "./vyapar-archive-model";
 import { invoiceReturnPrefill, dailySalesSummary } from "./invoice-grid-utils";
 import { ArrowLeftRight, BadgeCheck, Banknote, BookOpenText, Building2, Calculator, ClipboardList, FileCheck, FileSpreadsheet, HandCoins, MessageCircle, PackageCheck, PackageMinus, PackagePlus, Percent, ReceiptIndianRupee, ReceiptText, SlidersHorizontal, Tags, Undo2, UserCog, Wallet, Ban, ChartColumn, Check, ChevronDown, Clock, Home, Info, Lock, MapPin, Menu, Package, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, Settings as SettingsIcon, ShoppingCart, Sprout, Store, Trash2, TriangleAlert, Truck, Users, X } from "lucide-react";
 import { memo,useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -108,13 +106,6 @@ export function AgriApp() {
   const settingsZoom = Number((api.store.settings ?? [])[0]?.zoom ?? 100);
   const currentUser = staff.find((u) => u.id === userId && u.status !== "Inactive") ?? staff.find((u) => u.role === "Owner") ?? staff[0];
   const isOwner = !currentUser || currentUser.role === "Owner";
-  const [archiveAvailable,setArchiveAvailable]=useState(false);
-  const [archiveReady,setArchiveReady]=useState(false);
-  const [dataMode,setDataMode]=useState<"real"|"working">("working");
-  useEffect(()=>{let alive=true; const refresh=()=>{hasArchive().then(found=>{if(!alive)return;setArchiveAvailable(found);if(found){try{if(window.sessionStorage.getItem("ag-data-mode")!=="working")setDataMode("real")}catch{setDataMode("real")}}else setDataMode("working");}).catch(()=>{}).finally(()=>{if(alive)setArchiveReady(true)})};refresh();window.addEventListener("ag-vyapar-changed",refresh);return()=>{alive=false;window.removeEventListener("ag-vyapar-changed",refresh)}},[]);
-  const realMode=isOwner&&archiveAvailable&&dataMode==="real";
-  const switchDataMode=(mode:"real"|"working")=>{setDataMode(mode);setPrefill(undefined);setOpenNew(false);setVisit(v=>v+1);try{window.sessionStorage.setItem("ag-data-mode",mode)}catch{}};
-
   const can = (id: string) => {
     if (isOwner) return true;
     if(id==="vyapar-archive")return false;
@@ -381,15 +372,15 @@ export function AgriApp() {
             <X size={18} />
           </button>
         </div>
-        <button type="button" className="ag-active-firm-badge" title={realMode?"Imported firm reports: both firms are available in Sales Invoices":`Active firm: ${text(shop?.shopName)||"Your firm"}. Open Farmers Ledger to manage firms.`} aria-label={realMode?"Imported firms: both firms":`Active firm: ${text(shop?.shopName)||"Your firm"}`} disabled={!can("customers")} onClick={()=>go("customers")}><span className="ag-active-firm-avatar"><Building2 size={17}/>{text(shop?.logo)&&<img src={text(shop?.logo)} alt="" onError={e=>{e.currentTarget.style.visibility="hidden"}}/>}</span><span><small>{realMode?"REAL SHOP HISTORY":"ACTIVE FIRM"}</small><b>{realMode?"Imported firms":text(shop?.shopName)||"Your firm"}</b></span><ChevronDown size={13}/></button>
+        <button type="button" className="ag-active-firm-badge" title={`Active firm: ${text(shop?.shopName)||"Your firm"}. Open Farmers Ledger to manage firms.`} aria-label={`Active firm: ${text(shop?.shopName)||"Your firm"}`} disabled={!can("customers")} onClick={()=>go("customers")}><span className="ag-active-firm-avatar"><Building2 size={17}/>{text(shop?.logo)&&<img src={text(shop?.logo)} alt="" onError={e=>{e.currentTarget.style.visibility="hidden"}}/>}</span><span><small>{api.bulkTest&&activeFirmId==="main"?"BULK TEST DATA":"ACTIVE FIRM"}</small><b>{text(shop?.shopName)||"Your firm"}</b></span><ChevronDown size={13}/></button>
         <nav ref={navRef} aria-label="Screens">
           {SIDE_GROUPS.map((group) => (
             <div className="ag-nav-group" key={group.label}>
               <h2>{group.label}</h2>
               {group.modules.filter(can).map((id) => { const module=moduleById(id); const Icon=NAV_ICONS[id]||module.icon; return (
-                  <button key={id} data-id={id} title={id==="sales-invoices"&&!realMode?`Counter Sales · ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${id==="sales-invoices"&&!realMode?`, ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:!realMode&&badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
+                  <button key={id} data-id={id} title={id==="sales-invoices"?`Counter Sales · ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${id==="sales-invoices"?`, ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                     <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                    <span>{SIDE_LABELS[id] || module.title}</span>{!realMode&&id==="sales-invoices"?<em className="ag-sale-today-count" title={`Today (${date(todayKey).slice(0,6)}): ${todaySales.count} invoices · ${money(todaySales.amount)}`}>{badges[id]??0}</em>:!realMode&&badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
+                    <span>{SIDE_LABELS[id] || module.title}</span>{id==="sales-invoices"?<em className="ag-sale-today-count" title={`Today (${date(todayKey).slice(0,6)}): ${todaySales.count} invoices · ${money(todaySales.amount)}`}>{badges[id]??0}</em>:badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                   </button>);})}
             </div>))}
           <button className="ag-all-modules" aria-label="All modules" aria-expanded={allOpen} onClick={()=>setAllOpen(v=>!v)}>
@@ -400,9 +391,9 @@ export function AgriApp() {
             <div className="ag-nav-group ag-nav-children" key={group.label}>
               <h2>{group.label}</h2>
               {group.modules.filter(can).map((id)=>{const module=moduleById(id);const Icon=NAV_ICONS[id]||module.icon;return(
-                <button key={id} data-id={id} title={id==="sales-invoices"&&!realMode?`Counter Sales · ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${id==="sales-invoices"&&!realMode?`, ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:!realMode&&badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
+                <button key={id} data-id={id} title={id==="sales-invoices"?`Counter Sales · ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${id==="sales-invoices"?`, ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
                   <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                  <span>{SIDE_LABELS[id]||module.title}</span>{!realMode&&id==="sales-invoices"?<em className="ag-sale-today-count" title={`Today (${date(todayKey).slice(0,6)}): ${todaySales.count} invoices · ${money(todaySales.amount)}`}>{badges[id]??0}</em>:!realMode&&badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
+                  <span>{SIDE_LABELS[id]||module.title}</span>{id==="sales-invoices"?<em className="ag-sale-today-count" title={`Today (${date(todayKey).slice(0,6)}): ${todaySales.count} invoices · ${money(todaySales.amount)}`}>{badges[id]??0}</em>:badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                 </button>);})}
             </div>))}
         </nav>
@@ -416,7 +407,7 @@ export function AgriApp() {
               <small>{text(currentUser?.role) || "Owner"} · signed in</small>
             </span>
             <Lock size={15} className="ag-owner-icon" />
-            {!realMode&&<button className="ag-icon-btn" title="Restore the sample data" aria-label="Restore the sample data" onClick={() => setConfirm({ title: "Restore the sample data?", body: "Everything you have entered in this browser is replaced by the sample shop.", action: "Restore", danger: true, onConfirm: () => { api.resetToSample(); notify("Sample data restored"); } })}><RefreshCw size={15} /></button>}
+            <button className="ag-icon-btn" disabled={api.bulkTest} title={api.bulkTest?"Original test copy is preserved":"Restore the sample data"} aria-label="Restore the sample data" onClick={() => setConfirm({ title: "Restore the sample data?", body: "Everything you have entered in this browser is replaced by the sample shop.", action: "Restore", danger: true, onConfirm: () => { api.resetToSample(); notify("Sample data restored"); } })}><RefreshCw size={15} /></button>
           </div>
           <div className="ag-build-stamp" title="App version">Build 25 Dec · Sidebar update</div>
           <div className="ag-theme">
@@ -451,7 +442,7 @@ export function AgriApp() {
       {menuOpen && <button className="ag-scrim ag-scrim-menu" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
 
       <div className="ag-main">
-        {!Custom && !realMode && <header className="ag-top">
+        {!Custom && <header className="ag-top">
           <button className="ag-icon-btn ag-menu-btn" aria-label="Open menu" onClick={() => setMenuOpen(true)}>
             <Menu size={20} />
           </button>
@@ -465,12 +456,11 @@ export function AgriApp() {
         </header>}
 
         <main className="ag-content" ref={mainRef}>
-          {isOwner&&archiveAvailable&&<div className="ag-data-mode" aria-label="Shop data source"><div><b>{realMode?"Real Vyapar records":"Working workspace"}</b><small>{realMode?"Both imported firms · read-only until reconciliation":"Current AgriLedger records · not merged with historical data"}</small></div><div className="ag-data-mode-options"><button type="button" aria-pressed={realMode} onClick={()=>switchDataMode("real")}><FileSpreadsheet size={16}/> Real shop data</button><button type="button" aria-pressed={!realMode} onClick={()=>switchDataMode("working")}><Sprout size={16}/> Working / demo</button></div></div>}
-          {!api.ready || !archiveReady ? (
+          {!api.ready ? (
             <p className="ag-loading">Opening your shop…</p>
           ) : (
-            <div className="ag-page" key={`${active.id}-${visit}-${activeFirmId}-${realMode?"real":"working"}`}>
-              {realMode&&active.id!=="vyapar-archive"&&can(active.id)?historyModuleView(active.id)?<VyaparArchive {...page} embeddedModule={active.id}/>:<section className="ag-va-unavailable"><Lock size={27}/><h1>{active.title}</h1><p>This module needs confirmed opening balances, stock or transaction permissions before using real shop data. No sample records are mixed into your imported history.</p><button className="ag-btn ag-btn-primary" onClick={()=>switchDataMode("working")}>Open working / demo module</button><button className="ag-btn ag-btn-soft" onClick={()=>go("dashboard")}>Back to real-data dashboard</button></section>:<ModuleContent id={active.id} page={page} allowed={can(active.id)} userLabel={`${text(currentUser?.name)} (${text(currentUser?.role)})`}/>}
+            <div className="ag-page" key={`${active.id}-${visit}-${activeFirmId}`}>
+              <ModuleContent id={active.id} page={page} allowed={can(active.id)} userLabel={`${text(currentUser?.name)} (${text(currentUser?.role)})`}/>
             </div>
           )}
         </main>
