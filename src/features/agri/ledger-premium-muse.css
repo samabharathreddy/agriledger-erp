@@ -617,3 +617,20 @@
  .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-premium-card{grid-template-columns:minmax(0,1fr)!important}
  .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-cardstrip{grid-template-columns:minmax(0,.65fr) minmax(0,1.45fr) minmax(0,.85fr)!important}
 }
+
+/* Distinct chart-type icons, compact selected states and clear red village pin. */
+.ag-fl.ag-fl-khataPremium .ag-fl-vd-overview>header .ag-grow>small>svg{color:#e23b35!important;stroke-width:2.3!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-trend-views{display:inline-flex!important;align-items:center!important;flex-wrap:wrap!important;gap:3px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-trend-views button{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:4px!important;
+  min-height:26px!important;padding:4px 6px!important;font-size:11px!important;font-weight:800!important;white-space:nowrap;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-charttype-icon{width:15px;height:15px;flex:none;color:#075c64}
+.ag-fl.ag-fl-khataPremium .ag-fl-trend-views button[data-chart="line"] .ag-fl-charttype-icon{color:#246be2}
+.ag-fl.ag-fl-khataPremium .ag-fl-trend-views button[data-chart="bars"] .ag-fl-charttype-icon{color:#d77c13}
+.ag-fl.ag-fl-khataPremium .ag-fl-trend-views button[data-chart="area"] .ag-fl-charttype-icon{color:#088f76}
+.ag-fl.ag-fl-khataPremium .ag-fl-trend-views button[data-chart="donut"] .ag-fl-charttype-icon{color:#8054c4}
+.ag-fl.ag-fl-khataPremium .ag-fl-trend-views button.ag-fl-chip-on .ag-fl-charttype-icon{color:white!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-trend-views button.ag-fl-chip-on{color:white!important;background:linear-gradient(135deg,#168477,#075861)!important;box-shadow:0 2px 6px #0a626a25}
+.ag-fl.ag-fl-khataPremium .ag-fl-trend-views button:not(.ag-fl-chip-on):hover{background:#eaf5ef!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-trend>header{flex-wrap:wrap!important;gap:5px!important}
