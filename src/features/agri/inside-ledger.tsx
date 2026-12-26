@@ -3,7 +3,7 @@ import { billDueDate,farmerAgeingBucket,isValidLedgerDate } from "./farmer-ledge
 import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell } from "./inside-ledger-ui";
 import "./inside-ledger-muse.css";
 import { farmerPostingProblem } from "./farmer-safeguards";
-import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HandCoins, Landmark, MapPin, Palette, Pencil, Phone, Plus, Printer, ReceiptText, Scale, Search, Settings2, Sprout, Tractor, Wallet, X, Undo2, Clock3, Package, BadgeIndianRupee, FileText, CalendarClock, CreditCard, CircleHelp, MessageCircle } from "lucide-react";
+import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HandCoins, Landmark, MapPin, Palette, Pencil, Phone, Plus, Printer, ReceiptText, Scale, Search, Settings2, Sprout, Tractor, Wallet, X, Undo2, Clock3, Package, BadgeIndianRupee, FileText, CalendarClock, CreditCard, CircleHelp, MessageCircle, IndianRupee, BookOpen, Users } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, stampText, sum, text, todayIso, totalsOf, uid } from "./format";
 import { buildDoc, statementDoc } from "./print";
@@ -274,7 +274,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const cell = (e: (typeof pageRows)[number], key: ColKey) => {
     switch (key) {
       case "date": {const d=insideLedgerDate(e.date,e.row);return <span className="ag-il-date" title={text(e.date)}><b>{d.date}</b><small>{d.subtitle}</small></span>;}
-      case "entry": {const Icon=e.kind==="bill"?ReceiptText:e.kind==="payment"?HandCoins:e.kind==="return"?Undo2:e.kind==="cash"?Banknote:e.kind==="interest"?Clock3:e.kind==="discount"?BadgeIndianRupee:FileText;return <span className="ag-il-entry"><i className={`ag-il-dot ag-il-dot-${e.kind}`}><Icon size={14}/></i><span><b title={e.title}>{e.title}</b><small title={e.sub}>{e.sub}</small></span></span>;}
+      case "entry": {const Icon=e.kind==="bill"?ReceiptText:e.kind==="payment"?HandCoins:e.kind==="return"?Undo2:e.kind==="cash"?Banknote:e.kind==="interest"?Clock3:e.kind==="discount"?BadgeIndianRupee:FileText;return <span className="ag-il-entry"><i className={`ag-il-dot ag-il-dot-${e.kind}`}><Icon size={20}/></i><span><b title={e.title}>{e.title}</b><small title={e.sub}>{e.sub}</small></span></span>;}
       case "category": return <span className={`ag-il-cat ag-il-cat-${e.kind}`}>{e.category}</span>;
       case "item": return e.kind === "bill" && e.row ? (
         <button type="button" className="ag-il-itempill" aria-expanded={expanded===e.id} onClick={(ev) => { ev.stopPropagation(); setExpanded(expanded === e.id ? "" : e.id); }}>
@@ -397,17 +397,17 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       </div>
 
       <div className="ag-il-cards">
-        <div className="ag-il-card ag-il-kpi-month"><span className="ag-il-card-ic"><BadgeIndianRupee size={20}/></span><span><small>This Month ({new Date(`${monthKey}-02T00:00:00`).toLocaleDateString("en-IN", { month: "short" })})</small><FitAmount value={thisMonthBilled}/><em>{money(thisMonthPaid)} collected</em></span></div>
-        <div className="ag-il-card ag-il-kpi-pending"><span className="ag-il-card-ic"><Landmark size={20}/></span><span><small>Pending Receivable</small><FitAmount value={Math.max(0,balance)}/><em>{pendingBills.length} bills pending{overdueAllocs.length ? ` · ${overdueAllocs.length} overdue` : ""}</em></span></div>
-        <div className="ag-il-card ag-il-kpi-credit"><span className="ag-il-card-ic"><CreditCard size={20}/></span><span><small>Credit Available</small>{limit>0?<FitAmount value={creditAvailable}/>:customer.sourceImport===true?<b>Not recorded</b>:<b>Cash only</b>}<em>{limit>0?`of ${money(limit)} limit · ${creditTermsKnown?creditDays+" days":"credit terms unknown"}`:customer.sourceImport===true?"Credit limit not recorded":"No credit limit"}</em></span></div>
-        <div className="ag-il-card ag-il-kpi-balance"><span className="ag-il-card-ic"><Scale size={20}/></span><span><small>Running Balance</small><b className="ag-il-balance-label"><FitAmount as="span" value={Math.abs(balance)}/><em>{balance<0?"Cr":"Dr"}</em></b><em>Updated today ●</em></span></div>
+        <div className="ag-il-card ag-il-kpi-month"><span className="ag-il-card-ic"><IndianRupee size={24}/></span><span><small>This Month ({new Date(`${monthKey}-02T00:00:00`).toLocaleDateString("en-IN", { month: "short" })})</small><FitAmount value={thisMonthBilled}/><em>{money(thisMonthPaid)} collected</em></span></div>
+        <div className="ag-il-card ag-il-kpi-pending"><span className="ag-il-card-ic"><ReceiptText size={24}/></span><span><small>Pending Receivable</small><FitAmount value={Math.max(0,balance)}/><em>{pendingBills.length} bills pending{overdueAllocs.length ? ` · ${overdueAllocs.length} overdue` : ""}</em></span></div>
+        <div className="ag-il-card ag-il-kpi-credit"><span className="ag-il-card-ic"><Tractor size={24}/></span><span><small>Credit Available</small>{limit>0?<FitAmount value={creditAvailable}/>:customer.sourceImport===true?<b>Not recorded</b>:<b>Cash only</b>}<em>{limit>0?`of ${money(limit)} limit · ${creditTermsKnown?creditDays+" days":"credit terms unknown"}`:customer.sourceImport===true?"Credit limit not recorded":"No credit limit"}</em></span></div>
+        <div className="ag-il-card ag-il-kpi-balance"><span className="ag-il-card-ic"><Scale size={24}/></span><span><small>Running Balance</small><b className="ag-il-balance-label"><FitAmount as="span" value={Math.abs(balance)}/><em>{balance<0?"Cr":"Dr"}</em></b><em>Updated today ●</em></span></div>
       </div>
 
       <section className="ag-il-gridwrap">
         <header className="ag-il-tabbar">
           <div className="ag-il-tabs" role="tablist" aria-label="Farmer ledger views">
-            {([["all",`Ledger (${seasonEntries.length})`],["bills",`Bills (${scopedBills.length})`],["details","Details & Due"]] as const).map(([key,label])=>(
-              <button key={key} type="button" role="tab" aria-selected={tab===key} className={tab===key?"ag-il-tab-on":""} onClick={()=>{setTab(key);setEntryType("all");setLogicFilter("");setExpanded("");setColsOpen(false);setPage(1);}}>{label}</button>
+            {([["all","Ledger",BookOpen,seasonEntries.length],["bills","Bills",ReceiptText,scopedBills.length],["details","Details & Due",Users,null]] as const).map(([key,label,TabIcon,count])=>(
+              <button key={key} type="button" role="tab" aria-selected={tab===key} className={tab===key?"ag-il-tab-on":""} onClick={()=>{setTab(key);setEntryType("all");setLogicFilter("");setExpanded("");setColsOpen(false);setPage(1);}}><TabIcon size={17} aria-hidden="true"/>{label}{count!==null&&<span className="ag-il-tab-count">{count}</span>}</button>
             ))}
           </div>
           <span className={`ag-il-due-badge ${balance<=0?"ag-il-clear-badge":""}`}>{balance<0?"ADVANCE":balance>0?"DUE":"CLEAR"} <strong>{money(Math.abs(balance))}</strong></span>
