@@ -451,7 +451,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
           </div>}
           {tab==="bills"&&<div className="ag-il-bill-date-filters" role="group" aria-label="Filter invoices by date">
             <span className="ag-il-bill-date-title"><CalendarDays size={17}/><b>Invoice dates</b></span>
-            <MuseSelect label="Invoice date range" compact width={132} value={billDatePreset} options={[{value:"any",label:"Any date"},{value:"today",label:"Today"},{value:"last7",label:"Last 7 days"},{value:"last30",label:"Last 30 days"},{value:"month",label:"This month"},{value:"custom",label:"Custom dates"}]} onChange={chooseBillPreset}/>
+            <span className="ag-il-date-preset"><MuseSelect label="Invoice date range" compact width={132} value={billDatePreset} options={[{value:"any",label:"Any date"},{value:"today",label:"Today"},{value:"last7",label:"Last 7 days"},{value:"last30",label:"Last 30 days"},{value:"month",label:"This month"},{value:"custom",label:"Custom dates"}]} onChange={chooseBillPreset}/></span>
             <label className="ag-il-bill-date-field"><span>From</span><MuseDatePicker label="Invoice from date" value={billDates.from} max={billDates.to||today} allowClear jumpMonths onChange={value=>changeBillDate("from",value)}/></label>
             <label className="ag-il-bill-date-field"><span>To</span><MuseDatePicker label="Invoice to date" value={billDates.to} min={billDates.from||null} max={today} allowClear jumpMonths onChange={value=>changeBillDate("to",value)}/></label>
             {(billDatesActive||billDatePreset!=="any")&&<button type="button" className="ag-il-date-clear" aria-label="Clear invoice date filters" onClick={clearBillDates}><X size={13}/> Clear</button>}

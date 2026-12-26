@@ -778,3 +778,16 @@
 .ag-muse-date-pop .ag-muse-date-jump select{padding:5px 6px;border:1px solid #cbd9e6;border-radius:7px;background:#f9fbfd;color:#2d4e6b;font:inherit;font-size:12px;font-weight:800;min-width:0;cursor:pointer}
 @media(max-width:1180px){.ag-il.ag-il-muse .ag-il-toolbar>.ag-grow{display:none}.ag-il.ag-il-muse .ag-il-toolbar{justify-content:space-between}.ag-il.ag-il-muse .ag-il-filters>button{padding-inline:5px;font-size:10.5px;gap:3px}.ag-il.ag-il-muse .ag-il-filters>button>svg{width:13px;height:13px}}
 @media(max-width:640px){.ag-il.ag-il-muse .ag-il-filters,.ag-il.ag-il-muse .ag-il-bill-date-filters{width:100%;flex:1 1 100%}.ag-il.ag-il-muse .ag-il-filters>button{flex:1 1 auto}.ag-il.ag-il-muse .ag-il-grid-tools{width:100%;justify-content:flex-end}.ag-il.ag-il-muse .ag-il-bill-date-title{width:100%}.ag-il.ag-il-muse .ag-il-bill-date-field{flex:1 1 125px}.ag-il.ag-il-muse .ag-il-bill-date-field .ag-muse-date-trigger{max-width:none;width:100%}}
+
+/* Keep the date filters in one compact command row and show complete dates. */
+.ag-il.ag-il-muse .ag-il-bill-date-filters{flex:0 1 auto;width:auto;max-width:100%;gap:6px;align-items:center}
+.ag-il.ag-il-muse .ag-il-bill-date-title{flex:0 0 auto;width:auto}
+.ag-il.ag-il-muse .ag-il-date-preset{display:block;flex:0 0 128px;width:128px;min-width:128px;max-width:128px}
+.ag-il.ag-il-muse .ag-il-date-preset .ag-muse-select-trigger{width:100%!important;min-width:0!important;max-width:100%!important;font-size:11px!important}
+.ag-il.ag-il-muse .ag-il-bill-date-field{display:inline-flex!important;flex:0 0 auto;gap:5px}
+.ag-il.ag-il-muse .ag-il-bill-date-field .ag-muse-date-trigger{width:152px!important;min-width:152px!important;max-width:152px!important;font-size:11px!important}
+.ag-il.ag-il-muse .ag-il-bill-date-field .ag-muse-date-trigger>span:nth-child(2){flex:1 1 auto;overflow:visible!important;text-overflow:clip!important;white-space:nowrap}
+.ag-il.ag-il-muse .ag-il-bill-date-field .ag-muse-chevron{flex:none}
+.ag-muse-date-pop .ag-muse-date-jump select{min-width:62px!important;width:auto!important;padding:5px 9px!important}
+.ag-muse-date-pop .ag-muse-date-jump{flex:1 1 auto;justify-content:center}
+@media(max-width:640px){.ag-il.ag-il-muse .ag-il-bill-date-filters{width:100%;flex:1 1 100%}.ag-il.ag-il-muse .ag-il-bill-date-field{flex:1 1 155px}.ag-il.ag-il-muse .ag-il-bill-date-field .ag-muse-date-trigger{width:100%!important;min-width:124px!important;max-width:none!important}}
