@@ -1010,6 +1010,13 @@ type LedgerDesign = (typeof LEDGER_DESIGNS)[number]["id"];
 const LEDGER_PAGE_SIZES=[12,20,30,50] as const;
 const LEDGER_PAGE_SIZE_KEY="agriledger-ledger-page-size";
 const ledgerPageSizeOf=(value:unknown):number=>LEDGER_PAGE_SIZES.some(size=>size===Number(value))?Number(value):12;
+const LEDGER_CHART_MODES=["line","bars","area","donut"] as const;
+type LedgerChartMode=(typeof LEDGER_CHART_MODES)[number];
+const LEDGER_CHART_KEY="agriledger-ledger-chart-mode";
+const ledgerChartModeOf=(value:unknown):LedgerChartMode=>LEDGER_CHART_MODES.some(mode=>mode===value)?value as LedgerChartMode:"line";
+const LEDGER_SORT_MODES=["Due first","Name A-Z","Village","Bought high"] as const;
+const LEDGER_SORT_KEY="agriledger-ledger-sort";
+const ledgerSortOf=(value:unknown):string=>LEDGER_SORT_MODES.some(mode=>mode===value)?String(value):"Due first";
 
 export function Customers(props: PageProps) {
   const { api, go } = props;
@@ -1028,7 +1035,7 @@ export function Customers(props: PageProps) {
   const [trendSeason, setTrendSeason] = useState(() => seasonOfDate(todayIso()));
   const [trendFrom, setTrendFrom] = useState("");
   const [trendTo, setTrendTo] = useState("");
-  const [trendView, setTrendView] = useState<"line"|"bars"|"area"|"donut">("line");
+  const [trendView, setTrendView] = useState<LedgerChartMode>(()=>{try{return ledgerChartModeOf(window.localStorage.getItem(LEDGER_CHART_KEY))}catch{return "line"}});
   const firmId=api.firmId||"main";
   const setFirmId=(id:string)=>api.selectFirm?.(id);
   const [firmMenu, setFirmMenu] = useState(false);
@@ -1054,7 +1061,7 @@ export function Customers(props: PageProps) {
   useEffect(() => { if (!villageMore) return; const key = (e: KeyboardEvent) => { if (e.key === "Escape") setVillageMore(false); }; const down = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest(".ag-fl-villagemorewrap")) setVillageMore(false); }; document.addEventListener("keydown", key); document.addEventListener("mousedown", down); return () => { document.removeEventListener("keydown", key); document.removeEventListener("mousedown", down); }; }, [villageMore]);
   const [villageSearch, setVillageSearch] = useState("");
   const [ledgerStatus, setLedgerStatus] = useState("All");
-  const [ledgerSort, setLedgerSort] = useState("Due first");
+  const [ledgerSort, setLedgerSort] = useState(()=>{try{return ledgerSortOf(window.localStorage.getItem(LEDGER_SORT_KEY))}catch{return "Due first"}});
   const [ledgerView, setLedgerView] = useState<"grid"|"list">(() => { try { return window.localStorage.getItem("agriledger-ledger-view") === "list" ? "list" : "grid"; } catch { return "grid"; } });
   const [showRangeCal, setShowRangeCal] = useState(false);
   const [farmerForm, setFarmerForm] = useState<""|"new"|string>("");
@@ -1062,10 +1069,14 @@ export function Customers(props: PageProps) {
   useEffect(() => { try { window.localStorage.setItem("agriledger-ledger-view", ledgerView); } catch { /* private mode */ } }, [ledgerView]);
   useEffect(() => { try { window.localStorage.setItem("agriledger-farmer-ledger-design", ledgerDesign); } catch { /* private mode */ } }, [ledgerDesign]);
   useEffect(()=>{try{window.localStorage.setItem(LEDGER_PAGE_SIZE_KEY,String(farmerPageSize));}catch{/* private mode */}},[farmerPageSize]);
+  useEffect(()=>{try{window.localStorage.setItem(LEDGER_CHART_KEY,trendView)}catch{/* private mode */}},[trendView]);
+  useEffect(()=>{try{window.localStorage.setItem(LEDGER_SORT_KEY,ledgerSort)}catch{/* private mode */}},[ledgerSort]);
   // Synchronize only display preferences between browser tabs, never transactions or firm selection.
   useEffect(()=>{
     const sync=(event:StorageEvent)=>{
       if(event.key===LEDGER_PAGE_SIZE_KEY)setFarmerPageSize(ledgerPageSizeOf(event.newValue));
+      if(event.key===LEDGER_CHART_KEY)setTrendView(ledgerChartModeOf(event.newValue));
+      if(event.key===LEDGER_SORT_KEY)setLedgerSort(ledgerSortOf(event.newValue));
       if(event.key==="agriledger-ledger-view")setLedgerView(event.newValue==="list"?"list":"grid");
       if(event.key==="agriledger-farmer-ledger-design")setLedgerDesign(LEDGER_DESIGNS.some(d=>d.id===event.newValue)?event.newValue as LedgerDesign:"khataPremium");
     };
@@ -1359,7 +1370,7 @@ export function Customers(props: PageProps) {
                 <button className="ag-fl-vd-ghost" onClick={() => { const csv = ["Farmer,Village,Phone,Bought,Balance Due", ...named.map((c) => [text(c.name), text(c.village), text(c.phone), bought.get(text(c.name)) ?? 0, num(c.balance)].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))].join("\n"); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "farmer-ledger.csv"; a.click(); URL.revokeObjectURL(a.href); }}><Download size={15} /> Download Ledger</button>
               </div>
               <div className="ag-fl-vd-hero-foot"><div className="ag-fl-vd-trust"><span className="ag-fl-trust-icon"><Users size={20}/></span><span><b>{villages.length} villages · {named.length} farmers</b><small>{text(activeFirm.shopName)} · {clearCount} clear accounts</small></span></div>
-                {latestLedgerReceipt&&<div className="ag-fl-vd-recent"><CheckCircle2 size={19}/><span><b>Payment Received</b><small>{money(latestLedgerReceipt.amount)} · {text(latestLedgerReceipt.customer)}</small></span><time>{date(latestLedgerReceipt.date)}</time></div>}</div>
+                <div className="ag-fl-vd-recent"><Wallet size={19}/><span><b>Latest Payment</b><small>{latestLedgerReceipt ? `${money(latestLedgerReceipt.amount)} · ${text(latestLedgerReceipt.customer)}` : "No receipt recorded"}</small></span><time>{latestLedgerReceipt?date(latestLedgerReceipt.date):"—"}</time></div></div>
             </div>
             <section className="ag-fl-vd-overview" aria-label="Village dues overview">
               <header><span className="ag-fl-vd-home"><Building2 size={20} /></span><span className="ag-grow"><b>Village Dues Overview</b><small><MapPin size={12} /> {ledgerVillage === "All villages" ? "All villages" : ledgerVillage} · Updated today</small></span><span className="ag-fl-vd-live">● Live Ledger</span></header>
