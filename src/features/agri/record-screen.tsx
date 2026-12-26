@@ -1,7 +1,7 @@
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
-import { farmerProfileProblem, farmerDeleteProblem, farmerPostingProblem, cashAdvanceProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
+import { farmerProfileProblem, farmerDeleteProblem, farmerPostingProblem, cashAdvanceProblem, cashLentCorrectionProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
 import { receiptReversalProblem, receiptPostingProblem } from "./farmer-ledger-model";
-import { CheckCircle2, ClipboardList, Coins, Minus, PackageCheck, Plus, Printer, Search, Trash2, Undo2 } from "lucide-react";
+import { CheckCircle2, ClipboardList, Coins, Minus, PackageCheck, Plus, Printer, Search, Trash2, Undo2, Banknote, ArrowDownLeft, Wallet, ShieldCheck, CalendarClock, HandCoins } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { date as fmtDate, daysUntil, lineTax, lineTaxable, linesOf, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
@@ -13,6 +13,8 @@ import type { Field, Line, ModuleDef, Row, Section } from "./types";
 import { Cell, Drawer, Empty, FieldControl, RowMenu, Stats } from "./ui";
 import { prepareSalesReturn, returnAvailability, returnDraftLines, returnInvoice, returnStockErrors, returnCommitMatches, roundMoney, RETURN_REASONS, RETURN_SETTLEMENTS, type ReturnLine } from "./return-plan";
 import "./return-quality.css";
+import "./cash-lent.css";
+import { cashLentBalanceImpact,cashLentInterestEstimate,cashLentTermsProblem } from "./cash-lent-model";
 
 type Values = Record<string, unknown>;
 
@@ -107,6 +109,21 @@ function FormBody({
   );
 }
 
+
+function CashLentForm({module,values,errors,onChange,api,isNew}:{module:ModuleDef;values:Values;errors:Record<string,string>;onChange:(key:string,value:unknown)=>void;api:AgriStore;isNew:boolean}){
+ const farmer=(api.store.customers??[]).find(r=>r.name===values.customer);
+ const before=!isNew?(api.store["cash-advances"]??[]).find(r=>r.id===values.id):null;
+ const principal=Math.max(0,num(values.amount));
+ const impact=cashLentBalanceImpact(num(farmer?.balance),principal,before?.customer===values.customer?num(before.amount):0);
+ const estimate=cashLentInterestEstimate(values);
+ const signed=(v:number)=>`${money(Math.abs(v))} ${v<0?"Cr":"Dr"}`;
+ const termsProblem=cashLentTermsProblem(values,todayIso());
+ return <div className="ag-cl-form"><div className="ag-cl-hero"><span className="ag-cl-hero-icon"><Banknote size={27}/></span><div><b>Farmer cash debit</b><small>Record principal disbursed, not a product sale.</small></div><span className="ag-cl-tag"><ShieldCheck size={14}/> Non-invoice</span></div>
+   {farmer&&<div className="ag-cl-impact" aria-label="Farmer account impact"><article><span><Wallet size={16}/> Before debit</span><b>{signed(impact.before)}</b></article><article><span><ArrowDownLeft size={16}/> Principal lent</span><b>{money(impact.debit)}</b></article><article><span><HandCoins size={16}/> Balance after</span><b>{signed(impact.after)}</b></article></div>}
+   <FormBody module={module} values={values} errors={errors} onChange={onChange} api={api}/>
+   <div className="ag-cl-interest"><span><CalendarClock size={19}/></span><div><b>Interest illustration</b>{estimate&&num(values.interestRate)>0&&!termsProblem?<><strong>{money(estimate.interest)} <small>over {estimate.days} days</small></strong><p>Principal + illustrated interest: {money(estimate.total)}. Assumes no repayments, {values.interestPeriod==="Monthly"?"30-day month":"365-day year"}, simple interest.</p></>:<p>{num(values.interestRate)>0?"Enter a valid rate period and return date to preview.":"No agreed interest entered."}</p>}<small>Only principal is posted. Review actual repayments and interest at season settlement.</small></div></div>
+ </div>;
+}
 
 /* ------------------------------------------------------------------ */
 /* Sales return — dedicated best screen (not the old generic form)     */
@@ -314,7 +331,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pendingReturn,setPendingReturn]=useState<{row:Row;isNew:boolean;print:boolean}|null>(null);
-  const [pendingFarmerRecord,setPendingFarmerRecord]=useState<{row:Row;kind:"create"|"update"|"delete"}|null>(null);
+  const [pendingFarmerRecord,setPendingFarmerRecord]=useState<{row:Row;kind:"create"|"update"|"delete";print?:boolean}|null>(null);
   const returnLock=useRef(false);
   /** Click a column heading to sort by it; click again to reverse. */
   const [sort, setSort] = useState<{ key: string; down: boolean } | null>(null);
@@ -426,8 +443,9 @@ export function RecordsScreen(props: RecordsScreenProps) {
     }else if(!saved||Object.entries(row).some(([k,v])=>k!=="balance"&&k!=="history"&&k!=="postedAt"&&k!=="firmId"&&JSON.stringify(saved[k])!==JSON.stringify(v))){
       notify("Record not saved. Review account restrictions and try again.");return;
     }
-    notify(`${capital(module.singular)} ${kind==="create"?"saved":kind==="update"?"updated":"deleted"}`);
+    notify(module.id==="cash-advances"&&kind!=="delete"?`Cash lent ${kind==="create"?"saved":"updated"} · ${money(row.amount)} farmer debit`:`${capital(module.singular)} ${kind==="create"?"saved":kind==="update"?"updated":"deleted"}`);
     close();
+    if(pendingFarmerRecord.print&&saved){const doc=buildDoc(module.id,saved,api.store);if(doc)ui.print(doc);}
   },[pendingFarmerRecord,api.store]);
 
   const save = (printAfter=false) => {
@@ -458,7 +476,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
       }
       const issue=module.id==="customers"?farmerProfileProblem(api.store,row,before):cashAdvanceProblem(api.store,row,before);
       if(issue){notify(issue);setErrors({[module.id==="customers"?"name":"customer"]:issue});return;}
-      setPendingFarmerRecord({row,kind:editing.isNew?"create":"update"});
+      setPendingFarmerRecord({row,kind:editing.isNew?"create":"update",print:printAfter});
       if(editing.isNew)api.create(module.id,row);else api.update(module.id,row);
       return;
     }
@@ -496,7 +514,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     if(module.id==="customers"||module.id==="cash-advances"){
       const target=savedRows.find(r=>r.id===editing.values.id);
       if(!target){notify("This record no longer exists.");return;}
-      const issue=module.id==="customers"?farmerDeleteProblem(api.store,target):farmerPostingProblem(api.store,target.customer,text(target.firmId)||text(api.firmId)||"main");
+      const issue=module.id==="customers"?farmerDeleteProblem(api.store,target):cashLentCorrectionProblem(api.store,target);
       if(issue){notify(issue);setConfirmDelete(false);return;}
       setPendingFarmerRecord({row:target,kind:"delete"});
       api.remove(module.id,target.id);return;
@@ -575,6 +593,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
           {module.id==="whatsapp-queue" && <><button className="ag-btn ag-btn-primary" onClick={()=>notify("WhatsApp API not connected yet — messages stay in queue")}>Send queued</button><button className="ag-btn ag-btn-soft" onClick={()=>notify("Retry queued — API connects later")}>Retry failed</button></>}
           {module.id==="shop" && <button className="ag-btn ag-btn-soft" onClick={()=>notify("Print preview is in any bill Print — 4 designs there")}>Print preview</button>}
         </section>)}
+      {module.id==="cash-advances"&&<div className="ag-cl-list-note"><Banknote size={21}/><div><b>Cash lending register</b><small>Principal only · adds to farmer debit and cash outflow · separate from Sales, GST and stock</small></div><span><ShieldCheck size={16}/> Voucher, not tax invoice</span></div>}
       {above ?? (module.stats && <Stats stats={module.stats(rows, api.store)} />)}
 
       <section className="ag-card ag-table-card">
@@ -717,9 +736,10 @@ export function RecordsScreen(props: RecordsScreenProps) {
                   <button className="ag-btn ag-btn-cancel" onClick={close}>
                     Cancel
                   </button>
+                  {module.id==="cash-advances"&&<button className="ag-btn ag-btn-outline" disabled={!!pendingFarmerRecord} onClick={()=>save(true)}><Printer size={15}/> Save &amp; voucher</button>}
                   {module.id==="sales-returns"&&<button className="ag-btn ag-btn-outline" disabled={(!editing.isNew&&editing.values.ledgerAmount===undefined)||!(returnQuote?.total!==undefined&&linesOf(editing.values).some(l=>num(l.qty)>0))} onClick={()=>save(true)}><Printer size={15}/> Save &amp; preview</button>}
                   <button className="ag-btn ag-btn-primary" disabled={module.id==="sales-returns"&&((!editing.isNew&&editing.values.ledgerAmount===undefined)||!linesOf(editing.values).some(l=>num(l.qty)>0))} onClick={()=>save()}>
-                    {module.id === "sales-returns" ? "Save return" : `Save ${module.singular}`}
+                    {module.id === "sales-returns" ? "Save return" : module.id==="cash-advances"?"Save debit":`Save ${module.singular}`}
                   </button>
                 </>
               )}
@@ -747,7 +767,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
               onClose={close}
               onChange={(key, value) => setEditing((current) => (current ? { ...current, values: { ...current.values, [key]: value } } : current))}
             />
-          ) : (
+          ) : module.id==="cash-advances" ? <CashLentForm module={module} values={editing.values} errors={errors} api={api} isNew={editing.isNew} onChange={(key,value)=>setEditing(current=>current?{...current,values:{...current.values,[key]:value}}:current)}/> : (
             <FormBody
               module={module}
               values={editing.values}

@@ -5,6 +5,7 @@ import "./inside-ledger-muse.css";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import { historicalPaymentImportInfo, isHistoricalPaymentIn } from "./vyapar-test-data";
 import { historicalDirectPayments } from "./vyapar-direct-payments";
+import { cashLentInterestEstimate } from "./cash-lent-model";
 import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HandCoins, Landmark, MapPin, Palette, Pencil, Phone, Plus, Printer, ReceiptText, Scale, Search, Settings2, Sprout, Tractor, Wallet, X, Undo2, Clock3, Package, BadgeIndianRupee, FileText, CalendarClock, CreditCard, CircleHelp, MessageCircle, IndianRupee, BookOpen, Users, TrendingUp, TrendingDown, Leaf, Copy, ShieldCheck, Wheat, Layers, ChevronDown, FlaskConical } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, stampText, sum, text, todayIso, totalsOf, uid } from "./format";
@@ -151,8 +152,8 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     }));
     lent.forEach((r) => list.push({
       id: `cash-${r.id}`, date: text(r.date), kind: "cash", title: "Cash lent",
-      sub: `${text(r.no)}${r.reason ? ` · ${text(r.reason)}` : ""}`, category: "Cash lent", item: "Cash",
-      qty: "—", rate: 0, credit: 0, debit: num(r.amount), status: "Pending", statusTone: "pending",
+      sub: `${text(r.no)} · ${text(r.mode)||"Cash"}${num(r.interestRate)>0?` · ${num(r.interestRate)}% ${text(r.interestPeriod).toLowerCase()}`:""}`, category: "Cash lent", item: text(r.reason)||"Principal",
+      qty: "—", rate: 0, credit: 0, debit: num(r.amount), status: "Recorded", statusTone: "pending",
       row: r, season: ledgerSeason(r.date),
     }));
     settlements.forEach((r) => {
@@ -292,7 +293,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   for(const a of pendingBills){const key=farmerAgeingBucket(customer,a.bill,today);buckets.set(key,(buckets.get(key)??0)+a.pending);}
   const accountDetails=[
     {label:history?"Historical reconciliation difference":"Opening balance",value:money(opening)},
-    {label:"Cash lent (historical)",value:money(sum(lent,r=>num(r.amount)))},
+    {label:"Total principal lent (not remaining balance)",value:money(sum(lent,r=>num(r.amount)))},
     {label:"Overdue invoices",value:`${overdueAllocs.length} · ${money(overdueAllocs.reduce((total,a)=>total+a.pending,0))}`},
     {label:"Cancelled invoices",value:`${cancelled.length} · ${money(sum(cancelled,r=>totalsOf(r).total))}`},
     {label:"Advance credit",value:money(advance)},
@@ -345,6 +346,10 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
           {direct.byBill.has(e.row.id)&&<p className="ag-il-history-detail-note"><b>Recorded direct bill payment: </b>Cash {money(num(direct.byBill.get(e.row.id)?.cash))} · UPI {money(num(direct.byBill.get(e.row.id)?.upi))}{num(direct.byBill.get(e.row.id)?.unverifiedCredit)>0?` · Source CREDIT column (unverified): ${money(num(direct.byBill.get(e.row.id)?.unverifiedCredit))}`:""}{num(direct.byBill.get(e.row.id)?.overlapUnverified)>0?` · Possible duplicate receipt under review: ${money(num(direct.byBill.get(e.row.id)?.overlapUnverified))}`:""}. Included on this bill, not a new receipt.</p>}
         </div>);
     }
+    if(e.kind==="cash"&&e.row){
+      const loan=e.row,estimate=cashLentInterestEstimate(loan);
+      return <div className="ag-il-expand ag-il-invoice-detail"><div className="ag-il-expanded-header"><span className="ag-il-exp-icon"><Banknote size={18}/></span><div className="ag-il-detail-heading"><b>Cash lent · farmer debit</b><small>Non-invoice · principal only</small></div><span>{text(loan.no)} · {date(loan.date)}</span><button type="button" aria-label="Collapse cash lent" className="ag-il-exp-close" onClick={ev=>{ev.stopPropagation();setExpanded("");}}><X size={15}/></button></div><div className="ag-il-expand-totals ag-il-invoice-totals"><div className="ag-il-amount-tile ag-il-tile-bill"><span className="ag-il-tile-icon"><Banknote size={19}/></span><div><small>Principal lent</small><b>{money(loan.amount)}</b></div></div><div className="ag-il-amount-tile ag-il-tile-items"><span className="ag-il-tile-icon"><CalendarClock size={19}/></span><div><small>Return by</small><b>{loan.returnBy?date(loan.returnBy):"Not recorded"}</b></div></div><div className="ag-il-amount-tile ag-il-tile-due"><span className="ag-il-tile-icon"><Wallet size={19}/></span><div><small>Agreed rate</small><b>{num(loan.interestRate)>0?`${num(loan.interestRate)}% ${text(loan.interestPeriod).toLowerCase()}`:"Not recorded"}</b></div></div></div><p className="ag-il-history-detail-note">{text(loan.reason)||"No reason recorded"} · {text(loan.mode)||"Cash"}{loan.reference?` · Ref ${text(loan.reference)}`:""}. {estimate&&num(loan.interestRate)>0?`No-repayment interest illustration: ${money(estimate.interest)} through return date. `:""}Interest is not posted automatically; actual repayment/settlement determines outstanding principal.</p></div>;
+    }
     if (e.kind === "payment" && e.row) {
       const split = receiptSplit.get(e.row.id) ?? [];
       if(isHistoricalPaymentIn(e.row))return <div className="ag-il-expand ag-il-invoice-detail"><div className="ag-il-expanded-header"><span className="ag-il-exp-icon"><HandCoins size={17}/></span><b>Historical Payment-In · recorded source</b><span>{text(e.row.sourceWorkbook)} · row {text(e.row.sourceRow)}</span><button type="button" className="ag-il-exp-close" aria-label="Collapse payment details" onClick={ev=>{ev.stopPropagation();setExpanded("");}}><X size={15}/></button></div><div className="ag-il-expand-totals"><span><small>Reference</small><b>{text(e.row.sourceReferenceNo)||"Not recorded"}</b></span><span><small>Payment date</small><b>{date(e.date)}</b></span><span className="ag-il-exp-settled"><small>Amount received</small><b>{money(e.credit)}</b></span><span><small>Mode / source status</small><b>{text(e.row.sourcePaymentType)||text(e.row.mode)} · {text(e.row.sourceStatus)||"Recorded"}</b></span></div>{text(e.row.sourceDescription)&&<p className="ag-il-history-detail-note"><b>Source description: </b>{text(e.row.sourceDescription)}</p>}<p className="ag-il-history-detail-note">No invoice allocation was recorded. This is an imported Payment-In event, not a newly posted receipt.</p></div>;
@@ -366,6 +371,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       else actions.push({label:"Print all bills (historical)",icon:Printer,onSelect:()=>setPrintOpen(true)});
     }
     if(e.kind==="payment")actions.push({label:"Print statement",icon:Printer,onSelect:showStatement});
+    if(e.kind==="cash"&&e.row)actions.push({label:"Print cash lent voucher",icon:Printer,onSelect:()=>{const doc=buildDoc("cash-advances",e.row!,store);if(doc)ui.print(doc);}});
     if(postingIssue&&customer.sourceImport!==true)actions.push({label:"Collection unavailable",icon:CircleHelp,onSelect:()=>notify(postingIssue)});
     else actions.push({label:"Collect payment",icon:HandCoins,onSelect:openCollect});
     if(e.kind==="payment"&&e.row&&!e.cancelled&&customer.sourceImport!==true)actions.push({label:"Reverse receipt",icon:Undo2,danger:true,onSelect:()=>{const r=e.row!;const error=receiptReversalProblem(store,r);if(error){notify(error);return;}ui.confirm({title:`Reverse receipt ${text(r.no)}?`,body:"Restore the original bill allocations and account balance; retain the receipt in history. No cash refund is posted.",action:"Reverse receipt",danger:true,onConfirm:()=>{api.remove("receipts",r.id);setExpanded("");notify("Receipt reversal requested; ledger updates when posted.");}});}});
@@ -612,6 +618,7 @@ function LedgerCategoryDetailModal({category,items,onClose,onOpenInvoice}:{categ
 function HistoricalLedgerActionModal({action,customer,balance,season,notify,onClose}:{action:HistoricalAction;customer:Row;balance:number;season:string;notify:(message:string)=>void;onClose:()=>void}){
   const [amount,setAmount]=useState(action==="collect"?String(Math.max(0,balance)||""):"");
   const [interest,setInterest]=useState("0"),[discount,setDiscount]=useState("0");
+  const [loanRate,setLoanRate]=useState(""),[loanPeriod,setLoanPeriod]=useState("Monthly"),[loanReturn,setLoanReturn]=useState("");
   const [mode,setMode]=useState("Cash"),[when,setWhen]=useState(todayIso()),[reference,setReference]=useState(""),[notes,setNotes]=useState("");
   const [result,setResult]=useState(false);
   const name=text(customer.name),number=text(customer.phone).trim(),digits=number.replace(/\D/g,"");
@@ -620,7 +627,8 @@ function HistoricalLedgerActionModal({action,customer,balance,season,notify,onCl
   const title=({collect:"Collect payment",lend:"Lend cash",settle:"Settle season",whatsapp:"WhatsApp",call:"Call"} as const)[action];
   const message=`TEST PREVIEW — historical account. Namaste ${name}, the imported balance as recorded is ${money(Math.max(0,balance))}. Please verify your current statement before making a payment.`;
   const trial=remote?{valid:false,after:balance}:historicalTrial(action, balance,Number(amount||0),Number(interest||0),Number(discount||0));
-  const valid=trial.valid&&isValidLedgerDate(when)&&when<=todayIso();
+  const loanEstimate=action==="lend"?cashLentInterestEstimate({amount,interestRate:loanRate,interestPeriod:loanPeriod,date:when,returnBy:loanReturn}):null;
+  const valid=trial.valid&&isValidLedgerDate(when)&&when<=todayIso()&&(action!=="lend"||(!loanRate||Number(loanRate)>=0&&Number(loanRate)<=100)&&(!loanReturn||isValidLedgerDate(loanReturn)&&loanReturn>=when));
   const copy=async(value:string)=>{try{await navigator.clipboard.writeText(value);notify("Copied to clipboard");}catch{notify("Clipboard unavailable. Select and copy the displayed text.");}};
   const label=(v:number)=>`${money(Math.abs(v))} ${v<0?"Cr":"Dr"}`;
   const moneyField=(label:string,value:string,set:(v:string)=>void)=><label><span>{label}</span><input inputMode="decimal" value={value} onChange={e=>{set(e.target.value.replace(/[^0-9.]/g,""));setResult(false);}}/></label>;
@@ -633,6 +641,7 @@ function HistoricalLedgerActionModal({action,customer,balance,season,notify,onCl
       <footer className="ag-il-formfoot"><button type="button" className="ag-btn" onClick={onClose}>Close</button><button type="button" className="ag-btn ag-il-newentry" disabled={!phoneValid} onClick={()=>copy(action==="whatsapp"?message:number)}><Copy size={15}/> {action==="whatsapp"?"Copy test draft":"Copy number"}</button></footer></>:<>
         {action==="settle"&&<label><span>Season</span><input readOnly value={season}/></label>}
         {moneyField(action==="collect"?"Amount received (₹) *":action==="lend"?"Cash to lend (₹) *":"Payment in settlement (₹)",amount,setAmount)}
+        {action==="lend"&&<><div className="ag-il-formgrid"><label><span>Agreed rate (%) · optional</span><input inputMode="decimal" value={loanRate} onChange={e=>{setLoanRate(e.target.value);setResult(false);}}/></label><label><span>Rate period</span><MuseSelect label="Interest rate period" value={loanPeriod} options={["Monthly","Annual"]} onChange={value=>{setLoanPeriod(value);setResult(false);}}/></label></div><label><span>Return by (optional)</span><MuseDatePicker label="Return by" value={loanReturn} onChange={value=>{setLoanReturn(value);setResult(false);}}/></label><p className="ag-il-details-note">Principal only · no products, sales or GST.{loanEstimate&&Number(loanRate)>0?` Illustrative simple interest without repayments: ${money(loanEstimate.interest)}.`:""} Actual interest not posted.</p></>}
         {action==="settle"&&<div className="ag-il-formgrid">{moneyField("Interest (₹)",interest,setInterest)}{moneyField("Discount / write-off (₹)",discount,setDiscount)}</div>}
         <div className="ag-il-formgrid"><label><span>Transaction date *</span><MuseDatePicker label="Transaction date" value={when} onChange={value=>{setWhen(value);setResult(false);}}/></label><label><span>Payment mode *</span><MuseSelect label="Payment mode" value={mode} options={["Cash","UPI","Card","Bank transfer","Cheque"]} onChange={value=>{setMode(value);setResult(false);}}/></label></div>
         <label><span>Reference / transaction ID</span><input value={reference} onChange={e=>setReference(e.target.value)}/></label><label><span>{action==="lend"?"Purpose / reason":"Notes"}</span><input value={notes} onChange={e=>setNotes(e.target.value)}/></label>

@@ -1,4 +1,5 @@
-import { num, text } from "./format";
+import { num, text,todayIso } from "./format";
+import { cashLentTermsProblem } from "./cash-lent-model";
 import { returnFirmKey } from "./return-plan";
 import type { Row, Store } from "./types";
 
@@ -58,6 +59,16 @@ export function saleFarmerPostingProblem(store:Store,name:unknown,firm:string):s
   return name==="Walk-in customer"?null:farmerPostingProblem(store,name,firm);
 }
 
+/** Receipts are allocated to the account, not individually to older cash
+ * advances. Do not silently edit/delete principal after a later repayment. */
+export function cashLentCorrectionProblem(store:Store,row:Row):string|null {
+ const firm=returnFirmKey(row);
+ if(row.sourceImport===true)return "Imported cash lending is protected.";
+ const accountProblem=farmerPostingProblem(store,row.customer,firm);
+ if(accountProblem)return accountProblem;
+ const related=[...(store.receipts??[]),...(store.settlements??[])].some(r=>returnFirmKey(r)===firm&&r.customer===row.customer&&r.status!=="Cancelled"&&r.status!=="Reversed"&&(!row.date||!r.date||text(r.date)>=text(row.date)));
+ return related?"This cash debit has later account payments or settlements. Preserve the principal and reconcile before a financial correction.":null;
+}
 export function cashAdvanceProblem(store:Store,row:Row,previous?:Row):string|null {
   const firm=returnFirmKey(row);
   if(previous){
@@ -65,8 +76,11 @@ export function cashAdvanceProblem(store:Store,row:Row,previous?:Row):string|nul
     if(returnFirmKey(previous)!==firm)return "A cash advance cannot be moved to another firm.";
     const oldProblem=farmerPostingProblem(store,previous.customer,firm);
     if(oldProblem)return oldProblem;
+    if(["amount","customer","date","no"].some(key=>text(row[key])!==text(previous[key]))){const problem=cashLentCorrectionProblem(store,previous);if(problem)return problem;}
   }
-  if(!Number.isFinite(Number(row.amount))||num(row.amount)<=0)return "Enter a valid cash advance greater than zero.";
+  if(normalizeFarmerName(row.customer)==="walk-in customer")return "Select a named farmer, not a walk-in account.";
+  if(text(row.no).trim()&&(store["cash-advances"]??[]).some(r=>r.id!==row.id&&returnFirmKey(r)===firm&&text(r.no).trim().toLowerCase()===text(row.no).trim().toLowerCase()))return "That cash lent voucher number already exists in this firm.";
+  const terms=cashLentTermsProblem(row,todayIso());if(terms)return terms;
   return farmerPostingProblem(store,row.customer,firm);
 }
 

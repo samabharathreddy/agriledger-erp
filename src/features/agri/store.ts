@@ -1,4 +1,4 @@
-import { farmerProfileProblem, farmerDeleteProblem, farmerPostingProblem, cashAdvanceProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
+import { farmerProfileProblem, farmerDeleteProblem, farmerPostingProblem, cashAdvanceProblem, cashLentCorrectionProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
 import { WORKSPACE_MODE_KEY, WORKSPACE_TAB_KEY, workspaceFlag, workspacePreference, workspaceLocation, type WorkspaceMode } from "./workspace-mode";
 import { oldestLedgerBills, usableAdvance, settlementRecovery, receiptReversalProblem, receiptPostingProblem, settlementReversalProblem, invoiceCashReceived, type SettlementAllocation, type PostedReceiptAllocation } from "./farmer-ledger-model";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -91,7 +91,7 @@ const WA_EVENTS: Record<string, string> = {
   "sales-returns": "Sales return",
   receipts: "Payment received",
   estimates: "Estimate",
-  "cash-advances": "Cash advance",
+  "cash-advances": "Cash lent",
   settlements: "Season settlement",
 };
 const queueWhatsApp = (store: Store, moduleId: string, event: string, row: Row): Store => {
@@ -700,7 +700,7 @@ export function useAgriStore(): AgriStore {
     setStore((current) => {
       if(moduleId==="firms")return createLocalFirm(current,input);
       if(moduleId==="customers"&&((current.customers??[]).some(c=>c.id===row.id)||farmerProfileProblem(current,row)))return current;
-      if(moduleId==="cash-advances"&&cashAdvanceProblem(current,row))return current;
+      if(moduleId==="cash-advances"&&((current["cash-advances"]??[]).some(r=>r.id===row.id)||cashAdvanceProblem(current,row)))return current;
       if(moduleId==="sales-invoices"&&saleFarmerPostingProblem(current,row.customer,returnFirmKey(row)))return current;
       // Historical data is a fixture, not a stock or receivable posting.
       if(moduleId==="receipts"&&(row.sourceImport===true||farmerPostingProblem(current,row.customer,returnFirmKey(row))))return current;
@@ -798,7 +798,7 @@ export function useAgriStore(): AgriStore {
       const target = (current[moduleId] ?? []).find((row) => row.id === id);
       if(target?.sourceImport===true)return current;
       if(target&&moduleId==="customers"&&farmerDeleteProblem(current,target))return current;
-      if(target&&moduleId==="cash-advances"&&farmerPostingProblem(current,target.customer,returnFirmKey(target)))return current;
+      if(target&&moduleId==="cash-advances"&&cashLentCorrectionProblem(current,target))return current;
       let next = current;
       // Deleting a live invoice must not leave its stock and due behind.
       if(target && moduleId==="sales-invoices" && (hasLinkedReturns(current,target)||num(target.settlementDiscount)+num(target.settlementWriteOff)>0))return current;

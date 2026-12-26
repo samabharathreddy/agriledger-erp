@@ -24,7 +24,7 @@ export interface PrintDoc {
   sourceInvoice?: Row;
   /** Read-only ledger bill pack, displayed and printed from the same projection. */
   farmerBills?: FarmerBillsPrintModel;
-  documentKind?: "challan" | "g-invoice" | "credit-note";
+  documentKind?: "challan" | "g-invoice" | "credit-note" | "cash-lent";
   number?: string;
   date?: string;
   partyLabel?: string;
@@ -184,13 +184,14 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
       };
     case "cash-advances":
       return {
-        title: "Cash advance voucher",
+        title: "Cash Lent Voucher",
+        documentKind:"cash-lent",gstEnabled:false,
         number: text(row.no),
         date: text(row.date),
         partyLabel: "Given to",
         partyName: text(row.customer),
-        partyLines: customerLines(store, row.customer),
-        voucher: { sentence: `Cash lent to ${text(row.customer)}, added to the amount due`, amount: num(row.amount), rows: [["Mode", text(row.mode)], ["Reason", text(row.reason)], ["To be returned by", row.returnBy ? date(row.returnBy) : ""]] },
+        partyLines: customerLines(store, row.customer).filter(v=>!v.startsWith("GSTIN")),
+        voucher: { sentence: `Cash lent to ${text(row.customer)}, added to the amount due`, amount: num(row.amount), rows: [["Posting", "Farmer ledger debit (principal)"], ["Mode", text(row.mode)], ["Reference",text(row.reference)], ["Reason", text(row.reason)], ["To be returned by", row.returnBy ? date(row.returnBy) : ""], ["Agreed simple interest",num(row.interestRate)>0?`${num(row.interestRate)}% ${text(row.interestPeriod).toLowerCase()}; separate settlement`:"Not recorded"]] },
         note: text(row.notes),
         receiver: "Receiver's signature",
       };
@@ -264,6 +265,7 @@ export const listDoc = (module: ModuleDef, rows: Row[], subtitle?: string): Prin
   const columns: Column[] = module.columns ?? [];
   return {
     title: module.title,
+    ...(module.id==="cash-advances"?{documentKind:"cash-lent" as const,gstEnabled:false}:{}),
     date: todayIso(),
     meta: subtitle ? [["Showing", subtitle]] : [],
     table: {
@@ -388,14 +390,14 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
           {shop?.logo && show("printShowLogo", options?.showLogo) ? <img className="ag-sheet-logo" style={options?.logoSize ? { width: `${options.logoSize}px`, height: `${options.logoSize}px` } : undefined} src={text(shop.logo)} alt="Shop logo" /> : show("printShowLogo", options?.showLogo) ? <span className="ag-sheet-logo-tile" aria-hidden="true">{(text(shop?.shopName)||"Shop").split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase()}</span> : null}
           <div>
           <h1>{text(shop?.shopName) || "Your shop"}</h1>
-          {Boolean(shop?.gstLegalName) && shop?.gstLegalName !== shop?.shopName && <p className="ag-print-gstin"><b>Registered name:</b> {text(shop?.gstLegalName)}</p>}
+          {doc.documentKind!=="cash-lent" && Boolean(shop?.gstLegalName) && shop?.gstLegalName !== shop?.shopName && <p className="ag-print-gstin"><b>Registered name:</b> {text(shop?.gstLegalName)}</p>}
           {show("printShowAddress",options?.showAddress) && <p>{printAddress}</p>}
           {((Boolean(shop?.phone)&&show("printShowPhone",options?.showPhone))||(Boolean(shop?.email)&&show("printShowEmail",options?.showEmail)))&&<p className="ag-print-contact">
             {Boolean(shop?.phone)&&show("printShowPhone",options?.showPhone)&&<span><b>Phone:</b> {text(shop?.phone)}</span>}
             {Boolean(shop?.email)&&show("printShowEmail",options?.showEmail)&&<span><b>Email:</b> {text(shop?.email)}</span>}
           </p>}
-          {Boolean(shop?.gstin) && show("printShowGstin",options?.showGstin) && <p className="ag-print-gstin"><b>GSTIN</b> {text(shop?.gstin)}</p>}
-          {licences.length > 0 && show("printShowLicences",options?.showLicences) && <div className="ag-sheet-licences">{licences.map(([label,value])=><span key={label}><b>{label}:</b> <span>{value}</span></span>)}</div>}
+          {doc.documentKind!=="cash-lent" && Boolean(shop?.gstin) && show("printShowGstin",options?.showGstin) && <p className="ag-print-gstin"><b>GSTIN</b> {text(shop?.gstin)}</p>}
+          {doc.documentKind!=="cash-lent" && licences.length > 0 && show("printShowLicences",options?.showLicences) && <div className="ag-sheet-licences">{licences.map(([label,value])=><span key={label}><b>{label}:</b> <span>{value}</span></span>)}</div>}
           </div>
         </div>
         <div className="ag-sheet-title">

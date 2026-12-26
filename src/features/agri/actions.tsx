@@ -1,5 +1,5 @@
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
-import { farmerDeleteProblem, farmerPostingProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
+import { cashLentCorrectionProblem, farmerDeleteProblem, farmerPostingProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
 import { receiptReversalProblem } from "./farmer-ledger-model";
 import {
   ArrowLeftRight,
@@ -76,7 +76,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
   const hasReturns=moduleId==="sales-invoices"&&(num(row.returnedAmount)>0||linkedReturns(api.store,row).length>0);
   const returnRemovalProblem=moduleId==="sales-returns"?(row.ledgerAmount===undefined?"Historical return must be reconciled before it can be deleted.":returnStockErrors(api.store,{},row)):undefined;
 
-  const farmerRemovalProblem=moduleId==="customers"?farmerDeleteProblem(api.store,row):moduleId==="cash-advances"?farmerPostingProblem(api.store,row.customer,text(row.firmId)||api.firmId||"main"):null;
+  const farmerRemovalProblem=moduleId==="customers"?farmerDeleteProblem(api.store,row):moduleId==="cash-advances"?cashLentCorrectionProblem(api.store,row):null;
   const customerPostingIssue=moduleId==="customers"?farmerPostingProblem(api.store,row.name,text(row.firmId)||api.firmId||"main"):null;
   const edit: Action = { label: "View or edit", icon: Pencil, onSelect: ctx.edit };
   // Every row can be printed: its own document where it has one, a details page where it does not.
