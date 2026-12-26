@@ -308,7 +308,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       const itemTotal=itemValues.every(v=>v!==null)?itemValues.reduce<number>((total,v)=>total+(v??0),0):null;
       return (
         <div className="ag-il-expand ag-il-invoice-detail">
-          <div className="ag-il-expanded-header"><span className="ag-il-exp-icon"><ReceiptText size={17}/></span><b>{e.title} — item details</b><span>{text(e.row.no)||"Number not recorded"} · {lines.length} {lines.length===1?"item":"items"}</span><button type="button" aria-label="Collapse invoice items" className="ag-il-exp-close" onClick={event=>{event.stopPropagation();setExpanded("");}}><X size={15}/></button></div>
+          <div className="ag-il-expanded-header"><span className="ag-il-exp-icon"><ReceiptText size={17}/></span><div className="ag-il-detail-heading"><b>Invoice details</b><small>Expanded view · {e.title}</small></div><span>{text(e.row.no)?`#${text(e.row.no)}`:"Number not recorded"} · {lines.length} {lines.length===1?"item":"items"}</span><button type="button" aria-label="Collapse invoice items" className="ag-il-exp-close" onClick={event=>{event.stopPropagation();setExpanded("");}}><X size={15}/></button></div>
           {lines.length?<div className="ag-il-itemdetails-scroll"><table className="ag-il-items">
             <colgroup><col style={{width:"4%"}}/><col style={{width:"29%"}}/><col style={{width:"23%"}}/><col style={{width:"11%"}}/><col style={{width:"11%"}}/><col style={{width:"7%"}}/><col style={{width:"15%"}}/></colgroup>
             <thead><tr><th>#</th><th>Product / category</th><th>Batch / Expiry</th><th className="ag-r">Qty</th><th className="ag-r">Rate</th><th className="ag-r">GST</th><th className="ag-r">Amount</th></tr></thead>
