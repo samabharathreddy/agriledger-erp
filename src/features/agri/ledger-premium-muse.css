@@ -557,3 +557,11 @@
  min-height:42px!important;padding:0 15px!important;gap:7px!important;font-size:14px!important;
 }
 .ag-fl.ag-fl-khataPremium .ag-fl-reference-filters .ag-fl-village-chips>button b{font-size:12px!important}
+
+/* Axis labels align with the shortened plot, not the chart's caption area. */
+.ag-fl.ag-fl-khataPremium .ag-fl-trend-yaxis{
+ box-sizing:border-box!important;padding:0!important;margin:0!important;align-self:start!important;
+ display:flex!important;flex-direction:column!important;justify-content:space-between!important;
+ height:88px!important;min-height:88px!important;max-height:88px!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-trend-svg{display:block!important;height:88px!important;min-height:88px!important;max-height:88px!important}
