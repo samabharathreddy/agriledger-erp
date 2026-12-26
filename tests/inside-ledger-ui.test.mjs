@@ -118,3 +118,21 @@ test("Ledger pagination displays all four pages without gaps and bounds large pa
  assert.deepEqual(ledgerPageTokens(99,0),[1]);
  assert.equal(ledgerPageTokens(500000,1000000).length,7);
 });
+
+
+test("Ledger rate summary uses actual per-item unit rates, does not double-tax archives or invent averages",async()=>{
+ const {ledgerLineRate,ledgerRateSummary}=await import("../src/features/agri/inside-ledger-ui.ts");
+ const a={product:"A",batch:"A1",qty:4,rate:1250,gst:18,unit:"Ltr"};
+ const b={product:"B",batch:"B1",qty:3,rate:3100,gst:0,unit:"Ltr"};
+ const archive={id:"old",sourceImport:true,lines:[a,b]};
+ assert.equal(ledgerLineRate(archive,a),1250);
+ assert.equal(ledgerLineRate({id:"new"},a),1475);
+ assert.deepEqual(ledgerRateSummary(archive),{kind:"multiple",value:null});
+ assert.deepEqual(ledgerRateSummary({...archive,lines:[a]}),{kind:"single",value:1250});
+ assert.deepEqual(ledgerRateSummary({...archive,lines:[a,{...a,product:"C"}]}),{kind:"common",value:1250});
+ assert.deepEqual(ledgerRateSummary({...archive,lines:[a,{...a,unit:"Kg"}]}),{kind:"multiple",value:null});
+ assert.deepEqual(ledgerRateSummary({...archive,lines:[{...a,rate:0}]}),{kind:"single",value:0});
+ assert.deepEqual(ledgerRateSummary({...archive,lines:[{...a,rate:undefined}]}),{kind:"unknown",value:null});
+ assert.deepEqual(ledgerRateSummary({...archive,lines:[a,{...b,rate:undefined}]}),{kind:"multiple",value:null});
+ assert.deepEqual(ledgerRateSummary({...archive,lines:[]}),{kind:"unknown",value:null});
+});

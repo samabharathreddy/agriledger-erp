@@ -738,3 +738,8 @@
 .ag-il.ag-il-muse .ag-il-tile-discount{--tile-soft:#f0eaff;--tile-border:#d2c0f2;--tile-solid:#8b69d4;--tile-deep:#604196}
 .ag-il.ag-il-muse .ag-il-tile-cancelled{--tile-soft:#fde8e8;--tile-border:#edb9b9;--tile-solid:#d95a5a;--tile-deep:#982e2e}
 @media(max-width:700px){.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-invoice-totals{gap:5px;padding:6px}.ag-il.ag-il-muse .ag-il-invoice-totals .ag-il-amount-tile{flex:1 1 calc(50% - 6px);min-height:56px;padding:7px 8px;gap:7px}.ag-il.ag-il-muse .ag-il-amount-tile .ag-il-tile-icon{width:30px;height:30px;border-radius:8px}.ag-il.ag-il-muse .ag-il-amount-tile b{font-size:14px}}
+
+/* Unit rates: a compact, clickable status for multiple product prices. */
+.ag-il.ag-il-muse .ag-il-multi-rate{display:inline-block;text-align:center;max-width:100%;min-width:0;box-sizing:border-box;padding:3px 6px;min-height:29px;border:1px solid #b8cde5;border-radius:7px;background:linear-gradient(135deg,#f1f6fc,#e3eefb);color:#284f7b;font-size:10px;font-weight:850;line-height:1.08;white-space:normal;cursor:pointer}
+.ag-il.ag-il-muse .ag-il-multi-rate:hover,.ag-il.ag-il-muse .ag-il-multi-rate[aria-expanded="true"]{background:#ddeafa;border-color:#7da5d1;color:#1e4775}
+.ag-il.ag-il-muse .ag-il-rate-unknown{display:inline-block;max-width:100%;color:#64778c;font-size:10px;line-height:1.15;white-space:normal;text-align:center}

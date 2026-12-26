@@ -1,6 +1,6 @@
 import { FarmerAllBillsDialog } from "./farmer-all-bills-dialog";
 import { billDueDate,farmerAgeingBucket,isValidLedgerDate } from "./farmer-ledger-analytics";
-import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerBillClass, ledgerBillTitle, ledgerLineClass, ledgerProductClassIndex, insideCategoryPurchases, ledgerGridColumn, ledgerSeasonTrend, ledgerPageTokens, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
+import { INSIDE_LEDGER_THEMES,insideThemeOf,ENTRY_FILTERS,insideEntryMatches,insideLedgerDate,insideColumnWidth,insideLineValue,insideTopProducts,insideLedgerCsvCell, ledgerBillClass, ledgerBillTitle, ledgerLineClass, ledgerProductClassIndex, insideCategoryPurchases, ledgerGridColumn, ledgerSeasonTrend, ledgerPageTokens, ledgerLineRate, ledgerRateSummary, type LedgerRateSummary, historicalTrial, type HistoricalTrialKind } from "./inside-ledger-ui";
 import "./inside-ledger-muse.css";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import { historicalPaymentImportInfo, isHistoricalPaymentIn } from "./vyapar-test-data";
@@ -22,7 +22,7 @@ import { returnLedgerCredit, roundMoney } from "./return-plan";
 type Kind = "bill" | "payment" | "return" | "cash" | "interest" | "discount" | "opening";
 interface Entry {
   id: string; date: string; kind: Kind; title: string; sub: string; category: string;
-  item: string; qty: string; rate: number; credit: number; debit: number;
+  item: string; qty: string; rate: number; rateInfo?: LedgerRateSummary; credit: number; debit: number;
   status: string; statusTone: string; row?: Row; season: string; cancelled?: boolean;
   overdueDays?: number; dueDate?: string; billClass?: string;
 }
@@ -114,14 +114,14 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       const lines = linesOf(r); const total = totalsOf(r).total; const a = allocById.get(r.id);
       const isCancelled = r.status === "Cancelled";
       const status = isCancelled ? "Cancelled" : a && a.pending <= 0 ? "Paid" : a && a.overdueDays > 0 ? "Overdue" : a && a.allocated > 0 ? "Partial" : "Pending";
-      const billClass=ledgerBillClass(r,products);
+      const billClass=ledgerBillClass(r,products); const rateInfo=ledgerRateSummary(r);
       list.push({
         id: `bill-${r.id}`, date: text(r.date), kind: "bill",
         title: billClass==="Unclassified"?"Sales Bill":billClass==="Mixed"?"Mixed Category Bill":`${billClass} Bill`, billClass,
         sub: `Bill ${text(r.no)} · ${text(r.payMode) || "Credit"}`,
         category: billClass==="Unclassified"?"Bill":billClass, item: lines.map((l) => l.product).join(", ") || "—",
         qty: lines.length ? `${lines.reduce((s, l) => s + num(l.qty), 0)}` : "—",
-        rate: lines.length === 1 ? num(lines[0].rate) * (1 + num(lines[0].gst) / 100) : 0,
+        rate: rateInfo.value??0, rateInfo,
         credit: 0, debit: isCancelled ? 0 : total, status,
         statusTone: status === "Paid" ? "paid" : status === "Overdue" || status === "Cancelled" ? "bad" : status === "Partial" ? "warn" : "pending",
         row: r, season: ledgerSeason(r.date), cancelled: isCancelled,
@@ -206,7 +206,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const sortValue=(e:(typeof visible)[number],key:ColKey):string|number=>
     key==="credit"?e.credit:key==="debit"?(tab==="bills"&&e.row?totalsOf(e.row).total:e.debit):key==="balance"?(tab==="bills"?allocById.get(e.row?.id??"")?.pending??0:e.balance):
     key==="rate"?e.rate:key==="entry"?(tab==="bills"?text(e.row?.no):e.title):key==="item"?e.item:key==="category"?e.category:key==="status"?e.status:key==="season"?e.season:key==="qty"?num(e.qty):e.date;
-  const sortedVisible = [...visible].sort((a, b) => { if(currentSort.key==="date")return ledgerChronologicalCompare(a,b)*currentSort.dir; const x = sortValue(a,currentSort.key), y=sortValue(b,currentSort.key); return (typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y)))*currentSort.dir; });
+  const sortedVisible = [...visible].sort((a, b) => { if(currentSort.key==="date")return ledgerChronologicalCompare(a,b)*currentSort.dir; if(currentSort.key==="rate"){const ar=a.rateInfo?.value,br=b.rateInfo?.value;const ak=ar!==null&&ar!==undefined,bk=br!==null&&br!==undefined;if(ak&&bk)return (ar-br)*currentSort.dir;if(ak!==bk)return ak?-1:1;return ledgerChronologicalCompare(a,b);} const x = sortValue(a,currentSort.key), y=sortValue(b,currentSort.key); return (typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y)))*currentSort.dir; });
   const pageCount = Math.max(1, Math.ceil(sortedVisible.length / perPage));
   const safePage = Math.min(page, pageCount);
   const pageRows = sortedVisible.slice((safePage - 1) * perPage, safePage * perPage);
@@ -251,7 +251,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const cashPts = (key: "billed" | "collected") => cashMonths.map((m, i) => `${(i / 5) * 100},${92 - (m[key] / cashMax) * 84}`).join(" ");
 
   const exportCsv=()=>{
-    const ledgerValue=(e:(typeof sortedVisible)[number],key:ColKey):unknown=>key==="entry"?`${e.title} (${e.sub})`:key==="season"?e.season:e[key as keyof typeof e]??"";
+    const ledgerValue=(e:(typeof sortedVisible)[number],key:ColKey):unknown=>key==="entry"?`${e.title} (${e.sub})`:key==="season"?e.season:key==="rate"?(e.rateInfo?.value??(e.rateInfo?.kind==="multiple"?"Multiple rates":e.rateInfo?.kind==="unknown"?"Not recorded":"")):e[key as keyof typeof e]??"";
     const header=tab==="bills"?["Invoice","Date","Season","Items","Amount","Balance","Status"]:cols.map(key=>COLUMNS.find(c=>c.key===key)!.label);
     const values=tab==="bills"?sortedVisible.map(e=>[text(e.row?.no),e.date,e.season,e.row?linesOf(e.row).length:0,e.row?totalsOf(e.row).total:0,e.cancelled?0:allocById.get(e.row?.id??"")?.pending??0,e.status]):sortedVisible.map(e=>cols.map(key=>ledgerValue(e,key)));
     if(tab==="all"&&logicFilter==="opening")values.unshift(cols.map(key=>key==="entry"?"Opening / Carried forward":key==="balance"?carried:""));
@@ -292,7 +292,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
         <button type="button" className="ag-il-itempill" aria-expanded={expanded===e.id} onClick={(ev) => { ev.stopPropagation(); setExpanded(expanded === e.id ? "" : e.id); }}>
           {linesOf(e.row).length?`${linesOf(e.row).length} ${linesOf(e.row).length===1?"item":"items"}`:"No items"} <ChevronDown size={12} className={expanded===e.id?"ag-il-chevron-open":""}/></button>) : <span className="ag-il-item">{e.item}</span>;
       case "qty": return e.qty;
-      case "rate": return e.rate?<span className="ag-il-cell-money"><FitAmount as="span" value={e.rate}/></span>:"—";
+      case "rate": return e.rateInfo?.kind==="multiple"?<button type="button" className="ag-il-multi-rate" aria-label="Multiple rates, view invoice items" aria-expanded={expanded===e.id} title="Multiple item rates or units — expand to see each product’s rate" onClick={ev=>{ev.stopPropagation();setExpanded(expanded===e.id?"":e.id);}}>Multiple<br/>rates</button>:e.rateInfo?.value!==null&&e.rateInfo?.value!==undefined?<span className="ag-il-cell-money" title={e.rateInfo.kind==="common"?"Same unit rate across all invoice lines":"Unit rate"}><FitAmount as="span" value={e.rateInfo.value}/></span>:e.rateInfo?.kind==="unknown"?<span className="ag-il-rate-unknown" title="Unit rate not recorded">Not recorded</span>:"—";
       case "credit": return e.credit?<span className="ag-il-cell-money"><FitAmount as="span" value={e.credit}/></span>:"—";
       case "debit": return e.debit?<span className="ag-il-cell-money"><FitAmount as="span" value={e.debit}/></span>:"—";
       case "balance": return <span className="ag-il-cell-money"><FitAmount as="span" value={e.balance}/></span>;
@@ -315,7 +315,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
             <tbody>{lines.map((l,i)=>{const type=ledgerLineClass(l,products,e.row);return (
               <tr key={i}><td><span className="ag-il-item-index">{i+1}</span></td><td><div className="ag-il-detail-product"><b>{text(l.product)||"Item unavailable"}</b><small className={`ag-il-category-${type.toLowerCase()}`}>{type==="Unclassified"?"Category not recorded":type}</small></div></td><td><span className="ag-il-date"><b>{text(l.batch)||"—"}</b><small>{l.expiry?date(l.expiry):"Expiry not recorded"}</small></span></td>
                 <td className="ag-r">{l.qty!==undefined?num(l.qty):"—"}{l.unit?` ${l.unit}`:""}</td>
-                <td className="ag-r">{l.rate!==undefined?money(e.row?.sourceImport===true?num(l.rate):num(l.rate)*(1+num(l.gst)/100)):"—"}</td>
+                <td className="ag-r">{ledgerLineRate(e.row!,l)===null?"Not recorded":money(ledgerLineRate(e.row!,l))}</td>
                 <td className="ag-r"><span className="ag-il-gst-badge">{l.gst!==undefined?`${num(l.gst)}%`:"—"}</span></td>
                 <td className="ag-r ag-il-item-amount"><b>{itemValues[i]===null?"Not recorded":money(itemValues[i])}</b></td></tr>);})}
             </tbody>

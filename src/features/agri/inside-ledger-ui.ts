@@ -178,3 +178,23 @@ export function ledgerPageTokens(page:number,total:number):(number|"gap")[]{
   if(p>=n-3)return [1,"gap",n-4,n-3,n-2,n-1,n];
   return [1,"gap",p-1,p,p+1,"gap",n];
 }
+
+/** Unit price as displayed in the invoice breakdown. Historical UnitPrice is already recorded; never add GST again. */
+export function ledgerLineRate(bill:Row,line:Line):number|null {
+  if(!finite(line.rate))return null;
+  const rate=Number(line.rate);
+  if(bill.sourceImport===true)return rate;
+  const gst=finite(line.gst)?Number(line.gst):0;
+  const inclusive=rate*(1+gst/100);
+  return Number.isFinite(inclusive)?inclusive:null;
+}
+export type LedgerRateSummary={kind:"single"|"common"|"multiple"|"unknown";value:number|null};
+export function ledgerRateSummary(bill:Row):LedgerRateSummary {
+  const lines=linesOf(bill), rates=lines.map(line=>ledgerLineRate(bill,line));
+  if(!rates.length||rates.every(rate=>rate===null))return {kind:"unknown",value:null};
+  if(rates.length===1)return {kind:"single",value:rates[0]};
+  const first=rates[0];
+  const sameUnit=lines.every(l=>text(l.unit).trim().toLowerCase()===text(lines[0].unit).trim().toLowerCase());
+  if(first!==null&&sameUnit&&rates.every(rate=>rate!==null&&Math.abs(rate-first)<1e-8))return {kind:"common",value:first};
+  return {kind:"multiple",value:null};
+}
