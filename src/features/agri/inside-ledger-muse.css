@@ -670,3 +670,20 @@
  overflow-wrap:anywhere;white-space:normal;line-height:1.25;
 }
 .ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-gst-badge{min-width:31px;box-sizing:border-box;text-align:center}
+
+/* Nested details: a distinct violet drawer, not another row of the main ledger. */
+.ag-il.ag-il-muse .ag-il-grid>tbody>tr.ag-il-row-open>td{background:#eee8ff!important;border-bottom:1px solid #b7a7e8;color:#302657}
+.ag-il.ag-il-muse .ag-il-grid>tbody>tr.ag-il-row-open>td:first-child{box-shadow:inset 4px 0 #7650c4}
+.ag-il.ag-il-muse .ag-il-expandrow>td{padding:7px 9px 9px 16px!important;background:linear-gradient(110deg,#ebe4fb,#f7f3ff);border-bottom:2px solid #c1afea;box-shadow:inset 4px 0 #7650c4}
+.ag-il.ag-il-muse .ag-il-invoice-detail{border:1px solid #b5a1e2;border-radius:8px;box-shadow:0 2px 5px #43277918;background:#fff}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-expanded-header{background:linear-gradient(110deg,#382664,#6241a5);color:#fff;border-bottom:1px solid #4a337e;min-height:36px;padding:6px 9px}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-expanded-header b{color:#fff;font-weight:850}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-expanded-header>span:not(.ag-il-exp-icon){color:#f4ecff}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-expanded-header>span.ag-il-exp-icon{background:#ffffff24;color:#fff;border:1px solid #ffffff55}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-exp-close{background:#ffffff20!important;color:#fff!important;border:1px solid #ffffff70!important}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items>thead>tr>th{background:#e7ddfc;color:#483077;border-bottom:1px solid #c7b6ec}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items>tbody>tr>td{background:#fff;border-bottom:1px solid #ede5f9;color:#332b4c}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-items>tbody>tr:nth-child(2n)>td{background:#f7f3ff}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-item-index{background:#eee6ff;color:#6541ad;border-color:#d7c9f4}
+.ag-il.ag-il-muse .ag-il-invoice-detail .ag-il-expand-totals{background:linear-gradient(100deg,#efe9ff,#f9f6ff);border-top:1px solid #d9caef}
+@media(max-width:680px){.ag-il.ag-il-muse .ag-il-expandrow>td{padding:5px 4px 6px 8px!important}}

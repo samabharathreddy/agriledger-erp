@@ -87,3 +87,22 @@ test("Exact product evidence from explicit series classifies older numeric bills
   const conflict=ledgerProductClassIndex([], [{id:"a",no:"F-001",lines:[l]},{id:"b",no:"P-001",lines:[l]}]);
   assert.equal(ledgerBillTitle({id:"c",no:"10496",lines:[l]},conflict),"Sales Bill");
 });
+
+
+test("Confirmed historical NONE series is pesticide only in the Sri Venkateswara archive; old prefixes and conflicts remain accurate",async()=>{
+ const {ledgerBillTitle,ledgerLineClass,ledgerProductClassIndex,insideCategoryPurchases}=await import("../src/features/agri/inside-ledger-ui.ts");
+ const l={product:"Historical Crop Product",qty:1,rate:100,gst:0,sourceAmount:100};
+ const sri={id:"a",no:"13846",sourceImport:true,sourceFirm:"Sri Venkateswara",lines:[l]};
+ assert.equal(ledgerBillTitle(sri,[]),"Pesticide Bill");
+ assert.equal(ledgerLineClass(l,[],sri),"Pesticide");
+ assert.equal(ledgerBillTitle({...sri,sourceFirm:"ODCMS"},[]),"Sales Bill");
+ assert.equal(ledgerBillTitle({...sri,sourceImport:false},[]),"Sales Bill");
+ assert.equal(ledgerBillTitle({...sri,no:"F-OLD-123"},[]),"Fertilizer Bill");
+ assert.equal(ledgerBillTitle({...sri,no:"SEEDOLD123"},[]),"Seed Bill");
+ assert.equal(ledgerBillTitle({...sri,no:"BERCCOL123"},[]),"Sales Bill");
+ assert.equal(ledgerLineClass({...l,category:"Fertilizer"},[],sri),"Unclassified");
+ const conflict=ledgerProductClassIndex([{id:"p",name:l.product,category:"Seed"}],[sri]);
+ assert.equal(ledgerLineClass(l,conflict,sri),"Unclassified");
+ assert.equal(ledgerBillTitle(sri,conflict),"Pesticide Bill");
+ assert.deepEqual(insideCategoryPurchases([sri],[]),[{category:"Fertilizer",value:0},{category:"Pesticide",value:100},{category:"Seed",value:0},{category:"Unclassified",value:0}]);
+});

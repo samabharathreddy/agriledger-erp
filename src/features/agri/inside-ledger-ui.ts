@@ -101,7 +101,12 @@ const cleanClass=(value:unknown):LedgerProductClass|null=>{
 };
 const explicitSeries=(row:Row):LedgerProductClass|null=>{
   const no=text(row.no).toUpperCase().trim();
-  // Only an explicit category marker; never label legacy numeric-only invoices by guesswork.
+  // The Sri Venkateswara source owner confirmed that the NONE (numeric-only) series is pesticide.
+  // Scope the rule to this historical source; other firms and new bills do not inherit it.
+  if(row.sourceImport===true&&text(row.sourceFirm)==="Sri Venkateswara"&&/^\d+$/.test(no))return "Pesticide";
+  if(row.sourceImport===true&&/^F[-/]?OLD[-/]?\d+$/.test(no))return "Fertilizer";
+  if(row.sourceImport===true&&/^SEED[-/]?OLD[-/]?\d+$/.test(no))return "Seed";
+  // Otherwise use explicit F/P/S markers only.
   const m=no.match(/(?:^|[-/])([FPS])(?:[-/]?\d+)(?:$|[-/])/);
   return m?({F:"Fertilizer",P:"Pesticide",S:"Seed"} as const)[m[1] as "F"|"P"|"S"]:null;
 };
@@ -121,6 +126,15 @@ export function ledgerLineClass(line:Line,products:LedgerClassCatalog,bill?:Row)
   const name=text(line.product);
   const matched=products instanceof Map?(products.get(nameKey(name))??new Set<LedgerProductClass>()):new Set(products.filter(p=>nameKey(p.name)===nameKey(name)&&nameKey(name)!=="").map(p=>cleanClass(p.category)).filter((c):c is LedgerProductClass=>!!c));
   const own=cleanClass(line.category)||cleanClass(line.description);
+  const archivedSeries=bill?.sourceImport===true?explicitSeries(bill):null;
+  // An explicitly categorized historical invoice may have contradictory item evidence.
+  // Keep such item classifications unknown rather than overriding either source.
+  if(archivedSeries){
+    if(own&&own!==archivedSeries||matched.size>0&&(!matched.has(archivedSeries)||matched.size>1))return "Unclassified";
+    if(own||matched.size===1)return archivedSeries;
+    const named=cleanClass(name)||(/\b(?:UREA|DAP|MOP|SSP|NPK|POTASH)\b|\b\d{1,2}\s*[:\-]\s*\d{1,2}\s*[:\-]\s*\d{1,2}(?:\s*:\s*\d{1,2})?\b/i.test(name)?"Fertilizer":null);
+    return named&&named!==archivedSeries?"Unclassified":archivedSeries;
+  }
   if(own&&matched.size===1&&!matched.has(own))return "Unclassified";
   if(own)return own;
   if(matched.size===1)return [...matched][0];
@@ -131,6 +145,8 @@ export function ledgerLineClass(line:Line,products:LedgerClassCatalog,bill?:Row)
 }
 export function ledgerBillClass(row:Row,products:LedgerClassCatalog):LedgerProductClass|"Mixed"{
   const lines=linesOf(row);
+  const archivedSeries=row.sourceImport===true?explicitSeries(row):null;
+  if(archivedSeries)return archivedSeries;
   if(!lines.length)return explicitSeries(row)??"Unclassified";
   const classes=new Set(lines.map(l=>ledgerLineClass(l,products,row)));
   const known=[...classes].filter(v=>v!=="Unclassified");
