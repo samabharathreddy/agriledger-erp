@@ -164,3 +164,14 @@ test("Bills date range is inclusive, handles unset bounds and preserves undated 
  assert.deepEqual(ledgerBillPresetRange("month","2026-12-27"),{from:"2026-12-01",to:"2026-12-27"});
  assert.deepEqual(ledgerBillPresetRange("any","2026-12-27"),{from:"",to:""});
 });
+
+
+test("Ledger/Bills season scope stays 32 ledger entries to 30 bills when custom dates are cleared",async()=>{
+ const {ledgerScopedBillEntries}=await import("../src/features/agri/inside-ledger-ui.ts");
+ const entries=[...Array.from({length:30},(_,i)=>({kind:"bill",season:"Rabi 2025-26",date:`2026-03-${String(i+1).padStart(2,"0")}` })),{kind:"payment",season:"Rabi 2025-26",date:"2026-03-05"},{kind:"payment",season:"Rabi 2025-26",date:"2026-03-12"},...Array.from({length:3},(_,i)=>({kind:"bill",season:"Rabi 2026-27",date:`2026-12-${String(i+1).padStart(2,"0")}`}))];
+ assert.equal(entries.filter(e=>e.season==="Rabi 2025-26").length,32);
+ assert.equal(ledgerScopedBillEntries(entries,"Rabi 2025-26",{from:"",to:""}).length,30);
+ assert.equal(ledgerScopedBillEntries(entries,"Rabi 2025-26",{from:"2026-12-01",to:"2026-12-31"}).length,3);
+ assert.equal(ledgerScopedBillEntries(entries,"Rabi 2025-26",{from:"",to:""}).length,30);
+ assert.equal(ledgerScopedBillEntries(entries,"All seasons",{from:"",to:""}).length,33);
+});

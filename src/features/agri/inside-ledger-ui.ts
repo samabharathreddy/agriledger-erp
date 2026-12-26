@@ -223,3 +223,9 @@ export function ledgerBillPresetRange(preset:BillDatePreset,today:string):{from:
   const d=new Date(today+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-(preset==="last7"?6:29));
   return {from:d.toISOString().slice(0,10),to:today};
 }
+
+/** Bills always use the selected season unless the user explicitly selects a visible date range. */
+export function ledgerScopedBillEntries<T extends {kind:string;season:string;date:unknown}>(entries:readonly T[],season:string,dates:{from:string;to:string}):T[]{
+  const custom=!!(dates.from||dates.to);
+  return entries.filter(e=>e.kind==="bill"&&(custom?ledgerBillDateMatches(e.date,dates.from,dates.to):season==="All seasons"||e.season===season));
+}
