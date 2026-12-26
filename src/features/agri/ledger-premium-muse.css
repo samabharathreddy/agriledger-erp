@@ -701,3 +701,24 @@
  .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-actions{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.25fr)!important}
  .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-p-list-endstatus{grid-column:1;justify-self:end}
 }
+
+/* Use the available ledger canvas instead of the generic page's wide gutters.
+   Both data workspaces share the same screen and responsive spacing. */
+.ag-page:has(> .ag-fl.ag-fl-khataPremium){
+  max-width:none!important;padding:8px 8px 14px!important;
+}
+.ag-fl.ag-fl-khataPremium{
+  margin:0!important;padding:0!important;
+}
+.ag-fl.ag-fl-khataPremium .ag-fl-vd-top{gap:8px!important;margin-bottom:7px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-reference-filters{margin-bottom:6px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-reference-filters>.ag-fl-village-chips{margin-top:6px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal{gap:6px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-premium-card{min-height:100px!important;padding:7px 10px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-premium-grid-small:not(.ag-fl-horizontal){gap:8px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-premium-grid-small:not(.ag-fl-horizontal) .ag-fl-premium-card{min-height:330px!important}
+.ag-fl.ag-fl-khataPremium .ag-fl-page-footer{margin-top:7px!important;padding:8px!important}
+@media(max-width:540px){
+  .ag-page:has(> .ag-fl.ag-fl-khataPremium){padding:5px 5px 10px!important}
+  .ag-fl.ag-fl-khataPremium .ag-fl-horizontal .ag-fl-premium-card{padding:8px!important}
+}
