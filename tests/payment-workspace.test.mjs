@@ -413,3 +413,12 @@ test("multiple selected bills clear all interest first, then oldest principal on
  assert.equal(saved.receipts[0].interestPaid,1500);assert.equal(saved.receipts[0].principalPaid,5500);
  assert.deepEqual(saved["sales-invoices"].map(b=>b.paid),[5000,500,1000]);assert.equal(saved.customers[0].balance,6500);
 });
+test("receipt action resolves exact linked settlement and rejects unrelated or ambiguous links",async()=>{
+ const {linkedReceiptSettlement}=await import("../src/features/agri/farmer-ledger-model.ts");
+ const r={id:"r",date:"2026-12-27",customer:"QA",firmId:"main"};
+ const s={id:"s",receiptId:"r",date:r.date,customer:r.customer,firmId:"main"};
+ assert.equal(linkedReceiptSettlement({settlements:[s,{...s,id:"foreign",firmId:"other"}]},r)?.id,"s");
+ assert.equal(linkedReceiptSettlement({settlements:[{...s,firmId:"other"}]},r),undefined);
+ assert.equal(linkedReceiptSettlement({settlements:[s,{...s,id:"duplicate"}]},r),undefined);
+ assert.equal(linkedReceiptSettlement({settlements:[{...s,status:"Reversed"}]},r),undefined);
+});

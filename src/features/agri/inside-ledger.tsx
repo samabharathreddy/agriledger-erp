@@ -27,7 +27,7 @@ import { buildDoc, statementDoc } from "./print";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
 import { Empty, FitAmount, Modal, RowMenu, type Action } from "./ui";
-import { collectionPlan,receiptAllocationPreview,postedPaymentsForBill,receiptPostingProblem, ledgerBill, ledgerChronologicalCompare, ledgerPostingTime, receiptReversalProblem } from "./farmer-ledger-model";
+import { collectionPlan,receiptAllocationPreview,postedPaymentsForBill,receiptPostingProblem, ledgerBill, ledgerChronologicalCompare, ledgerPostingTime, receiptReversalProblem, settlementReversalProblem, linkedReceiptSettlement } from "./farmer-ledger-model";
 import { MuseDatePicker, MuseSelect } from "./muse-controls";
 import { returnLedgerCredit, roundMoney } from "./return-plan";
 
@@ -400,7 +400,14 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     if(e.kind==="cash"&&e.row)actions.push({label:"Print cash lent voucher",icon:Printer,onSelect:()=>{const doc=buildDoc("cash-advances",e.row!,store);if(doc)ui.print(doc);}});
     if(postingIssue&&customer.sourceImport!==true)actions.push({label:"Collection unavailable",icon:CircleHelp,onSelect:()=>notify(postingIssue)});
     else actions.push({label:"Collect payment",icon:HandCoins,onSelect:openCollect});
-    if(e.kind==="payment"&&e.row&&!e.cancelled&&customer.sourceImport!==true)actions.push({label:"Reverse receipt",icon:Undo2,danger:true,onSelect:()=>{const r=e.row!;const error=receiptReversalProblem(store,r);if(error){notify(error);return;}ui.confirm({title:`Reverse receipt ${text(r.no)}?`,body:"Restore the original bill allocations and account balance; retain the receipt in history. No cash refund is posted.",action:"Reverse receipt",danger:true,onConfirm:()=>{api.remove("receipts",r.id);setExpanded("");notify("Receipt reversal requested; ledger updates when posted.");}});}});
+    if(e.kind==="payment"&&e.row&&!e.cancelled&&customer.sourceImport!==true){
+      const r=e.row,linked=linkedReceiptSettlement(store,r);
+      actions.push({label:linked?"Reverse receipt & interest":"Reverse receipt",icon:Undo2,danger:true,onSelect:()=>{
+        const error=linked?settlementReversalProblem(store,linked):receiptReversalProblem(store,r);
+        if(error){notify(error);return;}
+        ui.confirm({title:`Reverse receipt ${text(r.no)}?`,body:linked?"Reverse this receipt and its linked interest assessment together. Restore original bill allocations and account balance; keep the audit history. No cash refund is posted.":"Restore the original bill allocations and account balance; retain the receipt in history. No cash refund is posted.",action:linked?"Reverse receipt & interest":"Reverse receipt",danger:true,onConfirm:()=>{if(linked)api.remove("settlements",linked.id);else api.remove("receipts",r.id);setExpanded("");notify("Receipt reversal requested; ledger updates when posted.");}});
+      }});
+    }
     if(customer.sourceImport===true)actions.push({label:"WhatsApp preview",icon:MessageCircle,onSelect:()=>setHistoricalAction("whatsapp")});
     else if(waPhone)actions.push({label:"WhatsApp reminder",icon:MessageCircle,onSelect:()=>window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${name}, ${e.sub} — balance due ${money(Math.max(0,balance))}.`)}`,"_blank","noopener,noreferrer")});
     return actions;

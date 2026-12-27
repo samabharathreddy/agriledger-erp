@@ -70,6 +70,11 @@ export function settlementRecovery(store:import("./types").Store):import("./type
   return changed?{...store,settlements}:store;
 }
 export type PostedReceiptAllocation={invoiceId:string;no:string;amount:number};
+/** Resolve a receipt's verified active settlement, never by description or number. */
+export function linkedReceiptSettlement(store:import("./types").Store,receipt:Row):Row|undefined{
+ const matches=(store.settlements??[]).filter(s=>s.receiptId===receipt.id&&s.customer===receipt.customer&&(text(s.firmId)||"main")===(text(receipt.firmId)||"main")&&text(s.date)===text(receipt.date)&&s.status!=="Cancelled"&&s.status!=="Reversed"&&s.sourceImport!==true);
+ return matches.length===1?matches[0]:undefined;
+}
 export function receiptReversalProblem(store:import("./types").Store,receipt:Row):string{
   if(receipt.sourceImport===true)return "Historical source Payment-In records are read-only; no live receipt was posted to reverse.";
   if(paddyOf(receipt)?.payoutStatus==="Paid")return "Paddy payout already recorded. Reconcile the actual payout and crop return before reversal.";
