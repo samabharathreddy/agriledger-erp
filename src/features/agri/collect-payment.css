@@ -39,7 +39,7 @@
 .ag-modal:has(.ag-cp-full) h2{font-size:20px!important;font-weight:850;color:#163b58}
 .ag-modal:has(.ag-cp-full) .ag-modal-body{padding:10px 12px!important;min-height:0;flex:1;overflow:hidden!important}
 .ag-modal:has(.ag-cp-full)>footer{padding:10px 18px!important;border-top:1px solid #dae5ed;border-radius:0!important;background:#fff!important;flex:none}
-.ag-cp-full{height:100%;min-height:0;display:grid!important;grid-template-columns:minmax(300px,350px) minmax(0,1fr);gap:10px!important;align-items:stretch}
+.ag-cp-full{height:100%;min-height:0;display:grid!important;grid-template-columns:minmax(0,1fr) minmax(300px,350px);gap:10px!important;align-items:stretch}
 .ag-cp-full:not(:has(.ag-cp-sidebar)){grid-template-columns:1fr;align-content:start}
 .ag-cp-sidebar{overflow:auto;min-height:0;min-width:0;background:#fff;border:1px solid #dae5ed;border-radius:10px;padding:10px;display:grid;gap:10px;align-content:start}
 .ag-cp-sidebar .ag-cp-id>span{flex-wrap:wrap;gap:4px}
@@ -149,3 +149,15 @@
 .ag-paddy-inputs input,.ag-paddy-inputs select{min-width:0;width:100%;min-height:30px!important;height:30px!important;font-size:12px!important}
 .ag-paddy-summary{padding:5px 7px;border:1px solid #d6e7cb;background:#fff;border-radius:6px;display:grid;gap:4px}.ag-paddy-summary span{display:flex;justify-content:space-between;gap:5px;font-size:11px}.ag-paddy-payable{color:#9c5b0d;font-weight:800;border-top:1px solid #e1d3ae;padding-top:5px}
 .ag-paddy-check{display:flex!important;flex-direction:row!important;gap:5px!important;align-items:center}.ag-paddy-form small{font-size:10px;line-height:1.4}
+
+/* Keep the receipt validation visible in the right-hand payment workspace. */
+.ag-cp-sidebar .ag-cp-unverified p{margin:4px 0;line-height:1.4}
+.ag-cp-sidebar .ag-cp-review-interest{width:100%;white-space:normal;min-height:34px;margin-top:6px;color:#84500a!important;border-color:#e2c28c!important;background:#fff !important;font-weight:800;text-align:center}
+
+.ag-cp-payment-split{display:grid;gap:5px;padding:9px;border:1px solid #cddfed;border-radius:8px;background:linear-gradient(120deg,#f5f9ff,#eef8f4);color:#254d66}
+.ag-cp-payment-split>b{font-size:12px;color:#1e4d71}
+.ag-cp-payment-split>span{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;gap:5px}
+.ag-cp-payment-split>span>strong{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ag-cp-payment-split>hr{border:0;border-top:1px solid #d4e3ec;margin:2px 0}
+.ag-cp-payment-split>.ag-cp-split-total{font-size:12px;color:#145f52}
+.ag-cp-payment-split>.ag-cp-split-total>strong{font-size:15px}

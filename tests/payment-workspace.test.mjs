@@ -272,9 +272,20 @@ test("partial selected-period interest receipt carries unpaid interest and rejec
  assert.equal(applyCollectionInterestReceipt(s,{...receipt,amount:1101}),s);
  const posted=applyCollectionInterestReceipt(s,receipt);
  assert.equal(posted.customers[0].balance,2600);
- assert.equal(posted.receipts[0].principalPaid,500);assert.equal(posted.receipts[0].interestPaid,0);
+ assert.equal(posted.receipts[0].principalPaid,500);assert.equal(posted.receipts[0].interestPaid,0);assert.equal(posted.receipts[0].interestDueAfter,100);
  assert.equal(posted.settlements[0].interest,100);
  assert.equal(posted["sales-invoices"].find(b=>b.id==="old").paid,0);
  assert.equal(posted.customers[1].balance,6000);
  assert.equal(reversePostedSettlement(posted,posted.settlements[0].id).customers[0].balance,3000);
+});
+test("collection print preserves every product and original bill totals in a 12-item invoice",()=>{
+ const lines=Array.from({length:12},(_,i)=>({product:"Product "+(i+1),qty:i+1,unit:"Bag",rate:100+i,gst:0,batch:"B-"+i}));
+ const b=bill("many","F-999","2026-12-01",0,0,{lines});
+ const rows=collectionWorkspaceRows([b],receiptAllocationPreview([b],100000,0),true,"Rabi 2026-27");
+ const doc=collectionListPrint(rows,"all",{id:"qa",name:"QA"},"Rabi 2026-27","2026-12-27",new Map(),new Map([[b.id,b]]));
+ assert.equal(doc.collectionItems[0].length,12);
+ assert.deepEqual(doc.collectionItems[0].map(i=>i.product),lines.map(l=>l.product));
+ assert.equal(doc.collectionItems[0][11].quantity,12);
+ assert.equal(doc.collectionItems[0][11].rate,111);
+ assert.equal(doc.table.rows.length,1);
 });

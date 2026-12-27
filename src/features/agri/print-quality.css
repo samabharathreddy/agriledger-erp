@@ -206,3 +206,12 @@
 .ag-sheet-collection-items>td>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 9px;font-size:9px}
 .ag-sheet-collection-items>td>div>span{overflow-wrap:anywhere}
 .ag-sheet-collection-items>td>small{font-size:9px}
+
+/* Every product occupies a separate printable row. Large invoices can span paper pages. */
+.ag-sheet-layer .ag-sheet-collection-list .ag-sheet-collection-item-head>td{background:#dce9f5!important;color:#214c6b!important;font-weight:800!important;border-top:1px solid #b0c6da!important;padding:4px 6px!important;break-after:avoid!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-sheet-collection-item-line>td{background:#f6faff!important;color:#294d64!important;font-weight:600!important;padding:4px 6px!important;border-color:#dbe5ee!important;white-space:normal!important;overflow-wrap:anywhere!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-sheet-collection-item-line:nth-child(even)>td{background:#edf5fb!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-sheet-collection-item-line>td:last-child{font-weight:800!important;color:#1a5260!important}
+.ag-sheet-collection-item-line .ag-sheet-item-index{text-align:center;color:#456b8b!important}
+.ag-sheet-collection-item-line .ag-sheet-item-ref{display:block;font-size:.85em;color:#55748c;margin-top:1px}
+@media print{.ag-sheet-layer .ag-sheet-collection-list .ag-sheet-collection-item-line{break-inside:avoid!important;page-break-inside:avoid!important}.ag-sheet-layer .ag-sheet-collection-list .ag-sheet-collection-item-head{break-after:avoid!important;page-break-after:avoid!important}.ag-sheet-layer .ag-sheet-collection-list .ag-sheet-collection-item-line>td{padding:2px 4px!important}.ag-sheet-layer .ag-sheet-collection-list .ag-sheet-collection-item-head>td{padding:3px 4px!important}}

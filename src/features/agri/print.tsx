@@ -180,6 +180,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
           ["Total payable",money(num(row.totalDueBefore))],
           ["Principal paid",money(num(row.principalPaid))],
           ["Interest paid",money(num(row.interestPaid))],
+          ...(typeof row.interestDueAfter==="number"?[["Remaining interest",money(num(row.interestDueAfter))],["Remaining non-interest balance",money(num(row.balanceAfter)-num(row.interestDueAfter))]]:[]),
           ["Other dues paid",money(num(row.otherDuePaid))],
           ["Amount received",money(num(row.amount))],
           ["Remaining account balance",num(row.balanceAfter)<0?money(-num(row.balanceAfter))+" Cr":money(num(row.balanceAfter))]
@@ -623,7 +624,10 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
                   </td>
                 ))}
               </tr>
-              {doc.collectionList&&<tr className="ag-sheet-collection-items"><td colSpan={doc.table!.head.length}><b>Items · {cells[1]}</b>{doc.collectionItems?.[rowIndex]?.length?<div>{doc.collectionItems[rowIndex].map(item=><span key={item.index}><strong>{item.product}</strong> · {item.quantity===null?"Qty not recorded":String(item.quantity)+" "+item.unit} · Rate {item.rate===null?"—":money(item.rate)} · Value {item.amount===null?"—":money(item.amount)}</span>)}</div>:<small>Item details not recorded</small>}</td></tr>}
+              {doc.collectionList&&(doc.collectionItems?.[rowIndex]?.length?<Fragment>
+                <tr className="ag-sheet-collection-item-head"><td colSpan={4}><b>ITEM DETAILS · {doc.collectionItems[rowIndex].length} items</b></td><td className="ag-r">Qty</td><td>Unit</td><td colSpan={2} className="ag-r">Rate</td><td colSpan={2} className="ag-r">Item amount</td></tr>
+                {doc.collectionItems[rowIndex].map(item=><tr className="ag-sheet-collection-item-line" key={item.index}><td className="ag-sheet-item-index">{item.index}</td><td colSpan={3}><strong>{item.product}</strong>{item.batch&&<small> · Batch {item.batch}</small>}<small className="ag-sheet-item-ref">Bill {cells[1]}</small></td><td className="ag-r">{item.quantity===null?"—":item.quantity}</td><td>{item.unit||"—"}</td><td colSpan={2} className="ag-r">{item.rate===null?"—":money(item.rate)}</td><td colSpan={2} className="ag-r">{item.amount===null?"—":money(item.amount)}</td></tr>)}
+                </Fragment>:<tr className="ag-sheet-collection-items"><td colSpan={doc.table!.head.length}><small>Item details not recorded · {cells[1]}</small></td></tr>)}
               </Fragment>
             ))}
           </tbody>

@@ -17,6 +17,7 @@ export function receiptMessage(row:Row,shopName:string){
   typeof row.interestPaid==="number"?`Interest paid: ${money(row.interestPaid)}`:"",
   typeof row.otherDuePaid==="number"&&num(row.otherDuePaid)>0?`Other dues paid: ${money(row.otherDuePaid)}`:"",
   `Amount received: ${money(row.amount)}${row.mode?" ("+text(row.mode)+")":""}`,
+  typeof row.interestDueAfter==="number"?`Remaining interest: ${money(row.interestDueAfter)}`:"",
   typeof row.balanceAfter==="number"?`Remaining balance: ${signed(num(row.balanceAfter))}`:"",
   "Thank you."
  ].filter(Boolean).join("\n");
