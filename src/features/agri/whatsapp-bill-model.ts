@@ -1,6 +1,6 @@
 import { cropAllocationIndex } from "./paddy-settlement";
 import { invoiceCashReceived, invoiceAccountAfter } from "./farmer-ledger-model";
-import {date,dueOf,lineTax,lineTaxable,linesOf,money,num,text,totalsOf} from "./format";
+import {hasActiveRateCorrections,invoiceRateSummary,date,dueOf,lineTax,lineTaxable,linesOf,money,num,text,totalsOf} from "./format";
 import type {Row,Store} from "./types";
 
 export const WA_FORMATS = [
@@ -58,14 +58,14 @@ export function buildWaBill(row:Row,store:Store){
   ];
   const bank=cancelled||due<=0?[]:parts([[shop.bankName,shop.bankBranch].filter(Boolean).join(" · "),shop.accountName&&"A/c name "+text(shop.accountName),shop.accountNo&&"A/c "+text(shop.accountNo),shop.ifsc&&"IFSC "+text(shop.ifsc),shop.upiId&&"UPI "+text(shop.upiId)]);
   return {
-    id:row.id,number:text(row.no)||"invoice",date:date(row.date),time:text(row.time),type:row.billKind==="g-invoice"?"G-Invoice":gst?"Tax invoice":"Bill of supply",
+    id:row.id,number:text(row.no)||"invoice",date:date(row.date),time:text(row.time),type:row.billKind==="g-invoice"?"G-Invoice":gst?"Tax invoice":hasActiveRateCorrections(row)?"Corrected bill of supply":"Bill of supply",
     customer:text(row.billTo||row.customer)||"Walk-in customer",customerName:text(row.customer)||"Walk-in customer",phone,
     address:parts([row.village||party?.village,row.taluka||party?.taluka,row.district||party?.district]).join(" · "),
     shop:text(shop.shopName||shop.name)||"Your shop",shopPhone:config.printShowPhone!==false?text(shop.phone):"",shopGstin:gst&&config.printShowGstin!==false?text(shop.gstin):"",shopAddress:config.printShowAddress===false?"":text(shop.gstAddress||shop.address)||parts([shop.town,shop.district,shop.state,shop.pin]).join(", "),
     logo:config.printShowLogo===false?"":dataImage(shop.logo),bank,bankQr:cancelled||due<=0?"":dataImage(shop.bankQr),showHsn:config.printShowHsn!==false,
     status:cancelled?"CANCELLED":due>0?(paid>0||returns>0?"PARTIAL":"DUE"):"SETTLED",
     cancelled,gst,details,breakdown,total:t.total,paid,cropAdjusted,moneyReceived:Math.max(0,round(paid-cropAdjusted)),returns,due,previous,previousPlusBill:previous===null?null:round(previous+t.total),advanceApplied:num(row.advanceApplied),settlementDiscount:num(row.settlementDiscount),settlementWriteOff:num(row.settlementWriteOff),totalDue:cancelled?null:invoiceAccountAfter(row),
-    paymentMode:text(row.payMode),note:text(row.notes),terms:config.printShowTerms!==false?text(shop.terms):"",
+    paymentMode:text(row.payMode),correctionNotice:invoiceRateSummary(row),note:[invoiceRateSummary(row),text(row.notes)].filter(Boolean).join(" "),terms:config.printShowTerms!==false?text(shop.terms):"",
   };
 }
 export type WaBill=ReturnType<typeof buildWaBill>;
@@ -77,6 +77,7 @@ export const waBillFilename=(bill:WaBill,format:WaFormat,page?:number,count?:num
 export function waMessage(b:WaBill,_format:WaFormat="Message Only"){
   const detail=b.details.map(l=>`${l.index}. ${l.product} × ${l.quantity}${l.unit?" "+l.unit:""}${l.batch?" · Batch "+l.batch:""} = ${money(l.amount)}`);
   const lines=[`*${b.shop}*`,`Namaste ${b.customerName},`,`${b.type} *${b.number}* · ${b.date}`,b.cancelled?"*CANCELLED — DO NOT PAY*":"",...detail,
+    b.correctionNotice||"",
     ...b.breakdown.filter(x=>x.label!=="Subtotal"&&x.label!=="Taxable value").map(({label,amount})=>`${label}: ${money(amount)}`),
     `Current bill amount: *${money(b.total)}*`,
     ...(!b.cancelled?[b.previous!==null?`Previous balance at billing: ${money(b.previous)}`:"Previous balance: Not recorded"]:[]),

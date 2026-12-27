@@ -1,3 +1,4 @@
+import {safeCsvCell} from "./spreadsheet-safety";
 import { date, lineTax, lineTaxable, linesOf, num, stampText, text } from "./format";
 import { isValidLedgerDate } from "./farmer-ledger-analytics";
 import { ledgerBill,ledgerPostingTime } from "./farmer-ledger-model";
@@ -55,11 +56,7 @@ export function insideColumnWidth(key:string,requested:number):number{
   const min=minima[key]??56;
   return Math.min(640,Math.max(min,Number.isFinite(requested)?requested:min));
 }
-export function insideLedgerCsvCell(value:unknown){
-  const s=text(value);
-  const guarded=typeof value==="string"&&/^[\t\r\n ]*[=+\-@]/.test(s)?"'"+s:s;
-  return '"'+guarded.replace(/"/g,'""')+'"';
-}
+export function insideLedgerCsvCell(value:unknown){return safeCsvCell(value);}
 
 /** Compare recorded movement in the selected season, not opening balances.
  * Rabi follows Kharif, Kharif follows Summer, and Summer follows Rabi. */

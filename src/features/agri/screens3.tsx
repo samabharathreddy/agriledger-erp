@@ -1,3 +1,5 @@
+import { isPaddyReceipt } from "./paddy-settlement";
+import {seasonLoanAllocationProblem} from "./loan-repayment";
 import { firmInterestPolicy, isInterestPolicy, firmCategoryTerms, readCategoryTerms, type InterestPolicy, type CategoryInterestTerms } from "./interest-policy";
 import { CategoryInterestEditor } from "./interest-policy-fields";
 import { farmerPostingProblem } from "./farmer-safeguards";
@@ -91,11 +93,13 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
   const received = form ? Math.min(owed, form.received ?? owed) : 0;
   const discount = form ? Math.min(owed - received, num(form.discount)) : 0;
   const remaining = Math.max(0, owed - received - discount);
+  const loanSettlementIssue=form&&party?seasonLoanAllocationProblem(store,{customer:party.name,firmId:api.firmId||"main",received,discount,writeOff:form.writeOff,interest,verifiedBillInterest:!!interestPreview&&!interestPreview.problem}):"";
   const allocation=form?receiptAllocationPreview(invoices.filter(r=>r.customer===form.customer),due,received):null;
 
   const save = (thenPrint: boolean) => {
     if(pending)return;
     if(interestPreview?.problem){notify(interestPreview.problem);return;}
+    if(loanSettlementIssue){notify(loanSettlementIssue);return;}
     if(form&&party){const open=openInterestCharges(settlements,store.receipts??[],party.name,text(party.firmId)||"main").reduce((n,c)=>n+c.due,0)+interest;const principal=ledgerBillTotals(invoices.filter(r=>r.customer===party.name)).due;if(open>0&&discount+(form.writeOff?remaining:0)>Math.max(0,principal-received)+0.005){notify("Discount/write-off cannot silently waive assessed interest. Collect or review the interest separately.");return;}}
     if (!form||!party||due<=0||!Number.isFinite(received)||received<0||discount<0||form.rate<0){notify("Enter valid settlement amounts.");return;}
     const no = nextNumber([...settlements,...(store["settlement-reversals"]??[])], "no", "ST");
@@ -136,7 +140,7 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
       <Stats
         stats={[
           { label: "Still to collect", value: moneyShort(sum(customers, (c) => Math.max(0,num(c.balance)))), note: `${rows.length} customers`, tone: "warn" },
-          { label: `Collected in settlements, ${season}`, value: moneyShort(sum(settlements.filter((s) => s.season === season), (s) => num(s.received))), tone: "good" },
+          { label: `Money collected in settlements, ${season}`, value: moneyShort(sum(settlements.filter((s) => s.season === season&&!isPaddyReceipt(s)), (s) => num(s.received))), note: `Crop value adjusted separately ${moneyShort(sum(settlements.filter(s=>s.season===season&&isPaddyReceipt(s)),s=>num(s.received)))}`, tone: "good" },
           { label: "Carried forward with a promise date", value: moneyShort(sum(promised, (c) => num(c.balance))), note: `${promised.filter((c) => daysUntil(c.promiseDate) < 0).length} promises are overdue` },
           { label: "Discount and written off", value: moneyShort(sum(settlements, (s) => num(s.discount) + num(s.writtenOff))), tone: "bad" },
         ]}
@@ -233,7 +237,7 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
                   <th>Customer</th>
                   <th>Date</th>
                   <th className="ag-r">Was due</th>
-                  <th className="ag-r">Received</th>
+                  <th className="ag-r">Amount settled</th>
                   <th className="ag-r">Discount or write-off</th>
                   <th className="ag-r">Carried forward</th>
                   <th>Result</th>
@@ -255,7 +259,7 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
                       <td>{date(row.date)}</td>
                       <td className="ag-r ag-num">{money(base)}</td>
                       <td className="ag-r ag-num ag-tone-good">
-                        {money(row.received)} <small>{base ? Math.round((num(row.received) / base) * 100) : 0}%</small>
+                        {money(row.received)} <small>{isPaddyReceipt(row)?"Crop adjustment · non-cash":base ? Math.round((num(row.received) / base) * 100) + "%" : "0%"}</small>
                       </td>
                       <td className="ag-r ag-num">{money(num(row.discount) + num(row.writtenOff))}</td>
                       <td className="ag-r ag-num ag-strong">{money(row.carried)}</td>
@@ -287,16 +291,17 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
               <button className="ag-btn ag-btn-cancel" onClick={() => setForm(null)}>
                 Cancel
               </button>
-              <button className="ag-btn ag-btn-outline" disabled={!!interestPreview?.problem||!!pending} onClick={() => save(true)}>
+              <button className="ag-btn ag-btn-outline" disabled={!!interestPreview?.problem||!!loanSettlementIssue||!!pending} onClick={() => save(true)}>
                 <Printer size={16} /> Save and print slip
               </button>
-              <button className="ag-btn ag-btn-primary" disabled={!!interestPreview?.problem||!!pending} onClick={() => save(false)}>
+              <button className="ag-btn ag-btn-primary" disabled={!!interestPreview?.problem||!!loanSettlementIssue||!!pending} onClick={() => save(false)}>
                 Save settlement
               </button>
             </>
           }
         >
           <div className="ag-settle">
+            {loanSettlementIssue&&<p role="alert" className="ag-cp-unverified">{loanSettlementIssue}</p>}
             <dl className="ag-settle-sum">
               <div>
                 <dt>Due now</dt>

@@ -1,3 +1,4 @@
+import {privateRasterImage} from "./private-media";
 import {loanPostingOf} from "./loan-repayment";
 import {money,num,text} from "./format";
 import type {Row} from "./types";
@@ -67,5 +68,5 @@ export function receiptPrintQr(shop:Row|undefined,firmId:string,options:{show:bo
  if(!options.show)return "";
  if(options.demo)return options.demoQr;
  if(!options.allowReal||!(options.outstanding>0)||!shop||(text(shop.firmId)||"main")!==firmId)return "";
- return text(shop.bankQr).trim();
+ return privateRasterImage(shop.bankQr);
 }

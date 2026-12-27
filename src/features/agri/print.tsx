@@ -1,9 +1,11 @@
+import {hasActiveRateCorrections,invoiceRateSummary} from "./format";
+import {privateRasterImage} from "./private-media";
 import {groupedReceiptInterest} from "./ledger-interest";
 import {PaymentReceiptSheet} from "./receipt-print-sheet";
 import {receiptPrintData,receiptLabel,receiptBankFields,receiptPrintQr,RECEIPT_LANGUAGES,type ReceiptLanguage,type ReceiptPrintData} from "./receipt-print-model";
 import {receiptAcknowledgementOf,type ReceiptAcknowledgement} from "./receipt-acknowledgement";
 import {cropIntakeOf,INTAKES} from "./crop-intake-model";
-import { paddyOf, cropName, cropAllocationIndex } from "./paddy-settlement";
+import { paddyOf, cropName, cropAllocationIndex, isPaddyReceipt } from "./paddy-settlement";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { FarmerAllBillsSheet, FarmerAllBillsSummary } from "./farmer-all-bills-sheet";
 import type { FarmerBillsPrintModel } from "./farmer-all-bills-print";
@@ -82,16 +84,10 @@ const shopOf = (store: Store): Row | undefined => (store.shop ?? [])[0];
 
 export type PrintOptions=InvoiceLayoutOptions;
 
-/** Auto bank/UPI QR from the UPI ID + payable amount; an uploaded QR photo overrides it. */
-export const autoQrUrl = (shop: Row | undefined, amount?: number, note?: string): string => {
-  const upi = text(shop?.upiId).trim();
-  if (!upi) return "";
-  const params = new URLSearchParams({ pa: upi, pn: text(shop?.shopName) || "Shop", cu: "INR" });
-  if (amount && amount > 0) params.set("am", amount.toFixed(2));
-  if (note) params.set("tn", note);
-  return `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(`upi://pay?${params.toString()}`)}`;
-};
-
+/** Keep payment instructions within the app. Only a configured uploaded QR is used;
+ * automatic remote QR services must never receive shop identifiers or invoice amounts. */
+export const autoQrUrl = (_shop: Row | undefined, _amount?: number, _note?: string): string => "";
+ 
 const customerLines = (store: Store, name: unknown): string[] => {
   const party = (store.customers ?? []).find((row) => row.name === name);
   if (!party) return [];
@@ -134,7 +130,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
         // A counter sale can carry the buyer's own name and phone instead of "Walk-in customer".
         ...(row.billTo ? { partyName: text(row.billTo) } : {}),
         ...(row.billTo || row.phone ? { partyLines: [...new Set([row.phone ? `Phone ${text(row.phone)}` : "", ...customerLines(store, row.customer)].filter(Boolean))] } : {}),
-        title: row.gstEnabled === false ? (row.status === "Cancelled" ? "Bill of supply (cancelled)" : "Bill of supply") : row.status === "Cancelled" ? "Tax invoice (cancelled)" : "Tax invoice",
+        title: row.gstEnabled === false ? (row.status === "Cancelled" ? "Bill of supply (cancelled)" : hasActiveRateCorrections(row)?"Corrected bill of supply":"Bill of supply") : row.status === "Cancelled" ? "Tax invoice (cancelled)" : "Tax invoice",
         gstEnabled: row.gstEnabled !== false,
         copy: text(row.copies || row.copy),
         igst: Boolean(row.placeOfSupply) && row.placeOfSupply !== text(shopOf(store)?.state),
@@ -175,7 +171,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
           ["Invoice allocation","Not recorded in source"],
         ]},note:"Historical reference only. No new receipt, invoice allocation or balance change was posted."+(row.sourceDescription?" Source description: "+text(row.sourceDescription):""),
       };
-      {const linked=row.cropIntakeId?(store[INTAKES]??[]).find(v=>v.id===row.cropIntakeId):undefined;const intake=linked&&cropIntakeOf(linked);if(linked&&intake)return {title:"Crop settlement receipt"+(row.status==="Reversed"?" (REVERSED)":""),number:text(row.no),date:text(row.date),partyLabel:"Farmer",partyName:text(row.customer),voucher:{sentence:"Non-cash adjustment against saved crop purchase",amount:num(row.amount),rows:[["Purchase voucher",text(linked.no)],["Weighment slip",intake.slip],["Original purchase value",money(intake.net)],["Applied through this receipt",money(row.amount)],...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[])]},note:"No cash received. Original crop voucher is separate.",receiver:"Farmer's signature"};const p=paddyOf(row);if(p)return {title:cropName(p)+" purchase / settlement voucher"+(row.status==="Reversed"?" (REVERSED)":""),number:text(row.no),date:text(row.date),partyLabel:"Farmer",partyName:text(row.customer),partyLines:customerLines(store,row.customer),voucher:{sentence:row.status==="Reversed"?"REVERSED — original record only; no active payment":"Crop received from farmer; non-cash adjustment and separate payout",amount:p.offset,rows:[["Weighing / purchase slip",p.slip],["Crop weight",String(p.quantity)+" "+p.unit],["Rate per "+p.unit,money(p.rate)],["Gross crop value",money(p.gross)],["Deductions",money(p.deduction)+(p.deductionReason?" · "+p.deductionReason:"")],["Net crop value",money(p.net)],["Debt adjusted",money(p.offset)],["Farmer due after adjustment",money(p.remainingDue)],["Farmer payout",money(p.payout)+" · "+p.payoutStatus],...(p.payoutStatus==="Paid"?[["Payout date",date(p.payoutDate)],["Payout mode",text(p.payoutMode)],["Payout reference",text(p.payoutReference)]] as [string,string][]:[]),...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[])]},note:"Crop receipt / debt adjustment only; not a sales invoice or a cash collection. "+text(row.notes),receiver:"Farmer's signature"};}
+      {const linked=row.cropIntakeId?(store[INTAKES]??[]).find(v=>v.id===row.cropIntakeId):undefined;const intake=linked&&cropIntakeOf(linked);if(linked&&intake)return {title:"Crop settlement receipt"+(row.status==="Reversed"?" (REVERSED)":""),number:text(row.no),date:text(row.date),partyLabel:"Farmer",partyName:text(row.customer),voucher:{sentence:"Non-cash adjustment against saved crop purchase",amount:num(row.amount),rows:[["Purchase voucher",text(linked.no)],["Weighment slip",intake.slip],["Original purchase value",money(intake.net)],["Applied through this receipt",money(row.amount)],...(num(row.assessmentInterest)>0?[["New interest assessed",money(row.assessmentInterest)] as [string,string]]:[]),...(num(row.interestPaid)>0?[["Interest adjusted (non-cash)",money(row.interestPaid)] as [string,string]]:[]),["Principal adjusted",money(row.principalPaid)],["Farmer due after adjustment",money(paddyOf(row)?.remainingDue??row.balanceAfter)],...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[])]},note:"No cash received. Original crop voucher is separate.",receiver:"Farmer's signature"};const p=paddyOf(row);if(p)return {title:cropName(p)+" purchase / settlement voucher"+(row.status==="Reversed"?" (REVERSED)":""),number:text(row.no),date:text(row.date),partyLabel:"Farmer",partyName:text(row.customer),partyLines:customerLines(store,row.customer),voucher:{sentence:row.status==="Reversed"?"REVERSED — original record only; no active payment":"Crop received from farmer; non-cash adjustment and separate payout",amount:p.offset,rows:[["Weighing / purchase slip",p.slip],["Crop weight",String(p.quantity)+" "+p.unit],["Rate per "+p.unit,money(p.rate)],["Gross crop value",money(p.gross)],["Deductions",money(p.deduction)+(p.deductionReason?" · "+p.deductionReason:"")],["Net crop value",money(p.net)],["Debt adjusted",money(p.offset)],...(num(row.assessmentInterest)>0?[["New interest assessed",money(row.assessmentInterest)] as [string,string]]:[]),...(num(row.interestPaid)>0?[["Interest adjusted (non-cash)",money(row.interestPaid)] as [string,string]]:[]),["Farmer due after adjustment",money(p.remainingDue)],["Farmer payout",money(p.payout)+" · "+p.payoutStatus],...(p.payoutStatus==="Paid"?[["Payout date",date(p.payoutDate)],["Payout mode",text(p.payoutMode)],["Payout reference",text(p.payoutReference)]] as [string,string][]:[]),...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[])]},note:"Crop receipt / debt adjustment only; not a sales invoice or a cash collection. "+text(row.notes),receiver:"Farmer's signature"};}
       return {
         title: (row.loanPosting?"Cash loan repayment receipt":"Payment receipt")+(row.status==="Reversed"?" (REVERSED)":""),
         paymentReceipt:receiptPrintData(row),
@@ -238,7 +234,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
           rows: [
             ["Amount due before settlement", money(row.dueBefore)],
             ...(num(row.interest) ? [["Add: interest for late payment", money(row.interest)]] : []),
-            ["Less: amount received now", money(row.received)],
+            [isPaddyReceipt(row)?"Less: crop value adjusted (non-cash)":"Less: amount received now", money(row.received)],
             ...(num(row.discount) ? [["Less: discount allowed", money(row.discount)]] : []),
             ...(num(row.writtenOff) ? [["Less: written off", money(row.writtenOff)]] : []),
           ],
@@ -381,7 +377,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
   const show = (key:string,opt?:boolean)=>opt===undefined?cfg[key]!==false:opt;
   const cancelled = /cancelled/i.test(doc.title);
   const payable = cancelled ? 0 : doc.outstanding ?? (doc.total !== undefined && doc.paid !== undefined ? Math.max(0, doc.total - doc.paid) : doc.total);
-  const qrSrc = cancelled || doc.documentKind || doc.paymentReceipt || doc.collectionList || doc.farmerBills?.historical || (doc.farmerBills&&!(Number(payable)>0)) ? "" : options?.demoBank?DEMO_QR_DATA:text(shop?.bankQr) || autoQrUrl(shop, payable, doc.number);
+  const qrSrc = cancelled || doc.documentKind || doc.paymentReceipt || doc.collectionList || doc.farmerBills?.historical || (doc.farmerBills&&!(Number(payable)>0)) ? "" : options?.demoBank?DEMO_QR_DATA:privateRasterImage(shop?.bankQr);
   const bankLines = doc.documentKind||doc.paymentReceipt||doc.collectionList ? [] : [
     shop?.bankName ? `Bank: ${text(shop.bankName)}${shop?.bankBranch ? `, ${text(shop.bankBranch)}` : ""}` : "",
     shop?.accountName ? `Account name: ${text(shop.accountName)}` : "",
@@ -675,6 +671,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
           <dl>{doc.summary.map(([label,value])=>(<div key={label}><dt>{label}</dt><dd>{value}</dd></div>))}</dl>
         </section>
       )}
+      {doc.sourceInvoice&&hasActiveRateCorrections(doc.sourceInvoice)&&<p className="ag-sheet-note"><b>Recorded price correction:</b> {invoiceRateSummary(doc.sourceInvoice)}</p>}
       {doc.note && options?.showDescription!==false && <p className="ag-sheet-note">{doc.note}</p>}
       {isBill && !doc.documentKind&&show("printShowTerms", options?.showTerms) && (options?.terms ?? shop?.terms) ? <p className="ag-sheet-note">{options?.terms ?? text(shop?.terms)}</p> : null}
 

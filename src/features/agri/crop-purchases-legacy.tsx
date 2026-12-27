@@ -27,7 +27,7 @@ import {
 import { CollectModal } from "./inside-ledger";
 import { buildDoc } from "./print";
 import { date, money, num, text, todayIso } from "./format";
-import { receiptReversalProblem } from "./farmer-ledger-model";
+import { receiptReversalProblem, linkedReceiptSettlement, settlementReversalProblem } from "./farmer-ledger-model";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
@@ -171,7 +171,8 @@ export function LegacyCropPurchases(
         )
       : [];
   const reverseCrop = (r: Row) => {
-    const issue = receiptReversalProblem(api.store, r);
+    const linked = linkedReceiptSettlement(api.store, r);
+    const issue = linked ? settlementReversalProblem(api.store, linked) : receiptReversalProblem(api.store, r);
     if (issue) {
       notify(issue);
       return;
@@ -181,7 +182,7 @@ export function LegacyCropPurchases(
       body: "Only reverse if the physical crop transaction has been cancelled or returned. This restores the recorded bill allocations and removes any pending payout; it does not move stock or money.",
       action: "Reverse purchase",
       danger: true,
-      onConfirm: () => api.remove("receipts", r.id),
+      onConfirm: () => api.remove(linked?"settlements":"receipts", linked?.id??r.id),
     });
   };
   const showVoucher = (r: Row) => {
@@ -643,9 +644,11 @@ function CropRow({
                 Bill allocations <b>{money(r.allocated)}</b>
               </span>
               <span>
-                Other assessed / account dues <b>{money(r.otherAdjusted)}</b>
+                Interest adjusted <b>{money(r.interestAdjusted)}</b>
+              </span><span>Other account dues <b>{money(r.otherAdjusted)}</b>
               </span>
             </div>
+            {r.interestLinks.length>0&&<table><thead><tr><th>Interest linked invoice</th><th>Adjusted by this crop</th></tr></thead><tbody>{r.interestLinks.map(a=><tr key={a.id+":"+a.settlementId}><td>{a.no}</td><td>{money(a.amount)}</td></tr>)}</tbody></table>}
             {r.links.length ? (
               <table>
                 <thead>

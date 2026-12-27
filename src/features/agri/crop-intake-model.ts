@@ -1,3 +1,4 @@
+import { openInterestCharges } from "./interest-payments";
 /** Crop procurement is independent of receipts. A voucher's available value is
  * derived from active linked receipts and actual payouts, never a mutable counter. */
 import {
@@ -309,8 +310,9 @@ export function cropLinkedReceiptProblem(s: Store, r: Row, today = todayIso()) {
       )
       .reduce((n, b) => n + dueOf(b), 0),
   );
-  if (bills > Math.max(0, balance) + 0.005)
-    return "Invoice dues exceed account balance; reconcile first.";
+  const interestDue = roundCrop(openInterestCharges(s.settlements??[],s.receipts??[],r.customer,firmOf(r)).reduce((n,c)=>n+c.due,0));
+  if (roundCrop(bills+interestDue) > Math.max(0, balance) + 0.005)
+    return "Invoice and interest dues exceed account balance; reconcile first.";
   if (
     !decimal(amount) ||
     amount <= 0 ||

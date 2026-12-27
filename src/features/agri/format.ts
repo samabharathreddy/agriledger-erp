@@ -70,8 +70,33 @@ export const daysUntil = (iso: unknown, from: string = todayIso()): number => {
 export const lineTaxable = (line: Line): number => line.sourceAmount!==undefined ? num(line.sourceAmount)-num(line.sourceTax) : num(line.qty) * num(line.rate);
 export const lineTax = (line: Line): number => line.sourceTax!==undefined ? num(line.sourceTax) : (lineTaxable(line) * num(line.gst)) / 100;
 
-export const linesOf = (row: Record<string, unknown>): Line[] =>
-  Array.isArray(row.lines) ? (row.lines as Line[]) : [];
+export type InvoiceRateCorrection = {
+  id: string; date: string; at: string; by: string; reason: string; lineIndex: number;
+  product: string; batch: string; quantity: number; priorRate: number; revisedRate: number;
+  mrpLimit: number; priorTotal: number; revisedTotal: number; delta: number;
+  reversedAt?: string; reversedBy?: string; reversalReason?: string;
+};
+export const invoiceRateCorrections = (row:Record<string,unknown>):InvoiceRateCorrection[] =>
+  Array.isArray(row.rateCorrections) ? row.rateCorrections.filter(n=>n&&typeof n==="object"&&typeof n.id==="string") as InvoiceRateCorrection[] : [];
+export const hasActiveRateCorrections = (row:Record<string,unknown>) => invoiceRateCorrections(row).some(n=>!n.reversedAt);
+export const originalLinesOf = (row:Record<string,unknown>):Line[] =>
+  Array.isArray(row.lines) ? row.lines as Line[] : [];
+/** Original invoice lines stay immutable; audited amendments supply effective rates. */
+export const linesOf = (row: Record<string, unknown>): Line[] => {
+  const original=originalLinesOf(row);
+  if(row.sourceImport===true||row.gstEnabled!==false||!hasActiveRateCorrections(row))return original;
+  const amended=original.slice();
+  for(const n of invoiceRateCorrections(row)){
+    if(n.reversedAt)continue;
+    const before=amended[n.lineIndex];
+    if(!before||before.product!==n.product||text(before.batch)!==n.batch||num(before.qty)!==n.quantity||Math.abs(num(before.rate)-n.priorRate)>1e-7||!Number.isFinite(n.revisedRate)||n.revisedRate<0||!Number.isFinite(n.mrpLimit)||n.revisedRate>n.mrpLimit)return original;
+    amended[n.lineIndex]={...before,rate:n.revisedRate,listedUnitPrice:undefined,discountPercent:undefined};
+  }
+  return amended;
+};
+export const invoiceRateSummary = (row:Record<string,unknown>) =>
+  invoiceRateCorrections(row).filter(n=>!n.reversedAt).map(n=>`Correction ${n.id} (${n.date}), ${n.product}: ${money(n.priorRate)} → ${money(n.revisedRate)} per unit; invoice difference ${money(n.delta)}. Reason: ${n.reason}.`).join(" ");
+
 
 export interface Totals {
   taxable: number;
@@ -92,6 +117,16 @@ export const totalsOf = (row: Record<string, unknown>): Totals => {
   const total = row.interestIncluded === true && row.roundOffOn === false ? Math.round((raw + 1e-6) * 100) / 100 : Math.round(raw + 1e-6);
   return { taxable, tax, total };
 };
+
+/** The product-sale amount (including GST, discount and freight) excludes explicit
+ * non-product interest recorded on a sale bill. The original invoice amount,
+ * receipt balance and tax values stay unchanged. Imported totals are preserved. */
+export const productInvoiceAmount = (row: Record<string, unknown>): number =>
+  row.sourceImport!==true && row.interestIncluded===true && num(row.interest)>0
+    ? totalsOf({...row,interest:0}).total
+    : totalsOf(row).total;
+export const invoiceEmbeddedInterest = (row: Record<string, unknown>): number =>
+  Math.max(0,Math.round((totalsOf(row).total-productInvoiceAmount(row))*100)/100);
 
 export const sum = (rows: Row[], pick: (row: Row) => number): number =>
   rows.reduce((total, row) => total + pick(row), 0);
@@ -194,6 +229,7 @@ export const whatsappBillText = (row: Record<string, unknown>, shopName = "", ev
     `Namaste ${text(row.customer)},`,
     `${event}: *${text(row.no)}* · ${date(row.date)}${row.status === "Cancelled" ? " · ❌ CANCELLED" : ""}`,
     items,
+    invoiceRateSummary(row),
     `Current bill: *${money(t.total)}*`,
     prev > 0 ? `Previous amount: ${money(prev)}` : "",
     prev > 0 ? `Total amount: *${money(prev + t.total)}*` : "",

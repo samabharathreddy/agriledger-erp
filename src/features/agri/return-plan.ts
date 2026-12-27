@@ -1,4 +1,4 @@
-import { linesOf, lineTaxable, lineTax, num, text, todayIso, totalsOf } from "./format";
+import { hasActiveRateCorrections, linesOf, lineTaxable, lineTax, num, text, todayIso, totalsOf } from "./format";
 import type { Line, Row, Store } from "./types";
 
 export const RETURN_REASONS = ["Bought extra", "Wrong item given", "Damaged pack", "Leaking pack", "Near expiry", "Expired stock", "Other"] as const;
@@ -115,6 +115,7 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
   const invoice=returnInvoice(store,draft);
   const previous=isNew?undefined:(store["sales-returns"]??[]).find(r=>r.id===draft.id);
   if(!invoice){errors.invoiceNo="Select a valid original invoice.";return {errors};}
+  if(hasActiveRateCorrections(invoice)){errors.invoiceNo="Reverse or formally reconcile the linked item-rate correction before returning this bill.";return {errors};}
   if(num(invoice.settlementDiscount)+num(invoice.settlementWriteOff)>0){errors.invoiceNo="Reverse the linked settlement adjustment before returning this bill.";return {errors};}
   if(invoice.status==="Cancelled" || invoice.status==="Draft"){errors.invoiceNo="This invoice cannot be returned.";return {errors};}
   if(invoice.billKind && invoice.billKind!=="sale") {errors.invoiceNo="Select the original posted sales invoice, not a copy or draft.";return {errors};}

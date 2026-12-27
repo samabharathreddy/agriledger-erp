@@ -1,4 +1,4 @@
-import { addDays,dueOf,text,totalsOf,num } from "./format";
+import { addDays,dueOf,text,productInvoiceAmount,num } from "./format";
 import type {Row,Store} from "./types";
 
 /** One pass over invoices, even with thousands of farmer accounts. */
@@ -7,7 +7,7 @@ export function buildSalesIndex(invoices:readonly Row[],customers:readonly Row[]
  const dueByParty=new Map<string,number>(),firstDueByParty=new Map<string,string>(),salesByDay=new Map<string,number>(),rowsByDay=new Map<string,Row[]>(),rowsByParty=new Map<string,Row[]>();
  const dueDates=new Map<string,string>();
  for(const r of invoices){
-   const party=text(r.customer),day=text(r.date),sum=totalsOf(r).total,due=dueOf(r);
+   const party=text(r.customer),day=text(r.date),sum=productInvoiceAmount(r),due=dueOf(r);
    salesByDay.set(day,(salesByDay.get(day)??0)+sum);
    const ds=rowsByDay.get(day)??[];ds.push(r);rowsByDay.set(day,ds);
    const ps=rowsByParty.get(party)??[];ps.push(r);rowsByParty.set(party,ps);

@@ -1,3 +1,4 @@
+import {safeCsvCell} from "./spreadsheet-safety";
 import { CropPurchaseEntry } from "./crop-purchase-entry";
 import {
   cropIntakeOf,
@@ -46,7 +47,7 @@ import { cropPurchaseRows } from "./paddy-settlement";
 import { LegacyCropPurchases } from "./crop-purchases-legacy";
 import { CollectModal } from "./inside-ledger";
 import { date, money, num, text, todayIso } from "./format";
-import { receiptReversalProblem } from "./farmer-ledger-model";
+import { receiptReversalProblem, linkedReceiptSettlement, settlementReversalProblem } from "./farmer-ledger-model";
 import type { ScreenProps } from "./shell";
 import { Modal, Empty } from "./ui";
 import { MuseSelect, MuseDatePicker } from "./muse-controls";
@@ -263,7 +264,7 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
       ]),
     ];
     const csv = lines
-      .map((r) => r.map((v) => '"' + text(v).replace(/"/g, '""') + '"').join(","))
+      .map((r) => r.map(safeCsvCell).join(","))
       .join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
@@ -681,6 +682,8 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
               {linkedCropReceipts(api.store, sel.r).map((r) => (
                 <p key={r.id}>
                   {text(r.no)} · {date(r.date)} · {money(r.amount)} adjusted{" "}
+                  {num(r.interestPaid)>0 && <span> · Interest {money(r.interestPaid)} adjusted</span>}
+                  {num(r.assessmentInterest)>0 && <span> · New interest {money(r.assessmentInterest)}</span>}
                   {Array.isArray(r.postedAllocations) &&
                     r.postedAllocations.map((a) => (
                       <button
@@ -699,17 +702,18 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
                   <button
                     className="ag-btn ag-btn-outline"
                     onClick={() => {
-                      const issue = receiptReversalProblem(api.store, r);
+                      const linked = linkedReceiptSettlement(api.store, r);
+                      const issue = linked ? settlementReversalProblem(api.store, linked) : receiptReversalProblem(api.store, r);
                       if (issue) {
                         notify(issue);
                         return;
                       }
                       ui.confirm({
                         title: "Reverse crop settlement?",
-                        body: "Restore the allocated bill dues and return this amount to the purchase voucher's available value. Crop intake stays recorded.",
+                        body: "Restore the allocated bill dues and interest, remove any interest newly assessed with this receipt and return this amount to the purchase voucher's available value. Crop intake stays recorded.",
                         action: "Reverse settlement",
                         danger: true,
-                        onConfirm: () => api.remove("receipts", r.id),
+                        onConfirm: () => api.remove(linked?"settlements":"receipts", linked?.id??r.id),
                       });
                     }}
                   >

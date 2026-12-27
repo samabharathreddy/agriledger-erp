@@ -1,3 +1,4 @@
+import {safeCsvCell} from "./spreadsheet-safety";
 import type { Row } from "./types";
 import { addDays, daysUntil, num, text, seasonOf } from "./format";
 import { ledgerBill } from "./farmer-ledger-model";
@@ -69,12 +70,7 @@ export function farmerMatchesSearch(farmer:Row,query:string){
   });
 }
 
-function csvCell(value:unknown){
-  let s=text(value);
-  // Prefix textual formulas/command-like spreadsheet cells; numeric data stays numeric.
-  if(typeof value!=="number"&&(/^[\s\u0000-\u001f]*[=+@-]/.test(s)||/^[\t\r\n]/.test(s)))s="'"+s;
-  return '"'+s.replace(/"/g,'""')+'"';
-}
+function csvCell(value:unknown){return safeCsvCell(value);}
 export function farmerLedgerCSV(rows:Row[],bought:ReadonlyMap<string,number>){
   return ["Farmer,Village,Phone,Bought,Balance Due,Advance Credit",...rows.map(c=>[text(c.name),text(c.village).trim(),text(c.phone),round(bought.get(text(c.name))??0),Math.max(0,num(c.balance)),Math.max(0,-num(c.balance))].map(csvCell).join(","))].join("\r\n");
 }

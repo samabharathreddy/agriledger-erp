@@ -695,6 +695,7 @@ export function CropPurchaseEntry({
               </div>
               <div className="ag-cr-estimate">
                 <strong>Settlement preview · not posted</strong>
+                {preview?.separateLoan&&<small>Cash lent must be collected separately. Reserved value for outstanding loan dues is not payable to the farmer.</small>}
                 <dl>
                   <div>
                     <dt>Estimated debt offset</dt>

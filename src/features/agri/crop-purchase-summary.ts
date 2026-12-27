@@ -1,3 +1,5 @@
+import { loanState } from "./loan-repayment";
+import { openInterestCharges } from "./interest-payments";
 import { dueOf, num, text } from "./format";
 import {
   cropIntakeBalance,
@@ -52,7 +54,12 @@ export function cropPurchasePreview(
   );
   const due = Math.max(0, balance),
     other = roundCrop(balance - bills);
-  const offset = net == null ? null : roundCrop(Math.min(due, net));
+  // Whole-account crop settlement cannot silently consume an open cash loan.
+  // The payout reserve still covers the entire balance, including any loan.
+  const separateLoan=farmer.sourceImport!==true&&(store["cash-advances"]??[]).some(r=>firmOf(r)===firm&&r.customer===farmer.name&&r.sourceImport!==true&&live(r)&&loanState(store,r).due>0);
+  const carriedInterest=farmer.sourceImport===true?0:roundCrop(openInterestCharges(store.settlements??[],store.receipts??[],farmer.name,firm).reduce((n,c)=>n+c.due,0));
+  const collectible=separateLoan?Math.min(due,bills+carriedInterest):due;
+  const offset = net == null ? null : roundCrop(Math.min(collectible, net));
   return {
     balance,
     due,
@@ -60,7 +67,8 @@ export function cropPurchasePreview(
     other,
     offset,
     remainingDue: offset == null ? null : roundCrop(due - offset),
-    payable: offset == null || net == null ? null : roundCrop(net - offset),
+    payable: offset == null || net == null ? null : roundCrop(Math.max(0,net-due)),
+    ...(separateLoan?{separateLoan:true as const}:{}),
   };
 }
 /** Monetary receipts belong to the account, not the crop voucher. Only actual

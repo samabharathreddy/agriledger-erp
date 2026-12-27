@@ -7,6 +7,9 @@ import {finalizeReceiptAcknowledgement} from "./receipt-acknowledgement";
 import type {Row,Store} from "./types";
 const round=(n:number)=>Math.round(n*100)/100;
 const active=(r:Row)=>r.status!=="Cancelled"&&r.status!=="Reversed"&&r.sourceImport!==true;
+const dateValid=(v:unknown):v is string=>{if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const ms=Date.parse(v+"T00:00:00Z");return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===v;};
+const financialModules=["sales-invoices","receipts","sales-returns","cash-advances","settlements"] as const;
+const laterEvent=(store:Store,loan:Row,date:string,exclude?:string)=>financialModules.some(module=>(store[module]??[]).some(r=>r.id!==exclude&&active(r)&&receiptFirm(r)===receiptFirm(loan)&&r.customer===loan.customer&&(!dateValid(r.date)||r.date>date)));
 const moneyValid=(n:number)=>Number.isFinite(n)&&n>=0&&Number.isSafeInteger(Math.round(n*100))&&Math.abs(n*100-Math.round(n*100))<0.00001;
 export type LoanPosting={loanId:string;loanNo:string;principalBefore:number;interestBefore:number;newInterest:number;rate:number;period:"Monthly"|"Annual";days:number;from:string;to:string;principalPaid:number;interestPaid:number;principalAfter:number;interestAfter:number;loanBalanceAfter:number;waived:boolean};
 export const loanPostingOf=(r:Row):LoanPosting|undefined=>r.loanPosting&&typeof r.loanPosting==="object"?r.loanPosting as LoanPosting:undefined;
@@ -14,16 +17,28 @@ export function loanState(store:Store,loan:Row){
  const matching=(store.receipts??[]).filter(r=>active(r)&&receiptFirm(r)===receiptFirm(loan)&&r.customer===loan.customer);
  const posted=matching.filter(r=>loanPostingOf(r)?.loanId===loan.id).slice().reverse();
  let principal=num(loan.amount),interest=0,from=text(loan.date),problem="";
- for(const r of posted){const p=loanPostingOf(r)!;if(p.principalBefore!==principal||p.interestBefore!==interest||p.from!==from||p.to!==r.date||!moneyValid(p.principalAfter)||!moneyValid(p.interestAfter)){problem="Loan payment history needs reconciliation.";break;}principal=p.principalAfter;interest=p.interestAfter;from=p.to;}
- if(matching.some(r=>!loanPostingOf(r)&&text(r.date)>=text(loan.date)&&(num(r.otherDuePaid)>0||!Array.isArray(r.postedAllocations)&&num(r.amount)>0&&(!text(r.againstInvoice)||r.excessOnAccount===true))))problem="An earlier account payment may include this loan. Reconcile its allocation before collecting again.";
- if(!moneyValid(principal)||!moneyValid(interest)||!from)problem="Loan amount or date needs reconciliation.";
+ for(const r of posted){const p=loanPostingOf(r)!;
+ // Receipt dates and before/after allocations must form one coherent, immutable chain.
+ const expectedInterest=!p.waived&&principal>0?cashLentInterestEstimate({amount:principal,interestRate:p.rate,interestPeriod:p.period,date:from},p.to)?.interest:0;
+ if(p.principalBefore!==principal||p.interestBefore!==interest||p.from!==from||p.to!==r.date||!dateValid(p.to)||p.to<from||
+  ![p.principalPaid,p.interestPaid,p.newInterest,p.principalAfter,p.interestAfter,p.loanBalanceAfter].every(moneyValid)||
+  expectedInterest===undefined||p.newInterest!==expectedInterest||
+  round(p.principalPaid+p.interestPaid)!==num(r.amount)||p.principalAfter!==round(principal-p.principalPaid)||
+  p.interestAfter!==round(interest+p.newInterest-p.interestPaid)||p.loanBalanceAfter!==round(p.principalAfter+p.interestAfter)||
+  p.interestPaid!==round(Math.min(num(r.amount),interest+p.newInterest))){problem="Loan payment history needs reconciliation.";break;}
+ principal=p.principalAfter;interest=p.interestAfter;from=p.to;}
+ if(matching.some(r=>!loanPostingOf(r)&&(!dateValid(r.date)||r.date>=text(loan.date))&&(num(r.otherDuePaid)>0||!Array.isArray(r.postedAllocations)&&num(r.amount)>0&&(!text(r.againstInvoice)||r.excessOnAccount===true))))problem="An earlier account payment may include this loan. Reconcile its allocation before collecting again.";
+ // Older settlement receipts/adjustments may have reduced a loan without an allocation.
+ if((store.settlements??[]).some(r=>active(r)&&receiptFirm(r)===receiptFirm(loan)&&r.customer===loan.customer&&(!dateValid(r.date)||r.date>=text(loan.date))&&num(r.discount)+num(r.writtenOff)>0&&(!Array.isArray(r.postedAllocations)||round(r.postedAllocations.reduce((n,a)=>n+num(a.discount)+num(a.writeOff),0))+.005<round(num(r.discount)+num(r.writtenOff)))))problem="An earlier settlement adjustment may include this loan. Reconcile it before collecting again.";
+ if(!moneyValid(principal)||!moneyValid(interest)||!dateValid(from))problem="Loan amount or date needs reconciliation.";
  return {principal,interest,from,due:round(principal+interest),problem,posted};
 }
 export function loanPaymentPreview(store:Store,loan:Row,options:{date:string;addInterest:boolean;rate:number;period:"Monthly"|"Annual";amount:number}){
  const s=loanState(store,loan),{date,addInterest,rate,period,amount}=options;
  let problem=s.problem;
  if(loan.sourceImport===true)problem="Historical loan is read-only. Reconcile and migrate before collection.";
- if(date!==todayIso()||date<s.from)problem="Use today's date for loan collection.";
+ if(!dateValid(date)||date>todayIso()||date<s.from)problem="Choose a valid payment date on or after the loan’s last allocation, not in the future.";
+ else if(date<todayIso()&&laterEvent(store,loan,date))problem="A later farmer transaction already exists. Reconcile it before posting a backdated loan receipt.";
  if(addInterest&&(!Number.isFinite(rate)||rate<=0||rate>100||!["Monthly","Annual"].includes(period)))problem="Enter a valid agreed interest rate.";
  const estimate=cashLentInterestEstimate({amount:s.principal,interestRate:addInterest?rate:0,interestPeriod:period,date:s.from},date);
  const newInterest=addInterest&&s.principal>0?(estimate?.interest??0):0;
@@ -36,6 +51,7 @@ export function loanPaymentPreview(store:Store,loan:Row,options:{date:string;add
  return {problem,total,posting};
 }
 export function loanReceiptCandidate(store:Store,row:Row){
+ if(!active(row))return {problem:"Only a new active loan receipt can be posted."};
  const firm=receiptFirm(row),loan=(store["cash-advances"]??[]).find(r=>r.id===row.loanId&&receiptFirm(r)===firm&&r.customer===row.customer&&active(r));
  const party=(store.customers??[]).find(c=>c.name===row.customer&&receiptFirm(c)===firm&&active(c));
  if(!loan||!party||farmerPostingProblem(store,row.customer,firm))return {problem:"Select an active loan for this farmer."};
@@ -63,7 +79,11 @@ export function postLoanReceipt(store:Store,row:Row):Store{
 export function loanReceiptReversalProblem(store:Store,receipt:Row){
  const p=loanPostingOf(receipt);if(!p)return "";
  const loan=(store["cash-advances"]??[]).find(r=>r.id===p.loanId&&r.customer===receipt.customer&&receiptFirm(r)===receiptFirm(receipt));
- if(!loan||loanState(store,loan).posted.at(-1)?.id!==receipt.id)return "Reverse later loan receipts first.";
+ if(!loan)return "Loan record not found. Reconcile this receipt before reversal.";
+ const state=loanState(store,loan);
+ if(state.problem)return state.problem;
+ if(state.posted.at(-1)?.id!==receipt.id)return "Reverse later loan receipts first.";
+ if(laterEvent(store,loan,text(receipt.date),receipt.id)||financialModules.some(module=>(store[module]??[]).some(r=>r.id!==receipt.id&&active(r)&&receiptFirm(r)===receiptFirm(loan)&&r.customer===loan.customer&&r.date===receipt.date&&Date.parse(text(r.postedAt))>Date.parse(text(receipt.postedAt)))))return "A later farmer transaction depends on this balance. Reconcile it before reversing the loan receipt.";
  return "";
 }
 /** Whole-account payments must not silently pay unidentified loan principal. */
@@ -75,6 +95,22 @@ export function loanAccountPaymentProblem(store:Store,row:Row){
  const billDue=(store["sales-invoices"]??[]).filter(b=>active(b)&&receiptFirm(b)===firm&&b.customer===row.customer).reduce((n,b)=>n+dueOf(b),0);
  const billInterest=openInterestCharges(store.settlements??[],store.receipts??[],row.customer,firm).reduce((n,c)=>n+c.due,0);
  return num(row.amount)>round(billDue+billInterest)+.005?"Select Cash lent to repay the loan separately. This payment cannot be allocated to sales bills.":"";
+}
+
+/** Season settlement must not silently reduce cash loans via payments, discounts or write-offs.
+ * Reconciliation preserves older ambiguous records. Verified loans are collected explicitly
+ * through the Cash lent tab; future settlements can still close sales bills and carry loans. */
+export function seasonLoanAllocationProblem(store:Store,input:{customer:unknown;firmId?:unknown;received:number;discount:number;writeOff:boolean;interest:number;verifiedBillInterest?:boolean}){
+ const firm=text(input.firmId)||"main",name=input.customer;
+ const hasLoan=(store["cash-advances"]??[]).some(r=>active(r)&&receiptFirm(r)===firm&&r.customer===name&&(()=>{const s=loanState(store,r);return !!s.problem||s.due>0;})());
+ if(!hasLoan)return "";
+ const balance=num((store.customers??[]).find(c=>c.name===name&&receiptFirm(c)===firm)?.balance);
+ const principal=round((store["sales-invoices"]??[]).filter(b=>active(b)&&receiptFirm(b)===firm&&b.customer===name).reduce((n,b)=>n+dueOf(b),0));
+ const billInterest=round(openInterestCharges(store.settlements??[],store.receipts??[],name,firm).reduce((n,c)=>n+c.due,0));
+ if(input.interest>0&&!input.verifiedBillInterest)return "Verify bill interest separately. Season settlement must not add unallocated loan interest.";
+ const owed=round(balance+input.interest),received=Math.min(owed,input.received),discount=Math.min(owed-received,input.discount),writtenOff=input.writeOff?Math.max(0,round(owed-received-discount)):0;
+ if(round(received+discount+writtenOff)>round(principal+billInterest+input.interest)+.005)return "Cash lent has a separate loan balance. Collect it in the Cash lent payment tab; carry the remaining loan here without write-off or discount.";
+ return "";
 }
 
 /** Loan grid values use the same approved receipt quote; no estimate is posted. */

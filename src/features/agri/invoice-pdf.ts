@@ -1,3 +1,4 @@
+import {hasActiveRateCorrections,invoiceRateSummary} from "./format";
 import { cropAllocationIndex } from "./paddy-settlement";
 import { invoiceCashReceived, invoiceAccountAfter } from "./farmer-ledger-model";
 import { date, dueOf, inWords, lineTax, lineTaxable, linesOf, money, num, text, totalsOf } from "./format";
@@ -13,6 +14,7 @@ import { gReferenceSyntax,gTaxBreakdown } from "./ginvoice";
  */
 const W=595.28, H=841.89, M=29, R=W-M, WIDTH=W-2*M;
 const rs=(value:unknown)=>money(value).replace("₹","Rs.");
+const correctionText=(row:Row)=>invoiceRateSummary(row).replace(/₹/g,"Rs.").replace(/→/g,"to");
 const isoDate=(v:unknown)=>{const s=text(v).slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(s)?s.split("-").reverse().join("/"):date(v)};
 const clockTime=(v:unknown)=>{const s=text(v);const m=s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);if(!m)return s;const h=Number(m[1]);return `${h%12||12}:${m[2]} ${h>=12?"PM":"AM"}`;};
 const monthYear=(v:unknown)=>{const s=text(v);return /^\d{4}-\d{2}/.test(s)?s.slice(5,7)+"/"+s.slice(0,4):s};
@@ -218,8 +220,8 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
   const prev=showLedger?(row.previousBalance!=null?num(row.previousBalance):Math.max(0,num(buyer?.balance)-unpaid)):0;
   const waPrev=row.previousBalance==null||text(row.previousBalance).trim()===""?null:num(row.previousBalance);
   const waLedger:[string,string,boolean?][]=cancelled?[]:[["Previous at billing",waPrev===null?"Not recorded":rs(waPrev)],[(invoiceAccountAfter(row)??0)<0?"Advance credit (snapshot)":"Total due (snapshot)",waPrev===null?"Not available":rs(Math.abs(invoiceAccountAfter(row)??0)),true]];
-  const docTitle=gst?"TAX INVOICE":"BILL OF SUPPLY";
-  const allText=[shopName,shop.accountName,shop.gstLegalName,address,shop.phone,shop.email,shop.owner,shop.gstin,shop.terms,shop.bankName,shop.bankBranch,shop.accountNo,shop.ifsc,shop.upiId,name,buyerAddress,buyer?.gstin,buyer?.phone,row.phone,row.no,row.saleType,row.placeOfSupply,row.payMode,row.notes,row.biller,...licences.map(x=>x[1]),...items.flatMap(l=>[l.product,l.company,l.batch,l.unit,product(l.product)?.brand,product(l.product)?.hsn,product(l.product)?.unit,batchFor(l)?.company])];
+  const docTitle=gst?"TAX INVOICE":hasActiveRateCorrections(row)?"CORRECTED BILL OF SUPPLY":"BILL OF SUPPLY";
+  const allText=[shopName,shop.accountName,shop.gstLegalName,address,shop.phone,shop.email,shop.owner,shop.gstin,shop.terms,shop.bankName,shop.bankBranch,shop.accountNo,shop.ifsc,shop.upiId,name,buyerAddress,buyer?.gstin,buyer?.phone,row.phone,row.no,row.saleType,row.placeOfSupply,row.payMode,row.notes,correctionText(row),row.biller,...licences.map(x=>x[1]),...items.flatMap(l=>[l.product,l.company,l.batch,l.unit,product(l.product)?.brand,product(l.product)?.hsn,product(l.product)?.unit,batchFor(l)?.company])];
   if(row.billKind==="g-invoice"||!couldPrint(allText))return null;
   if(cancelled)art={...art,qr:undefined};
   const drawArt=(page:Page,image:LogoImage|undefined,x:number,y:number,maxW:number,maxH:number,name:"Logo"|"QR"|"Signature")=>{if(!image)return;const scale=Math.min(maxW/image.width,maxH/image.height);page.image(x+(maxW-image.width*scale)/2,y+(maxH-image.height*scale)/2,image.width*scale,image.height*scale,name);};
@@ -303,7 +305,7 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
       p.txt("AMOUNT IN WORDS",m+5,a,7.2,true,"left",.35);a+=10;words.forEach(v=>{p.txt(v,m+5,a,7.5);a+=9;});
       let sy=y;for(const [k,v,bold] of sums){if(bold)p.fill(mid,sy,rw,12.5);p.line(mid,sy+12.5,r,sy+12.5);fit(p,k,mid+5,sy+9,rw*.52,7.6,!!bold);fit(p,v,r-5,sy+9,rw*.45,7.9,!!bold,"right");sy+=12.5;}
       y+=h+5;
-      for(const [title,value] of [["REMARKS",showDescription?text(row.notes):""],["TERMS",text(shop.terms)]]){
+      for(const [title,value] of [["PRICE CORRECTION",correctionText(row)],["REMARKS",showDescription?text(row.notes):""],["TERMS",text(shop.terms)]]){
         if(!value)continue;const wrapped=wrap(title+": "+value,w-12,7.4);
         if(wrapped.length<=4)ensure(8+wrapped.length*9);
         while(wrapped.length){ensure(25);const chunk=wrapped.splice(0,Math.max(1,Math.floor((limit-y-7)/9)));const hh=7+chunk.length*9;p.fill(m,y,w,hh,.97,.98,.97);chunk.forEach((v,i)=>p.txt(v,m+5,y+10+i*9,7.4,false,"left",.24));y+=hh+4;}
@@ -340,7 +342,7 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
     sy=writeLines(p,lines(address,nameW,8.8),nameX,sy+1,8.8,false,.25);
     if(shop.gstin&&showGstin)sy=writeLines(p,lines("GSTIN: "+text(shop.gstin),nameW,9,true),nameX,sy+2,9,true);
     for(const value of [[shop.phone?"Phone "+text(shop.phone):"",shop.email?text(shop.email):""].filter(Boolean).join("  |  "),...licences.map(([l,v])=>l+": "+v)].filter(Boolean))sy=writeLines(p,lines(value,nameW,8.2),nameX,sy,8.2,false,.25);
-    if(ruledTitle||premium){p.txt("INVOICE DETAILS",sx+6,y+18,9,true);p.line(sx,y+25,R,y+25);}else{p.fill(sx,y,rightW,28);p.txt(docTitle,R-10,y+18,12,true,"right");}
+    if(ruledTitle||premium){p.txt("INVOICE DETAILS",sx+6,y+18,9,true);p.line(sx,y+25,R,y+25);}else{p.fill(sx,y,rightW,28);p.txt(docTitle,R-10,y+18,Math.max(6.5,Math.min(12,(rightW-20)/Math.max(1,measure(ascii(docTitle),1,true))*.97)),true,"right");}
     let ry=y+43;
     ry=writeLines(p,lines(text(row.no),rightW-12,11,true),sx+6,ry,11,true);
     ry=writeLines(p,lines(label,rightW-12,7.8),sx+6,ry,7.8,false,.3);
@@ -400,7 +402,7 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
     let sy=y;
     for(const [k,v,bold] of totalsRows){if(bold)p.fill(mid,sy,rw,16);p.line(mid,sy+16,R,sy+16);p.txt(k,mid+7,sy+11,8.4,!!bold);p.txt(v,R-7,sy+11,8.5,!!bold,"right");sy+=16;}
     y+=sumsH+13;
-    for(const [title,value] of [["REMARKS",showDescription?text(row.notes):""],["TERMS & CONDITIONS",text(shop.terms)]]){
+    for(const [title,value] of [["PRICE CORRECTION",correctionText(row)],["REMARKS",showDescription?text(row.notes):""],["TERMS & CONDITIONS",text(shop.terms)]]){
       if(!value)continue;
       let paragraphs=lines(value,WIDTH-20,8.6);
       if(paragraphs.length<=5)ensure(24+paragraphs.length*12);

@@ -443,7 +443,7 @@ export function AgriApp() {
             <span className="ag-avatar ag-owner-avatar">{text(currentUser?.name || shop?.owner).slice(0, 1) || "A"}</span>
             <span className="ag-two ag-grow">
               <b>{text(currentUser?.name) || text(shop?.owner) || "Shop owner"}</b>
-              <small>{text(currentUser?.role) || "Owner"} · signed in</small>
+              <small>{text(currentUser?.role) || "Owner"} · local demo</small>
             </span>
             <Lock size={15} className="ag-owner-icon" />
             <button className="ag-icon-btn" disabled={api.bulkTest} title={api.bulkTest?"Original test copy is preserved":"Restore the sample data"} aria-label="Restore the sample data" onClick={() => setConfirm({ title: "Restore the sample data?", body: "Everything you have entered in this browser is replaced by the sample shop.", action: "Restore", danger: true, onConfirm: () => { api.resetToSample(); notify("Sample data restored"); } })}><RefreshCw size={15} /></button>

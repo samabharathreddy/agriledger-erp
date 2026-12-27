@@ -1,3 +1,4 @@
+import {invoiceRateCorrections} from "./format";
 import { receiptLinksBill } from "./payment-receipt";
 import { saleFarmerPostingProblem } from "./farmer-safeguards";
 import { LiveIstClock,useLiveIstMinute } from "./live-clock";
@@ -563,6 +564,7 @@ export function SaleBill({ api, go, notify, ui, prefill }: ScreenProps) {
   const check = (): string => {
     if (items.length === 0) return "Add at least one product to the bill.";
     if (bill.editingInvoiceId&&!editingRow) return "Original invoice is no longer available.";
+    if(editingRow&&invoiceRateCorrections(editingRow).length)return "This bill has an immutable price correction history. Review corrections in Collect Payment before editing.";
     if(editingRow&&editingRow.status==="Cancelled")return "Cancelled invoices cannot be edited.";
     if(editingRow&&receiptLinksBill(store,editingRow))return "This bill has linked receipts. Reverse the relevant receipt before editing its financial details.";
     if(editingRow&&(num(editingRow.returnedAmount)>0||linkedReturns(store,editingRow).length>0))return "This invoice has linked returns. Open the original invoice and review its returns before making changes.";

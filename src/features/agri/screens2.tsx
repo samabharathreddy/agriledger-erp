@@ -1,3 +1,4 @@
+import {safeCsvCell} from "./spreadsheet-safety";
 import { isPaddyReceipt, cropAllocationIndex, CROP_MODE } from "./paddy-settlement";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import { dailySalesSummary, postedSalesRows } from "./invoice-grid-utils";
@@ -538,7 +539,7 @@ export function SalesInvoices(props: PageProps) {
     </section>
   );
 
-  const exportCsv = (bills:Row[]=visibleRows, filename="sales-invoices.csv") => { const csv=["Invoice,Farmer,Village,Date,Payment,Amount,Paid,Crop Adjusted,Money Received,Balance,Status",...bills.map(r=>[r.no,r.customer,customerOf(r)?.village??"",r.date,r.payMode,totalsOf(r).total,r.paid,cropPaid(r),Math.max(0,invoiceCashReceived(r)-cropPaid(r)),dueOf(r),r.status].map(v=>`"${text(v).replace(/"/g,'""')}"`).join(","))].join("\n");
+  const exportCsv = (bills:Row[]=visibleRows, filename="sales-invoices.csv") => { const csv=["Invoice,Farmer,Village,Date,Payment,Amount,Paid,Crop Adjusted,Money Received,Balance,Status",...bills.map(r=>[r.no,r.customer,customerOf(r)?.village??"",r.date,r.payMode,totalsOf(r).total,r.paid,cropPaid(r),Math.max(0,invoiceCashReceived(r)-cropPaid(r)),dueOf(r),r.status].map(safeCsvCell).join(","))].join("\n");
     const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"})); a.download=filename; a.click(); URL.revokeObjectURL(a.href); };
   const reminderPhone=(row:Row)=>{const digits=text(customerOf(row)?.phone||row.phone).replace(/\D/g,"");return digits.length===10?`91${digits}`:digits.length>=11&&digits.length<=15?digits:"";};
   const reminderRows=selectedLive.filter(row=>!api.bulkTest&&row.sourceImport!==true&&dueOf(row)>0&&reminderPhone(row));
@@ -747,7 +748,7 @@ export function SalesInvoices(props: PageProps) {
   const previewRows=printPreview?printRows.slice(0,100):[];
   const printData=previewRows.map(r=>printColumns.map(key=>printCell(r,key)));
   const fullPrintData=()=>printRows.map(r=>printColumns.map(key=>printCell(r,key)));
-  const printPreviewCsv=()=>{const csv=[printHead,...fullPrintData()].map(row=>row.map(v=>`"${v.replace(/"/g,'""')}"`).join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.download="sales-invoices-grid.csv";a.click();URL.revokeObjectURL(a.href);};
+  const printPreviewCsv=()=>{const csv=[printHead,...fullPrintData()].map(row=>row.map(safeCsvCell).join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.download="sales-invoices-grid.csv";a.click();URL.revokeObjectURL(a.href);};
   const printListPreview = printPreview && (
     <Modal title="Print grid — preview" onClose={() => setPrintPreview(false)}
       footer={<>

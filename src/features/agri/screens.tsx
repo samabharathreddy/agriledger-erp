@@ -1,14 +1,18 @@
+import { verifiedProductReceiptAmounts } from "./product-sales-metrics";
+import { loanPostingOf } from "./loan-repayment";
+import { FinancialReportSheet } from "./financial-report-sheet";
+import {safeCsvCell} from "./spreadsheet-safety";
 import {cropMillCashbook} from "./crop-logistics-model";
 import {cropIntakeCashbook,cropIntakeBalance,INTAKES} from "./crop-intake-model";
 import { isPaddyReceipt, paddyCashbookEntries, paddyPendingPayable } from "./paddy-settlement";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { buildSalesIndex,boundedPage } from "./bulk-performance";
 import { LiveIstClock } from "./live-clock";
-import { dailySalesSummary } from "./invoice-grid-utils";
+import { dailySalesSummary, postedSalesRows } from "./invoice-grid-utils";
 import { ArrowDown, ArrowDownRight, ChartColumn, ChartPie, Check, List, LocateFixed, Sunset, TriangleAlert, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, GripVertical, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, PartyPopper, Plus, Printer, Search, ShoppingBag, Sprout, Store, ArrowUp, Sun, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
 import { SmallCalendar } from "./new-farmer";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, sum, text, todayIso, totalsOf, uid } from "./format";
+import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, sum, text, todayIso, totalsOf, uid, productInvoiceAmount, invoiceEmbeddedInterest } from "./format";
 import { CATEGORIES, PAY_MODES } from "./modules";
 import { buildDoc, statementDoc, statementEntries } from "./print";
 import type { ScreenProps } from "./shell";
@@ -188,14 +192,17 @@ export function Dashboard({ api, go }: ScreenProps) {
      Calendar month/year menu (.ag-dd-menu) is portalled to body: keep open. */
   useEffect(()=>{if(!calOpen&&!widgetsOpen&&!bellOpen&&!firmOpen&&!placeOpen&&!searchOpen&&!asofCal)return;const down=(e:MouseEvent)=>{const t=e.target as HTMLElement;if(t.closest(".ag-dd-menu"))return;if(!t.closest(".ag-dashd-rel")){setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false);setAsofCal("")}if(!t.closest(".ag-dashd-search"))setSearchOpen(false)};document.addEventListener("mousedown",down);return()=>document.removeEventListener("mousedown",down)},[calOpen,widgetsOpen,bellOpen,firmOpen,placeOpen,searchOpen,asofCal]);
   useEffect(()=>{const q=placeQuery.trim();if(q.length<2){setPlaceResults([]);setPlaceSearching(false);return}setPlaceSearching(true);const t=window.setTimeout(()=>{fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=en&format=json&countryCode=IN`).then(r=>r.json()).then(j=>{const rows:WeatherPlace[]=(j.results??[]).map((x:any)=>({name:[x.name,x.admin2||x.admin1].filter(Boolean).join(", "),lat:x.latitude,lon:x.longitude,source:"manual" as const}));rows.sort((a,b)=>{const ea=a.name.split(",")[0].toLowerCase()===q.toLowerCase()?0:1;const eb=b.name.split(",")[0].toLowerCase()===q.toLowerCase()?0:1;return ea-eb||kmBetween(place,a)-kmBetween(place,b)});setPlaceResults(rows)}).catch(()=>setPlaceResults([])).finally(()=>setPlaceSearching(false))},300);return()=>window.clearTimeout(t)},[placeQuery,place.lat,place.lon]);
-  const invoices = useMemo(()=>live(store["sales-invoices"]??[]),[store["sales-invoices"]]);
+  const invoices = useMemo(()=>postedSalesRows(store["sales-invoices"]??[]),[store["sales-invoices"]]);
   const products = store.products ?? [];
   const batches = store.batches ?? [];
   const bills = store["purchase-bills"] ?? [];
   const licences = store.licences ?? [];
   const customers = store.customers ?? [];
   const allPaymentRecords=store.receipts??[];
-  const receipts=allPaymentRecords.filter(r=>!isPaddyReceipt(r));
+  const receipts=allPaymentRecords.filter(r=>!isPaddyReceipt(r)&&r.status!=="Cancelled"&&r.status!=="Reversed");
+  const monetaryOperationalReceipts=receipts.filter(r=>!isHistoricalPaymentIn(r)&&r.sourceImport!==true);
+  const productReceiptAmounts=useMemo(()=>verifiedProductReceiptAmounts(invoices,receipts,api.firmId||"main"),[invoices,receipts,api.firmId]);
+  const productReceiptAmount=(r:Row)=>productReceiptAmounts.get(r.id)??0;
   const paddyReceipts=allPaymentRecords.filter(isPaddyReceipt);
   const paddyPayouts=[...paddyCashbookEntries(paddyReceipts),...cropIntakeCashbook(store)];
   const index=useMemo(()=>buildSalesIndex(invoices,customers),[invoices,customers]);
@@ -228,8 +235,8 @@ export function Dashboard({ api, go }: ScreenProps) {
   const seasonDays = Math.max(1, -daysUntil(selSeason.start, selSeason.end));
   const seasonDone = Math.min(100, Math.max(0, Math.round((-daysUntil(selSeason.start, viewDate) / seasonDays) * 100)));
   const inSel = (row: Row) => text(row.date) >= selSeason.start && text(row.date) <= selSeason.end;
-  const seasonSales = sum(invoices.filter(inSel), (r) => totalsOf(r).total);
-  const seasonCollected = sum(receipts.filter(inSel), (r) => num(r.amount));
+  const seasonSales = sum(invoices.filter(inSel), productInvoiceAmount);
+  const seasonCollected = sum(receipts.filter(inSel), productReceiptAmount);
 
   const salesToday = salesIn(0, 0);
   const salesMonth = salesIn(0, 29);
@@ -292,7 +299,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const catTotal = catRows.reduce((s, r) => s + r.value, 0);
   /* Category trend: month-wise sales inside the selected season. */
   const selMonths:string[]=[];{let cur=selSeason.start.slice(0,7);const last=selSeason.end.slice(0,7);while(cur<=last){selMonths.push(cur);const [yy,mm]=cur.split('-').map(Number);cur=mm===12?`${yy+1}-01`:`${yy}-${String(mm+1).padStart(2,'0')}`}}
-  const catTrend=selMonths.map(m=>({month:m,total:sum(invoices.filter(r=>inSel(r)&&text(r.date).startsWith(m)),r=>totalsOf(r).total)}));
+  const catTrend=selMonths.map(m=>({month:m,total:sum(invoices.filter(r=>inSel(r)&&text(r.date).startsWith(m)),productInvoiceAmount)}));
   const catTrendPeak=Math.max(1,...catTrend.map(t=>t.total));
   /* Top products in the selected season by bill value. */
   const prodTotals=new Map<string,{value:number;qty:number;cat:string}>();invoices.filter(inSel).forEach(r=>linesOf(r).forEach(l=>{const e=prodTotals.get(l.product)??{value:0,qty:0,cat:categoryOf.get(l.product)??'Other'};e.value+=lineTaxable(l)+lineTax(l);e.qty+=num(l.qty);prodTotals.set(l.product,e)}));
@@ -367,7 +374,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const dashMatch=(hay:string)=>{const h=hay.toLowerCase().replace(/\s+/g," ");const flat=h.replace(/\s/g,"");return dashTokens.every(t=>h.includes(t)||flat.includes(t))};
   const searchHits=dashTokens.length?[...customers.filter(c=>dashMatch(`${text(c.name)} ${text(c.village)} ${text(c.phone)}`)).slice(0,4).map(c=>({label:text(c.name),sub:`Farmer · ${text(c.village)}`,to:"customers"})),...invoices.filter(r=>dashMatch(`${text(r.no)} ${text(r.customer)}`)).slice(0,4).map(r=>({label:text(r.no),sub:`Bill · ${text(r.customer)} · ${money(totalsOf(r).total)}`,to:"sales-invoices"}))]:[];
   const spark=(values:number[])=>{const max=Math.max(1,...values);return values.map((v,i)=>`${(3+i*(66/Math.max(1,values.length-1))).toFixed(1)},${(24-(v/max)*19).toFixed(1)}`).join(" ")};
-  const last7Sales=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return sum(invoices.filter(r=>r.date===day),r=>totalsOf(r).total)});
+  const last7Sales=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return sum(invoices.filter(r=>r.date===day),productInvoiceAmount)});
   const last7Coll=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return sum(receipts.filter(r=>r.date===day),r=>num(r.amount))});
   const last7Farmers=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return new Set((index.rowsByDay.get(day)??[]).map(r=>text(r.customer))).size});
 
@@ -375,10 +382,11 @@ export function Dashboard({ api, go }: ScreenProps) {
   const monthStart = viewDate.slice(0,8)+"01";
   const inMonth = (r:Row)=>text(r.date)>=monthStart && text(r.date)<=viewDate;
   const monthInvoices=invoices.filter(inMonth);
-  const monthSales=sum(monthInvoices,r=>totalsOf(r).total);
-  const monthSalesNoGst=sum(monthInvoices,r=>totalsOf(r).total-totalsOf(r).tax);
+  const monthSales=sum(monthInvoices,productInvoiceAmount);
+  const monthSalesNoGst=sum(monthInvoices,r=>productInvoiceAmount(r)-totalsOf(r).tax);
   const monthReceipts=receipts.filter(inMonth);
-  const monthCollected=sum(monthReceipts,r=>num(r.amount));
+  const monthCollected=sum(monthReceipts,productReceiptAmount);
+  const monthMoneyReceived=sum(monetaryOperationalReceipts.filter(inMonth),r=>num(r.amount));
   const costOfGoods=sum(monthInvoices,r=>linesOf(r).reduce((a,l)=>{const pr=products.find(x=>text(x.name)===l.product);return a+num(l.qty)*num(pr?.purchasePrice)},0));
   const grossProfit=Math.max(0,monthSalesNoGst-costOfGoods);
   const monthExpenses=sum((store.expenses??[]).filter(inMonth),r=>num(r.amount));
@@ -388,13 +396,14 @@ export function Dashboard({ api, go }: ScreenProps) {
   const unpaidInvoices=invoices.filter(r=>invDueAmt(r)>0);
   const aging=[["0–30 days",0,30],["31–60 days",31,60],["60+ days",61,99999]].map(([label,lo,hi])=>{const rows=unpaidInvoices.filter(r=>{const age=-daysUntil(r.date,viewDate);return age>=Number(lo)&&age<=Number(hi)});return{label:String(label),count:rows.length,amt:sum(rows,invDueAmt)}});
   const totalUnpaid=sum(unpaidInvoices,invDueAmt);
-  const allReceipts=receipts;
+  const allReceipts=monetaryOperationalReceipts;
   const balBy=(modes:string[])=>sum(allReceipts.filter(r=>modes.includes(text(r.mode))),r=>num(r.amount));
   const cashBal=balBy(["Cash"]), upiBal=balBy(["UPI"]), bankBal=Math.max(0,sum(allReceipts,r=>num(r.amount))-cashBal-upiBal);
   const totalBal=cashBal+upiBal+bankBal;
   const postedReturnRefunds=(store["sales-returns"]??[]).filter(r=>r.status==="Refunded"&&num(r.refundAmount)>0);
-  const moneyOutMonth=sum(bills.filter(inMonth),r=>num(r.paid))+monthExpenses+sum(postedReturnRefunds.filter(inMonth),r=>num(r.refundAmount))+paddyPayouts.filter(r=>r.date>=monthStart&&r.date<=viewDate).reduce((n,r)=>n+r.moneyOut,0);
-  const moneyOutAll=sum(bills,r=>num(r.paid))+sum(store.expenses??[],r=>num(r.amount))+sum(postedReturnRefunds,r=>num(r.refundAmount))+paddyPayouts.reduce((n,r)=>n+r.moneyOut,0);
+  const recordedLoans=(store["cash-advances"]??[]).filter(r=>r.sourceImport!==true&&r.status!=="Cancelled"&&r.status!=="Reversed");
+  const moneyOutMonth=sum(bills.filter(inMonth),r=>num(r.paid))+sum(recordedLoans.filter(inMonth),r=>num(r.amount))+monthExpenses+sum(postedReturnRefunds.filter(inMonth),r=>num(r.refundAmount))+paddyPayouts.filter(r=>r.date>=monthStart&&r.date<=viewDate).reduce((n,r)=>n+r.moneyOut,0);
+  const moneyOutAll=sum(bills,r=>num(r.paid))+sum(recordedLoans,r=>num(r.amount))+sum(store.expenses??[],r=>num(r.amount))+sum(postedReturnRefunds,r=>num(r.refundAmount))+paddyPayouts.reduce((n,r)=>n+r.moneyOut,0);
   const netBal=Math.max(0,totalBal-moneyOutAll);
   const gstCollected=sum(monthInvoices,r=>totalsOf(r).tax);
   const gstPaid=sum(bills.filter(inMonth),r=>totalsOf(r).tax);
@@ -562,9 +571,9 @@ export function Dashboard({ api, go }: ScreenProps) {
           <em>{daySales?"Counter active today":"No sales yet today"}</em>
         </button>
         <button onClick={()=>go("receipts")}>
-          <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Wallet size={18} /></span><small>TODAY COLLECTIONS</small></span><b>{money(dayCollected)}</b>
+          <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Wallet size={18} /></span><small>TODAY MONEY RECEIVED</small></span><b>{money(dayCollected)}</b>
           <span className="ag-dashd-kpi-foot"><span>Cash {money(dayCash)} · UPI {money(dayUpi)} · Bank {money(dayBank)}</span><svg viewBox="0 0 72 28" aria-hidden="true"><polyline points={spark(last7Coll)} /></svg></span>
-          <em>{dayCollected?"Collections received":"No money collections yet"}{paddyReceipts.some(r=>r.date===viewDate)?` · Crop adjusted ${money(sum(paddyReceipts.filter(r=>r.date===viewDate),r=>num(r.amount)))}`:""}</em>
+          <em>{dayCollected?"All receipts · includes loan/interest collections":"No money collections yet"}{paddyReceipts.some(r=>r.date===viewDate)?` · Crop adjusted ${money(sum(paddyReceipts.filter(r=>r.date===viewDate),r=>num(r.amount)))}`:""}</em>
         </button>
         <button onClick={()=>go("customers")}>
           <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Users size={18} /></span><small>FARMERS SERVED TODAY</small></span><b>{dayFarmers}</b>
@@ -604,7 +613,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <div className="ag-muse-head"><div><h2>Season Progress</h2><p>{selSeason.name.replace("–","-")} · {date(selSeason.start)} – {date(selSeason.end)}</p></div><div className="ag-muse-seg ag-muse-seasonseg"><button className={seasonView==="prev"?"ag-on":""} onClick={()=>setSeasonView("prev")}>{prevSeason.name.replace("–","-")}</button><button className={seasonView==="current"?"ag-on":""} onClick={()=>setSeasonView("current")}>{season.name.replace("–","-")}</button></div></div>
           <div className="ag-muse-seasonbody">
             <div className="ag-muse-ring" style={{background:`conic-gradient(var(--ag-season-teal) ${seasonPct}%,var(--ag-line) 0)`}}><span><b>{seasonPct}%</b><small>of target</small></span></div>
-            <div><small className="ag-muse-label">SALES</small><b className="ag-muse-mid">{moneyShort(seasonSales)}</b><p>of {moneyShort(seasonTarget)} target</p><small className="ag-muse-label">COLLECTED</small><b className="ag-muse-mid ag-muse-green">{moneyShort(seasonCollected)}</b><p>{seasonSales?Math.round(seasonCollected/seasonSales*100):0}% of sales · {money(seasonDue)} season bills due{nonInvoiceDue?` · other account dues (all seasons) ${money(nonInvoiceDue)}`:""}</p>
+            <div><small className="ag-muse-label">SALES</small><b className="ag-muse-mid">{moneyShort(seasonSales)}</b><p>of {moneyShort(seasonTarget)} target</p><small className="ag-muse-label">PRODUCT BILL RECEIPTS</small><b className="ag-muse-mid ag-muse-green">{moneyShort(seasonCollected)}</b><p>{seasonSales?Math.round(seasonCollected/seasonSales*100):0}% receipt-to-billing · {money(seasonDue)} season bills due{nonInvoiceDue?` · other account dues (all seasons) ${money(nonInvoiceDue)}`:""}</p>
             <div className="ag-muse-pills">{daysLeft===0?<span className="ag-muse-pill-green">Season complete · {seasonPct}% of target</span>:seasonDone>seasonPct?<span className="ag-muse-pill-red" title={`Season is ${seasonDone}% over but sales are ${seasonPct}% of target`}>▼ {seasonDone-seasonPct}% behind pace · need {money(Math.round(daysLeft?Math.max(0,(seasonTarget-seasonSales)/daysLeft):0))}/day</span>:<span className="ag-muse-pill-green" title={`Season is ${seasonDone}% over and sales are ${seasonPct}% of target`}>▲ On pace · {seasonPct}% of target</span>}<span className="ag-muse-pill-green">{daysLeft} days left</span></div></div>
           </div>
           <ol className="ag-muse-stages">{seasonStages.map(([st,when],i)=><li key={st} className={i===stageNow?"ag-now":i<stageNow?"ag-done":""}><span>{i<stageNow?<Check size={13} strokeWidth={3.2}/>:i+1}</span><b>{st}</b><small>{when}{i===stageNow?" · Now":""}</small></li>)}</ol>
@@ -652,10 +661,10 @@ export function Dashboard({ api, go }: ScreenProps) {
           <button className="ag-muse-link" onClick={()=>go("reports")}>Reports <ArrowRight size={15}/></button>
         </section>
         <section className="ag-muse-card" data-widget="efficiency" style={{display:widgetOn("efficiency")?undefined:"none",order:orderOf("efficiency")}}>
-          <div className="ag-muse-head"><div><h2>Collection Efficiency</h2><p>Collected against this month sales</p></div><span className="ag-muse-ic ag-muse-ic-blue"><HandCoins size={20}/></span></div>
+          <div className="ag-muse-head"><div><h2>Collection Activity</h2><p>Verified product receipts ÷ product bills this month</p></div><span className="ag-muse-ic ag-muse-ic-blue"><HandCoins size={20}/></span></div>
           <b className="ag-muse-big">{effPct}%</b>
           <div className="ag-muse-bar big"><i style={{width:`${Math.min(100,effPct)}%`,background:"var(--ag-p)"}}/></div>
-          <ul className="ag-muse-kv"><li><span><b>Collected this month</b><small>Cash + UPI + bank receipts</small></span><b>{money(monthCollected)}</b></li><li><span><b>Sold this month</b><small>{monthInvoices.length} bills</small></span><b>{money(monthSales)}</b></li><li><span><b>Still on credit</b><small>{monthSales?Math.round(stillCredit/monthSales*100):0}% of this month sales unpaid</small></span><b className="ag-muse-orange">{money(stillCredit)}</b></li></ul>
+          <ul className="ag-muse-kv"><li><span><b>Product receipts this month</b><small>Excludes loans, interest and unverified allocations</small></span><b>{money(monthCollected)}</b></li><li><span><b>Sold this month</b><small>{monthInvoices.length} bills</small></span><b>{money(monthSales)}</b></li><li><span><b>Original bill due</b><small>Includes any charges recorded on invoices</small></span><b className="ag-muse-orange">{money(stillCredit)}</b></li></ul>
           <button className="ag-muse-collect ag-collect-action" onClick={()=>go("dues")}>Collect</button>
         </section>
         <section className="ag-muse-card" data-widget="aging" style={{display:widgetOn("aging")?undefined:"none",order:orderOf("aging")}}>
@@ -674,10 +683,10 @@ export function Dashboard({ api, go }: ScreenProps) {
         <section className="ag-muse-card" data-widget="balances" style={{display:widgetOn("balances")?undefined:"none",order:orderOf("balances")}}>
           <div className="ag-muse-head"><div><h2>Cash / Bank / UPI Balance</h2><p>From your records · no opening balance added</p></div><span className="ag-muse-ic ag-muse-ic-blue"><Landmark size={20}/></span></div>
           <b className="ag-muse-big">{money(netBal)}</b>
-          <p className="ag-muse-sub">Net balance = received {money(totalBal)} − money out {money(moneyOutAll)} (supplier payments + expenses)</p>
+          <p className="ag-muse-sub">Net balance = received {money(totalBal)} − money out {money(moneyOutAll)} (supplier payments, cash lent, expenses and payouts)</p>
           <div className="ag-muse-stackbar"><i style={{width:`${totalBal?cashBal/totalBal*100:0}%`,background:"var(--ag-season-sage)"}}/><i style={{width:`${totalBal?upiBal/totalBal*100:0}%`,background:"var(--ag-p)"}}/><i style={{width:`${totalBal?bankBal/totalBal*100:0}%`,background:"var(--ag-season-teal)"}}/></div>
-          <ul className="ag-muse-kv"><li><span><b>Cash balance</b><small>{totalBal?Math.round(cashBal/totalBal*100):0}% of balance · in hand</small></span><b>{money(cashBal)}</b></li><li><span><b>UPI balance</b><small>{totalBal?Math.round(upiBal/totalBal*100):0}% of balance</small></span><b>{money(upiBal)}</b></li><li><span><b>Bank / card balance</b><small>{totalBal?Math.round(bankBal/totalBal*100):0}% of balance</small></span><b>{money(bankBal)}</b></li><li><span><b>Money out (all records)</b><small>Supplier payments + expenses</small></span><b>{money(moneyOutAll)}</b></li></ul>
-          <div className="ag-muse-foot"><b>Net this month {money(monthCollected-moneyOutMonth)}</b><button className="ag-muse-link" onClick={()=>go("cashbook")}>Cashbook <ArrowRight size={15}/></button></div>
+          <ul className="ag-muse-kv"><li><span><b>Cash balance</b><small>{totalBal?Math.round(cashBal/totalBal*100):0}% of balance · in hand</small></span><b>{money(cashBal)}</b></li><li><span><b>UPI balance</b><small>{totalBal?Math.round(upiBal/totalBal*100):0}% of balance</small></span><b>{money(upiBal)}</b></li><li><span><b>Bank / card balance</b><small>{totalBal?Math.round(bankBal/totalBal*100):0}% of balance</small></span><b>{money(bankBal)}</b></li><li><span><b>Money out (all records)</b><small>Supplier payments, cash lent, expenses and payouts</small></span><b>{money(moneyOutAll)}</b></li></ul>
+          <div className="ag-muse-foot"><b>Net this month {money(monthMoneyReceived-moneyOutMonth)}</b><button className="ag-muse-link" onClick={()=>go("cashbook")}>Cashbook <ArrowRight size={15}/></button></div>
         </section>
         <section className="ag-muse-card" data-widget="gst" style={{display:widgetOn("gst")?undefined:"none",order:orderOf("gst")}}>
           <div className="ag-muse-head"><div><h2>GST to Pay</h2><p>Estimate · file by 20 Jan ({Math.max(0,daysUntil(`${Number(viewDate.slice(0,4))+(Number(viewDate.slice(5,7))===12?1:0)}-${Number(viewDate.slice(5,7))===12?"01":String(Number(viewDate.slice(5,7))+1).padStart(2,"0")}-20`,viewDate))} days)</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Tags size={20}/></span></div>
@@ -931,13 +940,13 @@ export function Cashbook({ api, go }: ScreenProps) {
   const entries = useMemo(
     () =>
       [
-        ...(store.receipts ?? []).filter(r=>!isHistoricalPaymentIn(r)&&!isPaddyReceipt(r)).map((r) => ({ id: r.id, date: text(r.date), what: `Received from ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: num(r.amount), moneyOut: 0 })),
+        ...(store.receipts ?? []).filter(r=>!isHistoricalPaymentIn(r)&&r.sourceImport!==true&&!isPaddyReceipt(r)&&r.status!=="Cancelled"&&r.status!=="Reversed").map((r) => ({ id: r.id, date: text(r.date), what: loanPostingOf(r)?`Loan repayment from ${text(r.customer)} · principal ${money(loanPostingOf(r)!.principalPaid)}, interest ${money(loanPostingOf(r)!.interestPaid)}`:`Received from ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: num(r.amount), moneyOut: 0 })),
         ...paddyCashbookEntries(store.receipts??[]),
         ...cropIntakeCashbook(store),
         ...cropMillCashbook(store),
         ...(store["supplier-payments"] ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `Paid to ${text(r.supplier)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
         ...(store["sales-returns"]??[]).filter(r=>r.status==="Refunded"&&num(r.refundAmount)>0).map(r=>({id:`refund-${r.id}`,date:text(r.date),what:`Recorded return refund to ${text(r.customer)}`,ref:`${text(r.no)} · ${text(r.invoiceNo)}`,mode:r.refundMode==="Cash refund"?"Cash":r.refundMode==="UPI refund"?"UPI":"Bank transfer",moneyIn:0,moneyOut:num(r.refundAmount)})),
-        ...(store["cash-advances"] ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `Cash lent to ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
+        ...(store["cash-advances"] ?? []).filter(r=>r.sourceImport!==true&&r.status!=="Cancelled"&&r.status!=="Reversed").map((r) => ({ id: r.id, date: text(r.date), what: `Cash lent to ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
         ...(store.expenses ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `${text(r.category)}${r.paidTo ? `, ${text(r.paidTo)}` : ""}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
       ]
         .filter((e) => tab === "All" || (tab === "Cash" ? e.mode === "Cash" : e.mode !== "Cash"))
@@ -1055,7 +1064,7 @@ export function GstSummary({ api }: ScreenProps) {
           <button className="ag-btn ag-btn-soft" onClick={() => setMonth("all")}>All months</button>
           <button className="ag-btn ag-btn-soft" onClick={() => {
             const rows = [["GST rate","Taxable sales","CGST","SGST","Taxable purchases","Input GST"], ...rates.map((rate) => { const sv = sales.get(rate) ?? {taxable:0,tax:0}; const pv = purchases.get(rate) ?? {taxable:0,tax:0}; return [rate+"%", Math.round(sv.taxable), Math.round(sv.tax/2), Math.round(sv.tax/2), Math.round(pv.taxable), Math.round(pv.tax)]; })];
-            const blob = new Blob([rows.map((r) => r.join(",")).join("\n")], { type: "text/csv" });
+            const blob = new Blob([rows.map((r) => r.map(safeCsvCell).join(",")).join("\n")], { type: "text/csv" });
             const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `gst-${month}.csv`; a.click(); URL.revokeObjectURL(a.href);
           }}>Export CSV</button>
           <PrintPageButton />
@@ -1113,7 +1122,8 @@ export function GstSummary({ api }: ScreenProps) {
 
 export function Reports({ api }: ScreenProps) {
   const { store } = api;
-  const invoices = live(store["sales-invoices"] ?? []);
+  const [reportTab,setReportTab]=useState<"sales"|"finance">("sales");
+  const invoices = postedSalesRows(store["sales-invoices"] ?? []);
   const products = store.products ?? [];
   const find = (name: string) => products.find((p) => p.name === name);
 
@@ -1142,9 +1152,11 @@ export function Reports({ api }: ScreenProps) {
   const modes = new Map<string, number>();
   invoices.forEach((row) => modes.set(text(row.payMode), (modes.get(text(row.payMode)) ?? 0) + totalsOf(row).total));
   const modeTotal = Math.max(1, [...modes.values()].reduce((s, v) => s + v, 0));
-  const repTotal = sum(invoices, (r) => totalsOf(r).total);
+  const repTotal = sum(invoices, productInvoiceAmount);
+  const originalBills = sum(invoices, (r) => totalsOf(r).total);
   const repCollected = sum(invoices, (r) => Math.min(num(r.paid), totalsOf(r).total));
-  const repDue = Math.max(0, repTotal - repCollected);
+  const repDue = sum(invoices,dueOf);
+  const embedded = sum(invoices,invoiceEmbeddedInterest);
 
   return (
     <>
@@ -1155,17 +1167,22 @@ export function Reports({ api }: ScreenProps) {
         </div>
         <PrintPageButton />
       </header>
-      <section className="ag-rep-hero"><h2>Reports</h2><p>Sales, collection, dues and profit — worked out from every saved bill.</p></section>
+      <nav className="ag-tabs ag-fin-tabs ag-noprint" aria-label="Report type" style={{marginBottom:12}}>
+        <button type="button" aria-pressed={reportTab==="sales"} className={reportTab==="sales"?"ag-on":""} onClick={()=>setReportTab("sales")}> <ChartColumn size={15}/> Product sales</button>
+        <button type="button" aria-pressed={reportTab==="finance"} className={reportTab==="finance"?"ag-on":""} onClick={()=>setReportTab("finance")}><Landmark size={15}/> Cash loans &amp; interest</button>
+      </nav>
+      {reportTab==="finance"?<FinancialReportSheet key={api.firmId||"main"} store={store} firm={api.firmId||"main"} shop={text((store.shop??[])[0]?.shopName)} history={!!api.bulkTest}/>:<>
+      <section className="ag-rep-hero"><h2>Product sales reports</h2><p>Only product bills, costs and shop expenses. Loan principal and separately collected interest are reported in Cash loans &amp; interest.</p></section>
       <div className="ag-rep-kpis">
-        <div className="ag-rep-kpi ag-rep-kpi-0"><small>Total Sales</small><b>{money(repTotal)}</b><span>{invoices.length} invoices</span></div>
-        <div className="ag-rep-kpi ag-rep-kpi-1"><small>Collected</small><b>{money(repCollected)}</b><span>{repTotal ? Math.round((repCollected / repTotal) * 100) : 0}% of sales</span></div>
-        <div className="ag-rep-kpi ag-rep-kpi-2"><small>Due</small><b>{money(repDue)}</b><span>still to collect</span></div>
+        <div className="ag-rep-kpi ag-rep-kpi-0"><small>Product Sales</small><b>{money(repTotal)}</b><span>{invoices.length} invoices · interest excluded</span></div>
+        <div className="ag-rep-kpi ag-rep-kpi-1"><small>Original Bills Settled</small><b>{money(repCollected)}</b><span>{originalBills ? Math.round((repCollected / originalBills) * 100) : 0}% of original bills · includes non-cash settlement</span></div>
+        <div className="ag-rep-kpi ag-rep-kpi-2"><small>Original Bill Due</small><b>{money(repDue)}</b><span>Includes invoice charges · excludes separate loans</span></div>
         <div className="ag-rep-kpi ag-rep-kpi-3"><small>{netProfit < 0 ? "Net Loss" : "Net Profit"}</small><b>{money(Math.abs(Math.round(netProfit)))}</b><span>after cost and expenses</span></div>
       </div>
       <div className="ag-two-col">
         <section className="ag-card">
           <header className="ag-card-head">
-            <h2>Profit and loss</h2>
+            <h2>Product profit and loss</h2>
           </header>
           <dl className="ag-ledger">
             <div>
@@ -1193,7 +1210,7 @@ export function Reports({ api }: ScreenProps) {
               <dd>{money(Math.abs(Math.round(netProfit)))}</dd>
             </div>
           </dl>
-          <p className="ag-footnote">Cost of goods uses each product's current purchase price.</p>
+          <p className="ag-footnote">Cost of goods uses each product's current purchase price. Original invoice interest excluded from sales: {money(embedded)}. Loan/interest receipts and income are not product profit.</p>
         </section>
         <div className="ag-dash-side">
           <section className="ag-card">
@@ -1217,7 +1234,7 @@ export function Reports({ api }: ScreenProps) {
           </section>
           <section className="ag-card">
             <header className="ag-card-head">
-              <h2>How customers paid</h2>
+              <h2>Original invoice modes</h2>
             </header>
             <ul className="ag-split">
               {[...modes.entries()].sort((a, b) => b[1] - a[1]).map(([mode, value]) => (
@@ -1268,6 +1285,7 @@ export function Reports({ api }: ScreenProps) {
           </table>
         </div>
       </section>
+    </>}
     </>
   );
 }

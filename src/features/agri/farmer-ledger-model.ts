@@ -1,6 +1,6 @@
 import {loanAccountPaymentProblem,loanReceiptReversalProblem} from "./loan-repayment";
 import { isPaddyReceipt, paddyReceiptProblem, paddyOf } from "./paddy-settlement";
-import { duplicatePaymentReference, eligibleReceiptBills, receiptTargetBills, paymentModes, receiptFirm } from "./payment-receipt";
+import { duplicatePaymentReference, receiptTargetBills, paymentModes, receiptFirm } from "./payment-receipt";
 import { dueOf, num, text, totalsOf, todayIso, seasonOf } from "./format";
 import {openInterestCharges,interestDueByInvoice} from "./interest-payments";
 import type { Row } from "./types";
@@ -99,7 +99,9 @@ export function settlementReversalProblem(store:import("./types").Store,row:Row)
   const latest=(store.settlements??[]).find(r=>r.customer===row.customer&&(text(r.firmId)||"main")===firm);
   if(latest?.id!==row.id)return "Reverse the latest settlement first.";
   if((store.receipts??[]).some(r=>r.id!==row.receiptId&&r.customer===row.customer&&(text(r.firmId)||"main")===firm&&Array.isArray(r.postedInterestAllocations)&&r.postedInterestAllocations.some(a=>a.settlementId===row.id)))return "Reverse payments applied to this settlement interest first.";
-  if(num(row.received)>0&&!(store.receipts??[]).some(r=>r.id===row.receiptId&&(text(r.firmId)||"main")===firm))return "Linked receipt is missing. Reconcile before reversal.";
+  const linked=(store.receipts??[]).find(r=>r.id===row.receiptId&&(text(r.firmId)||"main")===firm);
+  if(num(row.received)>0&&!linked)return "Linked receipt is missing. Reconcile before reversal.";
+  if(linked&&paddyOf(linked)?.payoutStatus==="Paid")return "Paddy payout already recorded. Reconcile the actual payout and crop return before reversal.";
   if(!(store.customers??[]).some(c=>c.name===row.customer&&(text(c.firmId)||"main")===firm))return "Farmer account missing.";
   for(const a of row.postedAllocations as SettlementAllocation[]){
     const b=(store["sales-invoices"]??[]).find(r=>r.id===a.invoiceId&&(text(r.firmId)||"main")===firm);
@@ -110,6 +112,7 @@ export function settlementReversalProblem(store:import("./types").Store,row:Row)
 
 export function receiptPostingProblem(store:import("./types").Store,r:Row,allowZero=false):string{
   if(r.sourceImport===true)return "Historical source Payment-In records cannot be posted as live receipts.";
+  if(isPaddyReceipt(r)&&(r.loanId!==undefined||r.loanPosting!==undefined))return "Crop adjustment cannot silently post a separate loan repayment.";
   const loanProblem=loanAccountPaymentProblem(store,r);if(loanProblem)return loanProblem;
   if(!Number.isFinite(Number(r.amount))||(isPaddyReceipt(r)||allowZero?num(r.amount)<0:num(r.amount)<=0)||Math.abs(num(r.amount)*100-Math.round(num(r.amount)*100))>0.00001)return "Enter a positive receipt amount with up to two decimal places.";
   const cropProblem=paddyReceiptProblem(store,r);if(cropProblem)return cropProblem;
@@ -124,8 +127,8 @@ export function receiptPostingProblem(store:import("./types").Store,r:Row,allowZ
   if(r.scopedBillIds!==undefined){
     const ids=r.scopedBillIds, firm=receiptFirm(r);
     if(!Array.isArray(ids)||!ids.length||ids.some(id=>typeof id!=="string"||!id)||new Set(ids).size!==ids.length||r.againstInvoice||r.againstInvoiceId)return "Choose a valid set of outstanding bills.";
-    const interest=isPaddyReceipt(r)?new Map<string,number>():interestDueByInvoice(openInterestCharges(store.settlements??[],store.receipts??[],r.customer,firm));
-    const eligible=(isPaddyReceipt(r)?eligibleReceiptBills:receiptTargetBills)(store,r.customer,firm).filter(b=>ids.includes(b.id)&&b.status!=="Reversed"&&(!r.date||text(b.date)<=text(r.date)));
+    const interest=interestDueByInvoice(openInterestCharges(store.settlements??[],store.receipts??[],r.customer,firm));
+    const eligible=receiptTargetBills(store,r.customer,firm).filter(b=>ids.includes(b.id)&&b.status!=="Reversed"&&(!r.date||text(b.date)<=text(r.date)));
     const customer=(store.customers??[]).filter(c=>c.name===r.customer&&receiptFirm(c)===firm&&c.sourceImport!==true);
     if(eligible.length!==ids.length||customer.length!==1)return "Selected invoices have changed or belong to another account. Select them again.";
     const limit=round(Math.min(Math.max(0,num(customer[0].balance)),eligible.reduce((n,b)=>n+dueOf(b)+(interest.get(b.id)??0),0)));

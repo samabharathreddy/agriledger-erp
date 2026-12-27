@@ -1,3 +1,4 @@
+import { openInterestCharges } from "./interest-payments";
 import { cropLinkedReceiptProblem, INTAKES } from "./crop-intake-model";
 import { normalizeCropDetails,cropDetailsToDraft,cropQuantityForRate,type CropDetailDraft,type CropDetails } from "./crop-weighment";
 import { num,text,todayIso,dueOf } from "./format";
@@ -56,7 +57,8 @@ export function paddyReceiptProblem(store:Store,row:Row,today=todayIso()){
  if(row.mode===CROP_MODE&&!text(p.crop).trim())return "Choose the actual crop.";
  if(row.mode===PADDY_MODE&&p.crop&&p.crop!=="Paddy")return "Use Crop settlement for crops other than paddy.";
  const billDue=round((store["sales-invoices"]??[]).filter(b=>b.customer===row.customer&&(text(b.firmId)||"main")===firm&&b.status!=="Cancelled"&&b.sourceImport!==true).reduce((n,b)=>n+dueOf(b),0));
- if(billDue>Math.max(0,num(farmer[0].balance))+0.005)return "Account balance is stale or invoice dues exceed it; reconcile before automatic crop adjustment.";
+ const interestDue=round(openInterestCharges(store.settlements??[],store.receipts??[],row.customer,firm).reduce((n,c)=>n+c.due,0));
+ if(round(billDue+interestDue)>Math.max(0,num(farmer[0].balance))+0.005)return "Account balance is stale or invoice and interest dues exceed it; reconcile before automatic crop adjustment.";
  const draft:PaddyDraft={...(p.details?{details:cropDetailsToDraft(p.details)}:{}),...(p.crop?{crop:(CROP_TYPES as readonly string[]).includes(p.crop)?p.crop:"Other",cropOther:p.crop}:{}),quantity:String(p.quantity),unit:p.unit,rate:String(p.rate),deduction:String(p.deduction),deductionReason:text(p.deductionReason),slip:text(p.slip),payoutStatus:p.payoutStatus==="Paid"?"Paid":"Pending",payoutMode:p.payoutMode??"Cash",payoutReference:text(p.payoutReference),confirmPaid:p.payoutStatus==="Paid"};
  const expected=paddySettlementPlan(num(farmer[0].balance),draft,text(row.date),today);
  if(expected.problem||!expected.plan)return expected.problem||"Paddy settlement requires crop details.";
@@ -94,7 +96,12 @@ export function cropPurchaseRows(store:Store,firm:string,includeReversed=false){
    return {id:a.invoiceId,no:a.no,amount:a.amount,bill:b&&b.customer===r.customer?b:undefined};
   });
   const allocated=round(links.reduce((n,a)=>n+a.amount,0));
-  return [{receipt:r,purchase,crop:cropName(purchase),reversed:r.status==="Reversed",links,allocated,otherAdjusted:round(Math.max(0,purchase.offset-allocated)),verified:Array.isArray(r.postedAllocations)&&links.every(a=>!!a.bill)&&allocated<=purchase.offset+.005}];
+  const interestLinks=(Array.isArray(r.postedInterestAllocations)?r.postedInterestAllocations as {invoiceId:string;settlementId:string;no:string;amount:number}[]:[]).map(a=>{
+   const b=bills.get(a.invoiceId);
+   return {id:a.invoiceId,settlementId:a.settlementId,no:a.no,amount:a.amount,bill:b&&b.customer===r.customer?b:undefined};
+  });
+  const interestAdjusted=round(interestLinks.reduce((n,a)=>n+a.amount,0));
+  return [{receipt:r,purchase,crop:cropName(purchase),reversed:r.status==="Reversed",links,allocated,interestLinks,interestAdjusted,otherAdjusted:round(Math.max(0,purchase.offset-allocated-interestAdjusted)),verified:Array.isArray(r.postedAllocations)&&links.every(a=>!!a.bill)&&interestLinks.every(a=>!!a.bill)&&allocated+interestAdjusted<=purchase.offset+.005}];
  }).sort((a,b)=>text(b.receipt.date).localeCompare(text(a.receipt.date))||text(b.receipt.no).localeCompare(text(a.receipt.no),undefined,{numeric:true}));
 }
 export function cropPurchaseTotals(rows:ReturnType<typeof cropPurchaseRows>){
