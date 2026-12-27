@@ -1,6 +1,7 @@
 export const CROP_REGISTER_STATUSES = [
   "All",
   "Available",
+  "Valuation pending",
   "Partial",
   "Adjusted",
   "Paid",
@@ -18,6 +19,7 @@ export function cropRegisterStatusCounts(rows: readonly { status: string }[]) {
   const counts: Record<CropRegisterStatus, number> = {
     All: 0,
     Available: 0,
+    "Valuation pending": 0,
     Partial: 0,
     Adjusted: 0,
     Paid: 0,

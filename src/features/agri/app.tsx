@@ -1,3 +1,4 @@
+import { CropLogistics } from "./crop-logistics";
 import { CropPurchases } from "./crop-purchases";
 import { preferredFirm, workspaceFirmKey, workspaceLocation, type WorkspaceMode } from "./workspace-mode";
 import { firmScopedRows } from "./bulk-performance";
@@ -37,6 +38,7 @@ const CUSTOM: Record<string, (props: PageProps) => React.ReactNode> = {
   customers: Customers,
   season: SeasonSettlement,
   "crop-purchases": CropPurchases,
+  "crop-logistics": CropLogistics,
   stock: StockOverview,
   dues: Dues,
   cashbook: Cashbook,
@@ -67,7 +69,7 @@ const THEME_KEY="agriledger-side-theme-v1";
    modules inside the All modules panel (not expanded in the rail). */
 const SIDE_GROUPS=[
  {label:"MAIN",modules:["dashboard","sales-invoices","customers","dues"]},
- {label:"STOCK & PURCHASE",modules:["stock","purchase-bills","crop-purchases","batches"]},
+ {label:"STOCK & PURCHASE",modules:["stock","purchase-bills","crop-purchases","crop-logistics","batches"]},
  {label:"MORE",modules:["reports","vyapar-archive","shop"]},
  {label:"SETUP",modules:["settings"]},
 ];
@@ -78,10 +80,10 @@ const ALL_MODULE_GROUPS=[
  {label:"COMPLIANCE & REPORTS",modules:["e-invoices","licences","gst"]},
  {label:"MORE SETUP",modules:["users","brands","tax-rates","tax-settings"]},
 ];
-const SIDE_LABELS:Record<string,string>={dashboard:"Dashboard","sales-invoices":"Counter Sales",customers:"Farmers Ledger",dues:"Village Dues",stock:"Inventory / Stock","purchase-bills":"Purchase & Suppliers","crop-purchases":"Crop Purchases",batches:"Expiry Watch",reports:"Reports",shop:"Shop Profile",settings:"Settings","new-sale":"Sale Bill","e-invoices":"G-Invoice","whatsapp-queue":"WhatsApp","customers2":""};
-const NAV_COLORS:Record<string,string>={dashboard:"var(--muse-color-28a29b)","sales-invoices":"var(--muse-color-f17832)",customers:"var(--muse-color-2ba964)",dues:"var(--muse-color-ef3d47)",stock:"var(--muse-color-3477f1)","purchase-bills":"var(--muse-color-8f52e8)","crop-purchases":"#b18231",batches:"var(--muse-color-ef9326)",reports:"var(--muse-color-725ee7)",shop:"var(--muse-color-35a978)",settings:"var(--muse-color-8872e6)","new-sale":"darkorange",estimates:"steelblue","sales-returns":"indianred",receipts:"seagreen",products:"royalblue","purchase-orders":"mediumpurple","goods-receipts":"teal","purchase-returns":"sienna",suppliers:"slateblue","stock-adjustments":"darkgoldenrod","cash-advances":"forestgreen",season:"limegreen","supplier-payments":"mediumvioletred",expenses:"tomato",cashbook:"darkcyan","whatsapp-queue":"limegreen","e-invoices":"dodgerblue",licences:"darkgoldenrod",gst:"crimson",users:"mediumslateblue",brands:"darkmagenta","tax-rates":"chocolate","tax-settings":"darkcyan"};
+const SIDE_LABELS:Record<string,string>={dashboard:"Dashboard","sales-invoices":"Counter Sales",customers:"Farmers Ledger",dues:"Village Dues",stock:"Inventory / Stock","purchase-bills":"Purchase & Suppliers","crop-purchases":"Crop Purchases","crop-logistics":"Crop Dispatch / Receiving",batches:"Expiry Watch",reports:"Reports",shop:"Shop Profile",settings:"Settings","new-sale":"Sale Bill","e-invoices":"G-Invoice","whatsapp-queue":"WhatsApp","customers2":""};
+const NAV_COLORS:Record<string,string>={dashboard:"var(--muse-color-28a29b)","sales-invoices":"var(--muse-color-f17832)",customers:"var(--muse-color-2ba964)",dues:"var(--muse-color-ef3d47)",stock:"var(--muse-color-3477f1)","purchase-bills":"var(--muse-color-8f52e8)","crop-purchases":"#b18231","crop-logistics":"#6b59b0",batches:"var(--muse-color-ef9326)",reports:"var(--muse-color-725ee7)",shop:"var(--muse-color-35a978)",settings:"var(--muse-color-8872e6)","new-sale":"darkorange",estimates:"steelblue","sales-returns":"indianred",receipts:"seagreen",products:"royalblue","purchase-orders":"mediumpurple","goods-receipts":"teal","purchase-returns":"sienna",suppliers:"slateblue","stock-adjustments":"darkgoldenrod","cash-advances":"forestgreen",season:"limegreen","supplier-payments":"mediumvioletred",expenses:"tomato",cashbook:"darkcyan","whatsapp-queue":"limegreen","e-invoices":"dodgerblue",licences:"darkgoldenrod",gst:"crimson",users:"mediumslateblue",brands:"darkmagenta","tax-rates":"chocolate","tax-settings":"darkcyan"};
 /* Sidebar icons exactly as the Muse photo, whatever the module icon is. */
-const NAV_ICONS:Record<string,typeof Home>={dashboard:Home,"sales-invoices":ShoppingCart,customers:Users,dues:MapPin,stock:Package,"purchase-bills":Truck,"crop-purchases":Sprout,batches:Clock,reports:ChartColumn,shop:Store,settings:SettingsIcon,"new-sale":ReceiptText,estimates:FileSpreadsheet,"sales-returns":Undo2,receipts:HandCoins,products:PackagePlus,"purchase-orders":ClipboardList,"goods-receipts":PackageCheck,"purchase-returns":PackageMinus,suppliers:Building2,"stock-adjustments":ArrowLeftRight,"cash-advances":Banknote,season:Sprout,"supplier-payments":Wallet,expenses:ReceiptIndianRupee,cashbook:BookOpenText,"whatsapp-queue":MessageCircle,"e-invoices":FileCheck,licences:BadgeCheck,gst:Percent,users:UserCog,brands:Tags,"tax-rates":Calculator,"tax-settings":SlidersHorizontal};
+const NAV_ICONS:Record<string,typeof Home>={dashboard:Home,"sales-invoices":ShoppingCart,customers:Users,dues:MapPin,stock:Package,"purchase-bills":Truck,"crop-purchases":Sprout,"crop-logistics":Truck,batches:Clock,reports:ChartColumn,shop:Store,settings:SettingsIcon,"new-sale":ReceiptText,estimates:FileSpreadsheet,"sales-returns":Undo2,receipts:HandCoins,products:PackagePlus,"purchase-orders":ClipboardList,"goods-receipts":PackageCheck,"purchase-returns":PackageMinus,suppliers:Building2,"stock-adjustments":ArrowLeftRight,"cash-advances":Banknote,season:Sprout,"supplier-payments":Wallet,expenses:ReceiptIndianRupee,cashbook:BookOpenText,"whatsapp-queue":MessageCircle,"e-invoices":FileCheck,licences:BadgeCheck,gst:Percent,users:UserCog,brands:Tags,"tax-rates":Calculator,"tax-settings":SlidersHorizontal};
 
 interface Confirm {
   title: string;
@@ -115,7 +117,7 @@ export function AgriApp() {
   const can = (id: string) => {
     if (isOwner) return true;
     if(id==="vyapar-archive")return false;
-    if(id==="crop-purchases")return Boolean(currentUser?.canPurchase)&&Boolean(currentUser?.canBill);
+    if(id==="crop-purchases"||id==="crop-logistics")return Boolean(currentUser?.canPurchase)&&Boolean(currentUser?.canBill);
     if (["new-sale", "sales-invoices", "customers", "dues", "receipts", "sales-returns", "estimates", "e-invoices"].includes(id)) return Boolean(currentUser?.canBill);
     if (["purchase-bills", "purchase-orders", "goods-receipts", "suppliers", "supplier-payments", "purchase-returns"].includes(id)) return Boolean(currentUser?.canPurchase);
     if (["stock", "products", "batches", "stock-adjustments"].includes(id)) return Boolean(currentUser?.canEditStock) || Boolean(currentUser?.canBill);

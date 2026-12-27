@@ -588,3 +588,84 @@
     margin-left: auto;
   }
 }
+.ag-cr-master-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  position: relative;
+}
+.ag-cr-master-field > span {
+  font-size: 11px;
+  color: #253e5c;
+  font-weight: 800;
+}
+.ag-cr-master-field em {
+  color: #c73545;
+  font-style: normal;
+}
+.ag-cr-master-field .ag-cr-master-select {
+  width: 100%;
+  min-width: 0;
+}
+.ag-cr-master-add {
+  position: relative;
+  z-index: 5;
+  background: #eef7fa;
+  border: 1px solid #b9dce4;
+  padding: 6px;
+  border-radius: 7px;
+  display: flex;
+  gap: 4px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.ag-cr-master-add > label {
+  flex: 1;
+  min-width: 72px;
+}
+.ag-cr-master-add button {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 29px;
+  border: 1px solid #b7d6d9;
+  background: #fff;
+  border-radius: 5px;
+  color: #12776b;
+}
+.ag-cr-master-add small {
+  flex-basis: 100%;
+  color: #ac3a35;
+}
+.ag-cr-valuation-date {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  margin-top: 7px;
+  flex-wrap: wrap;
+  color: #805b23;
+}
+.ag-cr-valuation-date label {
+  display: grid;
+  gap: 4px;
+  min-width: 175px;
+  font-size: 10px;
+  font-weight: 800;
+}
+.ag-cr-valuation-date small {
+  font-size: 10px;
+}
+.ag-cr-filter-status button[data-status="Valuation pending"] {
+  --status-color: #866013;
+  background: #fff1d9;
+  border-color: #eed29b;
+  color: #8a5b12;
+}
+.ag-cr-filter-status button[data-status="Valuation pending"].active {
+  background: #94631a;
+  color: white;
+}
+.ag-crop-chip[data-status="Valuation pending"] {
+  background: #fff1d9;
+  color: #8a5b12;
+}

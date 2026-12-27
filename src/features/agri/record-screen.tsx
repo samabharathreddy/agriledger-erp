@@ -118,7 +118,7 @@ function CashLentForm({module,values,errors,onChange,api,isNew}:{module:ModuleDe
  const farmer=(api.store.customers??[]).find(r=>r.name===values.customer);
  const before=!isNew?(api.store["cash-advances"]??[]).find(r=>r.id===values.id):null;
  const principal=Math.max(0,num(values.amount));
- const impact=cashLentBalanceImpact(num(farmer?.balance),principal,before?.customer===values.customer?num(before.amount):0);
+ const impact=cashLentBalanceImpact(num(farmer?.balance),principal,before&&before.customer===values.customer?num(before.amount):0);
  const estimate=cashLentInterestEstimate(values);
  const signed=(v:number)=>`${money(Math.abs(v))} ${v<0?"Cr":"Dr"}`;
  const termsProblem=cashLentTermsProblem(values,todayIso());

@@ -11,6 +11,34 @@ import { money, text, date } from "./format";
 export function cropIntakePrint(r: Row, s: Store): PrintDoc {
   const p = cropIntakeOf(r)!,
     b = cropIntakeBalance(s, r);
+  if (p.valuationPending)
+    return {
+      title:
+        "Crop intake acknowledgement · Valuation pending" +
+        (r.status === "Reversed" ? " (REVERSED)" : ""),
+      number: text(r.no),
+      date: text(r.date),
+      partyLabel: "Farmer",
+      partyName: text(r.customer),
+      meta: [
+        ["Warehouse", p.warehouse],
+        ["Season", p.season],
+        ["Intake slip", p.slip || "Not recorded"],
+        ["Valuation", "Rate not finalized"],
+      ],
+      table: {
+        head: ["Crop / variety", "Bags", "Net kg", "Rate"],
+        rows: p.lots.map((l) => [
+          l.crop + " · " + l.details.variety,
+          String(l.details.bagCount ?? "—"),
+          String(l.details.netKg),
+          l.rate > 0 ? money(l.rate) + " / " + l.unit : "Pending",
+        ]),
+        right: [1, 2, 3],
+      },
+      note: "Physical intake acknowledgement only. No purchase amount, tax invoice, receipt or payout has been posted.",
+      receiver: "Farmer's signature",
+    };
   return {
     title: "Crop purchase voucher" + (r.status === "Reversed" ? " (REVERSED)" : ""),
     number: text(r.no),
@@ -24,6 +52,7 @@ export function cropIntakePrint(r: Row, s: Store): PrintDoc {
         ["Weighment slip", p.slip],
         ["Warehouse", p.warehouse],
         ["Season", p.season],
+        ...(p.valuationDate ? [["Valuation date", date(p.valuationDate)] as [string, string]] : []),
         ...(p.reference ? [["Reference", p.reference] as [string, string]] : []),
         ...p.lots.flatMap(
           (l, i) =>

@@ -38,6 +38,7 @@ import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
 import { cropIntakePrint } from "./crop-purchase-print";
 import { MuseDatePicker, MuseSelect } from "./muse-controls";
+import { CropMasterSelect, commonVarieties } from "./crop-master-select";
 import { CropFarmerPicker } from "./crop-farmer-picker";
 import { cropPurchasePreview, switchCropWeightMode } from "./crop-purchase-summary";
 import "./crop-purchase-entry.css";
@@ -64,6 +65,9 @@ export function CropPurchaseEntry({
   const prior = editRow ? cropIntakeOf(editRow) : undefined;
   const [farmerId, setFarmerId] = useState(editRow ? text(editRow.customerId) : initialFarmerId),
     [when, setWhen] = useState(editRow ? text(editRow.date) : todayIso()),
+    [valuationDate, setValuationDate] = useState(
+      prior?.valuationDate || (prior && !prior.valuationPending ? text(editRow?.date) : todayIso()),
+    ),
     [season, setSeason] = useState(prior?.season || seasonOf(todayIso())),
     [lots, setLots] = useState<CropLotDraft[]>(
       prior
@@ -71,7 +75,7 @@ export function CropPurchaseEntry({
             ...cropDetailsToDraft(l.details),
             crop: l.crop,
             unit: l.unit,
-            rate: String(l.rate),
+            rate: prior.valuationPending && l.rate === 0 ? "" : String(l.rate),
           }))
         : [blankCropLot()],
     ),
@@ -111,20 +115,27 @@ export function CropPurchaseEntry({
       notes,
       deductionReason: reason,
       reference,
+      valuationDate,
     }),
     p = plan.purchase;
   const quote =
     p ??
     cropIntakePlan(lots, deductions, {
-      slip: slip || "Preview",
+      slip,
       warehouse: warehouse || "Preview",
       season: season || "Preview",
       notes,
       deductionReason: reason || "Preview",
       reference,
+      valuationDate,
     }).purchase;
   const historical = farmer?.sourceImport === true;
-  const preview = cropPurchasePreview(api.store, farmer, firm, quote?.net);
+  const preview = cropPurchasePreview(
+    api.store,
+    farmer,
+    firm,
+    quote?.valuationPending ? undefined : quote?.net,
+  );
   const display = (value: number | null | undefined) => (value == null ? "—" : money(value));
   const voucherNo = editRow ? text(editRow.no) : cropIntakeNumber(api.store, firm);
   const reasonRequired = Number(deductions.quality) > 0 || Number(deductions.other) > 0;
@@ -203,7 +214,11 @@ export function CropPurchaseEntry({
       notify("Purchase not saved. Review the slip and farmer account.");
       return;
     }
-    notify("Crop purchase " + text(saved.no) + " saved. Available in Collect Payment.");
+    notify(
+      cropIntakeOf(saved)?.valuationPending
+        ? "Physical intake " + text(saved.no) + " saved · valuation pending."
+        : "Crop purchase " + text(saved.no) + " saved. Available in Collect Payment.",
+    );
     if (pending.print) ui.print(cropIntakePrint(saved, api.store));
     onSaved(saved.id);
   }, [api.store, pending]);
@@ -286,7 +301,29 @@ export function CropPurchaseEntry({
                   }}
                 />
               </label>
-              {field("Crop season", season, setSeason, true, undefined, "ag-cr-seasons")}
+              <CropMasterSelect
+                api={api}
+                notify={notify}
+                kind="season"
+                label="Crop season"
+                value={season}
+                onChange={setSeason}
+                defaults={[
+                  ...new Set([
+                    seasonOf(when),
+                    seasonOf(todayIso()),
+                    ...Array.from(
+                      { length: 3 },
+                      (_, i) => Number(todayIso().slice(0, 4)) - i,
+                    ).flatMap((y) => [
+                      "Rabi " + y + "-" + String(y + 1).slice(2),
+                      "Kharif " + y,
+                      "Summer " + y,
+                    ]),
+                  ]),
+                ]}
+                required
+              />
               {field("Reference (optional)", reference, setReference)}
               <CropFarmerPicker
                 farmers={farmers}
@@ -297,20 +334,6 @@ export function CropPurchaseEntry({
                 }}
                 disabled={!!editRow}
               />
-              <datalist id="ag-cr-seasons">
-                {[
-                  ...new Set([
-                    seasonOf(todayIso()),
-                    seasonOf(when),
-                    season,
-                    ...(api.store[INTAKES] ?? []).map((r) => cropIntakeOf(r)?.season || ""),
-                  ]),
-                ]
-                  .filter(Boolean)
-                  .map((v) => (
-                    <option key={v} value={v} />
-                  ))}
-              </datalist>
             </div>
           </section>
           <section className="ag-cr-card ag-cr-farmer-detail">
@@ -416,41 +439,44 @@ export function CropPurchaseEntry({
                     </button>
                   </div>
                   <div className="ag-cr-fields ag-cr-lotfields">
-                    <label>
-                      <span>
-                        Crop <em>*</em>
-                      </span>
-                      <input
-                        list="ag-crop-types"
-                        aria-label="Crop type"
-                        value={l.crop}
-                        onChange={(e) => edit(i, { crop: e.target.value })}
-                      />
-                    </label>
-                    {field(
-                      "Variety",
-                      l.variety,
-                      (v) => edit(i, { variety: v }),
-                      true,
-                      undefined,
-                      "ag-cr-varieties",
-                    )}
-                    {field(
-                      "Company / mill",
-                      l.company,
-                      (v) => edit(i, { company: v }),
-                      false,
-                      undefined,
-                      "ag-cr-companies",
-                    )}
-                    {field(
-                      "Grade",
-                      l.grade,
-                      (v) => edit(i, { grade: v }),
-                      false,
-                      undefined,
-                      "ag-cr-grades",
-                    )}
+                    <CropMasterSelect
+                      api={api}
+                      notify={notify}
+                      kind="crop"
+                      label="Crop"
+                      value={l.crop}
+                      onChange={(v) => edit(i, { crop: v, variety: "" })}
+                      defaults={CROP_TYPES.filter((c) => c !== "Other")}
+                      required
+                    />
+                    <CropMasterSelect
+                      api={api}
+                      notify={notify}
+                      kind="variety"
+                      crop={l.crop}
+                      label="Variety"
+                      value={l.variety}
+                      onChange={(v) => edit(i, { variety: v })}
+                      defaults={commonVarieties(l.crop)}
+                      required
+                    />
+                    <CropMasterSelect
+                      api={api}
+                      notify={notify}
+                      kind="company"
+                      label="Company / mill"
+                      value={l.company}
+                      onChange={(v) => edit(i, { company: v })}
+                    />
+                    <CropMasterSelect
+                      api={api}
+                      notify={notify}
+                      kind="grade"
+                      label="Grade"
+                      value={l.grade}
+                      onChange={(v) => edit(i, { grade: v })}
+                      defaults={["A", "B", "C", "Reject"]}
+                    />
                     {field("Lot / batch", l.lotNo, (v) => edit(i, { lotNo: v }))}
                     {field(
                       "Moisture %",
@@ -517,7 +543,13 @@ export function CropPurchaseEntry({
                         compact
                       />
                     </label>
-                    {field("Rate ₹", l.rate, (v) => edit(i, { rate: v }), true, "decimal")}
+                    {field(
+                      "Rate ₹ (optional)",
+                      l.rate,
+                      (v) => edit(i, { rate: v }),
+                      false,
+                      "decimal",
+                    )}
                     <label>
                       <span>Gross ₹</span>
                       <input
@@ -536,35 +568,6 @@ export function CropPurchaseEntry({
                 </div>
               );
             })}
-            <datalist id="ag-crop-types">
-              {CROP_TYPES.filter((c) => c !== "Other").map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-            {(["variety", "company", "grade"] as const).map((k) => (
-              <datalist
-                key={k}
-                id={
-                  k === "variety"
-                    ? "ag-cr-varieties"
-                    : k === "company"
-                      ? "ag-cr-companies"
-                      : "ag-cr-grades"
-                }
-              >
-                {[
-                  ...new Set(
-                    (api.store[INTAKES] ?? [])
-                      .filter((r) => (text(r.firmId) || "main") === firm)
-                      .flatMap((r) => cropIntakeOf(r)?.lots.map((l) => l.details[k]) ?? []),
-                  ),
-                ]
-                  .filter(Boolean)
-                  .map((v) => (
-                    <option key={v} value={v} />
-                  ))}
-              </datalist>
-            ))}
             <div className="ag-cr-totals">
               <b>
                 Total weight{" "}
@@ -572,7 +575,9 @@ export function CropPurchaseEntry({
                   ? quote.netKg.toLocaleString("en-IN") + " kg · " + quote.bags + " bags"
                   : "—"}
               </b>
-              <b>Gross value {quote ? money(quote.gross) : "—"}</b>
+              <b>
+                Gross value {quote && !quote.valuationPending ? money(quote.gross) : "Pending rate"}
+              </b>
             </div>
           </section>
           <div className="ag-cr-premium-bottom">
@@ -582,8 +587,17 @@ export function CropPurchaseEntry({
                 <Truck size={16} /> Weighment, logistics & documents
               </h3>
               <div className="ag-cr-fields">
-                {field("Weighment slip", slip, setSlip, true)}
-                {field("Crop godown", warehouse, setWarehouse, true)}
+                {field("Intake slip (optional)", slip, setSlip)}
+                <CropMasterSelect
+                  api={api}
+                  notify={notify}
+                  kind="warehouse"
+                  label="Crop godown"
+                  value={warehouse}
+                  onChange={setWarehouse}
+                  defaults={["Main crop godown", "Farm collection point"]}
+                  required
+                />
                 {field("Notes", notes, setNotes)}
               </div>
               <ReceiptDocuments
@@ -612,15 +626,40 @@ export function CropPurchaseEntry({
                 {field("Deduction reason", reason, setReason, reasonRequired)}
               </div>
 
+              <div className="ag-cr-valuation-date">
+                <label>
+                  <span>Valuation date (when rate confirmed)</span>
+                  <MuseDatePicker
+                    label="Valuation date"
+                    value={valuationDate}
+                    min={when}
+                    max={todayIso()}
+                    jumpMonths
+                    onChange={setValuationDate}
+                  />
+                </label>
+                {quote?.valuationPending && (
+                  <small>
+                    Rate can be entered later. No financial value or collection is posted.
+                  </small>
+                )}
+              </div>
               <div className="ag-cr-finance-inline">
                 <span>
-                  Gross value <b>{display(quote?.gross)}</b>
+                  Gross value{" "}
+                  <b>{quote?.valuationPending ? "Pending rate" : display(quote?.gross)}</b>
                 </span>
                 <span>
-                  Total deductions <b>{quote ? money(quote.gross - quote.net) : "—"}</b>
+                  Total deductions{" "}
+                  <b>
+                    {quote
+                      ? money(Object.values(quote.deductions).reduce((n, v) => n + v, 0))
+                      : "—"}
+                  </b>
                 </span>
                 <span>
-                  Net purchase value <b>{display(quote?.net)}</b>
+                  Net purchase value{" "}
+                  <b>{quote?.valuationPending ? "Pending rate" : display(quote?.net)}</b>
                 </span>
               </div>
             </section>
@@ -680,8 +719,9 @@ export function CropPurchaseEntry({
               </span>
             </div>
             <p className="ag-crop-notice">
-              Saving the purchase records crop stock and value only. Collect Payment → Crop
-              Settlement adjusts the farmer ledger. Record actual payouts separately.
+              Saving records crop stock. Financial settlement is enabled only after all rates are
+              confirmed. Collect Payment → Crop Settlement adjusts the farmer ledger. Record actual
+              payouts separately.
             </p>
           </section>
         </div>
@@ -712,7 +752,7 @@ export function CropPurchaseEntry({
               <div>
                 <Coins size={18} />
                 <span>Net crop value</span>
-                <b>{display(quote?.net)}</b>
+                <b>{quote?.valuationPending ? "Pending rate" : display(quote?.net)}</b>
               </div>
               <div>
                 <Wallet size={18} />
@@ -773,7 +813,7 @@ export function CropPurchaseEntry({
           disabled={!p || !farmer || historical || busy || !!pending || !!draftIssue}
           onClick={() => save(false)}
         >
-          Save purchase only
+          {quote?.valuationPending ? "Save intake · rate pending" : "Save purchase only"}
         </button>
       </footer>
     </section>

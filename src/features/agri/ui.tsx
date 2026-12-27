@@ -224,7 +224,7 @@ export function Drawer({
   subtitle?: string;
   wide?: boolean;
   onClose: () => void;
-  footer: ReactNode;
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -245,10 +245,10 @@ export function Drawer({
             <h2 id={titleId}>{title}</h2>
             {subtitle && <p>{subtitle}</p>}
           </div>
-          {headerActions?<div className="ag-modal-head-actions">{headerActions}<button className="ag-icon-btn ag-modal-x" aria-label="Close" onClick={onClose}><X size={18}/></button></div>:<button className="ag-icon-btn ag-modal-x" aria-label="Close" onClick={onClose}><X size={18}/></button>}
+          <button className="ag-icon-btn ag-modal-x" aria-label="Close" onClick={onClose}><X size={18}/></button>
         </header>
         <div className="ag-drawer-body">{children}</div>
-        <footer className="ag-drawer-foot">{footer}</footer>
+        {footer && <footer className="ag-drawer-foot">{footer}</footer>}
       </section>
     </div>
   );
@@ -732,9 +732,7 @@ export function Modal({ title, onClose, children, footer, headerActions }: { tit
       <section className="ag-modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header>
           <h2 id={titleId}>{title}</h2>
-          <button className="ag-icon-btn ag-modal-x" aria-label="Close" onClick={onClose}>
-            <X size={18} />
-          </button>
+          {headerActions?<div className="ag-modal-head-actions">{headerActions}<button className="ag-icon-btn ag-modal-x" aria-label="Close" onClick={onClose}><X size={18}/></button></div>:<button className="ag-icon-btn ag-modal-x" aria-label="Close" onClick={onClose}><X size={18}/></button>}
         </header>
         <div className="ag-modal-body">{children}</div>
         {footer && <footer>{footer}</footer>}

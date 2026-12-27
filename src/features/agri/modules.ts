@@ -971,6 +971,7 @@ export const MODULES: ModuleDef[] = [
   },
 
   {id:"crop-purchases",title:"Crop Purchases",singular:"crop purchase",description:"Buy crops from farmers and automatically settle their outstanding sale bills.",icon:Sprout,kind:"custom"},
+  {id:"crop-logistics",title:"Crop Dispatch / Receiving",singular:"crop dispatch",description:"Dispatch crop lots to mill, record actual mill weighment, sale valuation and receipts separately.",icon:Truck,kind:"custom"},
 
   /* ---------------- Money ---------------- */
   {
@@ -1397,7 +1398,7 @@ export const MODULES: ModuleDef[] = [
 export const NAV: NavGroup[] = [
   { label: "", modules: ["dashboard"] },
   { label: "Sales", modules: ["new-sale", "sales-invoices", "estimates", "sales-returns", "customers"] },
-  { label: "Purchases", modules: ["purchase-orders", "goods-receipts", "purchase-bills", "crop-purchases", "purchase-returns", "suppliers"] },
+  { label: "Purchases", modules: ["purchase-orders", "goods-receipts", "purchase-bills", "crop-purchases", "crop-logistics", "purchase-returns", "suppliers"] },
   { label: "Stock", modules: ["products", "stock", "batches", "stock-adjustments"] },
   { label: "Money", modules: ["receipts", "cash-advances", "season", "supplier-payments", "expenses", "dues", "cashbook", "whatsapp-queue"] },
   { label: "Compliance and reports", modules: ["e-invoices", "licences", "gst", "reports", "vyapar-archive"] },

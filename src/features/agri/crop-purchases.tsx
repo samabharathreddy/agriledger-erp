@@ -39,6 +39,7 @@ import {
   RotateCcw,
   X,
   CalendarDays,
+  Clock,
   Filter,
 } from "lucide-react";
 import { cropPurchaseRows } from "./paddy-settlement";
@@ -96,13 +97,15 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
             status:
               r.status === "Reversed"
                 ? "Reversed"
-                : b.available > 0
-                  ? b.adjusted + b.paid > 0
-                    ? "Partial"
-                    : "Available"
-                  : b.paid > 0
-                    ? "Paid"
-                    : "Adjusted",
+                : p.valuationPending
+                  ? "Valuation pending"
+                  : b.available > 0
+                    ? b.adjusted + b.paid > 0
+                      ? "Partial"
+                      : "Available"
+                    : b.paid > 0
+                      ? "Paid"
+                      : "Adjusted",
           };
         })
         .sort(
@@ -252,7 +255,7 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
         v.p.lots.map((l) => l.details.variety).join("; "),
         v.p.lots.map((l) => l.details.company).join("; "),
         v.p.netKg,
-        v.b.net,
+        v.p.valuationPending ? "Pending rate" : v.b.net,
         v.b.adjusted,
         v.b.paid,
         v.b.available,
@@ -303,6 +306,9 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
           <h1>Crop Purchases</h1>
           <p>Purchase register · physical intake, settlement and actual farmer payouts</p>
         </div>
+        <button className="ag-btn ag-btn-outline" onClick={() => go("crop-logistics")}>
+          Dispatch & receiving
+        </button>
         <button
           className="ag-btn ag-crop-new"
           onClick={() => {
@@ -320,7 +326,9 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
           </span>
           <b>{money(total.net)}</b>
           <small>
-            {active.length} purchases · {total.kg.toLocaleString("en-IN")} kg
+            {active.filter((v) => !v.p.valuationPending).length} valued ·{" "}
+            {active.filter((v) => v.p.valuationPending).length} rate pending ·{" "}
+            {total.kg.toLocaleString("en-IN")} kg
           </small>
         </div>
         <div>
@@ -460,6 +468,7 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
             [
               ["All", LayoutGrid],
               ["Available", HandCoins],
+              ["Valuation pending", Clock],
               ["Partial", CircleDashed],
               ["Adjusted", ArrowLeftRight],
               ["Paid", CircleCheck],
@@ -530,11 +539,13 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
                     {v.p.bags} / {v.p.netKg.toLocaleString("en-IN")}
                   </td>
                   <td>
-                    <b>{money(v.b.net)}</b>
+                    <b>{v.p.valuationPending ? "Pending rate" : money(v.b.net)}</b>
                   </td>
                   <td className="ag-crop-green">{money(v.b.adjusted)}</td>
                   <td>{money(v.b.paid)}</td>
-                  <td className="ag-crop-due">{money(v.b.available)}</td>
+                  <td className="ag-crop-due">
+                    {v.p.valuationPending ? "—" : money(v.b.available)}
+                  </td>
                   <td>
                     <span className="ag-crop-chip" data-status={v.status}>
                       {v.status}
@@ -577,7 +588,10 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
             <div className="ag-cr-selected">
               <div>
                 <b>
-                  {text(sel.r.no)} · {text(sel.r.customer)} · {money(sel.b.available)} available
+                  {text(sel.r.no)} · {text(sel.r.customer)} ·{" "}
+                  {sel.p.valuationPending
+                    ? "Valuation pending"
+                    : money(sel.b.available) + " available"}
                 </b>
                 <small>
                   {sel.p.slip} · {sel.p.warehouse} · {sel.p.season}
@@ -601,7 +615,7 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
                   setEntry(true);
                 }}
               >
-                Edit
+                {sel.p.valuationPending ? "Finalize valuation" : "Edit"}
               </button>
               <button
                 className="ag-btn ag-btn-outline"
@@ -657,10 +671,8 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
                         {l.details.grade} · {l.details.lotNo}
                       </td>
                       <td>{l.details.netKg} kg</td>
-                      <td>
-                        {money(l.rate)} / {l.unit}
-                      </td>
-                      <td>{money(l.gross)}</td>
+                      <td>{l.rate > 0 ? money(l.rate) + " / " + l.unit : "Pending rate"}</td>
+                      <td>{l.rate > 0 ? money(l.gross) : "—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -903,7 +915,7 @@ function CropPaymentHistory({
         </div>
         <div>
           <small>Voucher balance remaining</small>
-          <b>{money(h.available)}</b>
+          <b>{cropIntakeOf(voucher)?.valuationPending ? "Pending rate" : money(h.available)}</b>
         </div>
       </div>
       <div className="ag-cr-history-scroll">

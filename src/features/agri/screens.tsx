@@ -1,3 +1,4 @@
+import {cropMillCashbook} from "./crop-logistics-model";
 import {cropIntakeCashbook,cropIntakeBalance,INTAKES} from "./crop-intake-model";
 import { isPaddyReceipt, paddyCashbookEntries, paddyPendingPayable } from "./paddy-settlement";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
@@ -933,6 +934,7 @@ export function Cashbook({ api, go }: ScreenProps) {
         ...(store.receipts ?? []).filter(r=>!isHistoricalPaymentIn(r)&&!isPaddyReceipt(r)).map((r) => ({ id: r.id, date: text(r.date), what: `Received from ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: num(r.amount), moneyOut: 0 })),
         ...paddyCashbookEntries(store.receipts??[]),
         ...cropIntakeCashbook(store),
+        ...cropMillCashbook(store),
         ...(store["supplier-payments"] ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `Paid to ${text(r.supplier)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
         ...(store["sales-returns"]??[]).filter(r=>r.status==="Refunded"&&num(r.refundAmount)>0).map(r=>({id:`refund-${r.id}`,date:text(r.date),what:`Recorded return refund to ${text(r.customer)}`,ref:`${text(r.no)} · ${text(r.invoiceNo)}`,mode:r.refundMode==="Cash refund"?"Cash":r.refundMode==="UPI refund"?"UPI":"Bank transfer",moneyIn:0,moneyOut:num(r.refundAmount)})),
         ...(store["cash-advances"] ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `Cash lent to ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
@@ -950,7 +952,7 @@ export function Cashbook({ api, go }: ScreenProps) {
       <header className="ag-page-head">
         <div>
           <h1>Cash and bank book</h1>
-          <p>{api.bulkTest?"Operational working-copy cash movement only. Historical Payment-In source records are not posted to this cashbook; see Vyapar History for complete source transactions.":"Built from monetary receipts, supplier payments, return refunds, actual crop payouts and expenses. Crop debt offsets are not cash in."}</p>
+          <p>{api.bulkTest?"Operational working-copy cash movement only. Historical Payment-In source records are not posted to this cashbook; see Vyapar History for complete source transactions.":"Built from monetary receipts, supplier payments, return refunds, actual crop payouts, actual mill receipts and expenses. Crop debt offsets are not cash in."}</p>
         </div>
         <div className="ag-actions ag-noprint">
           <PrintPageButton />
