@@ -15,6 +15,8 @@ import {
 } from "./crop-intake-model";
 import { cropIntakePrint } from "./crop-purchase-print";
 import { ReceiptDocuments } from "./receipt-documents";
+import { cropPurchaseHistory } from "./crop-purchase-summary";
+import type { ReceiptAttachment } from "./payment-receipt";
 import { uid } from "./format";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -70,11 +72,14 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
     [page, setPage] = useState(1),
     [size, setSize] = useState(12),
     [collect, setCollect] = useState(""),
+    [collectCashOnly, setCollectCashOnly] = useState(false),
     [pay, setPay] = useState(""),
     [payAmount, setPayAmount] = useState(""),
     [payDate, setPayDate] = useState(todayIso()),
     [payMode, setPayMode] = useState<CropPayout["mode"]>("Cash"),
     [payRef, setPayRef] = useState(""),
+    [payAttachments, setPayAttachments] = useState<ReceiptAttachment[]>([]),
+    [payUploadBusy, setPayUploadBusy] = useState(false),
     [confirmed, setConfirmed] = useState(false),
     [payPending, setPayPending] = useState<{ id: string; purchaseId: string } | null>(null);
   const rows = useMemo(
@@ -130,6 +135,7 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
           v.r.no,
           v.r.customer,
           v.p.slip,
+          v.p.reference,
           ...v.p.lots.flatMap((l) => [
             l.crop,
             l.details.variety,
@@ -181,16 +187,19 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
     setPayDate(todayIso());
     setPayMode("Cash");
     setPayRef("");
+    setPayAttachments([]);
+    setPayUploadBusy(false);
     setConfirmed(false);
   };
   const savePay = () => {
-    if (!payRow || !confirmed || payPending) return;
+    if (!payRow || !confirmed || payPending || payUploadBusy) return;
     const p: CropPayout = {
         id: uid(),
         amount: Number(payAmount),
         date: payDate,
         mode: payMode,
         reference: payRef.trim(),
+        ...(payAttachments.length ? { attachments: payAttachments } : {}),
       },
       next = { ...payRow.r, cropPayouts: [...cropPayouts(payRow.r), p] },
       issue = cropPayoutUpdateProblem(api.store, payRow.r, next);
@@ -605,13 +614,27 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
               <button
                 className="ag-btn ag-crop-new"
                 disabled={sel.b.available <= 0 || sel.status === "Reversed"}
-                onClick={() => setCollect(sel.r.id)}
+                onClick={() => {
+                  setCollectCashOnly(false);
+                  setCollect(sel.r.id);
+                }}
               >
-                Collect payment <ArrowUpRight size={14} />
+                Adjust crop against dues <ArrowUpRight size={14} />
+              </button>
+              <button
+                className="ag-btn ag-btn-outline"
+                disabled={sel.status === "Reversed"}
+                onClick={() => {
+                  setCollectCashOnly(true);
+                  setCollect(sel.r.id);
+                }}
+              >
+                Record Payment In
               </button>
             </div>
+            <CropPaymentHistory api={api} voucher={sel.r} />
             <details className="ag-cr-stock">
-              <summary>Lot details, documents and linked settlements</summary>
+              <summary>Lot details, purchase documents and settlement corrections</summary>
               <table>
                 <thead>
                   <tr>
@@ -642,7 +665,7 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
                   ))}
                 </tbody>
               </table>
-              <ReceiptDocuments value={sel.r.attachments} readOnly />
+              <ReceiptDocuments value={sel.r.attachments} readOnly title="Purchase documents" />
               {linkedCropReceipts(api.store, sel.r).map((r) => (
                 <p key={r.id}>
                   {text(r.no)} · {date(r.date)} · {money(r.amount)} adjusted{" "}
@@ -680,11 +703,6 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
                   >
                     Reverse settlement
                   </button>
-                </p>
-              ))}
-              {cropPayouts(sel.r).map((p) => (
-                <p key={p.id}>
-                  Payout {date(p.date)} · {p.mode} · {money(p.amount)} · {p.reference}
                 </p>
               ))}
             </details>
@@ -773,7 +791,7 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
           {...props}
           customer={farmer}
           balance={num(farmer.balance)}
-          initialCropIntakeId={collectRow.r.id}
+          initialCropIntakeId={collectCashOnly ? undefined : collectRow.r.id}
           onClose={() => setCollect("")}
         />
       )}
@@ -784,7 +802,7 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
           footer={
             <button
               className="ag-btn ag-crop-new"
-              disabled={!confirmed || !!payPending}
+              disabled={!confirmed || !!payPending || payUploadBusy}
               onClick={savePay}
             >
               Record payout
@@ -806,13 +824,14 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
                 />
               </label>
               <label>
-                Date
-                <input
-                  type="date"
+                Actual payout date *
+                <MuseDatePicker
+                  label="Actual payout date"
                   value={payDate}
                   min={text(payRow.r.date)}
                   max={todayIso()}
-                  onChange={(e) => setPayDate(e.target.value)}
+                  jumpMonths
+                  onChange={setPayDate}
                 />
               </label>
               <label>
@@ -827,10 +846,16 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
                 </select>
               </label>
               <label>
-                Reference
+                Reference {payMode === "Cash" ? "(optional)" : "*"}
                 <input value={payRef} onChange={(e) => setPayRef(e.target.value)} />
               </label>
             </div>
+            <ReceiptDocuments
+              value={payAttachments}
+              onChange={setPayAttachments}
+              onBusy={setPayUploadBusy}
+              title="Payout documents"
+            />
             <label className="ag-paddy-check">
               <input
                 type="checkbox"
@@ -840,11 +865,155 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
               I already paid this amount to the farmer.
             </label>
             <small>
-              No transfer is initiated. The actual outgoing payment is recorded separately.
+              No transfer is initiated. The payment is recorded on its actual date; any remainder
+              stays under this voucher.
             </small>
           </div>
         </Modal>
       )}
+    </section>
+  );
+}
+
+function CropPaymentHistory({
+  api,
+  voucher,
+}: {
+  api: ScreenProps["api"];
+  voucher: import("./types").Row;
+}) {
+  const h = cropPurchaseHistory(api.store, voucher);
+  return (
+    <section className="ag-cr-history-panel">
+      <h3>
+        <ReceiptText size={17} /> Payment & settlement history · {text(voucher.no)}
+      </h3>
+      <div className="ag-cr-history-stats">
+        <div>
+          <small>Actual Payment In · farmer account since purchase</small>
+          <b>{money(h.accountReceived)}</b>
+        </div>
+        <div>
+          <small>Crop debt adjusted · non-cash</small>
+          <b>{money(h.adjusted)}</b>
+        </div>
+        <div>
+          <small>Actual paid to farmer · this voucher</small>
+          <b>{money(h.paid)}</b>
+        </div>
+        <div>
+          <small>Voucher balance remaining</small>
+          <b>{money(h.available)}</b>
+        </div>
+      </div>
+      <div className="ag-cr-history-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Actual date</th>
+              <th>Reference</th>
+              <th>Transaction</th>
+              <th>Mode</th>
+              <th>Amount</th>
+              <th>Documents</th>
+            </tr>
+          </thead>
+          <tbody>
+            {h.events.map((e) => (
+              <tr key={e.id}>
+                <td>{date(e.date)}</td>
+                <td>
+                  {e.ref}
+                  {e.externalRef && e.kind === "Shop paid farmer" ? (
+                    <small> · {e.externalRef}</small>
+                  ) : null}
+                </td>
+                <td>{e.kind}</td>
+                <td>{e.mode}</td>
+                <td>{money(e.amount)}</td>
+                <td>
+                  {Array.isArray(e.attachments) && e.attachments.length ? (
+                    <ReceiptDocuments value={e.attachments} readOnly title="Supporting documents" />
+                  ) : (
+                    "—"
+                  )}
+                </td>
+              </tr>
+            ))}
+            {!h.events.length && (
+              <tr>
+                <td colSpan={6}>No linked crop adjustments or actual payouts recorded.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      {h.reversed.length > 0 && (
+        <details>
+          <summary>Reversed crop adjustments ({h.reversed.length}) · excluded from totals</summary>
+          <div className="ag-cr-history-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Original receipt</th>
+                  <th>Original date</th>
+                  <th>Reversed on</th>
+                  <th>Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {h.reversed.map((r) => (
+                  <tr key={r.id}>
+                    <td>{text(r.no)}</td>
+                    <td>{date(r.date)}</td>
+                    <td>{text(r.reversedAt).slice(0, 10)}</td>
+                    <td>{money(r.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+      <details>
+        <summary>
+          Farmer account Payment In receipts since {date(voucher.date)} ({h.accountReceipts.length})
+        </summary>
+        <div className="ag-cr-history-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Actual date</th>
+                <th>Receipt</th>
+                <th>Mode</th>
+                <th>Reference</th>
+                <th>Received</th>
+              </tr>
+            </thead>
+            <tbody>
+              {h.accountReceipts.map((r) => (
+                <tr key={r.id}>
+                  <td>{date(r.date)}</td>
+                  <td>{text(r.no)}</td>
+                  <td>{text(r.mode)}</td>
+                  <td>{text(r.reference) || "—"}</td>
+                  <td>{money(r.amount)}</td>
+                </tr>
+              ))}
+              {!h.accountReceipts.length && (
+                <tr>
+                  <td colSpan={5}>No separate monetary receipts in this period.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      <p className="ag-crop-notice">
+        Payment In belongs to the farmer account, not this voucher. Only linked crop adjustments and
+        actual outgoing payouts reduce its value. Partial balances carry forward across months;
+        original purchase date stays unchanged.
+      </p>
     </section>
   );
 }

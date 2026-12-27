@@ -264,3 +264,123 @@ test("legacy payout reference cannot be reused by a new voucher", () => {
   const p = { id: "newpayout", date: day, amount: 500, mode: "UPI", reference: "UTR-OLD" };
   assert.match(cropPayoutUpdateProblem(s, v, { ...v, cropPayouts: [p] }), /already recorded/);
 });
+
+test("purchase preview separates account debt from crop value without guessing cash lent allocation", async () => {
+  const { cropPurchasePreview } = await import("../src/features/agri/crop-purchase-summary.ts");
+  const s = base();
+  const f = s.customers[0];
+  assert.deepEqual(cropPurchasePreview(s, f, "main", 43500), {
+    balance: 17600,
+    due: 17600,
+    bills: 12600,
+    other: 5000,
+    offset: 17600,
+    remainingDue: 0,
+    payable: 25900,
+  });
+  assert.equal(cropPurchasePreview(s, undefined, "main", 43500), null);
+  assert.equal(cropPurchasePreview(s, f, "other", 43500), null);
+  assert.equal(cropPurchasePreview(s, f, "main", 10000).remainingDue, 7600);
+  assert.equal(cropPurchasePreview(s, f, "main", undefined).payable, null);
+});
+test("changing bag-rate mode cannot carry incompatible rate into weighbridge", async () => {
+  const { switchCropWeightMode } = await import("../src/features/agri/crop-purchase-summary.ts");
+  const l = lot({ unit: "bag", rate: "100" });
+  assert.deepEqual(switchCropWeightMode(l, "Bags"), {});
+  const changed = { ...l, ...switchCropWeightMode(l, "Weighbridge") };
+  assert.equal(changed.unit, "quintal");
+  assert.equal(changed.rate, "");
+  assert.equal(changed.bagCount, "");
+  assert.match(
+    plan([lot({ weightMode: "Weighbridge", grossKg: "100", tareKg: "5", unit: "bag" })]).problem,
+    /Bag rate/,
+  );
+});
+test("partial payouts across separate months keep purchase date and stock intact, receipt-in is account-only", async () => {
+  const { cropPurchaseHistory } = await import("../src/features/agri/crop-purchase-summary.ts");
+  const s = base();
+  const v = voucher({ date: "2025-12-27" });
+  s[INTAKES].push(v);
+  s.customers[0].balance = 0;
+  s.receipts.push(
+    {
+      id: "acc-in",
+      no: "RC-110",
+      date: "2026-01-05",
+      customer: farmer,
+      firmId: "main",
+      mode: "UPI",
+      amount: 1000,
+    },
+    {
+      id: "other-in",
+      date: "2026-01-05",
+      customer: farmer,
+      firmId: "other",
+      mode: "UPI",
+      amount: 900,
+    },
+    {
+      id: "old-in",
+      date: "2025-12-01",
+      customer: farmer,
+      firmId: "main",
+      mode: "Cash",
+      amount: 500,
+    },
+  );
+  const p1 = {
+    id: "p1",
+    date: "2026-01-10",
+    amount: 20000,
+    mode: "Bank transfer",
+    reference: "UTR-1",
+    attachments: [{ id: "doc", name: "payout.pdf", size: 100, type: "application/pdf" }],
+  };
+  assert.equal(cropPayoutUpdateProblem(s, v, { ...v, cropPayouts: [p1] }, "2026-02-10"), "");
+  assert.ok(
+    cropPayoutUpdateProblem(
+      s,
+      v,
+      { ...v, cropPayouts: [{ ...p1, date: "2025-12-01" }] },
+      "2026-02-10",
+    ),
+  );
+  assert.ok(
+    cropPayoutUpdateProblem(
+      s,
+      v,
+      { ...v, cropPayouts: [{ ...p1, attachments: [{ ...p1.attachments[0], size: 0 }] }] },
+      "2026-02-10",
+    ),
+  );
+  const v1 = { ...v, cropPayouts: [p1] };
+  s[INTAKES] = [v1];
+  assert.equal(cropIntakeBalance(s, v1).available, 23500);
+  const p2 = { id: "p2", date: "2026-02-05", amount: 23500, mode: "Cash", reference: "" };
+  const v2 = { ...v1, cropPayouts: [p1, p2] };
+  assert.equal(cropPayoutUpdateProblem(s, v1, v2, "2026-02-10"), "");
+  s[INTAKES] = [v2];
+  const h = cropPurchaseHistory(s, v2);
+  assert.equal(h.available, 0);
+  assert.equal(h.paid, 43500);
+  assert.equal(h.accountReceived, 1000);
+  assert.equal(v2.date, "2025-12-27");
+  assert.equal(cropIntakeStock(s, "main")[0].kg, 2000);
+  assert.deepEqual(
+    cropIntakeCashbook(s).map((r) => [r.date, r.moneyOut]),
+    [
+      ["2026-01-10", 20000],
+      ["2026-02-05", 23500],
+    ],
+  );
+  assert.equal(h.events[0].ref, "CP-0001/P01");
+  assert.equal(h.events[1].ref, "CP-0001/P02");
+});
+test("purchase optional reference preserved, legacy plan without reference stays identical", () => {
+  assert.equal(plan().purchase.reference, undefined);
+  const p = plan([lot()], deductions, { ...metadata, reference: "  PO-77  " });
+  assert.equal(p.purchase.reference, "PO-77");
+  const s = base();
+  assert.equal(cropIntakeProblem(s, voucher({ cropIntake: p.purchase })), "");
+});

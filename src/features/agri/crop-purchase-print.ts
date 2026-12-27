@@ -24,6 +24,7 @@ export function cropIntakePrint(r: Row, s: Store): PrintDoc {
         ["Weighment slip", p.slip],
         ["Warehouse", p.warehouse],
         ["Season", p.season],
+        ...(p.reference ? [["Reference", p.reference] as [string, string]] : []),
         ...p.lots.flatMap(
           (l, i) =>
             [
@@ -39,14 +40,30 @@ export function cropIntakePrint(r: Row, s: Store): PrintDoc {
         ),
         ["Deduction reason", p.deductionReason],
         ["Net purchase value", money(p.net)],
-        ["Adjusted against farmer dues", money(b.adjusted)],
-        ["Actual payouts", money(b.paid)],
-        ["Available balance", money(b.available)],
+        ["Crop debt adjusted (non-cash)", money(b.adjusted)],
+        ["Actual paid to farmer", money(b.paid)],
+        ["Purchase voucher balance remaining", money(b.available)],
         ...linkedCropReceipts(s, r).map(
-          (v) => ["Settlement " + text(v.no), money(v.amount)] as [string, string],
+          (v) =>
+            ["Settlement " + text(v.no) + " · " + date(v.date), money(v.amount)] as [
+              string,
+              string,
+            ],
         ),
         ...cropPayouts(r).map(
-          (v) => ["Payout " + date(v.date) + " · " + v.mode, money(v.amount)] as [string, string],
+          (v, i) =>
+            [
+              "Payout " +
+                text(r.no) +
+                "/P" +
+                String(i + 1).padStart(2, "0") +
+                " · " +
+                date(v.date) +
+                " · " +
+                v.mode +
+                (v.reference ? " · " + v.reference : ""),
+              money(v.amount),
+            ] as [string, string],
         ),
       ],
     },

@@ -67,3 +67,11 @@ Stock inward is the sum of received lots, not a full crop resale/wastage/transfe
 physical-stock reconciliation. Secure multi-tenant database, durable cross-device
 sync, and transaction-level idempotency across concurrent devices are future work.
 Browser-local records and attachments are not a production accounting database.
+
+### Premium intake and actual payment directions
+The entry form shows six compact sections and a live purchase summary (no displayed Farmer ID).
+Optional voucher references, familiar crop/variety/company/grade suggestions, recalculated lot weight, rate and conditional deduction validation are separate from posting. Changing from a bag rate to a different weighing method clears the incompatible rate, requiring a new rate. The farmer's displayed non-invoice balance is labeled cash lent / other rather than inferred loan allocation.
+
+Save Purchase creates physical stock and purchase value only. For a saved voucher, use **Adjust crop against dues** for a non-cash settlement, **Record Payment In** for actual farmer-account collections, or **Record payout** for money already paid to the farmer. These never substitute for each other. The saved voucher shows actual linked offsets / payouts by date and reference, separate farmer Payment In receipts since purchase (account-level, not a voucher allocation), reversed adjustments separately, and remaining voucher value. Payout evidence may be attached and is stored locally in this browser; no transfer is initiated. Purchase date and number remain unchanged when actual payments occur in a later month. Payout dates before the purchase or after today, overpayments, duplicate references, and edits/cancellations with active financial history remain blocked. To correct an actual payout, reconcile the money movement first; no silent reversal is provided.
+
+Example: 43,500 purchase, 4,200 outstanding. If 1,000 is received from the farmer, 3,200 crop offset clears the remaining debt. Paying 30,000 leaves 10,300 on the purchase voucher. Actual receipts and outgoing payouts appear in the Cashbook on their own transaction dates; non-cash adjustments do not.

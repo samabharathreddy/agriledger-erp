@@ -10,7 +10,7 @@ import {
 } from "./crop-weighment";
 import { dueOf, nextNumber, num, text, todayIso } from "./format";
 import { farmerPostingProblem } from "./farmer-safeguards";
-import { normalizedReference } from "./payment-receipt";
+import { normalizedReference, receiptAttachments, type ReceiptAttachment } from "./payment-receipt";
 import type { Row, Store } from "./types";
 export const INTAKES = "crop-intakes";
 export const CROP_PAYOUT_MODES = ["Cash", "UPI", "Bank transfer"] as const;
@@ -39,6 +39,7 @@ export type CropIntake = {
   warehouse: string;
   season: string;
   notes: string;
+  reference?: string;
 };
 export type CropPayout = {
   id: string;
@@ -46,6 +47,7 @@ export type CropPayout = {
   amount: number;
   mode: (typeof CROP_PAYOUT_MODES)[number];
   reference: string;
+  attachments?: ReceiptAttachment[];
 };
 export const blankCropLot = (): CropLotDraft => ({
   ...blankCropDetails(),
@@ -72,6 +74,7 @@ export function cropIntakePlan(
     season: string;
     notes: string;
     deductionReason: string;
+    reference?: string;
   },
 ): { purchase: CropIntake | null; problem: string } {
   const fail = (problem: string) => ({ purchase: null, problem });
@@ -87,7 +90,7 @@ export function cropIntakePlan(
       return fail("Enter a valid positive rate for each lot.");
     if (!["kg", "quintal", "bag"].includes(lot.unit))
       return fail("Choose kg, quintal or bag rate.");
-    if (lot.unit === "bag" && details.bagCount === null)
+    if (lot.unit === "bag" && (details.weightMode !== "Bags" || details.bagCount === null))
       return fail("Bag rate requires recorded bag count.");
     const quantity =
         lot.unit === "bag" ? details.bagCount! : cropQuantityForRate(details.netKg, lot.unit),
@@ -117,7 +120,8 @@ export function cropIntakePlan(
   if (
     [slip, warehouse, season].some((s) => s.length > 120) ||
     metadata.notes.length > 1000 ||
-    metadata.deductionReason.length > 300
+    metadata.deductionReason.length > 300 ||
+    (metadata.reference?.trim().length ?? 0) > 120
   )
     return fail("Purchase reference or notes are too long.");
   return {
@@ -134,6 +138,7 @@ export function cropIntakePlan(
       warehouse,
       season,
       notes: metadata.notes.trim(),
+      ...(metadata.reference?.trim() ? { reference: metadata.reference.trim() } : {}),
     },
   };
 }
@@ -331,7 +336,12 @@ export function cropPayoutUpdateProblem(s: Store, prior: Row, next: Row, today =
     p.date < text(prior.date) ||
     p.date > today ||
     !CROP_PAYOUT_MODES.includes(p.mode) ||
-    (p.mode !== "Cash" && !p.reference.trim())
+    (p.mode !== "Cash" && !p.reference.trim()) ||
+    (p.attachments !== undefined &&
+      (!Array.isArray(p.attachments) ||
+        p.attachments.length > 5 ||
+        receiptAttachments(p.attachments).length !== p.attachments.length ||
+        new Set(p.attachments.map((a) => a.id)).size !== p.attachments.length))
   )
     return "Enter an actual payout within the balance remaining after reserving farmer dues.";
   if (
