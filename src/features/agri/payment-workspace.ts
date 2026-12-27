@@ -113,6 +113,17 @@ export function collectionBulkCandidates(rows:CollectionBillRow[],ids:readonly s
  const allowed=new Set(ids);
  return rows.filter(r=>allowed.has(r.id)&&r.category===category&&!r.cancelled&&r.due>0);
 }
+/** Selection for the footer popup: only explicitly scoped, open, known-category
+ * bill IDs. Pesticide is excluded unless the firm's own policy permits it. */
+export function collectionBulkSelection(rows:CollectionBillRow[],ids:readonly string[],allowPesticide:boolean){
+ const allowed=new Set(ids);
+ return rows.filter(r=>allowed.has(r.id)&&!r.cancelled&&r.due>0&&(r.category==="Fertilizer"||r.category==="Seed"||allowPesticide&&r.category==="Pesticide"));
+}
+export function toggleCollectionBulkSelection(selected:readonly string[],targets:readonly CollectionBillRow[],enabled:boolean){
+ const ids=new Set(selected),targetIds=new Set(targets.map(r=>r.id));
+ if(enabled)for(const id of targetIds)ids.add(id);else for(const id of targetIds)ids.delete(id);
+ return [...ids];
+}
 /** Keep every other existing selection as-is, even when hidden by period or source. */
 export function setCollectionInterestGroup(rows:CollectionBillRow[],targets:CollectionBillRow[],category:InterestCategory,policy:InterestPolicy,ids:string[],enabled:boolean){
  const categoryRows=rows.filter(r=>r.category===category&&!r.cancelled&&r.due>0);

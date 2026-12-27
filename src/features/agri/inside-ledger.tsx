@@ -1,9 +1,9 @@
 import "./collection-scope-target.css";
 import { availableCropIntakes,cropIntakeOf,cropIntakeBalance,cropReceiptSnapshot } from "./crop-intake-model";
 import { PADDY_MODE, CROP_MODE, isPaddyReceipt, cropName, paddyOf } from "./paddy-settlement";
-import { collectionWorkspaceRows, collectionScopeSelection, collectionPeriodLabel, collectionPeriodDescription, collectionBulkCandidates, setCollectionInterestGroup, collectionGridInterestEstimate, collectionAccountBreakdown, collectionCashLentVouchers, scopedCollectionRows, sortCollectionRows, collectionViewTotals, collectionInterestSelected, collectionGridInterestAllowed, toggleCollectionInterest, collectionGridInterestQuote, type CollectionInterestInput, type CollectionInterestMode, collectionListPrint, type CollectionScope, type CollectionCategoryFilter, type CollectionSort, type CollectionSortKey } from "./payment-workspace";
+import { collectionWorkspaceRows, collectionScopeSelection, collectionPeriodLabel, collectionPeriodDescription, collectionBulkSelection, toggleCollectionBulkSelection, setCollectionInterestGroup, collectionGridInterestEstimate, collectionAccountBreakdown, collectionCashLentVouchers, scopedCollectionRows, sortCollectionRows, collectionViewTotals, collectionInterestSelected, collectionGridInterestAllowed, toggleCollectionInterest, collectionGridInterestQuote, type CollectionInterestInput, type CollectionInterestMode, collectionListPrint, type CollectionScope, type CollectionCategoryFilter, type CollectionSort, type CollectionSortKey } from "./payment-workspace";
 import "./collect-payment.css";
-import { firmInterestPolicy, firmCategoryTerms, type InterestPolicy, type InterestCategory, type CategoryInterestTerms } from "./interest-policy";
+import { firmInterestPolicy, firmCategoryTerms, INTEREST_CATEGORIES, type InterestPolicy, type InterestCategory, type CategoryInterestTerms } from "./interest-policy";
 import { CategoryInterestEditor } from "./interest-policy-fields";
 import { receiptNumber, type ReceiptAttachment } from "./payment-receipt";
 import { ReceiptDocuments } from "./receipt-documents";
@@ -732,8 +732,12 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const [billSort,setBillSort]=useState<CollectionSort>({key:"date",direction:"asc"});
   const [interestDraft,setInterestDraft]=useState(()=>({scope:"all" as InterestBillScope,end:historical?addDays(todayIso(),30):todayIso(),policy:firmInterestPolicy(api.store,firm),selectedIds:[] as string[],categoryTerms:firmCategoryTerms(api.store,firm,historical?todayIso():"")}));
   const [gridInterest,setGridInterest]=useState<Record<string,CollectionInterestInput>>({});
-  const [bulkCategory,setBulkCategory]=useState<InterestCategory>("Fertilizer");
-  const [bulkTerms,setBulkTerms]=useState<CollectionInterestInput>(()=>{const defaults=firmCategoryTerms(api.store,firm).Fertilizer;return {mode:defaults.period==="Annual"?"annual":"monthly",value:defaults.rate};});
+  const [bulkPickedIds,setBulkPickedIds]=useState<string[]>([]);
+  const [bulkTerms,setBulkTerms]=useState<Record<InterestCategory,CollectionInterestInput>>(()=>{
+    const defaults=firmCategoryTerms(api.store,firm);
+    return Object.fromEntries(INTEREST_CATEGORIES.map(c=>[c,{mode:defaults[c].period==="Annual"?"annual":"monthly",value:defaults[c].rate}])) as Record<InterestCategory,CollectionInterestInput>;
+  });
+  const [bulkEnabled,setBulkEnabled]=useState<Record<InterestCategory,boolean>>(()=>{const p=firmInterestPolicy(api.store,firm);return {Fertilizer:true,Seed:p.Seed==="all",Pesticide:p.Pesticide==="all"};});
   const [bulkOpen,setBulkOpen]=useState(false);
   const [otherInterestIds,setOtherInterestIds]=useState<string[]>([]);
   const [interestPanel,setInterestPanel]=useState(false);
@@ -755,9 +759,9 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const collectionLimit=scopeActive?scopeSelection.collectable:targetDue;
   const selectScope=(scope:CollectionScope,source=sourceFirm,when=receiptDate)=>{
     const selected=collectionScopeSelection(bills,scope,currentSeason,source,balance,when);
-    setBillScope(scope);setSourceFirm(source);setScopeActive(true);setAmount(String(selected.collectable||""));setCropAmount("");setAllowAdvance(false);setPreviewDone(false);setBillQuery("");setBillCategory("all");
+    setBulkOpen(false);setBillScope(scope);setSourceFirm(source);setScopeActive(true);setAmount(String(selected.collectable||""));setCropAmount("");setAllowAdvance(false);setPreviewDone(false);setBillQuery("");setBillCategory("all");
   };
-  const selectWholeAccount=()=>{setScopeActive(false);setBillScope("all");setSourceFirm("");setAmount(String(targetDue||""));setCropAmount("");setAllowAdvance(false);setPreviewDone(false);};
+  const selectWholeAccount=()=>{setBulkOpen(false);setScopeActive(false);setBillScope("all");setSourceFirm("");setAmount(String(targetDue||""));setCropAmount("");setAllowAdvance(false);setPreviewDone(false);};
   const maxCrop=Math.min(Math.max(0,balance),available,scopeActive?collectionLimit:Infinity);
   const value=paddyMode?(cropAmount===""?maxCrop:Number(cropAmount)):Number(amount);
   const paddyPlan=paddyMode&&chosenCrop&&value>0?cropReceiptSnapshot(chosenCrop,value,balance):null;
@@ -794,34 +798,67 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const gridEstimate=roundMoney([...gridInterestQuotes.values()].reduce((n,q)=>n+(q.amount??0),0));
   const incompleteInterest=[...gridInterestQuotes.values()].filter(q=>q.amount===null).length;
   const editGridInterest=(row:typeof allRows[number],patch:Partial<CollectionInterestInput>)=>setGridInterest(prev=>({...prev,[row.id]:{...interestInput(row),...patch}}));
-  // Bulk interest targets the period + source firm, never the text search or
-  // hidden sort state. Selection and calculation are estimates, not postings.
-  const bulkRows=collectionBulkCandidates(allRows.filter(canQuote),scopeSelection.ids,bulkCategory);
-  const bulkQuotes=bulkOpen&&bulkTerms.value.trim()?bulkRows.map(row=>({row,quote:collectionGridInterestQuote(row,bulkTerms,todayIso(),billById.get(row.id),customer,api.store.receipts??[],api.store.settlements??[],firmProducts)})):[];
-  const applicableBulk=bulkQuotes.filter(v=>v.quote.amount!==null).map(v=>v.row);
-  const bulkValueValid=bulkRows.length>0&&collectionGridInterestEstimate(bulkRows[0],bulkTerms,todayIso()).amount!==null;
-  const bulkPermission=bulkCategory!=="Pesticide"||firmInterestPolicy(api.store,firm).Pesticide!=="none";
-  const bulkReady=bulkValueValid&&applicableBulk.length>0&&bulkPermission;
+  // Selection is staged; the bottom popup applies category-specific estimates
+  // only to the checked bill IDs in the current period and source firm.
   const periodIds=new Set(scopeSelection.ids);
+  const selectableRows=collectionBulkSelection(allRows.filter(canQuote),scopeSelection.ids,firmInterestPolicy(api.store,firm).Pesticide!=="none");
+  const selectableIds=new Set(selectableRows.map(r=>r.id));
+  const stagedIds=new Set(bulkPickedIds);
+  const picked=(r:typeof allRows[number])=>selectedForQuote(r)||selectableIds.has(r.id)&&stagedIds.has(r.id);
+  const selectedBulkRows=selectableRows.filter(picked);
+  const allBulkChecked=selectableRows.length>0&&selectedBulkRows.length===selectableRows.length;
   const selectedPeriodRows=allRows.filter(r=>periodIds.has(r.id)&&selectedForQuote(r));
   const selectedPeriodEstimate=roundMoney(selectedPeriodRows.reduce((n,r)=>n+(gridInterestQuotes.get(r.id)?.amount??0),0));
-  const applyBulkInterest=(enabled:boolean)=>{
-    const rows=enabled?applicableBulk:bulkRows;
-    if(enabled&&!bulkReady||!rows.length)return;
-    const next=setCollectionInterestGroup(allRows.filter(canQuote),rows,bulkCategory,interestDraft.policy,interestDraft.selectedIds,enabled);
-    const inputs={...gridInterest};
-    for(const row of rows){if(enabled)inputs[row.id]={...bulkTerms};else delete inputs[row.id];}
-    // Populate the existing category review only if selected rows genuinely
-    // share a percentage and period. Fixed/mixed rates remain grid estimates;
-    // do not convert them to a different charge.
-    const selected=allRows.filter(r=>r.category===bulkCategory&&canQuote(r)&&collectionInterestSelected(r,next.policy,next.ids));
-    const terms=selected.map(r=>inputs[r.id]??interestInput(r));
-    const term=terms[0],same=term&&term.mode!=="fixed"&&terms.every(t=>t.mode===term.mode&&t.value===term.value);
-    const categoryTerms={...interestDraft.categoryTerms,[bulkCategory]:same?{rate:term.value,period:term.mode==="annual"?"Annual" as const:"Monthly" as const,start:historical?todayIso():selected.map(r=>r.date).sort()[0]}:{rate:"",period:"Monthly" as const,start:""}};
-    setGridInterest(inputs);
-    setInterestDraft({...interestDraft,scope:"all",policy:next.policy,selectedIds:next.ids,categoryTerms});
-    setPreviewDone(false);
-    notify(enabled?`${rows.length} ${bulkCategory.toLowerCase()} bill(s) selected · interest estimate ${money(roundMoney(bulkQuotes.filter(v=>rows.some(r=>r.id===v.row.id)).reduce((n,v)=>n+(v.quote.amount??0),0)))}. Nothing posted.`:`Interest selection cleared for ${collectionPeriodLabel(billScope).toLowerCase()} · ${bulkCategory}.`);
+  const groups=INTEREST_CATEGORIES.map(category=>{
+    const rows=selectedBulkRows.filter(r=>r.category===category),terms=bulkTerms[category],enabled=bulkEnabled[category],valid=rows.length>0&&collectionGridInterestEstimate(rows[0],terms,todayIso()).amount!==null;
+    const quotes=bulkOpen&&enabled&&valid?rows.map(row=>({row,quote:collectionGridInterestQuote(row,terms,todayIso(),billById.get(row.id),customer,api.store.receipts??[],api.store.settlements??[],firmProducts)})):[];
+    const applicable=quotes.filter(v=>v.quote.amount!==null);
+    return {category,rows,terms,enabled,valid,applicable,estimate:roundMoney(applicable.reduce((n,v)=>n+(v.quote.amount??0),0))};
+  }).filter(g=>g.rows.length>0);
+  const bulkApplyCount=groups.reduce((n,g)=>n+g.applicable.length,0),bulkEstimate=roundMoney(groups.reduce((n,g)=>n+g.estimate,0));
+  const bulkReady=bulkApplyCount>0&&groups.every(g=>!g.enabled||g.valid);
+  const clearBulkSelection=(rows:typeof allRows)=>{
+    setBulkPickedIds(ids=>toggleCollectionBulkSelection(ids,rows,false));
+    const inputs={...gridInterest};let selection={policy:interestDraft.policy,ids:interestDraft.selectedIds};
+    for(const category of INTEREST_CATEGORIES){
+      const targets=rows.filter(r=>r.category===category);
+      if(!targets.length)continue;
+      selection=setCollectionInterestGroup(allRows.filter(canQuote),targets,category,selection.policy,selection.ids,false);
+      for(const r of targets)delete inputs[r.id];
+    }
+    setGridInterest(inputs);setInterestDraft({...interestDraft,scope:"all",policy:selection.policy,selectedIds:selection.ids});
+  };
+  const toggleAllBulk=(enabled:boolean)=>{
+    if(enabled)setBulkPickedIds(ids=>toggleCollectionBulkSelection(ids,selectableRows,true));
+    else {clearBulkSelection(selectableRows);setBulkOpen(false);}
+  };
+  const toggleRowInterest=(row:typeof allRows[number],enabled:boolean)=>{
+    if(!canQuote(row))return;
+    if(!selectableIds.has(row.id)){changeInterest(row,enabled);return;}
+    if(enabled)setBulkPickedIds(ids=>toggleCollectionBulkSelection(ids,[row],true));else clearBulkSelection([row]);
+  };
+  const applySelectedInterest=()=>{
+    if(!bulkReady)return;
+    const inputs={...gridInterest};let selection={policy:interestDraft.policy,ids:interestDraft.selectedIds};
+    const categoryTerms={...interestDraft.categoryTerms};
+    for(const group of groups){
+      // Explicitly disabled groups or already-assessed bills receive no new quote.
+      const targets=group.applicable.map(v=>v.row);
+      selection=setCollectionInterestGroup(allRows.filter(canQuote),group.rows,group.category,selection.policy,selection.ids,false);
+      for(const row of group.rows)delete inputs[row.id];
+      if(targets.length){
+        selection=setCollectionInterestGroup(allRows.filter(canQuote),targets,group.category,selection.policy,selection.ids,true);
+        for(const row of targets)inputs[row.id]={...group.terms};
+      }
+      const selected=allRows.filter(r=>r.category===group.category&&canQuote(r)&&collectionInterestSelected(r,selection.policy,selection.ids));
+      const terms=selected.map(r=>inputs[r.id]??interestInput(r)),term=terms[0];
+      const same=term&&term.mode!=="fixed"&&terms.every(t=>t.mode===term.mode&&t.value===term.value);
+      categoryTerms[group.category]=same?{rate:term.value,period:term.mode==="annual"?"Annual":"Monthly",start:historical?todayIso():selected.map(r=>r.date).sort()[0]}:{rate:"",period:"Monthly",start:""};
+    }
+    setBulkPickedIds(ids=>toggleCollectionBulkSelection(ids,selectedBulkRows,false));
+    setGridInterest(inputs);setInterestDraft({...interestDraft,scope:"all",policy:selection.policy,selectedIds:selection.ids,categoryTerms});
+    setPreviewDone(false);setBulkOpen(false);
+    notify(`${bulkApplyCount} selected bill(s) · Interest estimate ${money(bulkEstimate)}. Nothing posted.`);
   };
   const sortHeader=(label:string,key:CollectionSortKey,right=false)=><th className={right?"ag-r":""} aria-sort={billSort.key===key?(billSort.direction==="asc"?"ascending":"descending"):"none"}><button type="button" className="ag-cp-sort" onClick={()=>setBillSort({key,direction:billSort.key===key&&billSort.direction==="asc"?"desc":"asc"})}>{label}<span aria-hidden="true">{billSort.key===key?(billSort.direction==="asc"?"↑":"↓"):"↕"}</span></button></th>;
   const printedRows=scopedRows;
@@ -892,24 +929,28 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
           <label className="ag-cp-category-filter ag-cp-kind-filter"><span>Category</span><MuseSelect label="Invoice category" value={billCategory} options={[["all","All categories"],["Fertilizer","F · Fertilizers"],["Pesticide","P · Pesticides"],["Seed","S · Seeds"],["other","Others / mixed"]].map(([value,label])=>({value,label}))} onChange={v=>setBillCategory(v as CollectionCategoryFilter)} width={200} compact simple className="ag-cp-kind-select"/></label><label className="ag-cp-closed"><input type="checkbox" checked={includeClosed} onChange={e=>setIncludeClosed(e.target.checked)}/> Include closed & cancelled</label>
           <button type="button" className="ag-btn ag-btn-outline ag-cp-print" disabled={!printedRows.length} onClick={printBillList} title={`Print ${billLabel.toLowerCase()} bill list (original recorded balances)`}><Printer size={15}/> Print list</button>
         </div>
-        <div className="ag-cp-bulk-strip">
-          <button type="button" className="ag-btn ag-btn-outline ag-cp-bulk-toggle" aria-expanded={bulkOpen} onClick={()=>setBulkOpen(v=>!v)}><CalendarClock size={15}/> Bulk interest <ChevronDown size={13}/></button>
-          <span><b>{selectedPeriodRows.length}</b> selected in this period · <b>{money(selectedPeriodEstimate)}</b> estimate</span>
-          <small>Unpaid principal only · no automatic posting</small>
-        </div>
-        {bulkOpen&&<div className="ag-cp-bulk-editor">
-          <div className="ag-cp-bulk-fields">
-            <label><span>Interest category</span><MuseSelect label="Bulk interest category" value={bulkCategory} options={["Fertilizer","Seed",...(firmInterestPolicy(api.store,firm).Pesticide!=="none"?["Pesticide"]:[])]} onChange={v=>{const c=v as InterestCategory;setBulkCategory(c);const t=interestDraft.categoryTerms[c];setBulkTerms({mode:t.period==="Annual"?"annual":"monthly",value:t.rate});}} compact simple className="ag-cp-bulk-select"/></label>
-            <label><span>Method</span><MuseSelect label="Bulk interest method" value={bulkTerms.mode} options={[{value:"monthly",label:"% per month"},{value:"annual",label:"% per year"},{value:"fixed",label:"₹ per invoice"}]} onChange={v=>setBulkTerms({mode:v as CollectionInterestMode,value:""})} compact simple className="ag-cp-bulk-select"/></label>
-            <label><span>{bulkTerms.mode==="fixed"?"Amount per bill (₹)":"Rate (%)"}</span><input aria-label="Bulk interest rate or amount" inputMode="decimal" placeholder={bulkTerms.mode==="fixed"?"₹":"%"} value={bulkTerms.value} onChange={e=>setBulkTerms({...bulkTerms,value:e.target.value})}/></label>
-            <button type="button" className="ag-btn ag-il-newentry" disabled={!bulkReady} onClick={()=>applyBulkInterest(true)}><Check size={15}/> Apply to {bulkValueValid?applicableBulk.length:bulkRows.length} bills</button>
-            <button type="button" className="ag-btn ag-btn-outline" disabled={!bulkRows.some(selectedForQuote)} onClick={()=>applyBulkInterest(false)}>Clear selection</button>
-          </div>
-          <small>{collectionPeriodLabel(billScope)} · {collectionPeriodDescription(billScope,currentSeason)}{sourceFirm?" · "+sourceFirm:""} · {bulkRows.length} unpaid {bulkCategory.toLowerCase()} bills. From original invoice date to today. {bulkValueValid&&bulkRows.length>applicableBulk.length?`${bulkRows.length-applicableBulk.length} require separate review. `:""}{bulkCategory==="Seed"?"Only use for agreed seed bills; you can untick exceptions individually. ":""}{bulkTerms.mode==="fixed"?"Fixed amount is per bill, not the total. ":""}Review before charging; no amounts are added to this receipt.</small>
-        </div>}
         {canPreviewBills?<div className="ag-cp-allocation-stats ag-cp-workstats"><span>Visible bills: <b>{viewTotals.closing}</b> closing</span><span><b>{viewTotals.partial}</b> partial</span><span><b>{viewTotals.remaining}</b> still due</span><span><b>{money(viewTotals.after??0)}</b> visible bill balance</span></div>:<p className="ag-cp-unverified">Recorded invoice balances are shown below. Allocation is not inferred because source balances or dates need reconciliation.</p>}
-        <div className="ag-cp-full-table"><table><thead><tr><th>S.No</th>{sortHeader("Invoice no.","no")}{sortHeader("Bill date","date")}{sortHeader("Season","season")}{sortHeader("Category","category")}{sortHeader("Billed","billed",true)}{sortHeader("Settled","settled",true)}{sortHeader("Due before","due",true)}{sortHeader("Applied now","applied",true)}{sortHeader("Due after","after",true)}{sortHeader("After payment","status")}<th>Interest</th></tr></thead><tbody>{scopedRows.map((p,i)=><tr key={p.id} className={p.cancelled?"ag-cp-row-cancelled":""}><td className="ag-cp-serial">{i+1}</td><td><b>{p.no}</b>{p.sourceFirm&&<small className="ag-cp-source-firm">{p.sourceFirm}</small>}</td><td>{date(p.date)||"Not recorded"}</td><td><span className={`ag-cp-period ag-cp-period-${p.period}`}>{p.season}</span></td><td><span className={`ag-cp-kind ag-cp-kind-${p.category.toLowerCase()}`}>{p.category==="Unclassified"?"Other / unknown":p.category}</span></td><td className="ag-r">{money(p.billed)}</td><td className="ag-r">{money(p.settled)}</td><td className="ag-r">{money(p.due)}</td><td className="ag-r ag-cp-applied">{p.applied===null?"—":money(p.applied)}</td><td className="ag-r"><b>{p.after===null?"—":money(p.after)}</b></td><td><span className={`ag-cp-state ${p.cancelled?"ag-cp-state-cancelled":p.after===0||p.due===0?"ag-cp-state-paid":p.applied&&p.applied>0?"ag-cp-state-partial":"ag-cp-state-due"}`}>{p.status==="Closed"&&p.due>0?"Will close":p.status}</span></td><td>{p.cancelled||p.due<=0?<span className="ag-cp-interest-na">—</span>:<div className="ag-cp-interest-cell"><label className="ag-cp-interest-check"><input type="checkbox" aria-label={`Review interest for ${p.no}`} disabled={!canQuote(p)} title={!canQuote(p)?"Original date/amount requires review":undefined} checked={selectedForQuote(p)} onChange={e=>changeInterest(p,e.target.checked)}/><span>{selectedForQuote(p)?"Selected":"Select"}</span></label>{gridInterestQuotes.has(p.id)&&<><div className="ag-cp-interest-input"><select aria-label={`Interest method for ${p.no}`} value={interestInput(p).mode} onChange={e=>editGridInterest(p,{mode:e.target.value as CollectionInterestMode,value:""})}><option value="monthly">% / month</option><option value="annual">% / year</option><option value="fixed">₹ Amount</option></select><input aria-label={`Interest rate or amount for ${p.no}`} inputMode="decimal" placeholder={interestInput(p).mode==="fixed"?"₹":"%"} value={interestInput(p).value} onChange={e=>editGridInterest(p,{value:e.target.value})}/></div><small>{gridInterestQuotes.get(p.id)!.days} days · {gridInterestQuotes.get(p.id)!.amount===null?gridInterestQuotes.get(p.id)!.problem:gridInterestQuotes.get(p.id)!.label}</small>{(p.category==="Mixed"||p.category==="Unclassified")&&<small>Split by category before posting.</small>}{gridInterestQuotes.get(p.id)!.amount!==null&&<b className="ag-cp-interest-estimate">{money(gridInterestQuotes.get(p.id)!.amount)} estimate</b>}</>}</div>}</td></tr>)}{!scopedRows.length&&<tr><td colSpan={12}><Empty title="No matching invoices">Choose another period/category or clear the search.</Empty></td></tr>}</tbody>{scopedRows.length>0&&<tfoot><tr><th colSpan={5}>Visible totals ({scopedRows.length})</th>{(["billed","settled","due","applied","after"] as const).map(k=><th className="ag-r" key={k}>{viewTotals[k]===null?"—":money(viewTotals[k])}</th>)}<th colSpan={2}/></tr></tfoot>}</table></div>
-        <div className="ag-cp-workfoot"><small>Showing {scopedRows.length} of {allRows.length} recorded invoices · period and source firm determine the selected allocation; category/search and sort affect display only. {interestCount>0?`${interestCount} selected · grid estimate ${money(gridEstimate)}${incompleteInterest?" · "+incompleteInterest+" need terms":""}. Interest from invoice date to today uses verified reducing principal where available; otherwise current-due estimate. They are NOT included in this receipt. Review category interest separately before posting.`:"Select unpaid bills individually or use Bulk interest to estimate interest for this period."}</small>
+        <div className="ag-cp-full-table"><table><thead><tr><th>S.No</th>{sortHeader("Invoice no.","no")}{sortHeader("Bill date","date")}{sortHeader("Season","season")}{sortHeader("Category","category")}{sortHeader("Billed","billed",true)}{sortHeader("Settled","settled",true)}{sortHeader("Due before","due",true)}{sortHeader("Applied now","applied",true)}{sortHeader("Due after","after",true)}{sortHeader("After payment","status")}<th><label className="ag-cp-interest-selectall" title="Select all eligible unpaid bills in this period"><input type="checkbox" aria-label="Select all eligible interest bills" checked={allBulkChecked} disabled={!selectableRows.length} ref={el=>{if(el)el.indeterminate=selectedBulkRows.length>0&&!allBulkChecked;}} onChange={e=>toggleAllBulk(e.target.checked)}/><span>Interest</span></label></th></tr></thead><tbody>{scopedRows.map((p,i)=><tr key={p.id} className={p.cancelled?"ag-cp-row-cancelled":""}><td className="ag-cp-serial">{i+1}</td><td><b>{p.no}</b>{p.sourceFirm&&<small className="ag-cp-source-firm">{p.sourceFirm}</small>}</td><td>{date(p.date)||"Not recorded"}</td><td><span className={`ag-cp-period ag-cp-period-${p.period}`}>{p.season}</span></td><td><span className={`ag-cp-kind ag-cp-kind-${p.category.toLowerCase()}`}>{p.category==="Unclassified"?"Other / unknown":p.category}</span></td><td className="ag-r">{money(p.billed)}</td><td className="ag-r">{money(p.settled)}</td><td className="ag-r">{money(p.due)}</td><td className="ag-r ag-cp-applied">{p.applied===null?"—":money(p.applied)}</td><td className="ag-r"><b>{p.after===null?"—":money(p.after)}</b></td><td><span className={`ag-cp-state ${p.cancelled?"ag-cp-state-cancelled":p.after===0||p.due===0?"ag-cp-state-paid":p.applied&&p.applied>0?"ag-cp-state-partial":"ag-cp-state-due"}`}>{p.status==="Closed"&&p.due>0?"Will close":p.status}</span></td><td>{p.cancelled||p.due<=0?<span className="ag-cp-interest-na">—</span>:<div className="ag-cp-interest-cell"><label className="ag-cp-interest-check"><input type="checkbox" aria-label={`Review interest for ${p.no}`} disabled={!canQuote(p)} title={!canQuote(p)?"Original date/amount requires review":undefined} checked={picked(p)} onChange={e=>toggleRowInterest(p,e.target.checked)}/><span>{selectedForQuote(p)?"Applied":picked(p)?"Selected":"Select"}</span></label>{gridInterestQuotes.has(p.id)&&<><div className="ag-cp-interest-input"><select aria-label={`Interest method for ${p.no}`} value={interestInput(p).mode} onChange={e=>editGridInterest(p,{mode:e.target.value as CollectionInterestMode,value:""})}><option value="monthly">% / month</option><option value="annual">% / year</option><option value="fixed">₹ Amount</option></select><input aria-label={`Interest rate or amount for ${p.no}`} inputMode="decimal" placeholder={interestInput(p).mode==="fixed"?"₹":"%"} value={interestInput(p).value} onChange={e=>editGridInterest(p,{value:e.target.value})}/></div><small>{gridInterestQuotes.get(p.id)!.days} days · {gridInterestQuotes.get(p.id)!.amount===null?gridInterestQuotes.get(p.id)!.problem:gridInterestQuotes.get(p.id)!.label}</small>{(p.category==="Mixed"||p.category==="Unclassified")&&<small>Split by category before posting.</small>}{gridInterestQuotes.get(p.id)!.amount!==null&&<b className="ag-cp-interest-estimate">{money(gridInterestQuotes.get(p.id)!.amount)} estimate</b>}</>}</div>}</td></tr>)}{!scopedRows.length&&<tr><td colSpan={12}><Empty title="No matching invoices">Choose another period/category or clear the search.</Empty></td></tr>}</tbody>{scopedRows.length>0&&<tfoot><tr><th colSpan={5}>Visible totals ({scopedRows.length})</th>{(["billed","settled","due","applied","after"] as const).map(k=><th className="ag-r" key={k}>{viewTotals[k]===null?"—":money(viewTotals[k])}</th>)}<th colSpan={2}/></tr></tfoot>}</table></div>
+        <div className="ag-cp-bulk-bottom">
+          <label className="ag-cp-interest-selectall" title="Select eligible unpaid bills in the chosen period"><input type="checkbox" aria-label="Select all for interest" checked={allBulkChecked} disabled={!selectableRows.length} ref={el=>{if(el)el.indeterminate=selectedBulkRows.length>0&&!allBulkChecked;}} onChange={e=>toggleAllBulk(e.target.checked)}/><span>Select all eligible</span></label>
+          <span className="ag-cp-bottom-count"><b>{selectedBulkRows.length}</b> selected · {money(roundMoney(selectedBulkRows.reduce((n,r)=>n+r.due,0)))} principal</span>
+          <span className="ag-cp-bottom-estimate">Interest estimate <b>{money(selectedPeriodEstimate)}</b></span>
+          <button type="button" className="ag-btn ag-btn-outline" disabled={!selectedBulkRows.length} onClick={()=>{clearBulkSelection(selectedBulkRows);setBulkOpen(false);}}>Clear</button>
+          <button type="button" className="ag-btn ag-il-newentry ag-cp-interest-action" aria-expanded={bulkOpen} aria-controls="ag-cp-interest-popup" disabled={!selectedBulkRows.length} onClick={()=>setBulkOpen(v=>!v)}><CalendarClock size={15}/> Interest ({selectedBulkRows.length}) <ChevronDown size={14}/></button>
+          {bulkOpen&&selectedBulkRows.length>0&&<section id="ag-cp-interest-popup" role="dialog" aria-label="Interest on selected bills" className="ag-cp-interest-popup">
+            <header><div><small><CalendarClock size={13}/> BULK INTEREST</small><h3>Interest on selected bills</h3><p>{collectionPeriodLabel(billScope)} · {collectionPeriodDescription(billScope,currentSeason)}{sourceFirm?" · "+sourceFirm:""} · {selectedBulkRows.length} bills</p></div><button type="button" className="ag-icon-btn" aria-label="Close interest popup" onClick={()=>setBulkOpen(false)}><X size={17}/></button></header>
+            <div className="ag-cp-popup-groups">{groups.map(g=><article key={g.category} className={"ag-cp-popup-group ag-cp-popup-"+g.category.toLowerCase()}>
+              <label className="ag-cp-popup-title"><input aria-label={"Apply interest to "+g.category} type="checkbox" checked={g.enabled} onChange={e=>setBulkEnabled(v=>({...v,[g.category]:e.target.checked}))}/><b>{g.category}</b><span>{g.rows.length} bills · {money(roundMoney(g.rows.reduce((n,r)=>n+r.due,0)))}</span></label>
+              {g.enabled?<div className="ag-cp-popup-terms"><label><span>Method</span><MuseSelect label={g.category+" interest method"} value={g.terms.mode} options={[{value:"monthly",label:"% per month"},{value:"annual",label:"% per year"},{value:"fixed",label:"₹ per bill"}]} compact simple onChange={v=>setBulkTerms(t=>({...t,[g.category]:{mode:v as CollectionInterestMode,value:""}}))}/></label>
+              <label><span>{g.terms.mode==="fixed"?"₹ per bill":"Rate (%)"}</span><input aria-label={g.category+" bulk interest rate or amount"} inputMode="decimal" value={g.terms.value} placeholder={g.terms.mode==="fixed"?"₹":"%"} onChange={e=>setBulkTerms(t=>({...t,[g.category]:{...t[g.category],value:e.target.value}}))}/></label>
+              <div><span>Estimate</span><strong>{g.valid?money(g.estimate):"—"}</strong></div></div>:<p>No interest for these selected bills.</p>}
+              {g.enabled&&g.valid&&g.applicable.length<g.rows.length&&<small>{g.rows.length-g.applicable.length} bill(s) skipped: already assessed or need review.</small>}
+            </article>)}</div>
+            <p className="ag-cp-popup-note">From original bill date to today, on unpaid principal only. Fixed amount is per bill. Pesticide is excluded unless allowed by firm settings. This is an estimate, not a posted receipt or charge.</p>
+            <footer><div><small>{bulkApplyCount} bills · Total interest estimate</small><strong>{money(bulkEstimate)}</strong></div><button type="button" className="ag-btn ag-btn-outline" onClick={()=>setBulkOpen(false)}>Cancel</button><button type="button" className="ag-btn ag-il-newentry" disabled={!bulkReady} onClick={applySelectedInterest}><Check size={16}/> Apply interest</button></footer>
+          </section>}
+        </div>
+        <div className="ag-cp-workfoot"><small>Showing {scopedRows.length} of {allRows.length} recorded invoices · period and source firm determine the selected allocation; category/search and sort affect display only. {interestCount>0?`${interestCount} selected · grid estimate ${money(gridEstimate)}${incompleteInterest?" · "+incompleteInterest+" need terms":""}. Interest from invoice date to today uses verified reducing principal where available; otherwise current-due estimate. They are NOT included in this receipt. Review category interest separately before posting.`:"Select unpaid bills individually or Select all eligible, then click Interest below."}</small>
           {canPreviewBills?<details className="ag-cp-reconcile ag-cp-reconcile-collapse" aria-label="Whole account payment breakdown"><summary><b><Scale size={15}/> Account breakdown <ChevronDown size={13}/></b><span>Bills {money(accountBreakdown.rows.find(r=>r.key==="bills")?.before??0)} · Other {money(roundMoney(balance-(accountBreakdown.rows.find(r=>r.key==="bills")?.before??0)))}</span><strong>Due {money(Math.abs(accountBreakdown.total.before))}{accountBreakdown.total.before<0?" Cr":""} · Applied {money(accountBreakdown.total.applied)} · After {money(Math.abs(accountBreakdown.total.after))}{accountBreakdown.total.after<0?" Cr":""}</strong></summary><header><b><Scale size={15}/> Account payment breakdown</b><small>All seasons · includes non-invoice balances</small></header><table><thead><tr><th>Account component</th><th>Due before</th><th>Applied now</th><th>Due after</th></tr></thead><tbody>{accountBreakdown.rows.map(r=><tr key={r.key}><td>{r.label}</td><td>{r.before<0?money(-r.before)+" Cr":money(r.before)}</td><td>{money(r.applied)}</td><td>{r.after<0?money(-r.after)+" Cr":money(r.after)}</td></tr>)}</tbody><tfoot><tr><th>Total account</th><th>{accountBreakdown.total.before<0?money(-accountBreakdown.total.before)+" Cr":money(accountBreakdown.total.before)}</th><th>{money(accountBreakdown.total.applied)}</th><th>{accountBreakdown.total.after<0?money(-accountBreakdown.total.after)+" Cr":money(accountBreakdown.total.after)}</th></tr></tfoot></table>{cashLentVouchers.length>0&&<details className="ag-cp-loan-vouchers" open={cashLentVouchers.length===1?true:undefined}><summary><Banknote size={14}/> Cash lent vouchers ({cashLentVouchers.length}) <b>{money(cashLentVouchers.reduce((n,r)=>n+r.amount,0))} original principal</b></summary><div>{cashLentVouchers.map(r=><div key={r.id}><b>{r.no}</b><span>{date(r.date)||"Date not recorded"}{r.mode?" · "+r.mode:""}{r.reason?" · "+r.reason:""}</span><strong>{money(r.amount)}</strong></div>)}</div></details>}{accountBreakdown.rows.some(r=>r.key==="other")&&<small>Non-invoice dues are separate from sales. Loan vouchers show original principal, not individual outstanding balances.</small>}</details>:<div className="ag-cp-unverified">Recorded bill due {money(historicalBillDue)} · Account balance {money(Math.abs(balance))}{balance<0?" Cr":""}. No bill allocations inferred until reconciled.</div>}</div>
         </>}
       </section>
