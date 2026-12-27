@@ -78,3 +78,9 @@
 .ag-cp-interest-popup>footer .ag-btn{min-height:33px;padding:5px 10px;font-size:11px;white-space:nowrap}
 @container(max-width:650px){.ag-cp-scope-toolbar .ag-cp-scopes{height:auto;grid-template-columns:repeat(2,minmax(0,1fr))}.ag-cp-scope-toolbar .ag-cp-scopes button{height:51px}.ag-cp-bulk-bottom{gap:6px}.ag-cp-bottom-estimate{margin-left:0}.ag-cp-bulk-bottom .ag-cp-interest-action{margin-left:auto}.ag-cp-interest-popup{max-height:min(460px,64vh)}}
 @media(max-width:520px){.ag-cp-popup-terms{grid-template-columns:1fr 1fr}.ag-cp-popup-terms>div{grid-column:1/-1}.ag-cp-popup-title{flex-wrap:wrap}.ag-cp-popup-title span{margin-left:0}.ag-cp-interest-popup{width:calc(100% - 10px);right:5px}.ag-cp-interest-popup{position:fixed;bottom:14px;left:8px;right:8px;width:auto;max-height:72vh;z-index:30}}
+/* Override the generic modal form's stacked labels for compact checkbox rows. */
+.ag-cp-form label.ag-cp-interest-selectall{display:inline-flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;gap:5px!important;white-space:nowrap}
+.ag-cp-form label.ag-cp-interest-selectall>input[type=checkbox],.ag-cp-form label.ag-cp-popup-title>input[type=checkbox]{width:14px!important;height:14px!important;min-width:14px!important;max-width:14px!important;flex:0 0 14px!important;margin:0!important;padding:0!important}
+.ag-cp-form .ag-cp-interest-popup label.ag-cp-popup-title{display:grid!important;grid-template-columns:14px minmax(0,1fr) auto!important;align-items:center!important;gap:7px!important;margin:0!important}
+.ag-cp-form .ag-cp-interest-popup label.ag-cp-popup-title>span{margin-left:0!important;justify-self:end;text-align:right;white-space:nowrap}
+@media(max-width:520px){.ag-cp-form .ag-cp-interest-popup label.ag-cp-popup-title>span{white-space:normal;font-size:10px}}
