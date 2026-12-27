@@ -1,9 +1,14 @@
 import { dueOf, nextNumber, num, text } from "./format";
+import {openInterestCharges,interestDueByInvoice} from "./interest-payments";
 import type { Row, Store } from "./types";
 export const receiptFirm=(r:Record<string,unknown>)=>text(r.firmId)||"main";
 export const receiptNumber=(store:Store,firm:string)=>nextNumber([...(store.receipts??[]),...(store["receipt-reversals"]??[])].filter(r=>receiptFirm(r)===firm),"no","RC");
 export const paymentModes=["Cash","UPI","Card","Bank transfer","Cheque"];
-export const eligibleReceiptBills=(store:Store,customer:unknown,firm:string)=>(store["sales-invoices"]??[]).filter(b=>receiptFirm(b)===firm&&b.customer===customer&&b.sourceImport!==true&&b.status!=="Cancelled"&&dueOf(b)>0);
+export const eligibleReceiptBills=(store:Store,customer:unknown,firm:string)=>(store["sales-invoices"]??[]).filter(b=>receiptFirm(b)===firm&&b.customer===customer&&b.sourceImport!==true&&b.status!=="Cancelled"&&b.status!=="Reversed"&&dueOf(b)>0);
+export const receiptTargetBills=(store:Store,customer:unknown,firm:string)=>{
+ const interest=interestDueByInvoice(openInterestCharges(store.settlements??[],store.receipts??[],customer,firm));
+ return (store["sales-invoices"]??[]).filter(b=>receiptFirm(b)===firm&&b.customer===customer&&b.sourceImport!==true&&b.status!=="Cancelled"&&b.status!=="Reversed"&&(dueOf(b)>0||(interest.get(b.id)??0)>0));
+};
 export const normalizedReference=(r:unknown)=>text(r).trim().toUpperCase().replace(/\s+/g,"");
 export function duplicatePaymentReference(store:Store,row:Row){
  const ref=normalizedReference(row.reference);

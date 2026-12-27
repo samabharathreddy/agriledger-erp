@@ -1128,9 +1128,9 @@ export const MODULES: ModuleDef[] = [
       },
       {
         title: "Agreed interest (optional)",
-        description: "No default interest. Enter the agreed rate only; interest is not posted until settlement.",
+        description: "Set the farmer’s agreed rate separately from sales. Example: 2% Monthly on ₹10,000 for 30 days is ₹200. The saved rate is for reference; no loan interest is automatically posted.",
         fields: [
-          { key: "interestRate", label: "Simple interest rate", type: "percent", span: 3 },
+          { key: "interestRate", label: "Agreed interest (%)", type: "percent", span: 3 },
           { key: "interestPeriod", label: "Rate period", type: "select", options: ["Monthly","Annual"], span: 3, showIf: (v) => num(v.interestRate)>0, required: true },
           { key: "notes", label: "Purpose / additional notes", type: "textarea", span: 6 },
         ],

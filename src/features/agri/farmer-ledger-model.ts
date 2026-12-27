@@ -1,6 +1,7 @@
 import { isPaddyReceipt, paddyReceiptProblem, paddyOf } from "./paddy-settlement";
-import { duplicatePaymentReference, eligibleReceiptBills, paymentModes, receiptFirm } from "./payment-receipt";
+import { duplicatePaymentReference, eligibleReceiptBills, receiptTargetBills, paymentModes, receiptFirm } from "./payment-receipt";
 import { dueOf, num, text, totalsOf, todayIso, seasonOf } from "./format";
+import {openInterestCharges,interestDueByInvoice} from "./interest-payments";
 import type { Row } from "./types";
 const round=(n:number)=>Math.round(n*100)/100;
 export function ledgerBill(row:Row){
@@ -100,9 +101,9 @@ export function settlementReversalProblem(store:import("./types").Store,row:Row)
   return "";
 }
 
-export function receiptPostingProblem(store:import("./types").Store,r:Row):string{
+export function receiptPostingProblem(store:import("./types").Store,r:Row,allowZero=false):string{
   if(r.sourceImport===true)return "Historical source Payment-In records cannot be posted as live receipts.";
-  if(!Number.isFinite(Number(r.amount))||(isPaddyReceipt(r)?num(r.amount)<0:num(r.amount)<=0)||Math.abs(num(r.amount)*100-Math.round(num(r.amount)*100))>0.00001)return "Enter a positive receipt amount with up to two decimal places.";
+  if(!Number.isFinite(Number(r.amount))||(isPaddyReceipt(r)||allowZero?num(r.amount)<0:num(r.amount)<=0)||Math.abs(num(r.amount)*100-Math.round(num(r.amount)*100))>0.00001)return "Enter a positive receipt amount with up to two decimal places.";
   const cropProblem=paddyReceiptProblem(store,r);if(cropProblem)return cropProblem;
   if(r.mode!==undefined&&!isPaddyReceipt(r)&&!paymentModes.includes(text(r.mode)))return "Choose a valid payment mode.";
   if(duplicatePaymentReference(store,r))return "This payment reference is already recorded in this firm. Check for a duplicate receipt.";
@@ -115,19 +116,21 @@ export function receiptPostingProblem(store:import("./types").Store,r:Row):strin
   if(r.scopedBillIds!==undefined){
     const ids=r.scopedBillIds, firm=receiptFirm(r);
     if(!Array.isArray(ids)||!ids.length||ids.some(id=>typeof id!=="string"||!id)||new Set(ids).size!==ids.length||r.againstInvoice||r.againstInvoiceId)return "Choose a valid set of outstanding bills.";
-    const eligible=eligibleReceiptBills(store,r.customer,firm).filter(b=>ids.includes(b.id)&&b.status!=="Reversed"&&(!r.date||text(b.date)<=text(r.date)));
+    const interest=isPaddyReceipt(r)?new Map<string,number>():interestDueByInvoice(openInterestCharges(store.settlements??[],store.receipts??[],r.customer,firm));
+    const eligible=(isPaddyReceipt(r)?eligibleReceiptBills:receiptTargetBills)(store,r.customer,firm).filter(b=>ids.includes(b.id)&&b.status!=="Reversed"&&(!r.date||text(b.date)<=text(r.date)));
     const customer=(store.customers??[]).filter(c=>c.name===r.customer&&receiptFirm(c)===firm&&c.sourceImport!==true);
     if(eligible.length!==ids.length||customer.length!==1)return "Selected invoices have changed or belong to another account. Select them again.";
-    const limit=round(Math.min(Math.max(0,num(customer[0].balance)),eligible.reduce((n,b)=>n+dueOf(b),0)));
+    const limit=round(Math.min(Math.max(0,num(customer[0].balance)),eligible.reduce((n,b)=>n+dueOf(b)+(interest.get(b.id)??0),0)));
     if(num(r.amount)>limit+.005)return "Payment exceeds the selected unpaid bills. Choose whole account for other dues.";
   }
   if(r.againstInvoiceId&&!r.againstInvoice)return "Select an active invoice for this farmer.";
   if(r.againstInvoice){
     const firm=text(r.firmId)||"main";
-    const matches=eligibleReceiptBills(store,r.customer,firm).filter(b=>r.againstInvoiceId?b.id===r.againstInvoiceId&&b.no===r.againstInvoice:b.no===r.againstInvoice);
+    const interest=interestDueByInvoice(openInterestCharges(store.settlements??[],store.receipts??[],r.customer,firm));
+    const matches=receiptTargetBills(store,r.customer,firm).filter(b=>r.againstInvoiceId?b.id===r.againstInvoiceId&&b.no===r.againstInvoice:b.no===r.againstInvoice);
     const invoice=matches.length===1?matches[0]:undefined;
     if(!invoice)return "Select an active invoice for this farmer.";
-    if(num(r.amount)>dueOf(invoice)+.005&&r.excessOnAccount!==true)return "Amount exceeds this bill's due. Use Collect Payment with excess-on-account or create an on-account receipt.";
+    if(num(r.amount)>dueOf(invoice)+(interest.get(invoice.id)??0)+.005&&r.excessOnAccount!==true)return "Amount exceeds this bill's due. Use Collect Payment with excess-on-account or create an on-account receipt.";
   }
   return "";
 }

@@ -1,12 +1,12 @@
 import {finalizeReceiptAcknowledgement} from "./receipt-acknowledgement";
 import {queueReceiptDelivery,cancelReceiptDelivery} from "./receipt-delivery";
-import {collectionAssessmentQuote,collectionTenderByBill,type CollectionInterestAssessmentInput} from "./payment-workspace";
+import {collectionAssessmentQuote,type CollectionInterestAssessmentInput} from "./payment-workspace";
 import {SHIPMENTS,CROP_MASTERS,shipmentNumber,shipmentProblem,shipmentUpdateProblem,shipmentCancelProblem,cropMasterProblem} from "./crop-logistics-model";
 import { INTAKES,cropIntakeProblem,cropIntakeNumber,cropPayoutUpdateProblem,cropIntakeCancelProblem,cropIntakeEditProblem } from "./crop-intake-model";
 import { isPaddyReceipt, paddyOf, paddyReceiptProblem, paddyPayoutProblem } from "./paddy-settlement";
-import { pendingBillInterest, openInterestCharges, allocateInterestCharges, type InterestPaymentLink, type InterestTerms } from "./ledger-interest";
+import { pendingBillInterest, openInterestCharges, allocateInterestCharges, interestFirstPlan, interestDueByInvoice, type InterestPaymentLink, type InterestTerms } from "./ledger-interest";
 import { isInterestPolicy } from "./interest-policy";
-import { eligibleReceiptBills, receiptNumber, receiptLinksBill, paymentModes, receiptAttachments } from "./payment-receipt";
+import { eligibleReceiptBills, receiptTargetBills, receiptNumber, receiptLinksBill, paymentModes, receiptAttachments } from "./payment-receipt";
 import { farmerProfileProblem, farmerDeleteProblem, farmerPostingProblem, cashAdvanceProblem, cashLentCorrectionProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
 import { WORKSPACE_MODE_KEY, WORKSPACE_TAB_KEY, workspaceFlag, workspacePreference, workspaceLocation, type WorkspaceMode } from "./workspace-mode";
 import { oldestLedgerBills, usableAdvance, settlementRecovery, receiptReversalProblem, receiptPostingProblem, settlementReversalProblem, invoiceCashReceived, type SettlementAllocation, type PostedReceiptAllocation } from "./farmer-ledger-model";
@@ -229,23 +229,23 @@ function recordReceiptPosting(before:Store,after:Store,r:Row,additionalDue=0,ass
   const other=roundMoney(Math.min(Math.max(0,num(r.amount)-applied),Math.max(0,prior-applied)));
   const unappliedAdvance=roundMoney(Math.max(0,num(r.amount)-applied-other));
   const charges=openInterestCharges([...(before.settlements??[]),...(assessment?[assessment]:[])],before.receipts??[],r.customer,firm);
-  const exactInterest=roundMoney((newInterestLinks??[]).reduce((n,a)=>n+a.amount,0));
-  const postedInterestAllocations=newInterestLinks!==undefined?[...newInterestLinks,...(selected?[]:allocateInterestCharges(charges.filter(c=>c.settlementId!==assessment?.id),roundMoney(Math.max(0,other-exactInterest))))]:allocateInterestCharges(charges,other);
+  const postedInterestAllocations=newInterestLinks??allocateInterestCharges(charges,other);
   const otherRemaining=roundMoney(other-postedInterestAllocations.reduce((n,a)=>n+a.amount,0));
   return {...after,receipts:(after.receipts??[]).map(q=>q.id===r.id&&returnFirmKey(q)===firm?{...q,postedAllocations,postedInterestAllocations,unappliedAdvance,balanceBefore:roundMoney(prior-additionalDue),assessmentInterest:roundMoney(additionalDue),totalDueBefore:prior,balanceAfter:roundMoney(num((after.customers??[]).find(c=>c.name===r.customer&&returnFirmKey(c)===firm)?.balance)),principalPaid:applied,interestDueBefore:roundMoney(charges.reduce((n,a)=>n+a.due,0)),interestDueAfter:roundMoney(charges.reduce((n,a)=>n+a.due,0)-postedInterestAllocations.reduce((n,a)=>n+a.amount,0)),interestPaid:roundMoney(postedInterestAllocations.reduce((n,a)=>n+a.amount,0)),otherDuePaid:otherRemaining,ledgerAllocation:[...postedAllocations.map(a=>({no:a.no,amount:a.amount})),...postedInterestAllocations.map(a=>({no:`Interest · ${a.no}`,amount:a.amount})),...(otherRemaining?[{no:"Opening / other due",amount:otherRemaining}]:[]),...(unappliedAdvance?[{no:"Advance (Cr)",amount:unappliedAdvance}]:[])]}:q)};
 }
 /** One atomic posting: new interest assessment + receipt, never another sale.
- * A bill and its explicitly applied interest are settled before the next bill. */
+ * All selected interest is cleared first, then principal oldest-first. */
 export function applyCollectionInterestReceipt(current:Store,row:Row):Store{
   const firm=returnFirmKey(row),name=text(row.customer),date=text(row.date),amount=num(row.amount);
   const raw=row.collectionInterestEntries;
   if(date!==todayIso()||row.sourceImport===true||isPaddyReceipt(row)||farmerPostingProblem(current,name,firm)||!Array.isArray(raw)||!raw.length||!Number.isFinite(amount)||amount<=0||Math.abs(amount*100-Math.round(amount*100))>.00001||[...(current.receipts??[]),...(current["receipt-reversals"]??[])].some(r=>r.id===row.id))return current;
   const party=(current.customers??[]).find(c=>c.name===name&&returnFirmKey(c)===firm);
   if(!party||party.sourceImport===true)return current;
-  const balance=num(party.balance),bills=eligibleReceiptBills(current,name,firm).filter(b=>b.status!=="Reversed"&&text(b.date)<=date);
+  const balance=num(party.balance),bills=receiptTargetBills(current,name,firm).filter(b=>b.status!=="Reversed"&&text(b.date)<=date);
   const ids=Array.isArray(row.scopedBillIds)?row.scopedBillIds as string[]:row.againstInvoiceId?[text(row.againstInvoiceId)]:undefined;
   if(ids&&(!ids.length||new Set(ids).size!==ids.length||ids.some(id=>!bills.some(b=>b.id===id))))return current;
-  const source=bills.filter(b=>!ids||ids.includes(b.id)),principalCap=roundMoney(ids?Math.min(Math.max(0,balance),source.reduce((n,b)=>n+dueOf(b),0)):Math.max(0,balance));
+  const priorCharges=openInterestCharges(current.settlements??[],current.receipts??[],name,firm),oldInterest=interestDueByInvoice(priorCharges);
+  const source=bills.filter(b=>!ids||ids.includes(b.id)),principalCap=roundMoney(ids?Math.min(Math.max(0,balance),source.reduce((n,b)=>n+dueOf(b)+(oldInterest.get(b.id)??0),0)):Math.max(0,balance));
   if(principalCap<=0)return current;
   const assessed=[] as {id:string;no:string;date:string;due:number;interest:number;mode:string;value:string;basis:string}[];
   const seen=new Set<string>();
@@ -260,17 +260,17 @@ export function applyCollectionInterestReceipt(current:Store,row:Row):Store{
   }
   const interest=roundMoney(assessed.reduce((n,a)=>n+a.interest,0)),total=roundMoney(principalCap+interest);
   if(interest<=0||amount>total+.005)return current;
-  const tender=collectionTenderByBill(source,amount,principalCap,assessed.map(a=>({invoiceId:a.id,amount:a.interest})));
-  const principal=tender.principalTender;
-  if(tender.unallocated>.005||principal>principalCap+.005)return current;
-  if(receiptPostingProblem(current,{...row,amount:principal})||!paymentModes.includes(text(row.mode)))return current;
   const settlementId=uid(),season=seasonOf(date),settlementNo=nextNumber([...(current.settlements??[]),...(current["settlement-reversals"]??[])].filter(r=>returnFirmKey(r)===firm),"no","ST");
   const assessment:Row={id:settlementId,firmId:firm,customer:name,date,interest,interestBillBreakdown:assessed};
+  const charges=openInterestCharges([...(current.settlements??[]),assessment],current.receipts??[],name,firm).filter(c=>!ids||ids.includes(c.invoiceId));
+  const tender=interestFirstPlan(charges,amount,bills),principal=tender.principalTender;
+  const baseTender=roundMoney(amount-tender.links.filter(a=>a.settlementId===settlementId).reduce((n,a)=>n+a.amount,0));
+  if(baseTender>principalCap+.005||receiptPostingProblem(current,{...row,amount:baseTender},true)||!paymentModes.includes(text(row.mode)))return current;
   const receipt:Row={...row,no:receiptNumber(current,firm),attachments:receiptAttachments(row.attachments),notes:`Season settlement ${settlementNo}, ${season} · Collection interest${text(row.notes)?" · "+text(row.notes):""}`};
   let next=adjustBalance(current,"customers",name,roundMoney(interest-amount),firm);
   next={...next,receipts:[receipt,...(next.receipts??[])]};
   next=allocate(next,name,principal,"Payment received",firm,ids);
-  const links=tender.interestAllocations.map(a=>({...a,settlementId}));
+  const links=tender.links;
   next=recordReceiptPosting(current,next,receipt,interest,assessment,links,!!ids);
   const savedReceipt=(next.receipts??[]).find(r=>r.id===receipt.id)!;
   const posted=finalizeReceiptAcknowledgement(next,savedReceipt,row.acknowledgementDraft);
@@ -509,15 +509,21 @@ export const applyEffects = (input: Store, moduleId: string, row: Row): Store =>
     case "receipts": {
       if(row.sourceImport===true||paddyReceiptProblem(store,row)||(row.scopedBillIds!==undefined&&receiptPostingProblem(store,row)))return store;
       const before=store;
+      const targets=receiptTargetBills(before,row.customer,firm);
+      const target=row.againstInvoice?targets.find(b=>b.no===row.againstInvoice&&(!row.againstInvoiceId||row.againstInvoiceId===b.id)):undefined;
+      const selected=Array.isArray(row.scopedBillIds)?row.scopedBillIds as string[]:target?[target.id]:undefined;
+      const charges=openInterestCharges(before.settlements??[],before.receipts??[],row.customer,firm).filter(c=>!selected||selected.includes(c.invoiceId));
+      const plan=isPaddyReceipt(row)?null:interestFirstPlan(charges,num(row.amount),targets);
+      const tender=plan?.principalTender??num(row.amount);
       store=adjustBalance(store,"customers",text(row.customer),-num(row.amount),firm);
       if(row.againstInvoice){
         const matches=eligibleReceiptBills(store,row.customer,firm).filter(r=>row.againstInvoiceId?r.id===row.againstInvoiceId&&r.no===row.againstInvoice:r.no===row.againstInvoice);
         const invoice=matches.length===1?matches[0]:undefined;
-        const applied=invoice?Math.min(num(row.amount),Math.max(0,totalsOf(invoice).total-num(invoice.paid)-num(invoice.returnedAmount))):0;
+        const applied=invoice?Math.min(tender,Math.max(0,totalsOf(invoice).total-num(invoice.paid)-num(invoice.returnedAmount))):0;
         if(applied>0&&invoice)store={...store,"sales-invoices":(store["sales-invoices"]??[]).map(b=>b.id===invoice.id&&returnFirmKey(b)===firm?withHistory({...b,paid:roundMoney(num(b.paid)+applied),status:roundMoney(num(b.paid)+applied)>=roundMoney(totalsOf(b).total-num(b.returnedAmount))?"Paid":"Partial"},"Payment received",personOf(store)):b)};
-        if(row.excessOnAccount===true&&num(row.amount)>applied)store=allocate(store,text(row.customer),roundMoney(num(row.amount)-applied),"Payment received on account",firm);
-      }else store=allocate(store,text(row.customer),num(row.amount),"Payment received",firm,Array.isArray(row.scopedBillIds)?row.scopedBillIds:undefined);
-      return recordReceiptPosting(before,store,row);
+        if(row.excessOnAccount===true&&tender>applied)store=allocate(store,text(row.customer),roundMoney(tender-applied),"Payment received on account",firm);
+      }else store=allocate(store,text(row.customer),tender,"Payment received",firm,Array.isArray(row.scopedBillIds)?row.scopedBillIds:undefined);
+      return recordReceiptPosting(before,store,row,0,undefined,plan?.links);
     }
     case "cash-advances":
       // Cash lent to a customer is owed back, so it is added to their due.

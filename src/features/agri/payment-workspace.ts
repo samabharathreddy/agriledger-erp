@@ -3,6 +3,7 @@ import { ledgerBill, oldestLedgerBills, receiptAllocationPreview } from "./farme
 import { isValidLedgerDate } from "./farmer-ledger-analytics";
 import { ledgerSeasonStart, previousLedgerSeason, ledgerBillClass, insideLineValue, ledgerLineRate } from "./inside-ledger-ui";
 import { NO_INTEREST_POLICY, type InterestCategory, type InterestPolicy } from "./interest-policy";
+import { cashLentInterestEstimate } from "./cash-lent-model";
 import { pendingBillInterest } from "./ledger-interest";
 import type { Row } from "./types";
 export type CollectionScope="all"|"current"|"earlier"|"older";
@@ -24,7 +25,7 @@ export type CollectionCategoryFilter="all"|InterestCategory|"other";
 export type CollectionStatusFilter="all"|"outstanding"|"unpaid"|"partial"|"closed"|"returned"|"cancelled";
 export type CollectionSortKey="no"|"date"|"season"|"category"|"billed"|"settled"|"due"|"applied"|"after"|"status";
 export type CollectionSort={key:CollectionSortKey;direction:"asc"|"desc"};
-export type CollectionBillRow={sourceFirm?:string;category:CollectionCategory;id:string;no:string;date:string;season:string;period:"current"|"earlier"|"older"|"other";billed:number;settled:number;due:number;returned:number;applied:number|null;after:number|null;status:string;cancelled:boolean};
+export type CollectionBillRow={sourceFirm?:string;category:CollectionCategory;id:string;no:string;date:string;season:string;period:"current"|"earlier"|"older"|"other";billed:number;settled:number;due:number;returned:number;applied:number|null;after:number|null;status:string;cancelled:boolean;recordedInterest?:number};
 export function collectionWorkspaceRows(bills:Row[],preview:ReturnType<typeof receiptAllocationPreview>,canPreview:boolean,season:string,products:Row[]=[]):CollectionBillRow[]{
  const allocations=new Map(preview.bills.map(p=>[p.id,p]));
  return bills.map(b=>{
@@ -38,43 +39,26 @@ export function collectionBillDays(billDate:string,today:string):number|null{
  if(!isValidLedgerDate(billDate)||!isValidLedgerDate(today)||billDate>today)return null;
  return Math.round((Date.parse(today+"T00:00:00Z")-Date.parse(billDate+"T00:00:00Z"))/86400000);
 }
-/** Collect each oldest bill's principal, then its explicitly applied interest,
- * before moving to the next bill. All money is rounded to paise. The base
- * tender may also include a genuine other-account balance. */
+/** Clear applied interest first, then oldest invoice principal. */
 export function collectionTenderByBill(rows:Row[],amount:number,principalCap:number,entries:readonly {invoiceId:string;amount:number}[]){
  const round=(n:number)=>Math.round(n*100)/100;
- const ordered=oldestLedgerBills(rows.filter(r=>r.status!=="Cancelled"&&r.status!=="Reversed"));
- const charges=new Map(entries.map(e=>[e.invoiceId,e.amount]));
- const paid=new Map<string,number>();
- let left=round(Math.max(0,amount)),cap=round(Math.max(0,principalCap));
- const payInterest=(id:string)=>{const remaining=round((charges.get(id)??0)-(paid.get(id)??0));const take=round(Math.min(left,Math.max(0,remaining)));if(take>0){paid.set(id,round((paid.get(id)??0)+take));left=round(left-take);}};
- for(const bill of ordered){
-   if(left<=0)break;
-   const due=ledgerBill(bill).due;
-   const principal=round(Math.min(left,cap,due));
-   left=round(left-principal);cap=round(cap-principal);
-   if(principal>=due-.005)payInterest(bill.id);
- }
- // Account-level residual is paid before any other selected interest where
- // the actual net account has capped principal (e.g. unapplied credit).
- const other=round(Math.min(left,cap));left=round(left-other);
- if(left>0)for(const bill of ordered){if(left<=0)break;payInterest(bill.id);}
- const interestAllocations=ordered.flatMap(b=>{const amount=paid.get(b.id)??0;return amount>0?[{invoiceId:b.id,no:text(b.no),amount}]:[];});
- const interestPaid=round(interestAllocations.reduce((n,a)=>n+a.amount,0));
- return {principalTender:round(Math.max(0,amount)-interestPaid),interestPaid,interestAllocations,unallocated:left};
+ let left=round(Math.max(0,amount));
+ const interestAllocations=oldestLedgerBills(rows).flatMap(b=>{const amount=round(Math.min(left,Math.max(0,entries.filter(e=>e.invoiceId===b.id).reduce((n,e)=>n+e.amount,0))));left=round(left-amount);return amount>0?[{invoiceId:b.id,no:text(b.no),amount}]:[];});
+ return {principalTender:left,interestPaid:round(amount-left),interestAllocations,unallocated:round(Math.max(0,left-principalCap))};
 }
-export function collectionRowsWithInterest(rows:CollectionBillRow[],entries:readonly {invoiceId:string;amount:number}[],links:readonly {invoiceId:string;amount:number}[],today:string){
+export function collectionRowsWithInterest(rows:CollectionBillRow[],entries:readonly {invoiceId:string;amount:number}[],links:readonly {invoiceId:string;amount:number}[],today:string,recorded=new Map<string,number>()){
  const round=(v:number)=>Math.round(v*100)/100;
  const charged=new Map(entries.map(e=>[e.invoiceId,e.amount]));
  const paid=new Map<string,number>();for(const link of links)paid.set(link.invoiceId,round((paid.get(link.invoiceId)??0)+link.amount));
  return rows.map(row=>{
-   const interest=row.cancelled?0:charged.get(row.id)??0;
+   const recordedInterest=row.cancelled?0:recorded.get(row.id)??0;
+   const interest=row.cancelled?0:round((charged.get(row.id)??0)+recordedInterest);
    const interestPaid=Math.min(interest,paid.get(row.id)??0);
    const totalPayable=round(row.due+interest);
    const applied=row.applied===null?null:round(row.applied+interestPaid);
    const after=applied===null?null:round(totalPayable-applied);
-   const status=row.cancelled?row.status:row.returned>0&&row.billed===0?"Returned":after===null?row.status:after===0?(row.due>0?"Closed":"Paid / closed"):applied&&applied>0?"Part-paid":row.status==="Closed"?"Unpaid":row.status;
-   return {...row,days:collectionBillDays(row.date,today),interest,totalPayable,principalApplied:row.applied,interestPaid,applied,after,status};
+   const status=row.cancelled?row.status:row.returned>0&&row.billed===0&&interest<=0?"Returned":after===null?row.status:after===0?(totalPayable>0?"Closed":"Paid / closed"):applied&&applied>0?"Part-paid":recordedInterest>0&&row.due===0?"Interest due":row.status==="Closed"?"Unpaid":row.status;
+   return {...row,recordedInterest,days:collectionBillDays(row.date,today),interest,totalPayable,principalApplied:row.applied,interestPaid,applied,after,status};
  });
 }
 /** Reconciles the whole account, not just the visible invoice grid. All figures
@@ -97,31 +81,31 @@ export function collectionAccountBreakdown(preview:ReturnType<typeof receiptAllo
 }
 
 /** Original loan vouchers are source evidence, not sales or allocated balances. */
-export function collectionCashLentVouchers(rows:Row[],customer:Row,firm:string){
+export function collectionCashLentVouchers(rows:Row[],customer:Row,firm:string,asOf?:string){
  return rows.filter(r=>r.customer===customer.name&&(text(r.firmId)||"main")===firm&&r.status!=="Cancelled"&&r.status!=="Reversed"&&num(r.amount)>0&&(customer.sourceImport===true?r.sourceImport===true&&r.sourcePartyId===customer.id:r.sourceImport!==true))
- .map(r=>({id:r.id,no:text(r.no)||"Unnumbered voucher",date:text(r.date),amount:num(r.amount),reason:text(r.reason),mode:text(r.mode)}))
+ .map(r=>({id:r.id,no:text(r.no)||"Unnumbered voucher",date:text(r.date),amount:num(r.amount),reason:text(r.reason),mode:text(r.mode),interestRate:num(r.interestRate),interestPeriod:text(r.interestPeriod),estimate:asOf&&num(r.interestRate)>0?cashLentInterestEstimate(r,asOf):null}))
  .sort((a,b)=>b.date.localeCompare(a.date)||a.no.localeCompare(b.no));
 }
 export function collectionRecordedStatus(row:CollectionBillRow):"cancelled"|"returned"|"closed"|"partial"|"unpaid"{
  if(row.cancelled)return "cancelled";
- if(row.returned>0&&row.billed===0)return "returned";
- return row.due<=0?"closed":row.settled>0?"partial":"unpaid";
+ if(row.returned>0&&row.billed===0&&(row.recordedInterest??0)<=0)return "returned";
+ return row.due+(row.recordedInterest??0)<=0?"closed":row.settled>0||row.recordedInterest?"partial":"unpaid";
 }
 export function collectionRowStatusMatches(row:CollectionBillRow,status:CollectionStatusFilter){
- return status==="all"||status==="outstanding"&&!row.cancelled&&row.due>0||status==="returned"&&!row.cancelled&&row.returned>0||collectionRecordedStatus(row)===status;
+ return status==="all"||status==="outstanding"&&!row.cancelled&&row.due+(row.recordedInterest??0)>0||status==="returned"&&!row.cancelled&&row.returned>0||collectionRecordedStatus(row)===status;
 }
 export function scopedCollectionRows<T extends CollectionBillRow>(rows:T[],scope:CollectionScope,includeClosed:boolean,query="",category:CollectionCategoryFilter="all",status:CollectionStatusFilter="all"){
  const q=query.trim().toLowerCase();
- return rows.filter(r=>(scope==="all"||r.period===scope)&&(includeClosed||!r.cancelled&&r.due>0)&&collectionRowStatusMatches(r,status)&&(category==="all"||(category==="other"?r.category==="Mixed"||r.category==="Unclassified":r.category===category))&&(!q||[r.no,r.season,r.date,r.category].some(v=>v.toLowerCase().includes(q))));
+ return rows.filter(r=>(scope==="all"||r.period===scope)&&(includeClosed||!r.cancelled&&r.due+(r.recordedInterest??0)>0)&&collectionRowStatusMatches(r,status)&&(category==="all"||(category==="other"?r.category==="Mixed"||r.category==="Unclassified":r.category===category))&&(!q||[r.no,r.season,r.date,r.category].some(v=>v.toLowerCase().includes(q))));
 }
 const natural = new Intl.Collator("en-IN",{numeric:true,sensitivity:"base"});
 /** Period and historical source-firm are explicit allocation targets, not just display filters. */
-export function collectionScopeSelection(bills:Row[],scope:CollectionScope,season:string,sourceFirm:string,balance:number,receiptDate:string){
+export function collectionScopeSelection(bills:Row[],scope:CollectionScope,season:string,sourceFirm:string,balance:number,receiptDate:string,interest=new Map<string,number>()){
  const rows=bills.filter(b=>{
    const d=text(b.date),valid=isValidLedgerDate(d);
-   return b.status!=="Cancelled"&&b.status!=="Reversed"&&ledgerBill(b).due>0&&valid&&d<=receiptDate&&(!sourceFirm||text(b.sourceFirm)===sourceFirm)&&(scope==="all"||collectionBillPeriod(d,season)===scope);
+   return b.status!=="Cancelled"&&b.status!=="Reversed"&&ledgerBill(b).due+(interest.get(b.id)??0)>0&&valid&&d<=receiptDate&&(!sourceFirm||text(b.sourceFirm)===sourceFirm)&&(scope==="all"||collectionBillPeriod(d,season)===scope);
  });
- const due=Math.round(rows.reduce((n,b)=>n+ledgerBill(b).due,0)*100)/100;
+ const due=Math.round(rows.reduce((n,b)=>n+ledgerBill(b).due+(interest.get(b.id)??0),0)*100)/100;
  return {ids:rows.map(b=>b.id),due,collectable:Math.round(Math.min(Math.max(0,balance),due)*100)/100,count:rows.length};
 }
 export function sortCollectionRows<T extends CollectionBillRow>(rows:T[],sort:CollectionSort){
@@ -136,7 +120,7 @@ export function sortCollectionRows<T extends CollectionBillRow>(rows:T[],sort:Co
 export function collectionViewTotals(rows:CollectionBillRow[]){
  const active=rows.filter(r=>!r.cancelled),round=(n:number)=>Math.round(n*100)/100;
  const sum=(k:"billed"|"settled"|"due"|"applied"|"after")=>active.some(r=>r[k]===null)?null:round(active.reduce((n,r)=>n+(r[k]??0),0));
- return {billed:sum("billed"),settled:sum("settled"),due:sum("due"),applied:sum("applied"),after:sum("after"),closing:active.filter(r=>r.due>0&&r.after===0).length,partial:active.filter(r=>(r.applied??0)>0&&(r.after??0)>0).length,remaining:active.filter(r=>(r.after??0)>0).length};
+ return {billed:sum("billed"),settled:sum("settled"),due:sum("due"),applied:sum("applied"),after:sum("after"),closing:active.filter(r=>r.due+(r.recordedInterest??0)>0&&r.after===0).length,partial:active.filter(r=>(r.applied??0)>0&&(r.after??0)>0).length,remaining:active.filter(r=>(r.after??0)>0).length};
 }
 /** Original bill due can support a labelled interest quote even when the
  * whole historical account does not reconcile for hypothetical allocation. */

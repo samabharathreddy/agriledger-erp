@@ -241,28 +241,28 @@ export function ledgerSeasonStart(season:string):string|null{
  const m=/^(Rabi|Kharif|Summer) (\d{4})(?:-\d{2})?$/.exec(season);
  return m?`${m[2]}-${m[1]==="Rabi"?"11":m[1]==="Kharif"?"06":"04"}-01`:null;
 }
-export function ledgerBillState(row:Row):Exclude<LedgerBillFilter,"all"|"outstanding">{
+export function ledgerBillState(row:Row,interestDue=0):Exclude<LedgerBillFilter,"all"|"outstanding">{
  if(text(row.status).toLowerCase()==="cancelled")return "cancelled";
  const a=ledgerBill(row);
- return a.due<=0?"closed":a.settled>0?"partial":"unpaid";
+ return a.due+Math.max(0,interestDue)<=0?"closed":a.settled>0?"partial":"unpaid";
 }
-export function ledgerBillFilterMatches(row:Row,filter:LedgerBillFilter){
- const state=ledgerBillState(row);
+export function ledgerBillFilterMatches(row:Row,filter:LedgerBillFilter,interestDue=0){
+ const state=ledgerBillState(row,interestDue);
  return filter==="all"||filter===state||(filter==="outstanding"&&(state==="partial"||state==="unpaid"));
 }
-export function ledgerCarriedBill(e:{kind:string;season:string;date:unknown;row?:Row},season:string){
+export function ledgerCarriedBill(e:{kind:string;season:string;date:unknown;row?:Row},season:string,interestDue=0){
  const start=ledgerSeasonStart(season);
- return !!(start&&e.kind==="bill"&&e.row&&isValidLedgerDate(e.date)&&String(e.date)<start&&ledgerBillFilterMatches(e.row,"outstanding"));
+ return !!(start&&e.kind==="bill"&&e.row&&isValidLedgerDate(e.date)&&String(e.date)<start&&ledgerBillFilterMatches(e.row,"outstanding",interestDue));
 }
 /** Carried invoices are the original earlier invoices that are still due, not
  * recreated sales. Explicit date filters override the season/scope. */
-export function ledgerScopedBillEntries<T extends {kind:string;season:string;date:unknown;row?:Row}>(entries:readonly T[],season:string,dates:{from:string;to:string},scope:LedgerBillScope="season"):T[]{
+export function ledgerScopedBillEntries<T extends {kind:string;season:string;date:unknown;row?:Row}>(entries:readonly T[],season:string,dates:{from:string;to:string},scope:LedgerBillScope="season",interest?:ReadonlyMap<string,{due:number}>):T[]{
  const custom=!!(dates.from||dates.to);
- return entries.filter(e=>e.kind==="bill"&&(custom?ledgerBillDateMatches(e.date,dates.from,dates.to):season==="All seasons"||(scope!=="carry"&&e.season===season)||(scope!=="season"&&ledgerCarriedBill(e,season))));
+ return entries.filter(e=>e.kind==="bill"&&(custom?ledgerBillDateMatches(e.date,dates.from,dates.to):season==="All seasons"||(scope!=="carry"&&e.season===season)||(scope!=="season"&&ledgerCarriedBill(e,season,interest?.get(e.row?.id??"")?.due??0))));
 }
-export function ledgerBillScopeSummary(entries:readonly {row?:Row}[]){
+export function ledgerBillScopeSummary(entries:readonly {row?:Row}[],interest?:ReadonlyMap<string,{due:number}>){
  const result={count:0,billed:0,settled:0,due:0,closed:0,partial:0,unpaid:0,cancelled:0};
- for(const e of entries){if(!e.row)continue;result.count++;const s=ledgerBillState(e.row);result[s]++;const b=ledgerBill(e.row);
- result.billed+=Math.round(b.billed*100);result.settled+=Math.round(b.settled*100);result.due+=Math.round(b.due*100);}
+ for(const e of entries){if(!e.row)continue;result.count++;const interestDue=interest?.get(e.row.id)?.due??0;const s=ledgerBillState(e.row,interestDue);result[s]++;const b=ledgerBill(e.row);
+ result.billed+=Math.round(b.billed*100);result.settled+=Math.round(b.settled*100);result.due+=Math.round((b.due+(s==="cancelled"?0:interestDue))*100);}
  return {...result,billed:result.billed/100,settled:result.settled/100,due:result.due/100};
 }

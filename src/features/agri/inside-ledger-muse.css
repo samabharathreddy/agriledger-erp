@@ -832,3 +832,17 @@
 .ag-il-receipt-printhead .ag-il-expand-head{margin:0}
 .ag-il-receipt-printhead .ag-il-receipt-print{min-height:28px!important;white-space:nowrap;font-size:11px!important;color:#165d79!important;border-color:#b8d4e4!important;background:#eaf5fb!important;font-weight:800}
 .ag-il .ag-il-actions-cell .ag-il-receipt-print-icon{display:inline-flex!important;align-items:center;justify-content:center;width:27px!important;height:27px!important;min-width:27px!important;margin-right:4px;color:#1b6688!important;border:1px solid #bbd6e8!important;background:#eaf5fc!important;border-radius:6px!important;padding:0!important}
+
+.ag-il-bill-interest-chip{display:block!important;width:max-content;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px!important;color:#9b6516!important;background:#fff4dd;border-radius:4px;padding:2px 4px;margin:3px auto 0;font-weight:750}
+.ag-il-linked-interest{display:grid;gap:4px;padding:7px 9px;background:#fff5e3;border:1px solid #ecd5ae;border-radius:7px;color:#805515;font-size:11px;margin:5px 0}
+.ag-il-linked-interest>span{display:flex;align-items:center;justify-content:space-between;gap:8px}
+/* Fixed action columns: receipt print and overflow never jump between rows. */
+.ag-il.ag-il-muse .ag-il-grid .ag-il-actions-cell{min-width:84px;width:84px}
+.ag-il .ag-il-action-pair{display:inline-grid;grid-template-columns:30px 30px;align-items:center;gap:5px;justify-content:center}
+.ag-il .ag-il-action-slot{display:grid;place-items:center;min-height:30px}
+.ag-il .ag-il-action-pair .ag-il-receipt-print-icon,.ag-il .ag-il-action-pair .ag-icon-btn{width:30px!important;height:30px!important;min-width:30px!important;margin:0!important;border-radius:8px!important}
+.ag-il .ag-il-action-pair .ag-icon-btn{background:#f0f5fb!important;color:#304b6b!important;border-color:#d8e3f0!important}
+.ag-il .ag-cp-loan-vouchers>div>div{flex-wrap:wrap;gap:5px 8px;padding:7px 9px}
+.ag-il .ag-cp-loan-estimate{flex:0 0 100%;display:flex;gap:5px;flex-wrap:wrap;color:#785115;font-weight:700}
+.ag-il .ag-cp-loan-estimate em{font-style:normal;font-size:10px;color:#775c40;font-weight:500}
+.ag-cp-interest-carried{display:block;font-size:9px;font-weight:700;color:#795b1d;line-height:1.2}

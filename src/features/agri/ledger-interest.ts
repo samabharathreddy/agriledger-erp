@@ -64,15 +64,33 @@ export function pendingBillInterest(bills:Row[],receipts:Row[],settlements:Row[]
  return result;
 }
 
-export type InterestPaymentLink={settlementId:string;invoiceId:string;no:string;amount:number};
-type InterestCharge={settlementId:string;invoiceId:string;no:string;date:string;charged:number;paid:number;due:number};
-export function openInterestCharges(settlements:Row[],receipts:Row[],customer:unknown,firm:string):InterestCharge[]{
- const paid=new Map<string,number>();
- for(const r of receipts){if(r.customer!==customer||(text(r.firmId)||"main")!==firm||r.status==="Reversed"||r.status==="Cancelled"||!Array.isArray(r.postedInterestAllocations))continue;
-  for(const a of r.postedInterestAllocations as InterestPaymentLink[]){const key=JSON.stringify([a.settlementId,a.invoiceId]);paid.set(key,moneyRound((paid.get(key)??0)+num(a.amount)));}
+export {openInterestCharges,allocateInterestCharges,interestFirstPlan,interestDueByInvoice,type InterestPaymentLink,type InterestCharge} from "./interest-payments";
+import {openInterestCharges} from "./interest-payments";
+/** Presentation-only: a verified receipt and its same-date linked interest
+ * assessment can occupy one accounting row without changing either posting. */
+export function groupedReceiptInterest(settlements:Row[],receipts:Row[]){
+ const byReceipt=new Map<string,{amount:number;bills:{invoiceId:string;no:string;interest:number}[]}>();
+ const grouped=new Set<string>();
+ const active=receipts.filter(r=>r.status!=="Cancelled"&&r.status!=="Reversed"&&r.sourceImport!==true);
+ const candidates=new Map<string,Row[]>();
+ for(const r of active){const list=candidates.get(r.id)??[];list.push(r);candidates.set(r.id,list);}
+ for(const s of settlements){
+  if(s.status==="Cancelled"||s.status==="Reversed"||s.sourceImport===true||num(s.interest)<=0||!Array.isArray(s.interestBillBreakdown))continue;
+  const matching=(candidates.get(text(s.receiptId))??[]).filter(r=>r.customer===s.customer&&(text(r.firmId)||"main")===(text(s.firmId)||"main")&&text(r.date)===text(s.date));
+  if(matching.length!==1)continue;
+  const bills=(s.interestBillBreakdown as {id:string;no:string;interest:number}[]).filter(a=>typeof a.id==="string"&&num(a.interest)>0).map(a=>({invoiceId:a.id,no:text(a.no),interest:moneyRound(num(a.interest))}));
+  if(!bills.length||Math.abs(moneyRound(bills.reduce((n,a)=>n+a.interest,0))-num(s.interest))>.005)continue;
+  const r=matching[0],previous=byReceipt.get(r.id)??{amount:0,bills:[]};
+  byReceipt.set(r.id,{amount:moneyRound(previous.amount+num(s.interest)),bills:[...previous.bills,...bills]});
+  grouped.add(s.id);
  }
- return settlements.filter(s=>s.customer===customer&&(text(s.firmId)||"main")===firm&&s.status!=="Reversed"&&Array.isArray(s.interestBillBreakdown)).flatMap(s=>(s.interestBillBreakdown as {id:string;no:string;interest:number}[]).filter(q=>num(q.interest)>0).map(q=>{const charged=moneyRound(num(q.interest)),p=moneyRound(paid.get(JSON.stringify([s.id,q.id]))??0);return {settlementId:s.id,invoiceId:q.id,no:q.no,date:text(s.date),charged,paid:p,due:moneyRound(Math.max(0,charged-p))};})).sort((a,b)=>a.date.localeCompare(b.date)||a.no.localeCompare(b.no)||a.settlementId.localeCompare(b.settlementId));
+ return {byReceipt,grouped};
 }
-export function allocateInterestCharges(charges:InterestCharge[],amount:number):InterestPaymentLink[]{
- let left=moneyRound(Math.max(0,amount));return charges.flatMap(c=>{const applied=moneyRound(Math.min(left,c.due));left=moneyRound(left-applied);return applied>0?[{settlementId:c.settlementId,invoiceId:c.invoiceId,no:c.no,amount:applied}]:[];});
+export function billInterestBalanceIndex(settlements:Row[],receipts:Row[],name:unknown,firm:string){
+ const result=new Map<string,{charged:number;paid:number;due:number}>();
+ for(const c of openInterestCharges(settlements,receipts,name,firm)){
+  const p=result.get(c.invoiceId)??{charged:0,paid:0,due:0};
+  result.set(c.invoiceId,{charged:moneyRound(p.charged+c.charged),paid:moneyRound(p.paid+c.paid),due:moneyRound(p.due+c.due)});
+ }
+ return result;
 }

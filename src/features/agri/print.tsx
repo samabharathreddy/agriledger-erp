@@ -1,3 +1,4 @@
+import {groupedReceiptInterest} from "./ledger-interest";
 import {PaymentReceiptSheet} from "./receipt-print-sheet";
 import {receiptPrintData,receiptLabel,RECEIPT_LANGUAGES,type ReceiptLanguage,type ReceiptPrintData} from "./receipt-print-model";
 import {receiptAcknowledgementOf,type ReceiptAcknowledgement} from "./receipt-acknowledgement";
@@ -313,15 +314,16 @@ export interface StatementEntry {
 /** Entries for one customer or supplier, oldest first. */
 export const statementEntries = (store: Store, side: "customer" | "supplier", name: string): StatementEntry[] => {
   const rows = (key: string) => ((store[key] ?? []) as Row[]).filter((r) => r && typeof r === "object");
+  const linked=side==="customer"?groupedReceiptInterest(rows("settlements").filter(r=>r.customer===name),rows("receipts").filter(r=>r.customer===name)):undefined;
   const entries: StatementEntry[] =
     side === "customer"
       ? [
           ...rows("sales-invoices").filter((r) => r.customer === name && r.status !== "Cancelled").map((r) => ({ row:r,date: text(r.date), what: `Invoice ${text(r.no)}`, added: totalsOf(r).total, settled: 0 })),
-          ...rows("receipts").filter((r) => r.customer === name).map((r) => ({ row:r,date: text(r.date), what: `Receipt ${text(r.no)}, ${text(r.mode)}`, added: 0, settled: num(r.amount) })),
+          ...rows("receipts").filter((r) => r.customer === name).map((r) => ({ row:r,date: text(r.date), what: `Receipt ${text(r.no)}, ${text(r.mode)}${linked?.byReceipt.has(r.id)?" · linked bill interest "+money(linked.byReceipt.get(r.id)!.amount):""}`, added: linked?.byReceipt.get(r.id)?.amount??0, settled: num(r.amount) })),
           ...rows("sales-returns").filter((r) => r.customer === name && r.status!=="Cancelled"&&returnLedgerCredit(r)>0).map((r) => ({ row:r,date: text(r.date), what: `Return ${text(r.no)}`, added: 0, settled: returnLedgerCredit(r) })),
           ...rows("cash-advances").filter((r) => r.customer === name).map((r) => ({ row:r,date: text(r.date), what: `Cash lent ${text(r.no)}${r.reason ? `, ${text(r.reason).toLowerCase()}` : ""}`, added: num(r.amount), settled: 0 })),
           // A settlement's cash is already listed as its receipt; only interest, discount and write-off are extra.
-          ...rows("settlements").filter((r) => r.customer === name && num(r.interest) > 0).map((r) => ({ row:r,date: text(r.date), what: `Interest, settlement ${text(r.no)}`, added: num(r.interest), settled: 0 })),
+          ...rows("settlements").filter((r) => r.customer === name && num(r.interest) > 0&&!linked?.grouped.has(r.id)&&r.status!=="Cancelled"&&r.status!=="Reversed").map((r) => ({ row:r,date: text(r.date), what: `Interest, settlement ${text(r.no)}`, added: num(r.interest), settled: 0 })),
           ...rows("settlements").filter((r) => r.customer === name && num(r.discount) + num(r.writtenOff) > 0).map((r) => ({ row:r,date: text(r.date), what: `${num(r.writtenOff) > 0 ? "Written off" : "Discount"}, settlement ${text(r.no)}`, added: 0, settled: num(r.discount) + num(r.writtenOff) })),
         ]
       : [
@@ -345,7 +347,7 @@ export const statementDoc = (store: Store, side: "customer" | "supplier", name: 
     partyName: name,
     partyLines: side === "customer" ? customerLines(store, name) : supplierLines(store, name),
     table: {
-      head: ["Date", "Entry", side === "customer" ? "Billed" : "Bill amount", side === "customer" ? "Received or returned" : "Paid or returned"],
+      head: ["Date", "Entry", side === "customer" ? "Debits (bills / adjustments)" : "Bill amount", side === "customer" ? "Received or returned" : "Paid or returned"],
       rows: entries.map((e) => [date(e.date), e.what, e.added ? money(e.added) : "", e.settled ? money(e.settled) : ""]),
       right: [2, 3],
       foot: ["", "Total", money(added), money(settled)],

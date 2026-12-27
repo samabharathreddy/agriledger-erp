@@ -259,7 +259,7 @@ test("new-data interest receipts across current, previous and older seasons add 
  }
  assert.equal(s.customers[0].balance,0);
 });
-test("partial selected-period interest receipt carries unpaid interest and rejects tampering, stale data and cross-firm bills",async()=>{
+test("partial selected-period receipt clears interest before principal and rejects tampering, stale data and cross-firm bills",async()=>{
  const {applyCollectionInterestReceipt,reversePostedSettlement}=await import("../src/features/agri/store.ts");
  const {todayIso}=await import("../src/features/agri/format.ts");
  const today=todayIso(),year=Number(today.slice(0,4));
@@ -272,7 +272,7 @@ test("partial selected-period interest receipt carries unpaid interest and rejec
  assert.equal(applyCollectionInterestReceipt(s,{...receipt,amount:1101}),s);
  const posted=applyCollectionInterestReceipt(s,receipt);
  assert.equal(posted.customers[0].balance,2600);
- assert.equal(posted.receipts[0].principalPaid,500);assert.equal(posted.receipts[0].interestPaid,0);assert.equal(posted.receipts[0].interestDueAfter,100);
+ assert.equal(posted.receipts[0].principalPaid,400);assert.equal(posted.receipts[0].interestPaid,100);assert.equal(posted.receipts[0].interestDueAfter,0);
  assert.equal(posted.settlements[0].interest,100);
  assert.equal(posted["sales-invoices"].find(b=>b.id==="old").paid,0);
  assert.equal(posted.customers[1].balance,6000);
@@ -307,7 +307,7 @@ test("explicitly applied current-due estimate saves without extra confirmation a
  assert.equal(applyCollectionInterestReceipt(store,{...receipt,collectionInterestEntries:[{...receipt.collectionInterestEntries[0],amount:99}]}),store);
  const saved=applyCollectionInterestReceipt(store,receipt);
  assert.equal(saved.customers[0].balance,1716.8);
- assert.equal(saved.receipts[0].interestDueAfter,16.8);
+ assert.equal(saved.receipts[0].interestDueAfter,0);
  assert.equal(saved.settlements[0].interestBillBreakdown[0].basis,"Current due estimate");
  assert.equal(saved.settlements[0].interestBillBreakdown[0].mode,"monthly");
  assert.equal(saved.settlements[0].interestBillBreakdown[0].value,"2");
@@ -346,7 +346,7 @@ test("₹5,000 first closes ₹4,216.80 principal plus interest before paying th
  assert.equal(saved.customers[0].balance,1086.8);assert.equal(saved.receipts[0].principalPaid,4983.2);assert.equal(saved.receipts[0].interestPaid,16.8);assert.equal(saved.receipts[0].interestDueAfter,0);
  assert.equal(saved["sales-invoices"].find(b=>b.id==="first").paid,6570);assert.equal(saved["sales-invoices"].find(b=>b.id==="next").paid,783.2);assert.equal(saved["sales-invoices"].find(b=>b.id==="third").paid,0);
  assert.equal(reversePostedSettlement(saved,saved.settlements[0].id).customers[0].balance,6070);
- const partial=collectionTenderByBill(rows,4205,6070,[terms]);assert.equal(partial.principalTender,4200);assert.equal(partial.interestPaid,5);
+ const partial=collectionTenderByBill(rows,4205,6070,[terms]);assert.equal(partial.principalTender,4188.2);assert.equal(partial.interestPaid,16.8);
  const full=collectionTenderByBill(rows,6086.8,6070,[terms]);assert.equal(full.principalTender,6070);assert.equal(full.interestPaid,16.8);
  const scoped=applyCollectionInterestReceipt(state,{...receipt,id:"scoped",scopedBillIds:["first","next"]});assert.equal(scoped.receipts[0].interestPaid,16.8);assert.equal(scoped["sales-invoices"].find(b=>b.id==="next").paid,783.2);
 });
@@ -361,4 +361,55 @@ test("all statuses include closed and returns without reintroducing collectible 
  assert.deepEqual(collectionScopeSelection(rows,"all","Rabi 2026-27","",2200,"2026-12-27").ids,["open","partial","partreturn"]);
  assert.equal(table.find(r=>r.id==="returned").due,0);
  assert.equal(table.find(r=>r.id==="partreturn").due,700);
+});
+test("user's interest-first cases, including payment smaller than interest, and exact reversal",async()=>{
+ const {applyCollectionInterestReceipt,applyEffects,reversePostedReceipt,reversePostedSettlement}=await import("../src/features/agri/store.ts");
+ const {todayIso,dueOf}=await import("../src/features/agri/format.ts");
+ const {openInterestCharges,groupedReceiptInterest,billInterestBalanceIndex}=await import("../src/features/agri/ledger-interest.ts");
+ const {collectionScopeSelection,collectionRowsWithInterest}=await import("../src/features/agri/payment-workspace.ts");
+ const {receiptPostingProblem}=await import("../src/features/agri/farmer-ledger-model.ts");
+ const today=todayIso(),ago=new Date(Date.parse(today+"T00:00:00Z")-30*86400000).toISOString().slice(0,10);
+ for(const [principal,interest,payment,expectedPrincipal,expectedInterest] of [[50000,4000,27000,23000,4000],[5000,1000,2000,1000,1000],[5000,1000,200,0,200]]){
+  const b=bill("one","F-1",ago,principal);
+  const s={customers:[{id:"qa",name:"QA",firmId:"main",balance:principal}],receipts:[],settlements:[],"sales-invoices":[b],products:[]};
+  const r={id:"receipt",firmId:"main",customer:"QA",date:today,amount:payment,mode:"Cash",scopedBillIds:["one"],collectionInterestEntries:[{invoiceId:"one",mode:"fixed",value:String(interest),due:principal,amount:interest}]};
+  const saved=applyCollectionInterestReceipt(s,r);
+  assert.notEqual(saved,s);assert.equal(saved.customers[0].balance,principal+interest-payment);
+  assert.equal(saved.receipts[0].principalPaid,expectedPrincipal);assert.equal(saved.receipts[0].interestPaid,expectedInterest);
+  assert.equal(dueOf(saved["sales-invoices"][0]),principal-expectedPrincipal);
+  assert.equal(openInterestCharges(saved.settlements,saved.receipts,"QA","main")[0].due,interest-expectedInterest);
+  assert.equal(groupedReceiptInterest(saved.settlements,saved.receipts).byReceipt.get("receipt").amount,interest);
+  assert.equal(groupedReceiptInterest(saved.settlements,[{...saved.receipts[0],firmId:"other"}]).grouped.size,0);
+  assert.equal(billInterestBalanceIndex(saved.settlements,saved.receipts,"QA","main").get("one").due,interest-expectedInterest);
+  if(payment<interest){
+    const pay={id:"later",firmId:"main",customer:"QA",date:today,amount:500,mode:"UPI",reference:"qa-ref",scopedBillIds:["one"]};
+    assert.equal(receiptPostingProblem(saved,pay),"");
+    const paid=applyEffects({...saved,receipts:[pay,...saved.receipts]},"receipts",pay);
+    assert.equal(paid.receipts[0].interestPaid,500);assert.equal(paid.receipts[0].principalPaid,0);
+    assert.equal(paid.customers[0].balance,principal+interest-payment-500);
+    assert.equal(reversePostedReceipt(paid,"later").customers[0].balance,saved.customers[0].balance);
+  }
+  assert.equal(reversePostedSettlement(saved,saved.settlements[0].id).customers[0].balance,principal);
+ }
+ // A legacy principal-closed bill with assessed interest is still payable, not a second sale.
+ const b=bill("one","F-1",ago,5000,5000);
+ const s={customers:[{id:"qa",name:"QA",firmId:"main",balance:1000}],receipts:[],settlements:[{id:"charge",firmId:"main",customer:"QA",date:today,interest:1000,interestBillBreakdown:[{id:"one",no:"F-1",interest:1000}]}],"sales-invoices":[b],products:[]};
+ const prior=new Map([["one",1000]]);
+ assert.equal(collectionScopeSelection([b],"all","Rabi 2026-27","",1000,today,prior).due,1000);
+ const grid=collectionRowsWithInterest(collectionWorkspaceRows([b],receiptAllocationPreview([b],0,0),true,"Rabi 2026-27"),[],[],today,prior);
+ assert.equal(scopedCollectionRows(grid,"all",true,"","all","outstanding").length,1);
+ const r={id:"pay",customer:"QA",firmId:"main",amount:1000,date:today,mode:"Cash",scopedBillIds:["one"]};
+ assert.equal(receiptPostingProblem(s,r),"");
+ const saved=applyEffects({...s,receipts:[r]},"receipts",r);
+ assert.equal(saved.receipts[0].interestPaid,1000);assert.equal(saved.receipts[0].principalPaid,0);assert.equal(saved.customers[0].balance,0);
+});
+test("multiple selected bills clear all interest first, then oldest principal only",async()=>{
+ const {applyCollectionInterestReceipt}=await import("../src/features/agri/store.ts");
+ const {todayIso}=await import("../src/features/agri/format.ts");
+ const today=todayIso(),ago=n=>new Date(Date.parse(today+"T00:00:00Z")-n*86400000).toISOString().slice(0,10);
+ const rows=[bill("one","F-1",ago(60),5000),bill("two","S-1",ago(30),7000),bill("closed","P-1",ago(20),1000,1000)];
+ const s={customers:[{id:"qa",name:"QA",firmId:"main",balance:12000}],receipts:[],settlements:[],"sales-invoices":rows,products:[]};
+ const saved=applyCollectionInterestReceipt(s,{id:"r",customer:"QA",firmId:"main",amount:7000,date:today,mode:"Cash",collectionInterestEntries:[{invoiceId:"one",mode:"fixed",value:"500",due:5000,amount:500},{invoiceId:"two",mode:"fixed",value:"1000",due:7000,amount:1000}]});
+ assert.equal(saved.receipts[0].interestPaid,1500);assert.equal(saved.receipts[0].principalPaid,5500);
+ assert.deepEqual(saved["sales-invoices"].map(b=>b.paid),[5000,500,1000]);assert.equal(saved.customers[0].balance,6500);
 });
