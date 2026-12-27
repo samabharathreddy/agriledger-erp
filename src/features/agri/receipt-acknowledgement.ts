@@ -1,9 +1,9 @@
 import {num,text} from "./format";
 import type {Row,Store} from "./types";
 
-export type ReceiptAckMethod="none"|"digital"|"paper";
-export type ReceiptAckDraft={method:"digital";signature:string;key:string;confirmedAt:string}|{method:"paper"};
-export type ReceiptAcknowledgement={method:"digital"|"paper";status:"Signature captured"|"Paper signature pending";key:string;confirmedAt?:string;signature?:string};
+export type ReceiptAckMethod="none"|"digital"|"paper"|"thumb-paper";
+export type ReceiptAckDraft={method:"digital";signature:string;key:string;confirmedAt:string}|{method:"paper"|"thumb-paper"};
+export type ReceiptAcknowledgement={method:"digital"|"paper"|"thumb-paper";status:"Signature captured"|"Paper signature pending"|"Thumb impression pending";key:string;confirmedAt?:string;signature?:string};
 const rounded=(v:unknown)=>Math.round(num(v)*100)/100;
 function allocationKey(value:unknown){
  const amounts=new Map<string,number>();
@@ -24,6 +24,7 @@ export function receiptAcknowledgementOf(row:Row):ReceiptAcknowledgement|undefin
  const a=row.farmerAcknowledgement as ReceiptAcknowledgement|undefined;
  if(a?.method==="digital"&&a.status==="Signature captured"&&isReceiptSignature(a.signature)&&typeof a.key==="string"&&Number.isFinite(Date.parse(a.confirmedAt??"")))return a;
  if(a?.method==="paper"&&a.status==="Paper signature pending"&&typeof a.key==="string")return a;
+ if(a?.method==="thumb-paper"&&a.status==="Thumb impression pending"&&typeof a.key==="string"&&!a.signature)return a;
  return undefined;
 }
 /** Validate after computing the actual receipt, before committing store state.
@@ -37,6 +38,7 @@ export function finalizeReceiptAcknowledgement(store:Store,receipt:Row,draft:unk
  if(!farmer||farmer.sourceImport===true||receipt.sourceImport===true||typeof receipt.balanceBefore!=="number"||typeof receipt.balanceAfter!=="number")return null;
  const key=receiptAcknowledgementKey(receipt,farmer.id);
  if(d.method==="paper")return {...clean,farmerAcknowledgement:{method:"paper",status:"Paper signature pending",key}};
+ if(d.method==="thumb-paper")return {...clean,farmerAcknowledgement:{method:"thumb-paper",status:"Thumb impression pending",key}};
  if(d.method!=="digital"||d.key!==key||!isReceiptSignature(d.signature)||!Number.isFinite(Date.parse(d.confirmedAt))||Date.parse(d.confirmedAt)>Date.now()+60000)return null;
  return {...clean,farmerAcknowledgement:{method:"digital",status:"Signature captured",signature:d.signature,key,confirmedAt:d.confirmedAt}};
 }

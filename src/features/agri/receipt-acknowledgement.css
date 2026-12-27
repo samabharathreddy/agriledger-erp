@@ -24,3 +24,5 @@
 .ag-cp-sidebar .ag-ack-toggle>small{border:1px solid #a8d4be;border-radius:999px;padding:4px 7px;background:#e9f7ed;color:#125a3e}
 .ag-cp-sidebar .ag-ack-body{min-height:min-content;border-radius:0 0 9px 9px}
 .ag-cp-sidebar .ag-ack-canvas{display:block;min-height:105px;height:105px}
+.ag-cp-sidebar .ag-ack-methods{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ag-cp-sidebar .ag-ack-methods button{min-height:34px}

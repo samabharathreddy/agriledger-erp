@@ -36,3 +36,10 @@ test("signed interest receipt validates actual saved allocation and reversal pre
  assert.equal(reversed.customers[0].balance,4200);
  assert.equal(receiptAcknowledgementOf(reversed["receipt-reversals"][0]).status,"Signature captured");
 });
+test("paper thumb impression is only a pending paper acknowledgement, never a stored fingerprint",()=>{
+ const saved=finalizeReceiptAcknowledgement(base,r,{method:"thumb-paper",signature:png,biometricTemplate:"not accepted"});
+ const ack=receiptAcknowledgementOf(saved);
+ assert.equal(ack.status,"Thumb impression pending");
+ assert.equal(ack.method,"thumb-paper");assert.equal(ack.signature,undefined);assert.equal(ack.confirmedAt,undefined);
+ assert.equal(receiptAcknowledgementOf({...saved,farmerAcknowledgement:{...ack,signature:png}}),undefined);
+});

@@ -23,3 +23,12 @@ test("receipt print supports six local languages and bilingual labels, and all 1
  const css=readFileSync(new URL("../src/features/agri/receipt-print-sheet.css",import.meta.url),"utf8");
  for(let i=2;i<=15;i++)assert.match(css,new RegExp("ag-sheet-payment-receipt\\.ag-sheet-design-"+i+"\\s"));
 });
+test("receipt bank fields use only the original firm, configurable bank details, no automatic payment request",async()=>{
+ const {receiptBankFields}=await import("../src/features/agri/receipt-print-model.ts");
+ const shop={id:"shop",firmId:"firm-a",bankName:"QA Bank",bankBranch:"QA Branch",accountName:"QA Firm",accountNo:"000001",ifsc:"QA0000",upiId:"qa@example"};
+ assert.equal(receiptPrintData({id:"r",firmId:"firm-a"}).firmId,"firm-a");
+ assert.deepEqual(receiptBankFields(shop,"firm-b"),[]);
+ assert.deepEqual(receiptBankFields({id:"shop"},"main"),[]);
+ assert.deepEqual(receiptBankFields(shop,"firm-a"),[["Bank / branch","QA Bank · QA Branch"],["Account holder","QA Firm"],["Account no.","000001"],["IFSC","QA0000"],["UPI ID","qa@example"]]);
+ for(const [lang] of RECEIPT_LANGUAGES)for(const k of ["bankDetails","bankName","holder","accountNo","ifsc","upi","thumbSign","thumbPending"])assert.ok(receiptLabel(k,lang));
+});
