@@ -402,8 +402,8 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     else actions.push({label:"Collect payment",icon:HandCoins,onSelect:openCollect});
     if(e.kind==="payment"&&e.row&&!e.cancelled&&customer.sourceImport!==true){
       const r=e.row,linked=linkedReceiptSettlement(store,r);
-      actions.push({label:linked?"Reverse receipt & interest":"Reverse receipt",icon:Undo2,danger:true,onSelect:()=>{
-        const error=linked?settlementReversalProblem(store,linked):receiptReversalProblem(store,r);
+      const error=linked?settlementReversalProblem(store,linked):receiptReversalProblem(store,r);
+      actions.push({label:error?"Reconciliation required":linked?"Reverse receipt & interest":"Reverse receipt",icon:error?CircleHelp:Undo2,danger:!error,onSelect:()=>{
         if(error){notify(error);return;}
         ui.confirm({title:`Reverse receipt ${text(r.no)}?`,body:linked?"Reverse this receipt and its linked interest assessment together. Restore original bill allocations and account balance; keep the audit history. No cash refund is posted.":"Restore the original bill allocations and account balance; retain the receipt in history. No cash refund is posted.",action:linked?"Reverse receipt & interest":"Reverse receipt",danger:true,onConfirm:()=>{if(linked)api.remove("settlements",linked.id);else api.remove("receipts",r.id);setExpanded("");notify("Receipt reversal requested; ledger updates when posted.");}});
       }});

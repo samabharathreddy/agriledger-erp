@@ -15,3 +15,12 @@
 .ag-ack-signed img{grid-column:1/-1;max-height:75px;max-width:100%;object-fit:contain;background:white;border-radius:4px}.ag-ack-signed button{grid-column:1/-1}
 .ag-sheet-farmer-sign{display:block!important;max-width:155px!important;max-height:55px!important;object-fit:contain!important;margin:0 auto 4px}
 .ag-sheet-ack-status{display:block;color:#416d5c;font-size:.8em;margin:2px 0}
+/* Payment sidebar scrolls as a whole; never collapse the signature control
+   into a zero-height implicit grid row on short laptop screens. */
+.ag-cp-sidebar{grid-auto-rows:max-content;align-items:start}
+.ag-cp-sidebar>.ag-ack-panel{display:block!important;min-height:44px;align-self:start;overflow:visible!important;border:1px solid #99c7d9;background:linear-gradient(115deg,#edf7ff,#eefbf4);box-shadow:0 2px 5px #183f5620}
+.ag-cp-sidebar .ag-ack-toggle{min-height:42px;padding:10px 9px!important;line-height:1.25;color:#173e55!important}
+.ag-cp-sidebar .ag-ack-toggle>span{font-weight:850;min-width:0}
+.ag-cp-sidebar .ag-ack-toggle>small{border:1px solid #a8d4be;border-radius:999px;padding:4px 7px;background:#e9f7ed;color:#125a3e}
+.ag-cp-sidebar .ag-ack-body{min-height:min-content;border-radius:0 0 9px 9px}
+.ag-cp-sidebar .ag-ack-canvas{display:block;min-height:105px;height:105px}
