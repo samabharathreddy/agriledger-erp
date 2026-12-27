@@ -195,7 +195,7 @@ export function CropPurchaseEntry({
         <h3>
           <UserRound size={19} /> Purchase details{" "}
           <span className="ag-cr-auto">
-            {editRow ? text(editRow.no) : cropIntakeNumber(api.store, firm) + " · AUTO"}
+            {editRow ? text(editRow.no) : cropIntakeNumber(api.store, firm)}
           </span>
         </h3>
         <div className="ag-cr-fields ag-cr-headfields">

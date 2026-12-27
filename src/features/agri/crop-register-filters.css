@@ -1,0 +1,276 @@
+/* Crop register, scoped independently of the legacy and counter-sale screens. */
+.ag-cr-register {
+  container-name: crop-register;
+  container-type: inline-size;
+}
+.ag-cr-register .ag-cr-filterbar {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.8fr) minmax(104px, 0.8fr) minmax(120px, 0.95fr) minmax(
+      128px,
+      1fr
+    ) minmax(128px, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+  padding: 10px;
+  margin: 0 0 9px;
+  border-radius: 11px;
+  background: linear-gradient(115deg, #edf4ff 0%, #f4f9ff 55%, #edf9f4 100%);
+  border: 1px solid #cfdef2;
+}
+.ag-cr-filter-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.ag-cr-filter-field > span,
+.ag-cr-filter-field > label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #29466a;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.ag-cr-filter-field > span svg,
+.ag-cr-filter-field > label svg {
+  color: #4779b2;
+}
+.ag-cr-filter-control {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #bfd3ea;
+  border-radius: 8px;
+  background: #fff;
+  box-sizing: border-box;
+  padding: 0 9px;
+  height: 39px;
+  color: #3976b1;
+  min-width: 0;
+}
+.ag-cr-filter-control > svg {
+  flex: none;
+}
+.ag-cr-filter-control input {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color: #1c3454;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 0 !important;
+}
+.ag-cr-filter-control input::placeholder {
+  color: #71859c;
+  font-weight: 500;
+}
+.ag-cr-filter-control:focus-within {
+  border-color: #327ac2;
+  box-shadow: 0 0 0 3px #d1e6ff;
+}
+.ag-cr-filter-control button {
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: #edf4ff;
+  color: #2d639d;
+  padding: 3px;
+  border-radius: 5px;
+  cursor: pointer;
+  flex: none;
+}
+.ag-cr-filter-field .ag-muse-select-trigger {
+  width: 100%;
+  height: 39px;
+  min-width: 0;
+  min-height: 39px;
+  padding: 5px 8px;
+  border: 1px solid #bfd3ea !important;
+  background: linear-gradient(180deg, #fff, #f7fbff) !important;
+  border-radius: 8px;
+  color: #203b59;
+  box-shadow: 0 1px 2px #254d7410;
+  font-size: 12px;
+  font-weight: 750;
+  gap: 5px;
+}
+.ag-cr-filter-field .ag-muse-select-trigger > svg {
+  color: #3976b1;
+  flex: none;
+}
+.ag-cr-filter-field .ag-muse-date-icon {
+  background: #eaf0ff;
+  color: #4e65b1;
+}
+.ag-cr-filter-field .ag-muse-select-trigger > span:not(.ag-muse-chevron):not(.ag-muse-date-icon) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.ag-cr-filter-field .ag-muse-chevron {
+  color: #5475a5;
+  flex: none;
+}
+.ag-cr-filter-field .ag-muse-select-trigger[aria-expanded="true"],
+.ag-cr-filter-field .ag-muse-select-trigger:focus-visible {
+  outline: 2px solid #80b8ed;
+  outline-offset: 1px;
+  border-color: #4388ca !important;
+}
+.ag-cr-reset-filters {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 39px;
+  padding: 0 11px;
+  border: 1px solid #c6d9e8;
+  background: #fff;
+  color: #315d88;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ag-cr-reset-filters:hover {
+  background: #eaf3ff;
+  border-color: #8db7e3;
+}
+.ag-cr-filter-status {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+.ag-cr-filter-status button {
+  --tab: #2a5d9a;
+  --tab-fade: #eaf3ff;
+  --tab-edge: #cddff7;
+  --tab-strong: #357dca;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--tab-edge);
+  background: var(--tab-fade);
+  color: var(--tab);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 1px 2px #213b5910;
+}
+.ag-cr-filter-status button[data-status="Available"] {
+  --tab: #96601a;
+  --tab-fade: #fff5e1;
+  --tab-edge: #efd9a8;
+  --tab-strong: #c18530;
+}
+.ag-cr-filter-status button[data-status="Partial"] {
+  --tab: #2458ae;
+  --tab-fade: #e9efff;
+  --tab-edge: #cbd8f9;
+  --tab-strong: #5079d3;
+}
+.ag-cr-filter-status button[data-status="Adjusted"] {
+  --tab: #6940a8;
+  --tab-fade: #f3edff;
+  --tab-edge: #ddcdf5;
+  --tab-strong: #8c65ca;
+}
+.ag-cr-filter-status button[data-status="Paid"] {
+  --tab: #0c7457;
+  --tab-fade: #e7f8ed;
+  --tab-edge: #bde8d3;
+  --tab-strong: #269d7b;
+}
+.ag-cr-filter-status button[data-status="Reversed"] {
+  --tab: #b13950;
+  --tab-fade: #fff0f2;
+  --tab-edge: #f5cdd4;
+  --tab-strong: #d15168;
+}
+.ag-cr-filter-status button > svg {
+  flex: none;
+}
+.ag-cr-filter-status button b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 21px;
+  border-radius: 5px;
+  padding: 2px 5px;
+  background: #fff9;
+  color: var(--tab);
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.ag-cr-filter-status button.active {
+  color: #fff;
+  background: linear-gradient(115deg, var(--tab), var(--tab-strong));
+  border-color: transparent;
+  box-shadow: 0 2px 5px #244e7d30;
+}
+.ag-cr-filter-status button.active b {
+  background: #ffffff30;
+  color: #fff;
+}
+.ag-cr-filter-status button:not(.active):hover {
+  border-color: var(--tab);
+  background: #fff;
+}
+.ag-cr-filter-status button:focus-visible,
+.ag-cr-reset-filters:focus-visible {
+  outline: 2px solid #76b0ee;
+  outline-offset: 2px;
+}
+.ag-cr-filter-result {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #4f6b88;
+  font-weight: 750;
+  font-size: 11px;
+  white-space: nowrap;
+  margin-left: auto;
+}
+@container crop-register (max-width: 850px) {
+  .ag-cr-register .ag-cr-filterbar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ag-cr-filter-status {
+    gap: 5px;
+  }
+}
+@container crop-register (max-width: 480px) {
+  .ag-cr-register .ag-cr-filterbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    padding: 8px;
+  }
+  .ag-cr-filter-search {
+    grid-column: 1/-1;
+  }
+  .ag-cr-filter-status button {
+    flex: 1;
+    justify-content: center;
+  }
+  .ag-cr-filter-result {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

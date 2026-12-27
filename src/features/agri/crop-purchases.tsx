@@ -30,6 +30,14 @@ import {
   ReceiptText,
   ArrowUpRight,
   Undo2,
+  LayoutGrid,
+  CircleDashed,
+  ArrowLeftRight,
+  CircleCheck,
+  RotateCcw,
+  X,
+  CalendarDays,
+  Filter,
 } from "lucide-react";
 import { cropPurchaseRows } from "./paddy-settlement";
 import { LegacyCropPurchases } from "./crop-purchases-legacy";
@@ -38,6 +46,13 @@ import { date, money, num, text, todayIso } from "./format";
 import { receiptReversalProblem } from "./farmer-ledger-model";
 import type { ScreenProps } from "./shell";
 import { Modal, Empty } from "./ui";
+import { MuseSelect, MuseDatePicker } from "./muse-controls";
+import "./crop-register-filters.css";
+import {
+  cropRegisterStatusCounts,
+  cropRegisterStatusMatches,
+  type CropRegisterStatus,
+} from "./crop-register-status";
 import "./crop-purchases.css";
 
 export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened?: () => void }) {
@@ -47,7 +62,7 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
     [editId, setEditId] = useState(""),
     [selected, setSelected] = useState(""),
     [query, setQuery] = useState(text(props.prefill?.cropReceiptQuery)),
-    [status, setStatus] = useState("All"),
+    [status, setStatus] = useState<CropRegisterStatus>("All"),
     [category, setCategory] = useState("All"),
     [season, setSeason] = useState("All"),
     [from, setFrom] = useState(""),
@@ -104,9 +119,8 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
       }),
       { net: 0, adjusted: 0, paid: 0, available: 0, kg: 0, bags: 0 },
     );
-  const filtered = rows.filter(
+  const matching = rows.filter(
     (v) =>
-      (status === "All" ? v.status !== "Reversed" : v.status === status) &&
       (category === "All" || v.p.lots.some((l) => l.crop === category)) &&
       (season === "All" || v.p.season === season) &&
       (!from || text(v.r.date) >= from) &&
@@ -131,8 +145,10 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
                 r.customer === v.r.customer,
             )
             .map((r) => r.no),
-        ].some((x) => text(x).toLowerCase().includes(query.toLowerCase()))),
+        ].some((x) => text(x).toLowerCase().includes(query.trim().toLowerCase()))),
   );
+  const statusCounts = cropRegisterStatusCounts(matching);
+  const filtered = matching.filter((v) => cropRegisterStatusMatches(v, status));
   const pages = Math.max(1, Math.ceil(filtered.length / size)),
     current = Math.min(page, pages),
     visible = filtered.slice((current - 1) * size, current * size),
@@ -334,54 +350,88 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
             <Printer size={15} /> Print vouchers
           </button>
         </h3>
-        <div className="ag-crop-toolbar">
-          <label>
-            <Search size={15} />
-            <input
-              aria-label="Search crop purchases"
-              value={query}
-              placeholder="Farmer / voucher / variety"
-              onChange={(e) => reset(() => setQuery(e.target.value))}
+        <div className="ag-cr-filterbar" aria-label="Crop purchase filters">
+          <div className="ag-cr-filter-field ag-cr-filter-search">
+            <label htmlFor="ag-cr-register-search">Search purchases</label>
+            <div className="ag-cr-filter-control">
+              <Search size={18} aria-hidden="true" />
+              <input
+                id="ag-cr-register-search"
+                aria-label="Search crop purchases"
+                value={query}
+                placeholder="Farmer, voucher, crop, variety…"
+                onChange={(e) => reset(() => setQuery(e.target.value))}
+              />
+              {query && (
+                <button
+                  type="button"
+                  aria-label="Clear purchase search"
+                  onClick={() => reset(() => setQuery(""))}
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="ag-cr-filter-field">
+            <span>
+              <Sprout size={13} /> Crop
+            </span>
+            <MuseSelect
+              label="Crop"
+              value={category}
+              icon={<Wheat size={16} />}
+              options={[
+                { value: "All", label: "All crops" },
+                ...[...new Set(rows.flatMap((v) => v.p.lots.map((l) => l.crop)))].map((c) => ({
+                  value: c,
+                  label: c,
+                })),
+              ]}
+              onChange={(v) => reset(() => setCategory(v))}
             />
-          </label>
-          <label>
-            Crop
-            <select value={category} onChange={(e) => reset(() => setCategory(e.target.value))}>
-              <option>All</option>
-              {[...new Set(rows.flatMap((v) => v.p.lots.map((l) => l.crop)))].map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Season
-            <select value={season} onChange={(e) => reset(() => setSeason(e.target.value))}>
-              <option>All</option>
-              {[...new Set(rows.map((v) => v.p.season))].map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            From
-            <input
-              type="date"
+          </div>
+          <div className="ag-cr-filter-field">
+            <span>
+              <CalendarDays size={13} /> Season
+            </span>
+            <MuseSelect
+              label="Season"
+              value={season}
+              icon={<CalendarDays size={16} />}
+              options={[
+                { value: "All", label: "All seasons" },
+                ...[...new Set(rows.map((v) => v.p.season))].map((c) => ({ value: c, label: c })),
+              ]}
+              onChange={(v) => reset(() => setSeason(v))}
+            />
+          </div>
+          <div className="ag-cr-filter-field">
+            <span>From date</span>
+            <MuseDatePicker
+              label="From date"
               value={from}
-              max={to || undefined}
-              onChange={(e) => reset(() => setFrom(e.target.value))}
+              allowClear
+              jumpMonths
+              max={to || null}
+              onChange={(v) => reset(() => setFrom(v))}
             />
-          </label>
-          <label>
-            To
-            <input
-              type="date"
+          </div>
+          <div className="ag-cr-filter-field">
+            <span>To date</span>
+            <MuseDatePicker
+              label="To date"
               value={to}
-              min={from || undefined}
-              onChange={(e) => reset(() => setTo(e.target.value))}
+              allowClear
+              jumpMonths
+              min={from || null}
+              max={null}
+              onChange={(v) => reset(() => setTo(v))}
             />
-          </label>
+          </div>
           <button
-            className="ag-btn ag-btn-outline"
+            className="ag-cr-reset-filters"
+            type="button"
             onClick={() => {
               setQuery("");
               setCategory("All");
@@ -392,19 +442,38 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
               setPage(1);
             }}
           >
-            Clear
+            <RotateCcw size={16} />
+            <span>Reset</span>
           </button>
         </div>
-        <div className="ag-cr-tabs">
-          {["All", "Available", "Partial", "Adjusted", "Paid", "Reversed"].map((s) => (
+        <div className="ag-cr-filter-status" role="group" aria-label="Purchase status">
+          {(
+            [
+              ["All", LayoutGrid],
+              ["Available", HandCoins],
+              ["Partial", CircleDashed],
+              ["Adjusted", ArrowLeftRight],
+              ["Paid", CircleCheck],
+              ["Reversed", Undo2],
+            ] as const
+          ).map(([s, Icon]) => (
             <button
+              type="button"
               key={s}
+              data-status={s}
               className={s === status ? "active" : ""}
+              aria-pressed={s === status}
               onClick={() => reset(() => setStatus(s))}
             >
-              {s} {s === "All" ? active.length : rows.filter((r) => r.status === s).length}
+              <Icon size={15} aria-hidden="true" />
+              <span>{s}</span>
+              <b>{statusCounts[s]}</b>
             </button>
           ))}
+          <div className="ag-cr-filter-result">
+            <Filter size={15} /> {filtered.length}{" "}
+            {filtered.length === 1 ? "purchase" : "purchases"}
+          </div>
         </div>
         <div className="ag-crop-tablewrap ag-cr-scroll">
           <table className="ag-crop-table">
