@@ -204,5 +204,12 @@
 .ag-cp-scope-loans{grid-column:1/-1;min-width:0;border:1px solid #edc3cf;border-radius:9px;background:#fff8fa;overflow:hidden;font-size:11px;color:#603145}
 .ag-cp-scope-loans header{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(120deg,#ffe4ec,#fff6f9);padding:6px 11px}
 .ag-cp-scope-loans header b{display:flex;align-items:center;gap:6px}.ag-cp-scope-loans p,.ag-cp-scope-loans>small{display:block;padding:8px 11px;margin:0}.ag-cp-loan-table{overflow:auto;background:white}.ag-cp-loan-table table{width:100%;border-collapse:collapse;white-space:nowrap}.ag-cp-loan-table th,.ag-cp-loan-table td{padding:7px 10px;text-align:left;border-bottom:1px solid #f1dbe2}.ag-cp-loan-table th{background:#fff2f6;font-weight:800}.ag-cp-loan-table td:nth-child(5){color:#9f264a;font-variant-numeric:tabular-nums}
-@container(max-width:1020px){.ag-cp-form .ag-cp-scope-toolbar .ag-cp-scope-cards,.ag-cp-form .ag-cp-scope-toolbar:not(.has-source) .ag-cp-scope-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@container(max-width:640px){.ag-cp-form .ag-cp-scope-toolbar .ag-cp-scope-cards,.ag-cp-form .ag-cp-scope-toolbar:not(.has-source) .ag-cp-scope-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container(max-width:730px){.ag-cp-form .ag-cp-scope-toolbar .ag-cp-scope-cards,.ag-cp-form .ag-cp-scope-toolbar:not(.has-source) .ag-cp-scope-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container(max-width:490px){.ag-cp-form .ag-cp-scope-toolbar .ag-cp-scope-cards,.ag-cp-form .ag-cp-scope-toolbar:not(.has-source) .ag-cp-scope-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Keep all five shortcuts in one compact row on normal laptop widths. */
+.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card{height:53px!important;padding:4px 7px!important;gap:1px 6px;grid-template-columns:24px minmax(0,1fr) auto;border-radius:7px}
+.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card .ag-cp-season-icon{width:24px;height:28px;border-radius:6px}.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card .ag-cp-season-icon svg{width:16px;height:16px}
+.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card .ag-cp-tab-label{font-size:11px!important;line-height:1.08}.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card .ag-cp-tab-period{font-size:9px!important}.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card .ag-cp-tab-due{font-size:14px!important;line-height:1.12;overflow:hidden;text-overflow:ellipsis}
+.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card .ag-cp-season-count{font-size:10px!important;min-width:18px;padding:1px 4px}
+.ag-cp-loan-table td:nth-child(7){color:#96601a;font-weight:800}.ag-cp-loan-table td:nth-child(8){color:#7c2447;font-weight:800}
