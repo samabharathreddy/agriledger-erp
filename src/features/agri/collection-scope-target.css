@@ -1,0 +1,9 @@
+.ag-cp-scopes button{display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap}
+.ag-cp-scopes .ag-cp-tab-due{display:block;flex-basis:100%;text-align:center;color:#8b5118;font-size:11px;font-weight:850;white-space:nowrap}
+.ag-cp-scopes button[aria-selected="true"] .ag-cp-tab-due{color:inherit}
+.ag-cp-scope-summary{display:grid;gap:5px;background:linear-gradient(120deg,#e6f3ff,#eef9f4);border:1px solid #b9dded;border-radius:9px;padding:9px;color:#215579}
+.ag-cp-scope-summary small{font-size:11px;font-weight:750;color:#385d77}
+.ag-cp-scope-summary strong{font-size:21px;color:#067e69;font-weight:850}
+.ag-cp-scope-summary span{font-size:11px}
+.ag-cp-scope-summary button{justify-content:center;font-size:11px;padding:6px}
+.ag-cp-source-firm{display:block;color:#5c748c;font-size:10px;white-space:nowrap;margin-top:3px}

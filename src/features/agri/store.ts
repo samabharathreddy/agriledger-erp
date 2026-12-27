@@ -188,9 +188,9 @@ const settleBill = (store: Store, module: string, no: unknown, amount: number, p
 });
 
 /** Spreads money over a customer's unpaid bills, oldest bill first. */
-const allocate = (store: Store, customer: string, amount: number, word: string, firm = "main"): Store => {
+const allocate = (store: Store, customer: string, amount: number, word: string, firm = "main", selectedBillIds?: readonly string[]): Store => {
   let left = roundMoney(amount);
-  const order=oldestLedgerBills(eligibleReceiptBills(store,customer,firm));
+  const order=oldestLedgerBills(eligibleReceiptBills(store,customer,firm)).filter(r=>!selectedBillIds||selectedBillIds.includes(r.id));
   const share = new Map<string, number>();
   order.forEach((row) => {
     if (left <= 0) return;
@@ -452,7 +452,7 @@ export const applyEffects = (input: Store, moduleId: string, row: Row): Store =>
       return adjustBatch(store, text(row.product), text(row.batch), delta, firm);
     }
     case "receipts": {
-      if(row.sourceImport===true||paddyReceiptProblem(store,row))return store;
+      if(row.sourceImport===true||paddyReceiptProblem(store,row)||(row.scopedBillIds!==undefined&&receiptPostingProblem(store,row)))return store;
       const before=store;
       store=adjustBalance(store,"customers",text(row.customer),-num(row.amount),firm);
       if(row.againstInvoice){
@@ -461,7 +461,7 @@ export const applyEffects = (input: Store, moduleId: string, row: Row): Store =>
         const applied=invoice?Math.min(num(row.amount),Math.max(0,totalsOf(invoice).total-num(invoice.paid)-num(invoice.returnedAmount))):0;
         if(applied>0&&invoice)store={...store,"sales-invoices":(store["sales-invoices"]??[]).map(b=>b.id===invoice.id&&returnFirmKey(b)===firm?withHistory({...b,paid:roundMoney(num(b.paid)+applied),status:roundMoney(num(b.paid)+applied)>=roundMoney(totalsOf(b).total-num(b.returnedAmount))?"Paid":"Partial"},"Payment received",personOf(store)):b)};
         if(row.excessOnAccount===true&&num(row.amount)>applied)store=allocate(store,text(row.customer),roundMoney(num(row.amount)-applied),"Payment received on account",firm);
-      }else store=allocate(store,text(row.customer),num(row.amount),"Payment received",firm);
+      }else store=allocate(store,text(row.customer),num(row.amount),"Payment received",firm,Array.isArray(row.scopedBillIds)?row.scopedBillIds:undefined);
       return recordReceiptPosting(before,store,row);
     }
     case "cash-advances":

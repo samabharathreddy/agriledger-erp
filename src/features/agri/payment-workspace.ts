@@ -10,13 +10,13 @@ export type CollectionCategory=InterestCategory|"Mixed"|"Unclassified";
 export type CollectionCategoryFilter="all"|InterestCategory|"other";
 export type CollectionSortKey="no"|"date"|"season"|"category"|"billed"|"settled"|"due"|"applied"|"after"|"status";
 export type CollectionSort={key:CollectionSortKey;direction:"asc"|"desc"};
-export type CollectionBillRow={category:CollectionCategory;id:string;no:string;date:string;season:string;period:"current"|"earlier"|"other";billed:number;settled:number;due:number;applied:number|null;after:number|null;status:string;cancelled:boolean};
+export type CollectionBillRow={sourceFirm?:string;category:CollectionCategory;id:string;no:string;date:string;season:string;period:"current"|"earlier"|"other";billed:number;settled:number;due:number;applied:number|null;after:number|null;status:string;cancelled:boolean};
 export function collectionWorkspaceRows(bills:Row[],preview:ReturnType<typeof receiptAllocationPreview>,canPreview:boolean,season:string,products:Row[]=[]):CollectionBillRow[]{
  const allocations=new Map(preview.bills.map(p=>[p.id,p])),start=ledgerSeasonStart(season);
  return bills.map(b=>{
   const d=text(b.date),valid=isValidLedgerDate(d),billSeason=valid?seasonOf(d):"Date not recorded",a=ledgerBill(b),p=allocations.get(b.id),cancelled=b.status==="Cancelled";
   const period:CollectionBillRow["period"]=billSeason===season?"current":valid&&start&&d<start?"earlier":"other";
-  return {category:ledgerBillClass(b,products),id:b.id,no:text(b.no)||"Unnumbered",date:d,season:billSeason,period,billed:cancelled?totalsOf(b).total:a.billed,settled:a.settled,due:a.due,applied:canPreview?p?.applied??0:null,after:canPreview?p?.dueAfter??a.due:null,status:cancelled?"Cancelled":a.due<=0?"Paid / closed":!canPreview?(a.settled>0?"Partial":"Unpaid"):p?.status??"Unpaid",cancelled};
+  return {sourceFirm:text(b.sourceFirm),category:ledgerBillClass(b,products),id:b.id,no:text(b.no)||"Unnumbered",date:d,season:billSeason,period,billed:cancelled?totalsOf(b).total:a.billed,settled:a.settled,due:a.due,applied:canPreview?p?.applied??0:null,after:canPreview?p?.dueAfter??a.due:null,status:cancelled?"Cancelled":a.due<=0?"Paid / closed":!canPreview?(a.settled>0?"Partial":"Unpaid"):p?.status??"Unpaid",cancelled};
  }).sort((a,b)=>a.date.localeCompare(b.date)||a.no.localeCompare(b.no)||a.id.localeCompare(b.id));
 }
 
@@ -50,6 +50,16 @@ export function scopedCollectionRows(rows:CollectionBillRow[],scope:CollectionSc
  return rows.filter(r=>(scope==="all"||r.period===scope)&&(includeClosed||r.due>0)&&(category==="all"||(category==="other"?r.category==="Mixed"||r.category==="Unclassified":r.category===category))&&(!q||[r.no,r.season,r.date,r.category].some(v=>v.toLowerCase().includes(q))));
 }
 const natural = new Intl.Collator("en-IN",{numeric:true,sensitivity:"base"});
+/** Period and historical source-firm are explicit allocation targets, not just display filters. */
+export function collectionScopeSelection(bills:Row[],scope:CollectionScope,season:string,sourceFirm:string,balance:number,receiptDate:string){
+ const start=ledgerSeasonStart(season);
+ const rows=bills.filter(b=>{
+   const d=text(b.date),valid=isValidLedgerDate(d);
+   return b.status!=="Cancelled"&&b.status!=="Reversed"&&ledgerBill(b).due>0&&valid&&d<=receiptDate&&(!sourceFirm||text(b.sourceFirm)===sourceFirm)&&(scope==="all"||scope==="current"&&seasonOf(d)===season||scope==="earlier"&&!!start&&d<start);
+ });
+ const due=Math.round(rows.reduce((n,b)=>n+ledgerBill(b).due,0)*100)/100;
+ return {ids:rows.map(b=>b.id),due,collectable:Math.round(Math.min(Math.max(0,balance),due)*100)/100,count:rows.length};
+}
 export function sortCollectionRows(rows:CollectionBillRow[],sort:CollectionSort){
  return [...rows].sort((a,b)=>{
   const av=a[sort.key],bv=b[sort.key];
@@ -87,7 +97,7 @@ export function toggleCollectionInterest(rows:CollectionBillRow[],row:Collection
 }
 export function collectionListPrint(rows:CollectionBillRow[],scope:CollectionScope,farmer:Row,season:string,today:string){
  const sum=(key:"billed"|"settled"|"due")=>Math.round(rows.filter(r=>!r.cancelled).reduce((n,r)=>n+r[key],0)*100)/100;
- return {title:`${scope==="current"?"Current season":scope==="earlier"?"Earlier seasons":"All seasons"} · Bill list`,date:today,partyLabel:"Farmer",partyName:text(farmer.name),meta:[["Period",scope==="current"?season:scope==="earlier"?"Before "+season:"All seasons"],["Invoices",String(rows.length)],["Category",rows.length&&rows.every(r=>r.category===rows[0].category)?rows[0].category:"All / mixed categories"]] as [string,string][],table:{head:["S.No","Invoice","Date","Season","Category","Billed","Previously settled","Due","Status"],rows:rows.map((r,i)=>[String(i+1),r.no,r.date?date(r.date):"Not recorded",r.season,r.category,money(r.billed),money(r.settled),money(r.due),r.cancelled?"Cancelled":r.due<=0?"Paid / closed":r.settled>0?"Partial":"Unpaid"]),right:[5,6,7],foot:["","Total (active)","","","",money(sum("billed")),money(sum("settled")),money(sum("due")),""]},note:"Original recorded balances before the proposed payment. This bill list is not a payment receipt."};
+ return {title:`${scope==="current"?"Current season":scope==="earlier"?"Earlier seasons":"All seasons"} · Bill list`,date:today,partyLabel:"Farmer",partyName:text(farmer.name),meta:[["Period",scope==="current"?season:scope==="earlier"?"Before "+season:"All seasons"],["Invoices",String(rows.length)],["Category",rows.length&&rows.every(r=>r.category===rows[0].category)?rows[0].category:"All / mixed categories"]] as [string,string][],table:{head:["S.No","Invoice","Date","Season","Category","Billed","Previously settled","Due","Status","Source firm"],rows:rows.map((r,i)=>[String(i+1),r.no,r.date?date(r.date):"Not recorded",r.season,r.category,money(r.billed),money(r.settled),money(r.due),r.cancelled?"Cancelled":r.due<=0?"Paid / closed":r.settled>0?"Partial":"Unpaid",r.sourceFirm||"Current firm"]),right:[5,6,7],foot:["","Total (active)","","","",money(sum("billed")),money(sum("settled")),money(sum("due")),"",""]},note:"Original recorded balances before the proposed payment. This bill list is not a payment receipt."};
 }
 
 export type CollectionInterestMode="monthly"|"annual"|"fixed";

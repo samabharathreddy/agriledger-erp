@@ -106,3 +106,44 @@ test("Historical checkbox is available for an individually verified original bil
  assert.equal(collectionGridInterestAllowed(row,{...b,sourceDue:undefined},true),false);
  assert.equal(collectionGridInterestQuote({...row,category:"Mixed"},{mode:"fixed",value:"200"},"2026-12-27",b,{id:"c",name:"QA"},[],[],[]).label,"Manual whole-bill estimate");
 });
+
+test("scope targets exact unpaid current, earlier and each original firm without mutating historical records",async()=>{
+ const {collectionScopeSelection}=await import("../src/features/agri/payment-workspace.ts");
+ const rows=[...Array.from({length:44},(_,i)=>bill("earlier"+i,"E"+i,"2026-07-15",i===0?72104:10000,0,{sourceFirm:"Sri Venkateswara"})),bill("od1","OD-1","2026-07-15",2640,0,{sourceFirm:"ODCMS"}),bill("od2","OD-2","2026-08-07",2640,0,{sourceFirm:"ODCMS"}),...Array.from([2000,4230,700],(amount,i)=>bill("current"+i,"C"+i,"2026-12-20",amount,0,{sourceFirm:"Sri Venkateswara"}))];
+ // Synthetic rows reproduce the verified aggregate shape without customer-identifying data.
+ const season="Rabi 2026-27",d="2026-12-27",balance=514314;
+ const current=collectionScopeSelection(rows,"current",season,"",balance,d);
+ const earlier=collectionScopeSelection(rows,"earlier",season,"",balance,d);
+ const od=collectionScopeSelection(rows,"all",season,"ODCMS",balance,d);
+ const all=collectionScopeSelection(rows,"all",season,"",balance,d);
+ assert.deepEqual([current.count,current.due],[3,6930]);
+ assert.deepEqual([earlier.count,earlier.due],[46,507384]);
+ assert.deepEqual([od.count,od.due],[2,5280]);
+ assert.deepEqual([all.count,all.due],[49,514314]);
+ const p=receiptAllocationPreview(rows,balance,current.due,undefined,current.ids);
+ assert.equal(p.plan.after,507384);assert.equal(p.plan.other,0);assert.equal(p.plan.advance,0);
+ assert.equal(p.closed,3);assert.equal(p.bills.filter(b=>current.ids.includes(b.id)&&b.dueAfter===0).length,3);
+ assert.equal(p.bills.filter(b=>earlier.ids.includes(b.id)&&b.applied>0).length,0);
+ assert.equal(receiptAllocationPreview(rows,balance,2640,undefined,od.ids).plan.split[0].id,"od1");
+});
+test("actual scoped receipt settles only selected bills, rejects stale, foreign or excessive selections and reverses exactly",async()=>{
+ const {applyEffects,reversePostedReceipt}=await import("../src/features/agri/store.ts");
+ const {receiptPostingProblem}=await import("../src/features/agri/farmer-ledger-model.ts");
+ const rows=[bill("old","E1","2026-10-01",5000),bill("now","C1","2026-12-10",2000),bill("other","O1","2026-12-12",8000,0,{firmId:"other"})];
+ const s={customers:[{id:"qa",name:"QA",firmId:"main",balance:7500},{id:"qa2",name:"QA",firmId:"other",balance:8000}],receipts:[],settlements:[],"sales-invoices":rows};
+ const r={id:"pay",no:"RC-1",date:"2026-12-27",customer:"QA",firmId:"main",amount:2000,mode:"Cash",scopedBillIds:["now"]};
+ assert.equal(receiptPostingProblem(s,r),"");
+ assert.match(receiptPostingProblem(s,{...r,amount:2001}),/exceeds/);
+ assert.match(receiptPostingProblem(s,{...r,scopedBillIds:["other"]}),/changed|another/);
+ assert.match(receiptPostingProblem(s,{...r,scopedBillIds:["now","now"]}),/valid set/);
+ const after=applyEffects({...s,receipts:[r]},"receipts",r);
+ assert.equal(after.customers[0].balance,5500);
+ assert.equal(after["sales-invoices"].find(b=>b.id==="old").paid,0);
+ assert.equal(after["sales-invoices"].find(b=>b.id==="now").paid,2000);
+ assert.equal(after["sales-invoices"].find(b=>b.id==="other").paid,0);
+ assert.deepEqual(after.receipts[0].postedAllocations,[{invoiceId:"now",no:"C1",amount:2000}]);
+ assert.match(receiptPostingProblem(after,{...r,id:"retry"}),/changed/);
+ const reversed=reversePostedReceipt(after,"pay");
+ assert.equal(reversed.customers[0].balance,7500);
+ assert.equal(reversed["sales-invoices"].find(b=>b.id==="now").paid,0);
+});

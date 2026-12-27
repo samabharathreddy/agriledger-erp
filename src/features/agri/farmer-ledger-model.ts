@@ -15,9 +15,10 @@ export function ledgerBillTotals(rows:Row[]){
 export function oldestLedgerBills(rows:Row[]){
   return rows.filter(r=>dueOf(r)>0).slice().sort((a,b)=>text(a.date).localeCompare(text(b.date))||text(a.no).localeCompare(text(b.no))||a.id.localeCompare(b.id));
 }
-export function collectionPlan(rows:Row[],balance:number,amount:number,firstInvoiceId?:string){
+export function collectionPlan(rows:Row[],balance:number,amount:number,firstInvoiceId?:string,selectedBillIds?:readonly string[]){
   let left=round(Math.max(0,amount));
-  const sorted=oldestLedgerBills(rows);
+  const selected=selectedBillIds?new Set(selectedBillIds):null;
+  const sorted=oldestLedgerBills(rows).filter(r=>!selected||selected.has(r.id));
   const ordered=firstInvoiceId?[...sorted.filter(r=>r.id===firstInvoiceId),...sorted.filter(r=>r.id!==firstInvoiceId)]:sorted;
   const split=ordered.flatMap(r=>{const take=round(Math.min(left,dueOf(r)));left=round(left-take);return take>0?[{id:r.id,no:text(r.no),amount:take,pendingAfter:round(dueOf(r)-take)}]:[];});
   const applied=round(split.reduce((s,r)=>s+r.amount,0));
@@ -26,8 +27,8 @@ export function collectionPlan(rows:Row[],balance:number,amount:number,firstInvo
   return {split,other,advance,after:round(balance-amount)};
 }
 /** Exact oldest-first receipt outcome including untouched outstanding bills. */
-export function receiptAllocationPreview(rows:Row[],balance:number,amount:number,firstInvoiceId?:string){
- const plan=collectionPlan(rows,balance,amount,firstInvoiceId),map=new Map(plan.split.map(p=>[p.id,p]));
+export function receiptAllocationPreview(rows:Row[],balance:number,amount:number,firstInvoiceId?:string,selectedBillIds?:readonly string[]){
+ const plan=collectionPlan(rows,balance,amount,firstInvoiceId,selectedBillIds),map=new Map(plan.split.map(p=>[p.id,p]));
  const bills=oldestLedgerBills(rows).map(r=>{
   const b=ledgerBill(r),p=map.get(r.id),applied=p?.amount??0,after=p?.pendingAfter??b.due;
   return {id:r.id,no:text(r.no),date:text(r.date),season:seasonOf(text(r.date)),billed:b.billed,settledBefore:b.settled,dueBefore:b.due,applied,dueAfter:after,status:after<=0?"Closed":applied>0?"Part-paid":b.settled>0?"Partial · unchanged":"Unpaid · unchanged"};
@@ -110,6 +111,15 @@ export function receiptPostingProblem(store:import("./types").Store,r:Row):strin
     if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(parsed)||new Date(parsed).toISOString().slice(0,10)!==d||d>todayIso())return "Enter a valid receipt date, not in the future.";
     const firm=text(r.firmId)||"main";
     if(["sales-invoices","receipts","sales-returns","cash-advances","settlements"].some(module=>(store[module]??[]).some(x=>x.id!==r.id&&x.customer===r.customer&&(text(x.firmId)||"main")===firm&&x.status!=="Cancelled"&&x.status!=="Reversed"&&text(x.date)>d)))return "A later transaction already exists. Reconcile it before posting a backdated receipt.";
+  }
+  if(r.scopedBillIds!==undefined){
+    const ids=r.scopedBillIds, firm=receiptFirm(r);
+    if(!Array.isArray(ids)||!ids.length||ids.some(id=>typeof id!=="string"||!id)||new Set(ids).size!==ids.length||r.againstInvoice||r.againstInvoiceId)return "Choose a valid set of outstanding bills.";
+    const eligible=eligibleReceiptBills(store,r.customer,firm).filter(b=>ids.includes(b.id)&&b.status!=="Reversed"&&(!r.date||text(b.date)<=text(r.date)));
+    const customer=(store.customers??[]).filter(c=>c.name===r.customer&&receiptFirm(c)===firm&&c.sourceImport!==true);
+    if(eligible.length!==ids.length||customer.length!==1)return "Selected invoices have changed or belong to another account. Select them again.";
+    const limit=round(Math.min(Math.max(0,num(customer[0].balance)),eligible.reduce((n,b)=>n+dueOf(b),0)));
+    if(num(r.amount)>limit+.005)return "Payment exceeds the selected unpaid bills. Choose whole account for other dues.";
   }
   if(r.againstInvoiceId&&!r.againstInvoice)return "Select an active invoice for this farmer.";
   if(r.againstInvoice){
