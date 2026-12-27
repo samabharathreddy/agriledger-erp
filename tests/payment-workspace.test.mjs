@@ -431,3 +431,20 @@ test("bill-list print keeps assessed interest separate from a new estimate and t
  assert.match(doc.summary.find(r=>r[0]==="Recorded interest due")[1],/100/);
  assert.match(doc.summary.find(r=>r[0]==="Total due including interest")[1],/2,150/);
 });
+test("source firm dropdown follows all/closed/partial statuses and category search without changing payable allocation",async()=>{
+ const {collectionSourceFirmOptions,collectionScopeSelection}=await import("../src/features/agri/payment-workspace.ts");
+ const rows=[
+  bill("o1","F-1","2026-12-01",1000,0,{sourceFirm:"ODCMS"}),
+  bill("o2","P-2","2026-12-02",500,500,{sourceFirm:"ODCMS"}),
+  bill("s1","F-3","2026-12-03",2000,500,{sourceFirm:"Sri Venkateswara"}),
+  bill("s2","P-4","2026-12-04",900,900,{sourceFirm:"Sri Venkateswara"}),
+  bill("s3","P-5","2026-12-05",300,0,{sourceFirm:"Sri Venkateswara",status:"Cancelled"})
+ ];
+ const table=collectionWorkspaceRows(rows,receiptAllocationPreview(rows,2500,0),true,"Rabi 2026-27");
+ const opts=(status,cat="all",query="")=>collectionSourceFirmOptions(table,["ODCMS","Sri Venkateswara"],"all",query,cat,status).map(r=>[r.value,r.count,r.due]);
+ assert.deepEqual(opts("all"),[["",5,2500],["ODCMS",2,1000],["Sri Venkateswara",3,1500]]);
+ assert.deepEqual(opts("closed"),[["",2,0],["ODCMS",1,0],["Sri Venkateswara",1,0]]);
+ assert.deepEqual(opts("partial"),[["",1,1500],["ODCMS",0,0],["Sri Venkateswara",1,1500]]);
+ assert.deepEqual(opts("all","Pesticide","P-2"),[["",1,0],["ODCMS",1,0],["Sri Venkateswara",0,0]]);
+ assert.deepEqual(collectionScopeSelection(rows,"all","Rabi 2026-27","ODCMS",2500,"2026-12-28").ids,["o1"]);
+});

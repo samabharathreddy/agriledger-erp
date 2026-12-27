@@ -98,6 +98,17 @@ export function scopedCollectionRows<T extends CollectionBillRow>(rows:T[],scope
  const q=query.trim().toLowerCase();
  return rows.filter(r=>(scope==="all"||r.period===scope)&&(includeClosed||!r.cancelled&&r.due+(r.recordedInterest??0)>0)&&collectionRowStatusMatches(r,status)&&(category==="all"||(category==="other"?r.category==="Mixed"||r.category==="Unclassified":r.category===category))&&(!q||[r.no,r.season,r.date,r.category].some(v=>v.toLowerCase().includes(q))));
 }
+/** Source-firm dropdown describes the same filtered records as the grid.
+ * These display counts never change the outstanding payment allocation target. */
+export function collectionSourceFirmOptions(rows:CollectionBillRow[],firms:string[],scope:CollectionScope,query:string,category:CollectionCategoryFilter,status:CollectionStatusFilter){
+ const matching=scopedCollectionRows(rows,scope,true,query,category,status);
+ return ["",...firms].map(value=>{
+   const visible=value?matching.filter(r=>r.sourceFirm===value):matching;
+   const totals=collectionViewTotals(visible);
+   const due=Math.round(visible.filter(r=>!r.cancelled).reduce((n,r)=>n+r.due+(r.recordedInterest??0),0)*100)/100;
+   return {value,count:visible.length,billed:totals.billed??0,due,label:`${value||"All source firms"} · ${visible.length} ${visible.length===1?"bill":"bills"} · ${money(due)} due`};
+ });
+}
 const natural = new Intl.Collator("en-IN",{numeric:true,sensitivity:"base"});
 /** Period and historical source-firm are explicit allocation targets, not just display filters. */
 export function collectionScopeSelection(bills:Row[],scope:CollectionScope,season:string,sourceFirm:string,balance:number,receiptDate:string,interest=new Map<string,number>()){
