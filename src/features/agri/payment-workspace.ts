@@ -1,7 +1,7 @@
-import { date, money, num, seasonOf, text, totalsOf } from "./format";
+import { date, linesOf, money, num, seasonOf, text, totalsOf } from "./format";
 import { ledgerBill, receiptAllocationPreview } from "./farmer-ledger-model";
 import { isValidLedgerDate } from "./farmer-ledger-analytics";
-import { ledgerSeasonStart, previousLedgerSeason, ledgerBillClass } from "./inside-ledger-ui";
+import { ledgerSeasonStart, previousLedgerSeason, ledgerBillClass, insideLineValue, ledgerLineRate } from "./inside-ledger-ui";
 import { NO_INTEREST_POLICY, type InterestCategory, type InterestPolicy } from "./interest-policy";
 import { pendingBillInterest } from "./ledger-interest";
 import type { Row } from "./types";
@@ -133,9 +133,20 @@ export function setCollectionInterestGroup(rows:CollectionBillRow[],targets:Coll
  for(const r of categoryRows)if(targetIds.has(r.id)?enabled:collectionInterestSelected(r,policy,ids))next.push(r.id);
  return {policy:{...policy,[category]:"select" as const},ids:[...new Set(next)]};
 }
-export function collectionListPrint(rows:CollectionBillRow[],scope:CollectionScope,farmer:Row,season:string,today:string){
+/** The drill-down preserves each recorded line and its original archived amount. */
+export function collectionInvoiceItems(bill:Row|undefined){
+ if(!bill)return [];
+ return linesOf(bill).map((line,index)=>({
+   index:index+1,product:text(line.product).trim()||"Item name not recorded",batch:text(line.batch),
+   quantity:typeof line.qty==="number"&&Number.isFinite(line.qty)?line.qty:null,unit:text(line.unit),
+   rate:ledgerLineRate(bill,line),amount:insideLineValue(bill,line),
+ }));
+}
+export function collectionListPrint(rows:CollectionBillRow[],scope:CollectionScope,farmer:Row,season:string,today:string,quotes:ReadonlyMap<string,{amount:number|null}>=new Map()){
  const sum=(key:"billed"|"settled"|"due")=>Math.round(rows.filter(r=>!r.cancelled).reduce((n,r)=>n+r[key],0)*100)/100;
- return {title:`${collectionPeriodLabel(scope)} · Bill list`,date:today,partyLabel:"Farmer",partyName:text(farmer.name),meta:[["Period",collectionPeriodDescription(scope,season)],["Invoices",String(rows.length)],["Category",rows.length&&rows.every(r=>r.category===rows[0].category)?rows[0].category:"All / mixed categories"]] as [string,string][],table:{head:["S.No","Invoice","Date","Season","Category","Billed","Previously settled","Due","Status","Source firm"],rows:rows.map((r,i)=>[String(i+1),r.no,r.date?date(r.date):"Not recorded",r.season,r.category,money(r.billed),money(r.settled),money(r.due),r.cancelled?"Cancelled":r.due<=0?"Paid / closed":r.settled>0?"Partial":"Unpaid",r.sourceFirm||"Current firm"]),right:[5,6,7],foot:["","Total (active)","","","",money(sum("billed")),money(sum("settled")),money(sum("due")),"",""]},note:"Original recorded balances before the proposed payment. This bill list is not a payment receipt."};
+ const interestTotal=Math.round(rows.filter(r=>!r.cancelled&&r.due>0).reduce((n,r)=>n+(quotes.get(r.id)?.amount??0),0)*100)/100;
+ const interestCell=(r:CollectionBillRow)=>r.cancelled||r.due<=0||!quotes.has(r.id)?"—":quotes.get(r.id)!.amount===null?"Review":money(quotes.get(r.id)!.amount);
+ return {title:`${collectionPeriodLabel(scope)} · Bill list`,collectionList:true as const,date:today,partyLabel:"Farmer",partyName:text(farmer.name),meta:[["Period",collectionPeriodDescription(scope,season)],["Invoices",String(rows.length)],["Category",rows.length&&rows.every(r=>r.category===rows[0].category)?rows[0].category:"All / mixed categories"]] as [string,string][],table:{head:["S.No","Invoice","Date","Category","Billed","Settled","Due","Interest (est.)","Status","Source firm"],rows:rows.map((r,i)=>[String(i+1),r.no,isValidLedgerDate(r.date)?r.date.split("-").reverse().join("/"):r.date||"Not recorded",r.category,money(r.billed),money(r.settled),money(r.due),interestCell(r),r.cancelled?"Cancelled":r.due<=0?"Paid / closed":r.settled>0?"Partial":"Unpaid",r.sourceFirm||"Current firm"]),right:[4,5,6,7],foot:["","Total (active)","","",money(sum("billed")),money(sum("settled")),money(sum("due")),money(interestTotal),"",""]},note:"Original recorded balances before proposed payment. Interest is a separate estimate, not added to invoice due or posted as a charge. This list is not a payment receipt."};
 }
 
 export type CollectionInterestMode="monthly"|"annual"|"fixed";

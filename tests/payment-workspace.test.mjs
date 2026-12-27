@@ -19,8 +19,8 @@ test("Current/earlier print lists show original balances, not planned receipt, a
  const rows=[bill("1","F-1","2026-10-21",1500),bill("2","S-2","2026-12-10",2000,500),bill("3","P-3","2026-12-01",99,0,{status:"Cancelled"})];
  const plan=receiptAllocationPreview(rows,3000,1700),table=collectionWorkspaceRows(rows,plan,true,"Rabi 2026-27");
  const current=collectionListPrint(scopedCollectionRows(table,"current",true),"current",{id:"qa",name:"QA"},"Rabi 2026-27","2026-12-27");
- assert.equal(current.table.rows.length,2);assert.ok(current.note.includes("not a payment receipt"));assert.match(current.table.foot[7],/1,500/);
- const earlier=collectionListPrint(scopedCollectionRows(table,"earlier",true),"earlier",{id:"qa",name:"QA"},"Rabi 2026-27","2026-12-27");assert.equal(earlier.table.rows[0][1],"F-1");assert.match(earlier.table.foot[7],/1,500/);
+ assert.equal(current.table.rows.length,2);assert.ok(current.note.includes("not a payment receipt"));assert.match(current.table.foot[6],/1,500/);
+ const earlier=collectionListPrint(scopedCollectionRows(table,"earlier",true),"earlier",{id:"qa",name:"QA"},"Rabi 2026-27","2026-12-27");assert.equal(earlier.table.rows[0][1],"F-1");assert.match(earlier.table.foot[6],/1,500/);
 });
 test("Unreconciled historical records still display original invoice numbers without inventing allocations",()=>{
  const rows=[bill("1","F-1","2026-10-21",1500,0,{sourceImport:true,sourceTotal:1500,sourceDue:1500})];
@@ -206,4 +206,16 @@ test("common-rate select-all includes every open category, excludes closed and c
  assert.equal(quoteF.amount,52);assert.equal(quoteS.amount,33.33);assert.equal(quoteP.amount,16);
  assert.equal(selected.reduce((n,r)=>n+collectionGridInterestQuote(r,{mode:"fixed",value:"25"},d,rows.find(b=>b.id===r.id),customer,[],[],[]).amount,0),100);
  assert.equal(rows[0].paid,0);assert.equal(rows[1].paid,0);assert.equal(rows[2].paid,0);
+});
+
+test("collection item dropdown preserves exact original names, quantities, rates and archived item amounts",async()=>{
+ const {collectionInvoiceItems,collectionListPrint,collectionWorkspaceRows}=await import("../src/features/agri/payment-workspace.ts");
+ const original=bill("q","S643","2026-05-30",13000,0,{sourceImport:true,sourceTotal:13000,sourceDue:13000,sourceFirm:"Sri Venkateswara",lines:[{product:"Recorded Seed A",batch:"B-1",qty:2,unit:"Bag",rate:2500,gst:0,sourceAmount:5000},{product:"Recorded Seed B",batch:"B-2",qty:4,unit:"Bag",rate:2000,gst:0,sourceAmount:8000}]});
+ const items=collectionInvoiceItems(original);
+ assert.deepEqual(items.map(i=>[i.product,i.quantity,i.unit,i.rate,i.amount]),[["Recorded Seed A",2,"Bag",2500,5000],["Recorded Seed B",4,"Bag",2000,8000]]);
+ assert.deepEqual(collectionInvoiceItems(undefined),[]);
+ assert.equal(collectionInvoiceItems({...original,lines:[]}).length,0);
+ const table=collectionWorkspaceRows([original],receiptAllocationPreview([original],13000,0),true,"Rabi 2026-27");
+ const doc=collectionListPrint(table,"all",{id:"qa",name:"QA"},"Rabi 2026-27","2026-12-27",new Map([["q",{amount:123.45}]]));
+ assert.equal(doc.collectionList,true);assert.equal(doc.table.rows[0].length,10);assert.equal(doc.table.rows[0][2],"30/05/2026");assert.equal(doc.table.rows[0][9],"Sri Venkateswara");assert.match(doc.table.foot[6],/13,000/);assert.match(doc.table.foot[7],/123.45/);assert.equal(doc.table.head[7],"Interest (est.)");
 });
