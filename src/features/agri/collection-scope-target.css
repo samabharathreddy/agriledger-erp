@@ -10,8 +10,8 @@
 .ag-cp-source-select{min-width:170px;max-width:100%;font-size:11px}
 /* Compact aligned period and filter controls; same visual height and responsive widths. */
 .ag-cp-bills-panel .ag-cp-scope-toolbar{display:grid;grid-template-columns:minmax(138px,1fr) minmax(132px,1fr) minmax(168px,1.08fr) minmax(128px,.8fr);gap:7px 8px;align-items:end;padding:8px 10px;container-type:inline-size}
-.ag-cp-scope-toolbar .ag-cp-scopes{grid-column:1/3;grid-row:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;min-width:0;height:52px;padding:3px}
-.ag-cp-scope-toolbar .ag-cp-scopes button{min-width:0;height:44px;font-size:10px!important;gap:2px 4px;padding:3px 4px!important;line-height:1.2}
+.ag-cp-scope-toolbar .ag-cp-scopes{grid-column:1/3;grid-row:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;min-width:0;height:65px;padding:3px}
+.ag-cp-scope-toolbar .ag-cp-scopes button{min-width:0;height:57px;font-size:10px!important;gap:2px 4px;padding:3px 4px!important;line-height:1.2}
 .ag-cp-scope-toolbar .ag-cp-tab-due{font-size:11px!important;line-height:1.25}
 .ag-cp-scope-toolbar .ag-cp-category-filter{display:grid!important;grid-template-columns:1fr;gap:3px!important;min-width:0!important}
 .ag-cp-scope-toolbar .ag-cp-category-filter>span{display:block!important;font-size:10px;font-weight:800;color:#365974;line-height:1.15}
@@ -34,3 +34,21 @@
 .ag-modal:has(.ag-cp-full) .ag-modal-head-actions .ag-cp-footer .ag-btn{min-height:33px;height:33px;padding:5px 11px!important;font-size:12px!important;border-radius:7px;white-space:nowrap}
 .ag-modal:has(.ag-cp-full) .ag-modal-head-actions .ag-modal-x{flex:none;width:32px;height:32px}
 @media(max-width:650px){.ag-modal:has(.ag-cp-full)>header{flex-wrap:wrap}.ag-modal:has(.ag-cp-full)>header h2{font-size:15px!important;white-space:normal}.ag-modal:has(.ag-cp-full) .ag-modal-head-actions{margin-left:auto;max-width:100%}.ag-modal:has(.ag-cp-full) .ag-modal-head-actions .ag-cp-footer{flex-wrap:wrap}}
+
+/* Four non-overlapping season tabs and a compact, expandable group calculator. */
+.ag-cp-scope-toolbar .ag-cp-scopes button{display:flex;flex-direction:column;flex-wrap:nowrap;justify-content:center;gap:1px;white-space:normal;text-align:center}
+.ag-cp-tab-label{display:flex;align-items:center;justify-content:center;gap:3px;font-weight:850;line-height:1.15}
+.ag-cp-tab-period{font-size:9px;line-height:1.15;font-weight:650;color:#56748c}
+.ag-cp-scopes button[aria-selected=true] .ag-cp-tab-period{color:#e5f3ff}
+.ag-cp-bulk-strip{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:5px 10px;background:linear-gradient(110deg,#fff7e8,#f7fafc);border-bottom:1px solid #e7d6a9;color:#6b501f;flex:none;font-size:11px}
+.ag-cp-bulk-strip .ag-cp-bulk-toggle{min-height:28px;height:28px;padding:3px 8px;font-size:11px;color:#865414;border-color:#e3c790;background:#fffaf0;gap:4px}
+.ag-cp-bulk-strip>small{font-size:10px;margin-left:auto}
+.ag-cp-bulk-editor{padding:7px 10px;background:#fffcf4;border-bottom:1px solid #e7d6a9;flex:none;display:grid;gap:5px}
+.ag-cp-bulk-fields{display:grid;grid-template-columns:minmax(105px,1fr) minmax(108px,1fr) minmax(80px,.6fr) auto auto;align-items:end;gap:6px}
+.ag-cp-bulk-fields label{min-width:0;display:grid;gap:3px}
+.ag-cp-bulk-fields label>span{font-size:10px;font-weight:800;color:#71501d}
+.ag-cp-bulk-fields .ag-muse-select-trigger,.ag-cp-bulk-fields input,.ag-cp-bulk-fields .ag-btn{height:31px!important;min-height:31px!important;min-width:0!important;max-width:100%;font-size:11px!important;padding:4px 7px!important}
+.ag-cp-bulk-fields input{width:100%;border:1px solid #ddc99e!important;border-radius:7px;background:white}
+.ag-cp-bulk-editor>small{font-size:10px;color:#70582b;line-height:1.35}
+.ag-cp-period-older{background:#f3e7ff!important;color:#654197!important;border-color:#d9c6ef!important}
+@container(max-width:650px){.ag-cp-bulk-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.ag-cp-bulk-fields .ag-btn:last-child{grid-column:1/-1}.ag-cp-bulk-strip>small{margin-left:0}.ag-cp-scope-toolbar .ag-cp-scopes{height:auto;grid-template-columns:repeat(2,minmax(0,1fr))}.ag-cp-scope-toolbar .ag-cp-scopes button{height:51px}}

@@ -147,3 +147,41 @@ test("actual scoped receipt settles only selected bills, rejects stale, foreign 
  assert.equal(reversed.customers[0].balance,7500);
  assert.equal(reversed["sales-invoices"].find(b=>b.id==="now").paid,0);
 });
+
+test("exact current, immediately previous and older seasons partition all dated open bills",async()=>{
+ const {collectionScopeSelection,collectionBillPeriod,collectionPeriodDescription,collectionListPrint}=await import("../src/features/agri/payment-workspace.ts");
+ const rows=[bill("r","F-R","2026-12-01",1000,100),bill("k","F-K","2026-10-31",2000,500),bill("s","F-S","2026-05-31",3000),bill("old","F-O","2025-12-17",4000),bill("paid","F-P","2026-08-01",500,500),bill("cancel","F-X","2026-07-10",1000,0,{status:"Cancelled"}),bill("foreign","F-OD","2026-07-15",250,0,{sourceFirm:"ODCMS"}),bill("future","F-F","2027-02-01",200),bill("missing","F-M","",100)];
+ const season="Rabi 2026-27",d="2026-12-27",balance=9650;
+ const results=["all","current","earlier","older"].map(scope=>collectionScopeSelection(rows,scope,season,"",balance,d));
+ assert.deepEqual(results.map(r=>r.ids),[["r","k","s","old","foreign"],["r"],["k","foreign"],["s","old"]]);
+ assert.equal(results[0].due,results.slice(1).reduce((n,r)=>n+r.due,0));
+ assert.deepEqual(collectionScopeSelection(rows,"earlier",season,"ODCMS",balance,d).ids,["foreign"]);
+ const table=collectionWorkspaceRows(rows,receiptAllocationPreview(rows,balance,1500,undefined,results[2].ids),true,season);
+ assert.equal(table.find(r=>r.id==="s").period,"older");
+ assert.deepEqual(scopedCollectionRows(table,"earlier",false).map(r=>r.id),["foreign","k"]);
+ assert.equal(collectionListPrint(scopedCollectionRows(table,"older",false),"older",{id:"qa",name:"QA"},season,d).meta[0][1],"Before Kharif 2026");
+ assert.equal(collectionPeriodDescription("earlier",season),"Kharif 2026");
+ assert.equal(collectionBillPeriod("2026-03-31","Summer 2026"),"earlier");
+ assert.equal(collectionBillPeriod("2026-05-31","Kharif 2026"),"earlier");
+ assert.equal(collectionBillPeriod("2025-10-31","Summer 2026"),"older");
+ assert.equal(collectionBillPeriod("","Rabi 2026-27"),"other");
+});
+test("bulk group interest selects exact category and period, preserves other selections, excludes paid and unknown",async()=>{
+ const {collectionScopeSelection,collectionBulkCandidates,setCollectionInterestGroup,collectionInterestSelected}=await import("../src/features/agri/payment-workspace.ts");
+ const rows=[bill("f1","F-1","2026-06-01",3000),bill("f2","F-2","2026-07-01",5000,2000),bill("older","F-3","2026-05-01",2000),bill("current","F-4","2026-11-01",1000),bill("p","P-1","2026-07-01",1000),bill("s","S-1","2026-07-01",500),bill("paid","F-5","2026-07-01",500,500),bill("bad","123","2026-07-01",500)];
+ const date="2026-12-27",season="Rabi 2026-27",balance=11000,table=collectionWorkspaceRows(rows,receiptAllocationPreview(rows,balance,0),true,season);
+ const selection=collectionScopeSelection(rows,"earlier",season,"",balance,date);
+ const targets=collectionBulkCandidates(table,selection.ids,"Fertilizer");
+ assert.deepEqual(targets.map(r=>r.id),["f1","f2"]);
+ const policy={Fertilizer:"select",Seed:"select",Pesticide:"none"},next=setCollectionInterestGroup(table,targets,"Fertilizer",policy,["older","s"],true);
+ assert.deepEqual(new Set(next.ids),new Set(["f1","f2","older","s"]));
+ assert.equal(collectionInterestSelected(table.find(r=>r.id==="p"),next.policy,next.ids),false);
+ const cleared=setCollectionInterestGroup(table,targets,"Fertilizer",next.policy,next.ids,false);
+ assert.deepEqual(new Set(cleared.ids),new Set(["older","s"]));
+ const repeated=setCollectionInterestGroup(table,targets,"Fertilizer",next.policy,next.ids,true);
+ assert.equal(repeated.ids.length,4);
+ const estimate=await import("../src/features/agri/payment-workspace.ts");
+ const previouslyCharged=[{id:"q",customer:"QA",firmId:"main",date:"2026-10-01",interest:100,interestBillBreakdown:[{id:"f1",interest:100}]}];
+ assert.equal(estimate.collectionGridInterestQuote(targets[0],{mode:"fixed",value:"30"},date,rows[0],{id:"qa",name:"QA",firmId:"main"},[],previouslyCharged,[]).amount,null);
+ assert.equal(estimate.collectionGridInterestQuote(targets[1],{mode:"fixed",value:"30"},date,rows[1],{id:"qa",name:"QA",firmId:"main"},[],previouslyCharged,[]).amount,30);
+});
