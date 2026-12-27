@@ -26,11 +26,12 @@ import type { HistoryEntry, SettlementInput } from "./store";
 import { useAgriStore } from "./store";
 import type { Row } from "./types";
 import { Modal } from "./ui";
+import "./mobile-tablet-responsive.css";
 
 type PageProps = ScreenProps & { openNew?: boolean; onOpened?: () => void };
 
 /** Screens that are hand-built instead of being drawn from a module's field list. */
-const CUSTOM: Record<string, (props: PageProps) => React.ReactNode> = {
+const CUSTOM: Partial<Record<string, (props: PageProps) => React.ReactNode>> = {
   dashboard: Dashboard,
   "new-sale": SaleBill,
   "sales-invoices": SalesInvoices,
@@ -393,7 +394,7 @@ export function AgriApp() {
 
   return (
     <div className="ag-app">
-      <aside data-side-theme={theme} className={`ag-side ag-side-${theme} ${collapsed?"ag-side-collapsed":""} ${menuOpen ? "ag-side-open" : ""}`}>
+      <aside id="ag-navigation" data-side-theme={theme} className={`ag-side ag-side-${theme} ${collapsed&&!menuOpen?"ag-side-collapsed":""} ${menuOpen ? "ag-side-open" : ""}`}>
         <div className="ag-brand">
           <span className="ag-brand-mark" aria-hidden="true"><Sprout size={21} /></span>
           <span className="ag-two">
@@ -481,18 +482,18 @@ export function AgriApp() {
       {menuOpen && <button className="ag-scrim ag-scrim-menu" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
 
       <div className="ag-main">
-        {!Custom && <header className="ag-top">
-          <button className="ag-icon-btn ag-menu-btn" aria-label="Open menu" onClick={() => setMenuOpen(true)}>
+        <header className={`ag-top ${Custom ? "ag-responsive-top" : ""}`}>
+          <button className="ag-icon-btn ag-menu-btn" aria-label="Open menu" aria-controls="ag-navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
             <Menu size={20} />
           </button>
           <b className="ag-top-title">{active.title}</b>
           <span className="ag-grow" />
-          {activeId !== "new-sale" && (
+          {!Custom && activeId !== "new-sale" && (
             <button className="ag-btn ag-btn-primary ag-top-sale" onClick={() => go("new-sale")}>
               <ShoppingCart size={17} /> <span>New sale</span>
             </button>
           )}
-        </header>}
+        </header>
 
         <main className="ag-content" ref={mainRef}>
           {!api.ready||!firmReady ? (

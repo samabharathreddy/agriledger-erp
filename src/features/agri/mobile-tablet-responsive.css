@@ -1,0 +1,89 @@
+/* AgriLedger: mobile/tablet layout only. Existing data/actions and desktop
+   themes remain the source of truth. Tables retain all accounting columns. */
+.ag-app .ag-responsive-top { display: none; }
+
+@media screen and (max-width: 1024px) {
+ .ag-app:has(>.ag-side) { grid-template-columns: minmax(0,1fr)!important; }
+ .ag-app>.ag-side { position:fixed!important; inset:0 auto 0 0!important; width:min(298px,85vw)!important; max-width:85vw!important; min-width:0!important; transform:translateX(-105%)!important; visibility:hidden; z-index:150!important; height:100dvh!important; }
+ .ag-app>.ag-side.ag-side-open { transform:none!important; visibility:visible; }
+ .ag-app>.ag-side .ag-collapse-btn { display:none!important; }
+ .ag-app>.ag-side .ag-side-close, .ag-app .ag-top .ag-menu-btn { display:inline-grid!important; place-items:center; }
+ .ag-app .ag-scrim-menu { z-index:140!important; }
+ .ag-app>.ag-main>.ag-top { display:flex!important; flex:none; min-height:52px; padding:4px 10px; gap:8px; }
+ .ag-app .ag-top-title { min-width:0; font-size:16px; font-weight:750; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+ .ag-app .ag-top-sale { flex:none; }
+ .ag-app>.ag-main,.ag-app>.ag-main>.ag-content,.ag-app .ag-page { width:100%; max-width:100%; min-width:0; }
+ .ag-app>.ag-main>.ag-content { overflow-x:hidden; overscroll-behavior-y:contain; }
+ .ag-app .ag-page { padding:8px 10px 20px!important; gap:10px!important; }
+ .ag-app .ag-page :is(.ag-card,.ag-table-card,.ag-sales-grid-card,.ag-il,.ag-il-gridwrap,.ag-fl,.ag-bl,.ag-crop-page,.ag-cr-card) { min-width:0; max-width:100%; }
+ .ag-app .ag-page :is(.ag-table-scroll,.ag-lines-scroll,.ag-il-gridscroll,.ag-il-detail-scroll,.ag-il-itemdetails-scroll,.ag-bl-scroll,.ag-crop-tablewrap,.ag-cr-scroll) { max-width:100%; min-width:0; overflow-x:auto!important; overscroll-behavior-x:contain; }
+ .ag-app .ag-page :is(.ag-il-gridscroll,.ag-bl-scroll,.ag-table-scroll) { touch-action:pan-x pan-y; }
+ .ag-app .ag-page :is(.ag-page-head,.ag-fl-headbar,.ag-il-head,.ag-crop-head,.ag-toolbar,.ag-crop-toolbar,.ag-ref-grid-toolbar,.ag-sales-filterbar-ref) { min-width:0; flex-wrap:wrap!important; gap:8px!important; }
+ .ag-app .ag-page :is(.ag-search,.ag-fl-search,.ag-il-search,.ag-grid-search) { min-width:0!important; max-width:100%; }
+ .ag-app .ag-page :is(.ag-actions,.ag-il-head-actions,.ag-fl-vd-btns,.ag-crop-actions,.ag-d4-actions) { flex-wrap:wrap; max-width:100%; }
+ .ag-app .ag-page :is(.ag-fl-premium-grid-small,.ag-kpis,.ag-stats,.ag-crop-kpis,.ag-il-cards) { min-width:0; }
+ .ag-app .ag-page :is(.ag-fl-village-chips,.ag-fl-statuschips,.ag-status-tabs,.ag-il-tabs,.ag-cr-tabs) { min-width:0; max-width:100%; overflow-x:auto; scrollbar-width:thin; }
+ .ag-app .ag-page :is(.ag-fl-village-chips,.ag-fl-statuschips,.ag-status-tabs,.ag-il-tabs,.ag-cr-tabs)>* { flex-shrink:0; }
+ .ag-app .ag-page :is(.ag-fl-page-footer,.ag-il-gridfoot,.ag-crop-foot,.ag-table-foot,.ag-cr-footer) { flex-wrap:wrap; gap:8px; min-width:0; }
+ .ag-app :is(.ag-btn,.ag-icon-btn,.ag-menu-btn) { min-height:40px; }
+ .ag-app .ag-icon-btn { min-width:40px; }
+ .ag-app .ag-side nav button { min-height:42px!important; }
+ .ag-app .ag-page :is(.ag-fl-p-actions,.ag-il-actions,.ag-il-grid-tools,.ag-fl-actions) { min-width:0; gap:6px; flex-wrap:wrap!important; }
+ .ag-app .ag-page :is(.ag-fl-premium-card,.ag-il-kpi-balance,.ag-il-money,.ag-cr-value) { overflow-wrap:anywhere; }
+ /* A single modal scroll container; footer remains reachable. */
+ .ag-modal-layer { padding:8px!important; }
+ .ag-modal-layer .ag-modal { width:min(100%,960px)!important; max-width:100%!important; min-width:0!important; max-height:calc(100dvh - 16px)!important; }
+ .ag-modal-layer .ag-modal > header, .ag-modal-layer .ag-modal > footer { flex:none; flex-wrap:wrap; padding:10px; }
+ .ag-modal-layer .ag-modal .ag-modal-body { flex:1 1 auto; padding:8px 10px; min-width:0; min-height:0; overflow:auto!important; overscroll-behavior:contain; }
+ .ag-modal-layer .ag-modal:has(.ag-cp-full) { width:100%!important; max-width:100%!important; }
+ .ag-modal-layer .ag-modal .ag-cp-full { display:flex!important; flex-direction:column; height:auto!important; min-width:0; gap:10px!important; }
+ .ag-modal-layer .ag-cp-full .ag-cp-bills-panel { min-height:0!important; min-width:0; overflow:visible!important; }
+ .ag-modal-layer .ag-cp-full .ag-cp-full-table { overflow:auto!important; max-height:54dvh!important; min-height:140px!important; flex:auto!important; max-width:100%; }
+ .ag-modal-layer .ag-cp-full .ag-cp-sidebar { overflow:visible!important; min-height:0; min-width:0; }
+ .ag-modal-layer .ag-cp-full :is(.ag-cp-workhead,.ag-cp-workbar,.ag-cp-workstats,.ag-cp-workfoot,.ag-cp-work-actions,.ag-cp-footer) { flex-wrap:wrap!important; max-width:100%; min-width:0; gap:8px!important; }
+ .ag-modal-layer .ag-cp-full :is(.ag-cp-search,.ag-cp-category-filter,.ag-cp-scopes) { min-width:0!important; max-width:100%; }
+ .ag-modal-layer .ag-cp-full :is(.ag-cp-bill-table,.ag-cp-loan-vouchers) { min-width:0; max-width:100%; overflow-x:auto; }
+ .ag-modal-layer .ag-cp-full :is(button,input,select,.ag-muse-select-trigger) { min-height:36px; }
+ .ag-drawer-layer .ag-drawer { max-width:100vw!important; }
+ .ag-modal-layer :is(.ag-drawer-foot,.ag-cp-footer) { flex-wrap:wrap; }
+ /* Calendars / selectors can scroll within their own floating panels. */
+ :is(.ag-muse-pop,.ag-muse-date-pop,.ag-season-panel,.ag-invoice-cal,.ag-fl-firmmenu,.ag-bl-farmer-menu,.ag-bl-productdrop,.ag-cr-farmer-pop) { max-width:calc(100vw - 20px)!important; max-height:min(65dvh,460px); }
+ :is(.ag-muse-pop-options,.ag-bl-productlist,.ag-cr-farmer-results) { overflow-y:auto; overscroll-behavior:contain; }
+ /* Sale: retain line grid, reflow summary and payment forms. */
+ .ag-app .ag-sb.ag-bl.ag-muse-sale .ag-bl-head { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+ .ag-app .ag-sb.ag-bl.ag-muse-sale :is(.ag-muse-bottom,.ag-muse-settings-grid,.ag-muse-basic-grid) { min-width:0; }
+ .ag-app .ag-sb.ag-bl.ag-muse-sale .ag-muse-bottom { grid-template-columns:repeat(2,minmax(0,1fr))!important; grid-template-areas:none!important; }
+ .ag-app .ag-sb.ag-bl.ag-muse-sale .ag-muse-bottom>section { grid-area:auto!important; min-width:0; }
+ .ag-app .ag-sb.ag-bl.ag-muse-sale :is(.ag-bl-tabs,.ag-bl-productsbar,.ag-bl-facts,.ag-muse-title-tools,.ag-bl-bar) { flex-wrap:wrap!important; min-width:0; }
+ .ag-app .ag-crop-page :is(.ag-cr-fields,.ag-cr-headfields,.ag-cr-lotfields,.ag-cr-bottom) { grid-template-columns:repeat(2,minmax(0,1fr))!important; min-width:0; }
+}
+@media screen and (max-width: 600px) {
+ .ag-app .ag-page { padding:6px 6px 18px!important; gap:8px!important; }
+ .ag-app .ag-page :is(.ag-kpis,.ag-stats,.ag-crop-kpis,.ag-il-cards,.ag-fl-vd-kpis) { grid-template-columns:repeat(2,minmax(0,1fr))!important; gap:6px!important; }
+ .ag-app .ag-page :is(.ag-fl-premium-grid-small,.ag-il-top,.ag-dash,.ag-two-col,.ag-three-col,.ag-split,.ag-pos) { grid-template-columns:minmax(0,1fr)!important; }
+ .ag-app .ag-page :is(.ag-fl-premium-card,.ag-fl-horizontal,.ag-il-summary,.ag-il-farmer,.ag-il-money) { max-width:100%; min-width:0; }
+ .ag-app .ag-page :is(.ag-fl-firmwrap,.ag-il-filters,.ag-fl-reference-filters) { min-width:0; max-width:100%; flex-wrap:wrap; }
+ .ag-app .ag-page :is(.ag-fl-search,.ag-il-search,.ag-grid-search,.ag-search) { flex:1 1 100%; }
+ .ag-app .ag-sb.ag-bl.ag-muse-sale :is(.ag-bl-head,.ag-muse-bottom,.ag-muse-basic-grid) { grid-template-columns:minmax(0,1fr)!important; }
+ .ag-app .ag-sb.ag-bl.ag-muse-sale .ag-bl-tabs { overflow-x:auto; flex-wrap:nowrap!important; }
+ .ag-app .ag-sb.ag-bl.ag-muse-sale .ag-bl-tabs>* { flex:none; }
+ .ag-app .ag-sb.ag-bl.ag-muse-sale :is(.ag-muse-payment-cards,.ag-muse-settings-grid) { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+ .ag-app .ag-sb.ag-bl.ag-muse-sale .ag-muse-save .ag-btn { width:100%; }
+ .ag-app .ag-crop-page .ag-cr-bottom { grid-template-columns:minmax(0,1fr)!important; }
+ .ag-app .ag-page .ag-form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .ag-app .ag-page .ag-form-grid>* { min-width:0; max-width:100%; }
+ .ag-app .ag-page .ag-form-grid :is(.ag-span-3,.ag-span-4,.ag-span-6) { grid-column:1/-1; }
+ .ag-app :is(.ag-btn,.ag-icon-btn,.ag-menu-btn) { min-height:44px; }
+ .ag-app .ag-icon-btn { min-width:44px; }
+ .ag-modal-layer .ag-modal:has(.ag-cp-full) { max-height:calc(100dvh - 10px)!important; }
+ .ag-modal-layer .ag-cp-full :is(.ag-cp-fields,.ag-cp-interest-panel,.ag-cp-payment-split,.ag-paddy-inputs) { grid-template-columns:repeat(2,minmax(0,1fr)); min-width:0; }
+ .ag-modal-layer .ag-cp-full .ag-cp-full-table { max-height:50dvh!important; }
+ .ag-modal-layer .ag-cp-full :is(.ag-cp-workbar,.ag-cp-scopes) { gap:5px!important; }
+ .ag-modal-layer .ag-cp-full .ag-cp-workstats { display:flex; flex-wrap:wrap; }
+ .ag-modal-layer .ag-cp-full .ag-cp-search { flex:1 1 100%; }
+ .ag-modal-layer .ag-cp-full :is(button,input,select,.ag-muse-select-trigger) { min-height:40px; }
+ .ag-app .ag-page :is(.ag-field input,.ag-field select,.ag-field textarea), .ag-modal-layer :is(.ag-field input,.ag-field select,.ag-field textarea) { font-size:16px; }
+}
+@media screen and (max-width: 360px) {
+ .ag-app .ag-page :is(.ag-kpis,.ag-stats,.ag-crop-kpis,.ag-il-cards,.ag-fl-vd-kpis),.ag-app .ag-crop-page :is(.ag-cr-headfields,.ag-cr-lotfields,.ag-cr-fields) { grid-template-columns:minmax(0,1fr)!important; }
+}
