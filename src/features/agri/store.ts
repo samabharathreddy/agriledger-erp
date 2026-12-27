@@ -1,3 +1,4 @@
+import {queueReceiptDelivery,cancelReceiptDelivery} from "./receipt-delivery";
 import {collectionAssessmentQuote,type CollectionInterestAssessmentInput} from "./payment-workspace";
 import {SHIPMENTS,CROP_MASTERS,shipmentNumber,shipmentProblem,shipmentUpdateProblem,shipmentCancelProblem,cropMasterProblem} from "./crop-logistics-model";
 import { INTAKES,cropIntakeProblem,cropIntakeNumber,cropPayoutUpdateProblem,cropIntakeCancelProblem,cropIntakeEditProblem } from "./crop-intake-model";
@@ -102,6 +103,7 @@ const WA_EVENTS: Record<string, string> = {
   settlements: "Season settlement",
 };
 const queueWhatsApp = (store: Store, moduleId: string, event: string, row: Row): Store => {
+  if(moduleId==="receipts"&&event.includes("saved"))return queueReceiptDelivery(store,row);
   const firm=returnFirmKey(row);
   const shop = (store.shop ?? []).find(s=>returnFirmKey(s)===firm) ?? (store.firms??[]).find(f=>f.id===firm);
   if (shop?.whatsappEnabled === false || !WA_EVENTS[moduleId] || !row.customer) return store;
@@ -274,7 +276,7 @@ export function applyCollectionInterestReceipt(current:Store,row:Row):Store{
   const allocations=((posted.postedAllocations??[]) as PostedReceiptAllocation[]).map(a=>({invoiceId:a.invoiceId,cash:a.amount,discount:0,writeOff:0}));
   const carried=roundMoney(balance+interest-amount);
   const settlement:Row={...assessment,postedAt:stamp(),no:settlementNo,season,receiptId:receipt.id,postedAllocations:allocations,priorPromiseDate:text(party.promiseDate),priorLastSettled:text(party.lastSettled),dueBefore:balance,received:amount,mode:row.mode,discount:0,writtenOff:0,carried,promiseDate:text(party.promiseDate),notes:"Interest assessment at collection · original bill principal preserved"};
-  return {...next,settlements:[settlement,...(next.settlements??[])]};
+  return queueReceiptDelivery({...next,settlements:[settlement,...(next.settlements??[])]},posted);
 }
 
 export function reversePostedReceipt(store:Store,id:string):Store{
@@ -288,7 +290,7 @@ export function reversePostedReceipt(store:Store,id:string):Store{
     const paid=roundMoney(Math.max(0,num(b.paid)-take)),total=Math.max(0,totalsOf(b).total-num(b.returnedAmount));
     return withHistory({...b,paid,...(text(receipt.notes)==="Received at billing"?{cashAtBilling:roundMoney(Math.max(0,num(b.cashAtBilling)-take))}:{}),status:paid>=total?"Paid":paid>0?"Partial":"Credit"},`Receipt ${text(receipt.no)} reversed`,personOf(store));
   }),receipts:(next.receipts??[]).filter(r=>r.id!==id),"receipt-reversals":[{...receipt,reversedAt:stamp(),reversedBy:personOf(store),status:"Reversed"},...(next["receipt-reversals"]??[])]};
-  return next;
+  return cancelReceiptDelivery(next,receipt);
 }
 
 /** Everything typed on the season settlement form. */
@@ -381,7 +383,7 @@ export function reversePostedSettlement(store:Store,id:string):Store{
   const allocations=row.postedAllocations as SettlementAllocation[];
   let next=adjustBalance(store,"customers",text(row.customer),num(row.received)+num(row.discount)+num(row.writtenOff)-num(row.interest),firm);
   const receipt=(next.receipts??[]).find(r=>r.id===row.receiptId&&returnFirmKey(r)===firm);
-  return {...next,
+  const reversed={...next,
     customers:(next.customers??[]).map(c=>c.name===row.customer&&returnFirmKey(c)===firm?withHistory({...c,promiseDate:row.priorPromiseDate,lastSettled:row.priorLastSettled},`Settlement ${text(row.no)} reversed`,personOf(store)):c),
     "sales-invoices":(next["sales-invoices"]??[]).map(b=>{
       const a=returnFirmKey(b)===firm?allocations.find(r=>r.invoiceId===b.id):undefined;
@@ -393,6 +395,7 @@ export function reversePostedSettlement(store:Store,id:string):Store{
     settlements:(next.settlements??[]).filter(r=>r.id!==id),
     "settlement-reversals":[{...row,status:"Reversed",reversedAt:stamp(),reversedBy:personOf(store)},...(next["settlement-reversals"]??[])]
   };
+  return receipt?cancelReceiptDelivery(reversed,receipt):reversed;
 }
 
 /**

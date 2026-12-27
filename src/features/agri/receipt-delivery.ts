@@ -1,0 +1,57 @@
+import {date,money,num,text,todayIso,stamp} from "./format";
+import {normalizeWaPhone} from "./whatsapp-bill-model";
+import type {Row,Store} from "./types";
+
+const firmOf=(r:Row)=>text(r.firmId)||"main";
+export type ReceiptDeliveryChannel="WhatsApp"|"SMS";
+export type ReceiptDeliveryState="queued"|"submitted"|"delivered"|"retryable"|"failed"|"no-phone"|"cancelled";
+export type ReceiptDeliveryResult={channel:ReceiptDeliveryChannel;attemptId:string;result:"submitted"|"delivered"|"recipient-unavailable"|"retryable"|"failed";providerId?:string};
+export function receiptMessage(row:Row,shopName:string){
+ const signed=(n:number)=>n<0?money(-n)+" credit":money(n);
+ return [
+  shopName||"AgriLedger",`Namaste ${text(row.customer)},`,
+  `Payment receipt ${text(row.no)} · ${date(row.date)}`,
+  typeof row.balanceBefore==="number"?`Previous balance: ${signed(num(row.balanceBefore))}`:"",
+  typeof row.assessmentInterest==="number"?`Interest charged: ${money(row.assessmentInterest)}`:"",
+  typeof row.principalPaid==="number"?`Principal paid: ${money(row.principalPaid)}`:"",
+  typeof row.interestPaid==="number"?`Interest paid: ${money(row.interestPaid)}`:"",
+  typeof row.otherDuePaid==="number"&&num(row.otherDuePaid)>0?`Other dues paid: ${money(row.otherDuePaid)}`:"",
+  `Amount received: ${money(row.amount)}${row.mode?" ("+text(row.mode)+")":""}`,
+  typeof row.balanceAfter==="number"?`Remaining balance: ${signed(num(row.balanceAfter))}`:"",
+  "Thank you."
+ ].filter(Boolean).join("\n");
+}
+export function receiptDraftLinks(phone:unknown,message:string){
+ const number=normalizeWaPhone(phone);
+ return {phone:number,whatsapp:number?`https://wa.me/${number}?text=${encodeURIComponent(message)}`:"",sms:number?`sms:+${number}?body=${encodeURIComponent(message)}`:""};
+}
+/** Queue exactly one automatic delivery for each saved, non-archived receipt.
+ * API credentials and worker are not connected: no request or delivered state. */
+export function queueReceiptDelivery(store:Store,receipt:Row):Store{
+ if(receipt.sourceImport===true||receipt.status==="Reversed"||receipt.status==="Cancelled"||!receipt.customer||!receipt.id||/crop settlement|paddy settlement/i.test(text(receipt.mode)))return store;
+ const firm=firmOf(receipt),id="receipt-delivery:"+firm+":"+receipt.id;
+ const customers=(store.customers??[]).filter(c=>firmOf(c)===firm&&c.name===receipt.customer&&c.sourceImport!==true);
+ if(customers.length!==1||(store["whatsapp-queue"]??[]).some(r=>r.id===id))return store;
+ const shop=(store.shop??[]).find(r=>firmOf(r)===firm)??(store.firms??[]).find(r=>r.id===firm);
+ const message=receiptMessage(receipt,text(shop?.shopName)),links=receiptDraftLinks(customers[0].phone,message);
+ const channel:ReceiptDeliveryChannel=shop?.whatsappEnabled===false?"SMS":"WhatsApp";
+ const entry:Row={id,firmId:firm,receiptId:receipt.id,event:"Payment receipt",customer:receipt.customer,phone:links.phone,refNo:text(receipt.no),date:todayIso(),at:stamp(),message,link:links.whatsapp,smsLink:links.sms,deliveryChannel:channel,deliveryState:links.phone?"queued":"no-phone",status:links.phone?"Pending API":"No valid phone number",automatic:true,attemptId:id+":"+channel+":1"};
+ return {...store,"whatsapp-queue":[entry,...(store["whatsapp-queue"]??[])]};
+}
+/** Future provider worker calls this using authenticated results for the exact attempt.
+ * Retryable errors do not trigger SMS; only confirmed unavailable WhatsApp does.
+ * Delivered entries and stale/repeated callbacks cannot initiate another send. */
+export function receiptDeliveryAfterResult(entry:Row,event:ReceiptDeliveryResult):Row{
+ if(entry.deliveryState==="delivered"||entry.deliveryState==="no-phone"||entry.deliveryState==="failed"||entry.deliveryState==="cancelled"||event.attemptId!==entry.attemptId||event.channel!==entry.deliveryChannel)return entry;
+ const update={providerId:event.providerId||entry.providerId};
+ if(event.result==="delivered")return {...entry,...update,deliveryState:"delivered",status:"Delivered"};
+ if(event.result==="submitted")return {...entry,...update,deliveryState:"submitted",status:"Submitted to provider"};
+ if(event.result==="recipient-unavailable"&&event.channel==="WhatsApp")return {...entry,...update,deliveryChannel:"SMS",deliveryState:"queued",status:"SMS fallback queued",attemptId:entry.id+":SMS:1",whatsappUnavailable:true};
+ if(event.result==="retryable")return {...entry,...update,deliveryState:"retryable",status:"Retry pending"};
+ return {...entry,...update,deliveryState:"failed",status:"Delivery failed"};
+}
+
+/** Do not deliver an active payment confirmation once the receipt is reversed. */
+export function cancelReceiptDelivery(store:Store,receipt:Row):Store{
+ return {...store,"whatsapp-queue":(store["whatsapp-queue"]??[]).map(r=>r.receiptId===receipt.id&&firmOf(r)===firmOf(receipt)?{...r,deliveryState:"cancelled",status:r.deliveryState==="delivered"?"Receipt reversed after delivery":"Receipt reversed — cancelled",link:"",smsLink:""}:r)};
+}

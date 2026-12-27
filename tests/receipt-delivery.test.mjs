@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {registerHooks} from "node:module";
+registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return n(s+".ts",c);throw e}}});
+const {queueReceiptDelivery,receiptDeliveryAfterResult,cancelReceiptDelivery}=await import("../src/features/agri/receipt-delivery.ts");
+test("receipt saves one API-pending outbox row, with actual snapshot and SMS draft",()=>{
+ const s={customers:[{id:"c",name:"QA",firmId:"main",phone:"90000 56781"},{id:"other",name:"QA",firmId:"other",phone:"98765 43210"}],shop:[{id:"shop",firmId:"main",shopName:"QA Shop",whatsappEnabled:true}],"whatsapp-queue":[]};
+ const r={id:"rc1",no:"RC-1",firmId:"main",customer:"QA",date:"2026-12-27",amount:1040,mode:"Cash",balanceBefore:2000,assessmentInterest:40,principalPaid:1000,interestPaid:40,balanceAfter:1000};
+ const out=queueReceiptDelivery(s,r),entry=out["whatsapp-queue"][0];
+ assert.equal(entry.phone,"919000056781");assert.equal(entry.deliveryState,"queued");assert.equal(entry.status,"Pending API");
+ assert.match(entry.message,/Interest charged: ₹ 40/);assert.match(entry.message,/Remaining balance: ₹ 1,000/);assert.match(entry.smsLink,/^sms:\+919000056781/);
+ assert.equal(queueReceiptDelivery(out,r),out);
+ assert.equal(queueReceiptDelivery(s,{...r,sourceImport:true}),s);
+ const transient=receiptDeliveryAfterResult(entry,{attemptId:entry.attemptId,channel:"WhatsApp",result:"retryable"});
+ assert.equal(transient.deliveryChannel,"WhatsApp");assert.equal(transient.deliveryState,"retryable");
+ const fallback=receiptDeliveryAfterResult(entry,{attemptId:entry.attemptId,channel:"WhatsApp",result:"recipient-unavailable"});
+ assert.equal(fallback.deliveryChannel,"SMS");assert.equal(fallback.deliveryState,"queued");
+ assert.equal(receiptDeliveryAfterResult(fallback,{attemptId:entry.attemptId,channel:"WhatsApp",result:"recipient-unavailable"}),fallback);
+ const delivered=receiptDeliveryAfterResult(fallback,{attemptId:fallback.attemptId,channel:"SMS",result:"delivered",providerId:"abc"});
+ assert.equal(delivered.deliveryState,"delivered");
+ assert.equal(receiptDeliveryAfterResult(delivered,{attemptId:fallback.attemptId,channel:"SMS",result:"retryable"}),delivered);
+ const cancelled=cancelReceiptDelivery(out,r)["whatsapp-queue"][0];
+ assert.equal(cancelled.deliveryState,"cancelled");assert.equal(cancelled.link,"");assert.equal(receiptDeliveryAfterResult(cancelled,{attemptId:entry.attemptId,channel:"WhatsApp",result:"submitted"}),cancelled);
+});

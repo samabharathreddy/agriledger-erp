@@ -68,6 +68,15 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
   const { api, go, notify, ui } = ctx;
   const module = moduleById(moduleId);
   const name = text(row[module.numberKey ?? (module.columns ?? [])[0]?.key ?? "id"]);
+  if(moduleId==="whatsapp-queue"&&row.receiptId){
+    const message=text(row.message);
+    return [
+      {label:"Open WhatsApp draft",icon:Phone,onSelect:()=>{if(!row.link){notify("No valid WhatsApp number recorded.");return;}window.open(text(row.link),"_blank","noopener,noreferrer");}},
+      {label:"Open SMS draft",icon:Phone,onSelect:()=>{if(!row.smsLink){notify("No valid SMS number recorded.");return;}window.location.href=text(row.smsLink);}},
+      {label:"Copy receipt message",icon:Copy,onSelect:()=>{void navigator.clipboard.writeText(message).then(()=>notify("Receipt message copied")).catch(()=>notify("Clipboard unavailable"));}},
+    ];
+  }
+
   const doc = buildDoc(moduleId, row, api.store);
   if(moduleId==="receipts"&&isHistoricalPaymentIn(row))return [
     {label:"View source record",icon:Eye,onSelect:ctx.edit},
@@ -245,6 +254,13 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
         history,
         remove,
       ];
+    }
+    case "receipts": {
+      const queued=(api.store["whatsapp-queue"]??[]).find(r=>r.receiptId===row.id&&(text(r.firmId)||"main")===(text(row.firmId)||"main"));
+      return [edit,...print,...(queued&&queued.deliveryState!=="cancelled"?[
+        {label:"Resend WhatsApp draft",icon:Phone,onSelect:()=>{if(!queued.link){notify("No valid WhatsApp number.");return;}window.open(text(queued.link),"_blank","noopener,noreferrer");}},
+        {label:"Send SMS draft",icon:Phone,onSelect:()=>{if(!queued.smsLink){notify("No valid SMS number.");return;}window.location.href=text(queued.smsLink);}}
+      ]:[]),history,remove];
     }
     case "customers":
       return [
