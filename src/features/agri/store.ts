@@ -1,9 +1,9 @@
 import {queueReceiptDelivery,cancelReceiptDelivery} from "./receipt-delivery";
-import {collectionAssessmentQuote,type CollectionInterestAssessmentInput} from "./payment-workspace";
+import {collectionAssessmentQuote,collectionTenderByBill,type CollectionInterestAssessmentInput} from "./payment-workspace";
 import {SHIPMENTS,CROP_MASTERS,shipmentNumber,shipmentProblem,shipmentUpdateProblem,shipmentCancelProblem,cropMasterProblem} from "./crop-logistics-model";
 import { INTAKES,cropIntakeProblem,cropIntakeNumber,cropPayoutUpdateProblem,cropIntakeCancelProblem,cropIntakeEditProblem } from "./crop-intake-model";
 import { isPaddyReceipt, paddyOf, paddyReceiptProblem, paddyPayoutProblem } from "./paddy-settlement";
-import { pendingBillInterest, openInterestCharges, allocateInterestCharges, type InterestTerms } from "./ledger-interest";
+import { pendingBillInterest, openInterestCharges, allocateInterestCharges, type InterestPaymentLink, type InterestTerms } from "./ledger-interest";
 import { isInterestPolicy } from "./interest-policy";
 import { eligibleReceiptBills, receiptNumber, receiptLinksBill, paymentModes, receiptAttachments } from "./payment-receipt";
 import { farmerProfileProblem, farmerDeleteProblem, farmerPostingProblem, cashAdvanceProblem, cashLentCorrectionProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
@@ -215,7 +215,7 @@ const allocate = (store: Store, customer: string, amount: number, word: string, 
   };
 };
 
-function recordReceiptPosting(before:Store,after:Store,r:Row,additionalDue=0,assessment?:Row):Store{
+function recordReceiptPosting(before:Store,after:Store,r:Row,additionalDue=0,assessment?:Row,newInterestLinks?:InterestPaymentLink[],selected=false):Store{
   const firm=returnFirmKey(r);
   const priorBills=new Map((before["sales-invoices"]??[]).filter(b=>returnFirmKey(b)===firm&&b.customer===r.customer).map(b=>[b.id,b]));
   const postedAllocations:PostedReceiptAllocation[]=(after["sales-invoices"]??[]).filter(b=>b.customer===r.customer&&returnFirmKey(b)===firm).flatMap(b=>{
@@ -228,12 +228,13 @@ function recordReceiptPosting(before:Store,after:Store,r:Row,additionalDue=0,ass
   const other=roundMoney(Math.min(Math.max(0,num(r.amount)-applied),Math.max(0,prior-applied)));
   const unappliedAdvance=roundMoney(Math.max(0,num(r.amount)-applied-other));
   const charges=openInterestCharges([...(before.settlements??[]),...(assessment?[assessment]:[])],before.receipts??[],r.customer,firm);
-  const postedInterestAllocations=allocateInterestCharges(charges,other);
+  const exactInterest=roundMoney((newInterestLinks??[]).reduce((n,a)=>n+a.amount,0));
+  const postedInterestAllocations=newInterestLinks!==undefined?[...newInterestLinks,...(selected?[]:allocateInterestCharges(charges.filter(c=>c.settlementId!==assessment?.id),roundMoney(Math.max(0,other-exactInterest))))]:allocateInterestCharges(charges,other);
   const otherRemaining=roundMoney(other-postedInterestAllocations.reduce((n,a)=>n+a.amount,0));
   return {...after,receipts:(after.receipts??[]).map(q=>q.id===r.id&&returnFirmKey(q)===firm?{...q,postedAllocations,postedInterestAllocations,unappliedAdvance,balanceBefore:roundMoney(prior-additionalDue),assessmentInterest:roundMoney(additionalDue),totalDueBefore:prior,balanceAfter:roundMoney(num((after.customers??[]).find(c=>c.name===r.customer&&returnFirmKey(c)===firm)?.balance)),principalPaid:applied,interestDueBefore:roundMoney(charges.reduce((n,a)=>n+a.due,0)),interestDueAfter:roundMoney(charges.reduce((n,a)=>n+a.due,0)-postedInterestAllocations.reduce((n,a)=>n+a.amount,0)),interestPaid:roundMoney(postedInterestAllocations.reduce((n,a)=>n+a.amount,0)),otherDuePaid:otherRemaining,ledgerAllocation:[...postedAllocations.map(a=>({no:a.no,amount:a.amount})),...postedInterestAllocations.map(a=>({no:`Interest · ${a.no}`,amount:a.amount})),...(otherRemaining?[{no:"Opening / other due",amount:otherRemaining}]:[]),...(unappliedAdvance?[{no:"Advance (Cr)",amount:unappliedAdvance}]:[])]}:q)};
 }
 /** One atomic posting: new interest assessment + receipt, never another sale.
- * Amount beyond selected principal is allocated to the new assessment only. */
+ * A bill and its explicitly applied interest are settled before the next bill. */
 export function applyCollectionInterestReceipt(current:Store,row:Row):Store{
   const firm=returnFirmKey(row),name=text(row.customer),date=text(row.date),amount=num(row.amount);
   const raw=row.collectionInterestEntries;
@@ -258,7 +259,9 @@ export function applyCollectionInterestReceipt(current:Store,row:Row):Store{
   }
   const interest=roundMoney(assessed.reduce((n,a)=>n+a.interest,0)),total=roundMoney(principalCap+interest);
   if(interest<=0||amount>total+.005)return current;
-  const principal=roundMoney(Math.min(principalCap,amount)),newInterestPaid=roundMoney(amount-principal);
+  const tender=collectionTenderByBill(source,amount,principalCap,assessed.map(a=>({invoiceId:a.id,amount:a.interest})));
+  const principal=tender.principalTender;
+  if(tender.unallocated>.005||principal>principalCap+.005)return current;
   if(receiptPostingProblem(current,{...row,amount:principal})||!paymentModes.includes(text(row.mode)))return current;
   const settlementId=uid(),season=seasonOf(date),settlementNo=nextNumber([...(current.settlements??[]),...(current["settlement-reversals"]??[])].filter(r=>returnFirmKey(r)===firm),"no","ST");
   const assessment:Row={id:settlementId,firmId:firm,customer:name,date,interest,interestBillBreakdown:assessed};
@@ -266,12 +269,8 @@ export function applyCollectionInterestReceipt(current:Store,row:Row):Store{
   let next=adjustBalance(current,"customers",name,roundMoney(interest-amount),firm);
   next={...next,receipts:[receipt,...(next.receipts??[])]};
   next=allocate(next,name,principal,"Payment received",firm,ids);
-  next=recordReceiptPosting(current,next,receipt,interest,assessment);
-  // A period-targeted payment must not consume interest or dues from another period.
-  if(ids){
-    const links=allocateInterestCharges(openInterestCharges([assessment],[],name,firm),newInterestPaid);
-    next={...next,receipts:(next.receipts??[]).map(r=>r.id===receipt.id?{...r,postedInterestAllocations:links,unappliedAdvance:0,interestPaid:roundMoney(links.reduce((n,a)=>n+a.amount,0)),interestDueAfter:roundMoney(num(r.interestDueBefore)-links.reduce((n,a)=>n+a.amount,0)),otherDuePaid:0,ledgerAllocation:[...((r.postedAllocations??[]) as PostedReceiptAllocation[]).map(a=>({no:a.no,amount:a.amount})),...links.map(a=>({no:"Interest · "+a.no,amount:a.amount}))]}:r)};
-  }
+  const links=tender.interestAllocations.map(a=>({...a,settlementId}));
+  next=recordReceiptPosting(current,next,receipt,interest,assessment,links,!!ids);
   const posted=(next.receipts??[]).find(r=>r.id===receipt.id)!;
   const allocations=((posted.postedAllocations??[]) as PostedReceiptAllocation[]).map(a=>({invoiceId:a.invoiceId,cash:a.amount,discount:0,writeOff:0}));
   const carried=roundMoney(balance+interest-amount);

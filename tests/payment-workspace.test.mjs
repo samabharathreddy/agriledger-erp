@@ -328,3 +328,25 @@ test("actual elapsed days and bill payable/applied/remainder include applied int
  result=collectionRowsWithInterest(fullPrincipal,[{invoiceId:b.id,amount:16.8}],[{invoiceId:b.id,amount:16.8}],"2026-12-27")[0];
  assert.deepEqual([result.applied,result.after,result.status],[4216.8,0,"Closed"]);
 });
+test("₹5,000 first closes ₹4,216.80 principal plus interest before paying the next bill, exactly matching posting and reversal",async()=>{
+ const {collectionTenderByBill,collectionRowsWithInterest}=await import("../src/features/agri/payment-workspace.ts");
+ const {applyCollectionInterestReceipt,reversePostedSettlement}=await import("../src/features/agri/store.ts");
+ const {todayIso}=await import("../src/features/agri/format.ts");
+ const today=todayIso(),ago=n=>new Date(Date.parse(today+"T00:00:00Z")-n*86400000).toISOString().slice(0,10);
+ const rows=[bill("first","F-1",ago(6),6570,2370),bill("next","F-2",ago(2),1350),bill("third","P-1",ago(2),520)];
+ const customer={id:"qa",name:"QA",firmId:"main",balance:6070};
+ const state={customers:[customer],receipts:[],settlements:[],"sales-invoices":rows,products:[]};
+ const terms={invoiceId:"first",mode:"monthly",value:"2",due:4200,amount:16.8,acceptCurrentDueEstimate:true};
+ const tender=collectionTenderByBill(rows,5000,6070,[terms]);
+ assert.equal(tender.principalTender,4983.2);assert.equal(tender.interestPaid,16.8);
+ const display=collectionRowsWithInterest(collectionWorkspaceRows(rows,receiptAllocationPreview(rows,6070,tender.principalTender),true,"Rabi 2026-27"),[terms],tender.interestAllocations,today);
+ assert.deepEqual(display.map(r=>[r.id,r.applied,r.after]),[["first",4216.8,0],["next",783.2,566.8],["third",0,520]]);
+ const receipt={id:"payment",firmId:"main",customer:"QA",date:today,amount:5000,mode:"Cash",collectionInterestEntries:[terms]};
+ const saved=applyCollectionInterestReceipt(state,receipt);
+ assert.equal(saved.customers[0].balance,1086.8);assert.equal(saved.receipts[0].principalPaid,4983.2);assert.equal(saved.receipts[0].interestPaid,16.8);assert.equal(saved.receipts[0].interestDueAfter,0);
+ assert.equal(saved["sales-invoices"].find(b=>b.id==="first").paid,6570);assert.equal(saved["sales-invoices"].find(b=>b.id==="next").paid,783.2);assert.equal(saved["sales-invoices"].find(b=>b.id==="third").paid,0);
+ assert.equal(reversePostedSettlement(saved,saved.settlements[0].id).customers[0].balance,6070);
+ const partial=collectionTenderByBill(rows,4205,6070,[terms]);assert.equal(partial.principalTender,4200);assert.equal(partial.interestPaid,5);
+ const full=collectionTenderByBill(rows,6086.8,6070,[terms]);assert.equal(full.principalTender,6070);assert.equal(full.interestPaid,16.8);
+ const scoped=applyCollectionInterestReceipt(state,{...receipt,id:"scoped",scopedBillIds:["first","next"]});assert.equal(scoped.receipts[0].interestPaid,16.8);assert.equal(scoped["sales-invoices"].find(b=>b.id==="next").paid,783.2);
+});

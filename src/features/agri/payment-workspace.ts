@@ -1,5 +1,5 @@
 import { date, linesOf, money, num, seasonOf, text, totalsOf } from "./format";
-import { ledgerBill, receiptAllocationPreview } from "./farmer-ledger-model";
+import { ledgerBill, oldestLedgerBills, receiptAllocationPreview } from "./farmer-ledger-model";
 import { isValidLedgerDate } from "./farmer-ledger-analytics";
 import { ledgerSeasonStart, previousLedgerSeason, ledgerBillClass, insideLineValue, ledgerLineRate } from "./inside-ledger-ui";
 import { NO_INTEREST_POLICY, type InterestCategory, type InterestPolicy } from "./interest-policy";
@@ -36,6 +36,31 @@ export function collectionWorkspaceRows(bills:Row[],preview:ReturnType<typeof re
 export function collectionBillDays(billDate:string,today:string):number|null{
  if(!isValidLedgerDate(billDate)||!isValidLedgerDate(today)||billDate>today)return null;
  return Math.round((Date.parse(today+"T00:00:00Z")-Date.parse(billDate+"T00:00:00Z"))/86400000);
+}
+/** Collect each oldest bill's principal, then its explicitly applied interest,
+ * before moving to the next bill. All money is rounded to paise. The base
+ * tender may also include a genuine other-account balance. */
+export function collectionTenderByBill(rows:Row[],amount:number,principalCap:number,entries:readonly {invoiceId:string;amount:number}[]){
+ const round=(n:number)=>Math.round(n*100)/100;
+ const ordered=oldestLedgerBills(rows.filter(r=>r.status!=="Cancelled"&&r.status!=="Reversed"));
+ const charges=new Map(entries.map(e=>[e.invoiceId,e.amount]));
+ const paid=new Map<string,number>();
+ let left=round(Math.max(0,amount)),cap=round(Math.max(0,principalCap));
+ const payInterest=(id:string)=>{const remaining=round((charges.get(id)??0)-(paid.get(id)??0));const take=round(Math.min(left,Math.max(0,remaining)));if(take>0){paid.set(id,round((paid.get(id)??0)+take));left=round(left-take);}};
+ for(const bill of ordered){
+   if(left<=0)break;
+   const due=ledgerBill(bill).due;
+   const principal=round(Math.min(left,cap,due));
+   left=round(left-principal);cap=round(cap-principal);
+   if(principal>=due-.005)payInterest(bill.id);
+ }
+ // Account-level residual is paid before any other selected interest where
+ // the actual net account has capped principal (e.g. unapplied credit).
+ const other=round(Math.min(left,cap));left=round(left-other);
+ if(left>0)for(const bill of ordered){if(left<=0)break;payInterest(bill.id);}
+ const interestAllocations=ordered.flatMap(b=>{const amount=paid.get(b.id)??0;return amount>0?[{invoiceId:b.id,no:text(b.no),amount}]:[];});
+ const interestPaid=round(interestAllocations.reduce((n,a)=>n+a.amount,0));
+ return {principalTender:round(Math.max(0,amount)-interestPaid),interestPaid,interestAllocations,unallocated:left};
 }
 export function collectionRowsWithInterest(rows:CollectionBillRow[],entries:readonly {invoiceId:string;amount:number}[],links:readonly {invoiceId:string;amount:number}[],today:string){
  const round=(v:number)=>Math.round(v*100)/100;
