@@ -216,6 +216,65 @@ test("collection item dropdown preserves exact original names, quantities, rates
  assert.deepEqual(collectionInvoiceItems(undefined),[]);
  assert.equal(collectionInvoiceItems({...original,lines:[]}).length,0);
  const table=collectionWorkspaceRows([original],receiptAllocationPreview([original],13000,0),true,"Rabi 2026-27");
- const doc=collectionListPrint(table,"all",{id:"qa",name:"QA"},"Rabi 2026-27","2026-12-27",new Map([["q",{amount:123.45}]]));
- assert.equal(doc.collectionList,true);assert.equal(doc.table.rows[0].length,10);assert.equal(doc.table.rows[0][2],"30/05/2026");assert.equal(doc.table.rows[0][9],"Sri Venkateswara");assert.match(doc.table.foot[6],/13,000/);assert.match(doc.table.foot[7],/123.45/);assert.equal(doc.table.head[7],"Interest (est.)");
+ const doc=collectionListPrint(table,"all",{id:"qa",name:"QA"},"Rabi 2026-27","2026-12-27",new Map([["q",{amount:123.45}]]),new Map([["q",original]]));
+ assert.equal(doc.collectionList,true);assert.equal(doc.table.rows[0].length,10);assert.equal(doc.table.rows[0][2],"30/05/2026");assert.equal(doc.table.rows[0][9],"Sri Venkateswara");assert.match(doc.table.foot[6],/13,000/);assert.match(doc.table.foot[7],/123.45/);assert.equal(doc.table.head[7],"Interest (est.)");assert.equal(doc.collectionItems[0][0].product,"Recorded Seed A");assert.match(doc.summary[2][1],/13,123.45/);
+});
+
+test("new-data interest receipts across current, previous and older seasons add interest once, pay only chosen bills and reverse exactly",async()=>{
+ const {applyCollectionInterestReceipt,reversePostedSettlement}=await import("../src/features/agri/store.ts");
+ const {collectionScopeSelection,collectionAssessmentQuote}=await import("../src/features/agri/payment-workspace.ts");
+ const {todayIso,seasonOf}=await import("../src/features/agri/format.ts");
+ const today=todayIso(),year=Number(today.slice(0,4));
+ const season=seasonOf(today);
+ // Three distinct crop periods in the current Rabi test workspace.
+ const sample=[bill("now","F-N",`${year}-11-01`,10000),bill("last","S-L",`${year}-07-01`,20000),bill("older","P-O",`${year}-04-01`,30000)];
+ const farmer={id:"qa-c",name:"QA",firmId:"main",balance:60000};
+ let s={customers:[farmer],receipts:[],settlements:[],"sales-invoices":sample,products:[]};
+ const scenarios=[["current",1400],["earlier",2000],["older",3000]];
+ for(const [scope] of scenarios){
+   const account=s.customers[0],selection=collectionScopeSelection(s["sales-invoices"],scope,season,"",account.balance,today);
+   assert.equal(selection.count,1);
+   const original=s["sales-invoices"].find(b=>b.id===selection.ids[0]);
+   const input={invoiceId:original.id,mode:"monthly",value:"2",due:selection.due,amount:0};
+   const assessment=collectionAssessmentQuote(original,input,today,account,s.receipts,s.settlements,[]);
+   assert.equal(assessment.verified,true);
+   input.amount=assessment.quote.amount;
+   const amount=selection.due+input.amount,receipt={id:"receipt-"+scope,firmId:"main",customer:"QA",date:today,amount,mode:"Cash",scopedBillIds:selection.ids,collectionInterestEntries:[input]};
+   const before=s;
+   const posted=applyCollectionInterestReceipt(s,receipt);
+   assert.notEqual(posted,s);
+   assert.equal(posted.customers[0].balance,account.balance-selection.due);
+   assert.equal(posted.receipts[0].amount,amount);
+   assert.equal(posted.receipts[0].interestPaid,input.amount);
+   assert.equal(posted.receipts[0].principalPaid,selection.due);
+   assert.equal(posted.receipts[0].totalDueBefore,account.balance+input.amount);
+   assert.deepEqual(posted.receipts[0].postedAllocations.map(a=>a.invoiceId),selection.ids);
+   assert.equal(posted.settlements[0].interest,input.amount);
+   assert.equal(posted["sales-invoices"].find(b=>b.id===original.id).paid,selection.due);
+   assert.deepEqual(applyCollectionInterestReceipt(posted,{...receipt,id:"duplicate-"+scope}),posted);
+   const reversed=reversePostedSettlement(posted,posted.settlements[0].id);
+   assert.equal(reversed.customers[0].balance,before.customers[0].balance);
+   assert.equal(reversed["sales-invoices"].find(b=>b.id===original.id).paid,0);
+   s=posted;
+ }
+ assert.equal(s.customers[0].balance,0);
+});
+test("partial selected-period interest receipt carries unpaid interest and rejects tampering, stale data and cross-firm bills",async()=>{
+ const {applyCollectionInterestReceipt,reversePostedSettlement}=await import("../src/features/agri/store.ts");
+ const {todayIso}=await import("../src/features/agri/format.ts");
+ const today=todayIso(),year=Number(today.slice(0,4));
+ const rows=[bill("current","F-1",`${year}-11-01`,1000),bill("old","P-1",`${year}-07-01`,2000),bill("other","F-2",`${year}-11-01`,6000,0,{firmId:"other"})];
+ const s={customers:[{id:"qa",name:"QA",firmId:"main",balance:3000},{id:"qa2",name:"QA",firmId:"other",balance:6000}],receipts:[],settlements:[],"sales-invoices":rows,products:[]};
+ const terms={invoiceId:"current",mode:"fixed",value:"100",amount:100,due:1000};
+ const receipt={id:"r",firmId:"main",customer:"QA",date:today,amount:500,mode:"Cash",scopedBillIds:["current"],collectionInterestEntries:[terms]};
+ assert.equal(applyCollectionInterestReceipt(s,{...receipt,collectionInterestEntries:[{...terms,amount:101}]}),s);
+ assert.equal(applyCollectionInterestReceipt(s,{...receipt,collectionInterestEntries:[{...terms,invoiceId:"other"}]}),s);
+ assert.equal(applyCollectionInterestReceipt(s,{...receipt,amount:1101}),s);
+ const posted=applyCollectionInterestReceipt(s,receipt);
+ assert.equal(posted.customers[0].balance,2600);
+ assert.equal(posted.receipts[0].principalPaid,500);assert.equal(posted.receipts[0].interestPaid,0);
+ assert.equal(posted.settlements[0].interest,100);
+ assert.equal(posted["sales-invoices"].find(b=>b.id==="old").paid,0);
+ assert.equal(posted.customers[1].balance,6000);
+ assert.equal(reversePostedSettlement(posted,posted.settlements[0].id).customers[0].balance,3000);
 });

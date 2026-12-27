@@ -6,7 +6,7 @@ import type { FarmerBillsPrintModel } from "./farmer-all-bills-print";
 import { returnLedgerCredit } from "./return-plan";
 import { invoiceCashReceived, invoiceAccountAfter, ledgerChronologicalCompare } from "./farmer-ledger-model";
 import { Printer, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { date, dueOf, inWords, lineTax, lineTaxable, linesOf, maskAadhaar, money, num, text, todayIso, totalsOf } from "./format";
 import type { Column, Line, ModuleDef, Row, Store } from "./types";
@@ -28,6 +28,7 @@ export interface PrintDoc {
   farmerBills?: FarmerBillsPrintModel;
   /** Compact collection bill register: preserve all columns on A4/A5 landscape. */
   collectionList?: true;
+  collectionItems?: {index:number;product:string;batch:string;quantity:number|null;unit:string;rate:number|null;amount:number|null}[][];
   documentKind?: "challan" | "g-invoice" | "credit-note" | "cash-lent";
   number?: string;
   date?: string;
@@ -167,13 +168,22 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
       };
       {const linked=row.cropIntakeId?(store[INTAKES]??[]).find(v=>v.id===row.cropIntakeId):undefined;const intake=linked&&cropIntakeOf(linked);if(linked&&intake)return {title:"Crop settlement receipt"+(row.status==="Reversed"?" (REVERSED)":""),number:text(row.no),date:text(row.date),partyLabel:"Farmer",partyName:text(row.customer),voucher:{sentence:"Non-cash adjustment against saved crop purchase",amount:num(row.amount),rows:[["Purchase voucher",text(linked.no)],["Weighment slip",intake.slip],["Original purchase value",money(intake.net)],["Applied through this receipt",money(row.amount)],...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[])]},note:"No cash received. Original crop voucher is separate.",receiver:"Farmer's signature"};const p=paddyOf(row);if(p)return {title:cropName(p)+" purchase / settlement voucher"+(row.status==="Reversed"?" (REVERSED)":""),number:text(row.no),date:text(row.date),partyLabel:"Farmer",partyName:text(row.customer),partyLines:customerLines(store,row.customer),voucher:{sentence:row.status==="Reversed"?"REVERSED — original record only; no active payment":"Crop received from farmer; non-cash adjustment and separate payout",amount:p.offset,rows:[["Weighing / purchase slip",p.slip],["Crop weight",String(p.quantity)+" "+p.unit],["Rate per "+p.unit,money(p.rate)],["Gross crop value",money(p.gross)],["Deductions",money(p.deduction)+(p.deductionReason?" · "+p.deductionReason:"")],["Net crop value",money(p.net)],["Debt adjusted",money(p.offset)],["Farmer due after adjustment",money(p.remainingDue)],["Farmer payout",money(p.payout)+" · "+p.payoutStatus],...(p.payoutStatus==="Paid"?[["Payout date",date(p.payoutDate)],["Payout mode",text(p.payoutMode)],["Payout reference",text(p.payoutReference)]] as [string,string][]:[]),...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[])]},note:"Crop receipt / debt adjustment only; not a sales invoice or a cash collection. "+text(row.notes),receiver:"Farmer's signature"};}
       return {
-        title: "Payment receipt",
+        title: "Payment receipt"+(row.status==="Reversed"?" (REVERSED)":""),
         number: text(row.no),
         date: text(row.date),
         partyLabel: "Received from",
         partyName: text(row.customer),
         partyLines: customerLines(store, row.customer),
-        voucher: { sentence: `Received with thanks from ${text(row.customer)}`, amount: num(row.amount), rows: [["Mode", text(row.mode)], ["Reference", text(row.reference)], ...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[["Invoice allocation",text(row.againstInvoice)||"Not recorded"]] as [string,string][]), ...(Array.isArray(row.attachments)&&row.attachments.length?[["Documents",String(row.attachments.length)] as [string,string]]:[])] },
+        voucher: { sentence: `Received with thanks from ${text(row.customer)}`, amount: num(row.amount), rows: [["Mode", text(row.mode)], ["Reference", text(row.reference)], ...(typeof row.balanceBefore==="number"?[
+          ["Previous account balance",num(row.balanceBefore)<0?money(-num(row.balanceBefore))+" Cr":money(row.balanceBefore)],
+          ["Interest charged",money(num(row.assessmentInterest))],
+          ["Total payable",money(num(row.totalDueBefore))],
+          ["Principal paid",money(num(row.principalPaid))],
+          ["Interest paid",money(num(row.interestPaid))],
+          ["Other dues paid",money(num(row.otherDuePaid))],
+          ["Amount received",money(num(row.amount))],
+          ["Remaining account balance",num(row.balanceAfter)<0?money(-num(row.balanceAfter))+" Cr":money(num(row.balanceAfter))]
+        ] as [string,string][]:[["Previous / remaining due","Not recorded in original receipt"]] as [string,string][]), ...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[["Invoice allocation",text(row.againstInvoice)||"Not recorded"]] as [string,string][]), ...(Array.isArray(row.attachments)&&row.attachments.length?[["Documents",String(row.attachments.length)] as [string,string]]:[])] },
         note: text(row.notes),
         receiver: "Payer's signature",
       };
@@ -606,13 +616,15 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
           </thead>
           <tbody>
             {doc.table.rows.map((cells, rowIndex) => (
-              <tr key={rowIndex} className={cells.some(c=>/^cancelled$/i.test(c)) ? "ag-sheet-row-cancelled" : ""}>
+              <Fragment key={rowIndex}><tr className={cells.some(c=>/^cancelled$/i.test(c)) ? "ag-sheet-row-cancelled" : ""}>
                 {cells.map((cell, index) => (
                   <td key={index} className={doc.table!.right.includes(index) ? "ag-r" : ""}>
                     {cell}
                   </td>
                 ))}
               </tr>
+              {doc.collectionList&&<tr className="ag-sheet-collection-items"><td colSpan={doc.table!.head.length}><b>Items · {cells[1]}</b>{doc.collectionItems?.[rowIndex]?.length?<div>{doc.collectionItems[rowIndex].map(item=><span key={item.index}><strong>{item.product}</strong> · {item.quantity===null?"Qty not recorded":String(item.quantity)+" "+item.unit} · Rate {item.rate===null?"—":money(item.rate)} · Value {item.amount===null?"—":money(item.amount)}</span>)}</div>:<small>Item details not recorded</small>}</td></tr>}
+              </Fragment>
             ))}
           </tbody>
           {doc.table.foot && (

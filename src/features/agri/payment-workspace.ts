@@ -142,11 +142,11 @@ export function collectionInvoiceItems(bill:Row|undefined){
    rate:ledgerLineRate(bill,line),amount:insideLineValue(bill,line),
  }));
 }
-export function collectionListPrint(rows:CollectionBillRow[],scope:CollectionScope,farmer:Row,season:string,today:string,quotes:ReadonlyMap<string,{amount:number|null}>=new Map()){
+export function collectionListPrint(rows:CollectionBillRow[],scope:CollectionScope,farmer:Row,season:string,today:string,quotes:ReadonlyMap<string,{amount:number|null}>=new Map(),billById:ReadonlyMap<string,Row>=new Map()){
  const sum=(key:"billed"|"settled"|"due")=>Math.round(rows.filter(r=>!r.cancelled).reduce((n,r)=>n+r[key],0)*100)/100;
  const interestTotal=Math.round(rows.filter(r=>!r.cancelled&&r.due>0).reduce((n,r)=>n+(quotes.get(r.id)?.amount??0),0)*100)/100;
  const interestCell=(r:CollectionBillRow)=>r.cancelled||r.due<=0||!quotes.has(r.id)?"—":quotes.get(r.id)!.amount===null?"Review":money(quotes.get(r.id)!.amount);
- return {title:`${collectionPeriodLabel(scope)} · Bill list`,collectionList:true as const,date:today,partyLabel:"Farmer",partyName:text(farmer.name),meta:[["Period",collectionPeriodDescription(scope,season)],["Invoices",String(rows.length)],["Category",rows.length&&rows.every(r=>r.category===rows[0].category)?rows[0].category:"All / mixed categories"]] as [string,string][],table:{head:["S.No","Invoice","Date","Category","Billed","Settled","Due","Interest (est.)","Status","Source firm"],rows:rows.map((r,i)=>[String(i+1),r.no,isValidLedgerDate(r.date)?r.date.split("-").reverse().join("/"):r.date||"Not recorded",r.category,money(r.billed),money(r.settled),money(r.due),interestCell(r),r.cancelled?"Cancelled":r.due<=0?"Paid / closed":r.settled>0?"Partial":"Unpaid",r.sourceFirm||"Current firm"]),right:[4,5,6,7],foot:["","Total (active)","","",money(sum("billed")),money(sum("settled")),money(sum("due")),money(interestTotal),"",""]},note:"Original recorded balances before proposed payment. Interest is a separate estimate, not added to invoice due or posted as a charge. This list is not a payment receipt."};
+ return {title:`${collectionPeriodLabel(scope)} · Bill list`,collectionList:true as const,collectionItems:rows.map(r=>collectionInvoiceItems(billById.get(r.id))),summary:[["Principal due",money(sum("due"))],["Interest estimate",money(interestTotal)],["Total due including interest",money(sum("due")+interestTotal)]] as [string,string][],date:today,partyLabel:"Farmer",partyName:text(farmer.name),meta:[["Period",collectionPeriodDescription(scope,season)],["Invoices",String(rows.length)],["Category",rows.length&&rows.every(r=>r.category===rows[0].category)?rows[0].category:"All / mixed categories"]] as [string,string][],table:{head:["S.No","Invoice","Date","Category","Billed","Settled","Due","Interest (est.)","Status","Source firm"],rows:rows.map((r,i)=>[String(i+1),r.no,isValidLedgerDate(r.date)?r.date.split("-").reverse().join("/"):r.date||"Not recorded",r.category,money(r.billed),money(r.settled),money(r.due),interestCell(r),r.cancelled?"Cancelled":r.due<=0?"Paid / closed":r.settled>0?"Partial":"Unpaid",r.sourceFirm||"Current firm"]),right:[4,5,6,7],foot:["","Total (active)","","",money(sum("billed")),money(sum("settled")),money(sum("due")),money(interestTotal),"",""]},note:"Original recorded balances before proposed payment. Interest is a separate estimate, not added to invoice due or posted as a charge. This list is not a payment receipt."};
 }
 
 export type CollectionInterestMode="monthly"|"annual"|"fixed";
@@ -158,7 +158,7 @@ export function collectionGridInterestEstimate(row:CollectionBillRow,input:Colle
  if(!isValidLedgerDate(row.date)||!isValidLedgerDate(today)||row.date>today)return {days:0,amount:null,problem:"Review bill date"};
  const days=Math.round((Date.parse(today+"T00:00:00Z")-Date.parse(row.date+"T00:00:00Z"))/86400000);
  const value=Number(input.value);
- if(!input.value.trim()||!Number.isFinite(value)||value<=0||Math.abs(value*100-Math.round(value*100))>0.00001||input.mode!=="fixed"&&value>100)return {days,amount:null,problem:"Enter agreed amount / rate"};
+ if(!["monthly","annual","fixed"].includes(input.mode)||!input.value.trim()||!Number.isFinite(value)||value<=0||Math.abs(value*100-Math.round(value*100))>0.00001||input.mode!=="fixed"&&value>100)return {days,amount:null,problem:"Enter agreed amount / rate"};
  const amount=Math.round((input.mode==="fixed"?value:row.due*(value/100)*days/(input.mode==="annual"?365:30))*100)/100;
  return {days,amount,problem:""};
 }
@@ -171,9 +171,18 @@ export function collectionGridInterestQuote(row:CollectionBillRow,input:Collecti
  const previous=settlements.some(s=>s.customer===customer.name&&(text(s.firmId)||"main")===(text(customer.firmId)||"main")&&s.status!=="Reversed"&&s.status!=="Cancelled"&&num(s.interest)>0&&isValidLedgerDate(s.date)&&text(s.date)>row.date&&(!Array.isArray(s.interestBillBreakdown)||(s.interestBillBreakdown as {id:string;interest:number}[]).some(q=>q.id===row.id&&num(q.interest)>0)));
  if(previous)return {...base,amount:null,problem:"Already assessed; review later period",label:"Review"};
  const label=row.category==="Mixed"||row.category==="Unclassified"?"Manual whole-bill estimate":input.mode==="fixed"?"Fixed quote":"Current due estimate";
- if(base.amount===null||!bill||row.category==="Mixed"||row.category==="Unclassified"||input.mode==="fixed")return {...base,label};
- const quote=pendingBillInterest([bill],receipts,settlements,{rate:Number(input.value),period:input.mode==="annual"?"Annual":"Monthly",start:row.date,end:today,scope:"all",season:"All seasons",policy:{...NO_INTEREST_POLICY,[row.category]:"select"},selectedIds:[bill.id]},today,customer,products);
+ if(base.amount===null||!bill||input.mode==="fixed")return {...base,label};
+ const quote=pendingBillInterest([bill],receipts,settlements,{rate:Number(input.value),period:input.mode==="annual"?"Annual":"Monthly",start:row.date,end:today,scope:"all",season:"All seasons"},today,customer,products);
  const result=quote.rows.find(r=>r.id===row.id);
  if(result?.problem.includes("already posted"))return {...base,amount:null,problem:"Already assessed; review later period",label:"Review"};
  return result&&!result.problem&&result.eligible?{...base,amount:result.interest,label:"Verified principal history"}:{...base,label};
+}
+
+/** Exact reviewed bill terms are revalidated against current balances at save. */
+export type CollectionInterestAssessmentInput={invoiceId:string;mode:CollectionInterestMode;value:string;due:number;amount:number};
+export function collectionAssessmentQuote(bill:Row,input:CollectionInterestAssessmentInput,today:string,customer:Row,receipts:Row[],settlements:Row[],products:Row[]){
+ const row=collectionWorkspaceRows([bill],receiptAllocationPreview([bill],ledgerBill(bill).due,0),true,seasonOf(today),products)[0];
+ const q=collectionGridInterestQuote(row,input,today,bill,customer,receipts,settlements,products);
+ const verified=bill.sourceImport!==true&&q.amount!==null&&q.amount>0&&(input.mode==="fixed"||q.label==="Verified principal history");
+ return {verified,quote:q,row};
 }

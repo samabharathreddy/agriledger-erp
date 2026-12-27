@@ -1,7 +1,7 @@
 import "./collection-scope-target.css";
 import { availableCropIntakes,cropIntakeOf,cropIntakeBalance,cropReceiptSnapshot } from "./crop-intake-model";
 import { PADDY_MODE, CROP_MODE, isPaddyReceipt, cropName, paddyOf } from "./paddy-settlement";
-import { collectionWorkspaceRows, collectionScopeSelection, collectionInvoiceItems, collectionPeriodLabel, collectionPeriodDescription, collectionBulkSelection, toggleCollectionBulkSelection, setCollectionInterestGroup, collectionGridInterestEstimate, collectionAccountBreakdown, collectionCashLentVouchers, scopedCollectionRows, sortCollectionRows, collectionViewTotals, collectionInterestSelected, collectionGridInterestAllowed, toggleCollectionInterest, collectionGridInterestQuote, type CollectionInterestInput, type CollectionInterestMode, collectionListPrint, type CollectionScope, type CollectionCategoryFilter, type CollectionSort, type CollectionSortKey } from "./payment-workspace";
+import { collectionWorkspaceRows, collectionScopeSelection, collectionInvoiceItems, collectionPeriodLabel, collectionPeriodDescription, collectionBulkSelection, toggleCollectionBulkSelection, setCollectionInterestGroup, collectionGridInterestEstimate, collectionAccountBreakdown, collectionCashLentVouchers, scopedCollectionRows, sortCollectionRows, collectionViewTotals, collectionInterestSelected, collectionGridInterestAllowed, toggleCollectionInterest, collectionGridInterestQuote, type CollectionInterestInput, type CollectionInterestMode, type CollectionBillRow, type CollectionInterestAssessmentInput, collectionListPrint, type CollectionScope, type CollectionCategoryFilter, type CollectionSort, type CollectionSortKey } from "./payment-workspace";
 import "./collect-payment.css";
 import { firmInterestPolicy, firmCategoryTerms, INTEREST_CATEGORIES, type InterestPolicy, type CategoryInterestTerms } from "./interest-policy";
 import { CategoryInterestEditor } from "./interest-policy-fields";
@@ -735,13 +735,13 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const [interestDraft,setInterestDraft]=useState(()=>({scope:"all" as InterestBillScope,end:historical?addDays(todayIso(),30):todayIso(),policy:firmInterestPolicy(api.store,firm),selectedIds:[] as string[],categoryTerms:firmCategoryTerms(api.store,firm,historical?todayIso():"")}));
   const [gridInterest,setGridInterest]=useState<Record<string,CollectionInterestInput>>({});
   const [bulkPickedIds,setBulkPickedIds]=useState<string[]>([]);
-  const [bulkTerms,setBulkTerms]=useState<CollectionInterestInput>({mode:"monthly",value:""});
+  const [bulkTerms,setBulkTerms]=useState<CollectionInterestInput>({mode:"monthly",value:"2"});
   const [bulkOpen,setBulkOpen]=useState(false);
   const [otherInterestIds,setOtherInterestIds]=useState<string[]>([]);
   const [interestPanel,setInterestPanel]=useState(false);
   const [testFiles,setTestFiles]=useState<string[]>([]);
   const [pending,setPending]=useState<{id:string;amount:number;after:number;whatsapp:boolean}|null>(null);
-  const [shareSummary,setShareSummary]=useState({amount:0,after:0});
+  const [shareSummary,setShareSummary]=useState({amount:0,after:0,id:""});
   const paddyMode=mode===PADDY_MODE||mode===CROP_MODE;
   const availablePurchases=availableCropIntakes(api.store,customer,firm,receiptDate);
   const chosenCrop=cropVoucherId?availablePurchases.find(v=>v.id===cropVoucherId):availablePurchases[0];
@@ -754,45 +754,65 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const sourceFirms=historical?[...new Set(bills.map(b=>text(b.sourceFirm)).filter(Boolean))].sort():[];
   const scopeSelection=collectionScopeSelection(bills,billScope,currentSeason,sourceFirm,balance,receiptDate);
   const scopeFields=scopeActive?{scopedBillIds:scopeSelection.ids}:{};
-  const collectionLimit=scopeActive?scopeSelection.collectable:targetDue;
+  const principalLimit=scopeActive?scopeSelection.collectable:targetDue;
+  const firmProducts=(api.store.products??[]).filter(r=>(text(r.firmId)||"main")===firm);
+  const billById=new Map(bills.map(r=>[r.id,r]));
+  const baseRows=collectionWorkspaceRows(bills,receiptAllocationPreview(bills,balance,0),canPreviewBills,currentSeason,firmProducts);
+  const canQuote=(r:CollectionBillRow)=>r.date<=todayIso()&&collectionGridInterestAllowed(r,billById.get(r.id),historical);
+  const selectedForQuote=(r:CollectionBillRow)=>canQuote(r)&&(r.category==="Mixed"||r.category==="Unclassified"?otherInterestIds.includes(r.id):collectionInterestSelected(r,interestDraft.policy,interestDraft.selectedIds));
+  const interestInput=(row:CollectionBillRow):CollectionInterestInput=>gridInterest[row.id]??{mode:row.category==="Mixed"||row.category==="Unclassified"?"monthly":interestDraft.categoryTerms[row.category].period==="Annual"?"annual":"monthly",value:row.category==="Mixed"||row.category==="Unclassified"?"":interestDraft.categoryTerms[row.category].rate};
+  const gridInterestQuotes=new Map(baseRows.filter(selectedForQuote).map(r=>[r.id,collectionGridInterestQuote(r,interestInput(r),todayIso(),billById.get(r.id),customer,api.store.receipts??[],api.store.settlements??[],firmProducts)]));
+  const includedIds=new Set(scopeSelection.ids);
+  // Only explicitly applied terms are included in collection, not default or staged quotes.
+  const interestRows=baseRows.filter(r=>includedIds.has(r.id)&&selectedForQuote(r)&&!!gridInterest[r.id]&&(!invoice||scopeActive||invoice.id===r.id));
+  const interestEntries:CollectionInterestAssessmentInput[]=interestRows.flatMap(r=>{
+    const quote=gridInterestQuotes.get(r.id);return quote?.amount!=null&&quote.amount>0?[{invoiceId:r.id,...interestInput(r),due:r.due,amount:quote.amount}]:[];
+  });
+  const addedInterest=roundMoney(interestEntries.reduce((n,r)=>n+r.amount,0));
+  const unverifiedInterest=interestEntries.some(e=>e.mode!=="fixed"&&gridInterestQuotes.get(e.invoiceId)?.label!=="Verified principal history");
+  const collectionLimit=roundMoney(principalLimit+addedInterest);
+  const effectiveBalance=roundMoney(balance+addedInterest);
+  const priorFull=useRef(principalLimit);
+  useEffect(()=>{
+    const previous=priorFull.current;priorFull.current=collectionLimit;
+    if(previous!==collectionLimit&&!paddyMode)setAmount(v=>Number(v)===previous||Number(v)===principalLimit||v===""&&principalLimit===0?String(collectionLimit||""):v);
+  },[collectionLimit,paddyMode,principalLimit]);
   const selectScope=(scope:CollectionScope,source=sourceFirm,when=receiptDate)=>{
     const selected=collectionScopeSelection(bills,scope,currentSeason,source,balance,when);
     setBulkOpen(false);setExpandedItems("");setBillScope(scope);setSourceFirm(source);setScopeActive(true);setAmount(String(selected.collectable||""));setCropAmount("");setAllowAdvance(false);setPreviewDone(false);setBillQuery("");setBillCategory("all");
   };
   const selectWholeAccount=()=>{setBulkOpen(false);setExpandedItems("");setScopeActive(false);setBillScope("all");setSourceFirm("");setAmount(String(targetDue||""));setCropAmount("");setAllowAdvance(false);setPreviewDone(false);};
-  const maxCrop=Math.min(Math.max(0,balance),available,scopeActive?collectionLimit:Infinity);
+  const maxCrop=Math.min(Math.max(0,balance),available,scopeActive?principalLimit:Infinity);
   const value=paddyMode?(cropAmount===""?maxCrop:Number(cropAmount)):Number(amount);
   const paddyPlan=paddyMode&&chosenCrop&&value>0?cropReceiptSnapshot(chosenCrop,value,balance):null;
-  const amountValid=Number.isFinite(value)&&value>0&&Math.abs(value*100-Math.round(value*100))<0.00001&&receiptDate<=todayIso()&&isValidLedgerDate(receiptDate)&&(!paddyMode||!!chosenCrop&&value<=maxCrop+.005)&&(!scopeActive||canPreviewBills&&scopeSelection.ids.length>0&&value<=collectionLimit+.005);
+  const amountValid=Number.isFinite(value)&&value>0&&Math.abs(value*100-Math.round(value*100))<0.00001&&receiptDate<=todayIso()&&isValidLedgerDate(receiptDate)&&(!paddyMode||!!chosenCrop&&value<=maxCrop+.005)&&(!scopeActive||canPreviewBills&&scopeSelection.ids.length>0&&value<=collectionLimit+.005)&&(!addedInterest||value<=collectionLimit+.005);
   const cropFields=(id:string)=>paddyMode&&chosenCrop?{cropIntakeId:chosenCrop.id,paddySettlement:paddyPlan,reference:text(chosenCrop.no)+"/"+id}:{};
-  const issue=amountValid&&!historical?receiptPostingProblem(api.store,{id:"preview",customer:customer.name,firmId:firm,amount:value,date:receiptDate,mode,reference,againstInvoice:paddyMode||scopeActive?undefined:invoice?.no,againstInvoiceId:paddyMode||scopeActive?undefined:invoice?.id,excessOnAccount:!scopeActive,...scopeFields,...cropFields("preview")}):"";
+  const interestProblem=addedInterest&&!historical?(paddyMode?"Review the interest assessment separately before non-cash crop settlement.":receiptDate!==todayIso()?"Interest is calculated to today. Select today's receipt date to post it together.":unverifiedInterest?"Some bills only have current-due estimates. Verify their receipt history or enter the agreed fixed interest amount before posting.":""):"";
+  const receiptCheck=amountValid&&!historical?receiptPostingProblem(api.store,{id:"preview",customer:customer.name,firmId:firm,amount:addedInterest?Math.min(value,principalLimit):value,date:receiptDate,mode,reference,againstInvoice:paddyMode||scopeActive?undefined:invoice?.no,againstInvoiceId:paddyMode||scopeActive?undefined:invoice?.id,excessOnAccount:!scopeActive,...scopeFields,...cropFields("preview")}):"";
+  const issue=interestProblem||receiptCheck;
   const valid=amountValid&&!issue&&!uploading&&(!paddyMode||!!paddyPlan&&!historical);
-  const preview=receiptAllocationPreview(canPreviewBills?bills:[],balance,valid?value:0,paddyMode||scopeActive?undefined:invoice?.id,scopeActive?scopeSelection.ids:undefined);
+  const projected=amountValid?value:0,principalPaid=addedInterest?Math.min(projected,principalLimit):projected,newInterestPaid=addedInterest?roundMoney(projected-principalPaid):0;
+  const principalPreview=receiptAllocationPreview(canPreviewBills?bills:[],balance,principalPaid,paddyMode||scopeActive?undefined:invoice?.id,scopeActive?scopeSelection.ids:undefined);
+  const preview={...principalPreview,plan:{...principalPreview.plan,other:roundMoney(principalPreview.plan.other+newInterestPaid),after:roundMoney(effectiveBalance-projected)}};
   const plan=preview.plan;
   const interestCharges=historical?[]:openInterestCharges(api.store.settlements??[],api.store.receipts??[],customer.name,firm);
-  const interestLinks=allocateInterestCharges(interestCharges,plan.other);
-  const interestApplied=roundMoney(interestLinks.reduce((n,a)=>n+a.amount,0));
+  const interestLinks=allocateInterestCharges(interestCharges,principalPreview.plan.other);
+  const interestApplied=roundMoney(addedInterest?(scopeActive||invoice?newInterestPaid:Math.min(plan.other,interestCharges.reduce((n,r)=>n+r.due,0)+addedInterest)):interestLinks.reduce((n,a)=>n+a.amount,0));
   const cashLentVouchers=collectionCashLentVouchers(api.store["cash-advances"]??[],customer,firm);
-  const accountBreakdown=collectionAccountBreakdown(preview,balance,roundMoney(interestCharges.reduce((n,a)=>n+a.due,0)),interestApplied);
+  const accountBreakdown=collectionAccountBreakdown(preview,effectiveBalance,roundMoney(interestCharges.reduce((n,a)=>n+a.due,0)+addedInterest),interestApplied);
   const phone=text(customer.phone).replace(/\D/g,"");
-  const firmProducts=(api.store.products??[]).filter(r=>(text(r.firmId)||"main")===firm);
   const allRows=useMemo(()=>collectionWorkspaceRows(bills,preview,canPreviewBills,currentSeason,firmProducts),[bills,preview,canPreviewBills,currentSeason,api.store.products,firm]);
   const sourceRows=sourceFirm?allRows.filter(r=>r.sourceFirm===sourceFirm):allRows;
   const scopedRows=sortCollectionRows(scopedCollectionRows(sourceRows,billScope,includeClosed,billQuery,billCategory),billSort);
   const viewTotals=collectionViewTotals(scopedRows);
   const scopeCount=(scope:CollectionScope)=>collectionScopeSelection(bills,scope,currentSeason,sourceFirm,balance,receiptDate).count;
   const scopeDue=(scope:CollectionScope)=>collectionScopeSelection(bills,scope,currentSeason,sourceFirm,balance,receiptDate).due;
-  const billById=new Map(bills.map(r=>[r.id,r]));
-  const canQuote=(r:typeof allRows[number])=>r.date<=todayIso()&&collectionGridInterestAllowed(r,billById.get(r.id),historical);
-  const selectedForQuote=(r:typeof allRows[number])=>canQuote(r)&&(r.category==="Mixed"||r.category==="Unclassified"?otherInterestIds.includes(r.id):collectionInterestSelected(r,interestDraft.policy,interestDraft.selectedIds));
   const interestCount=allRows.filter(selectedForQuote).length;
-  const changeInterest=(row:typeof allRows[number],enabled:boolean)=>{
+  const changeInterest=(row:CollectionBillRow,enabled:boolean)=>{
     if(!canQuote(row))return;
     if(row.category==="Mixed"||row.category==="Unclassified"){setOtherInterestIds(ids=>enabled?[...new Set([...ids,row.id])]:ids.filter(id=>id!==row.id));return;}
     const next=toggleCollectionInterest(allRows.filter(canQuote),row,interestDraft.policy,interestDraft.selectedIds,enabled);setInterestDraft({...interestDraft,scope:"all",policy:next.policy,selectedIds:next.ids});
   };
-  const interestInput=(row:typeof allRows[number]):CollectionInterestInput=>gridInterest[row.id]??{mode:row.category==="Mixed"||row.category==="Unclassified"?"monthly":interestDraft.categoryTerms[row.category].period==="Annual"?"annual":"monthly",value:row.category==="Mixed"||row.category==="Unclassified"?"":interestDraft.categoryTerms[row.category].rate};
-  const gridInterestQuotes=new Map(allRows.filter(selectedForQuote).map(r=>[r.id,collectionGridInterestQuote(r,interestInput(r),todayIso(),billById.get(r.id),customer,api.store.receipts??[],api.store.settlements??[],firmProducts)]));
   const gridEstimate=roundMoney([...gridInterestQuotes.values()].reduce((n,q)=>n+(q.amount??0),0));
   const visibleInterestTotal=roundMoney(scopedRows.reduce((n,r)=>n+(gridInterestQuotes.get(r.id)?.amount??0),0));
   const incompleteInterest=[...gridInterestQuotes.values()].filter(q=>q.amount===null).length;
@@ -862,7 +882,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const sortHeader=(label:string,key:CollectionSortKey,right=false)=><th className={right?"ag-r":""} aria-sort={billSort.key===key?(billSort.direction==="asc"?"ascending":"descending"):"none"}><button type="button" className="ag-cp-sort" onClick={()=>setBillSort({key,direction:billSort.key===key&&billSort.direction==="asc"?"desc":"asc"})}>{label}<span aria-hidden="true">{billSort.key===key?(billSort.direction==="asc"?"↑":"↓"):"↕"}</span></button></th>;
   const printedRows=scopedRows;
   const billLabel=collectionPeriodLabel(billScope);
-  const printBillList=()=>{if(!printedRows.length)return;props.ui.print(collectionListPrint(printedRows,billScope,customer,currentSeason,todayIso(),gridInterestQuotes));};
+  const printBillList=()=>{if(!printedRows.length)return;props.ui.print(collectionListPrint(printedRows,billScope,customer,currentSeason,todayIso(),gridInterestQuotes,billById));};
   const openInterestSettlement=(terms:{rate:number;start:string;period:"Monthly"|"Annual";scope:InterestBillScope;policy:InterestPolicy;selectedIds:string[];categoryTerms:CategoryInterestTerms})=>{
     if(historical)return;
     if(scopeActive){notify("Finish the selected bill payment first, or switch to whole account before opening interest settlement.");return;}
@@ -880,7 +900,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
     const id=uid();
     const ledgerAllocation=[...plan.split.map(p=>({no:p.no,amount:p.amount})),...(plan.other>0?[{no:"Opening / other due",amount:plan.other}]:[]),...(plan.advance>0?[{no:"Advance (Cr)",amount:plan.advance}]:[])];
     setPending({id,amount:value,after:plan.after,whatsapp});
-    api.create("receipts",{id,no,firmId:firm,date:receiptDate,customer:customer.name,amount:value,mode,reference,againstInvoice:paddyMode||scopeActive?"":invoice?.no||"",againstInvoiceId:paddyMode||scopeActive?"":invoice?.id||"",excessOnAccount:!scopeActive,attachments,ledgerAllocation,notes:note||(scopeActive?"Selected period bill allocation":"Automatic bill allocation"),...scopeFields,...cropFields(id)});
+    api.create("receipts",{id,no,firmId:firm,date:receiptDate,customer:customer.name,amount:value,mode,reference,againstInvoice:paddyMode||scopeActive?"":invoice?.no||"",againstInvoiceId:paddyMode||scopeActive?"":invoice?.id||"",excessOnAccount:!scopeActive,attachments,ledgerAllocation,notes:note||(scopeActive?"Selected period bill allocation":"Automatic bill allocation"),...scopeFields,...cropFields(id),...(addedInterest?{collectionInterestEntries:interestEntries}:{})});
   };
   const [share,setShare]=useState(false);
   useEffect(()=>{
@@ -889,17 +909,18 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
     setPending(null);
     if(!receipt){saveLock.current=false;notify("Receipt not saved. Check the date and account restrictions before retrying.");return;}
     const actual=num((api.store.customers??[]).find(c=>c.id===customer.id)?.balance);
-    setSaved(true);setShareSummary({amount:num(receipt.amount),after:actual});
+    setSaved(true);setShareSummary({amount:num(receipt.amount),after:actual,id:receipt.id});
     notify(isPaddyReceipt(receipt)?`Crop settlement ${text(receipt.no)} saved · ${money(receipt.amount)} adjusted · ${money(Math.abs(actual))} remaining due`:`Receipt ${text(receipt.no)} saved · ${money(receipt.amount)} collected · ${money(Math.abs(actual))} ${actual<0?"credit":"due"}`);
-    if(pending.whatsapp)setShare(true);else onClose();
+    if(pending.whatsapp)setShare(true);else {const doc=buildDoc("receipts",receipt,api.store);onClose();if(doc)props.ui.print(doc);}
   },[pending,api.store]);
   return <Modal title={`${props.cropPurchase?"Crop purchase":"Collect payment"} — ${invoice?text(invoice.no):text(customer.name)}`} onClose={onClose} headerActions={<div className="ag-cp-footer">{share?<button className="ag-btn ag-il-newentry" onClick={onClose}>Done</button>:<><button className="ag-btn ag-btn-cancel" disabled={!!pending} onClick={onClose}>Cancel</button>{!historical&&!paddyMode&&<button className="ag-btn" disabled={interestPanel||!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)||phone.length<10} onClick={()=>save(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button>}<button className="ag-btn ag-il-newentry" disabled={interestPanel||!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)} onClick={()=>save(false)}><Check size={15}/>{historical?"Preview payment":paddyMode?"Apply crop settlement":"Save receipt"}</button></>}</div>}>
     <div className="ag-il-form ag-cp-form ag-cp-full">
-    {share?<><div className="ag-il-preview"><b>Receipt saved</b><p>Received {money(shareSummary.amount)} · {mode}</p><p>Remaining balance {money(Math.max(0,shareSummary.after))}</p></div><a className="ag-btn ag-il-newentry" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.length===10?"91"+phone:phone}?text=${encodeURIComponent(`Namaste ${customer.name}, payment of ${money(shareSummary.amount)} received. Balance due ${money(Math.max(0,shareSummary.after))}.`)}`}>Open WhatsApp draft</a></>:<>
+    {share?<><div className="ag-il-preview"><b>Receipt saved</b><p>Received {money(shareSummary.amount)} · {mode}</p><p>Remaining balance {money(Math.max(0,shareSummary.after))}</p></div><a className="ag-btn ag-il-newentry" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.length===10?"91"+phone:phone}?text=${encodeURIComponent(`Namaste ${customer.name}, payment of ${money(shareSummary.amount)} received. Balance due ${money(Math.max(0,shareSummary.after))}.`)}`}>Open WhatsApp draft</a><button className="ag-btn ag-btn-outline" onClick={()=>{const receipt=(api.store.receipts??[]).find(r=>r.id===shareSummary.id);if(receipt){const doc=buildDoc("receipts",receipt,api.store);if(doc)props.ui.print(doc);}}}><Printer size={15}/> Print receipt</button></>:<>
       <aside className="ag-cp-sidebar"><div className="ag-cp-id"><span><ReceiptText size={16}/> Payment In <small>{historical?"Old Data · test only":"Transaction ID (auto)"}</small></span><b>{historical?"Preview – not issued":no}</b></div>
       {historical&&<div className="ag-cp-notice"><ShieldCheck size={16}/><span>Test preview only. Imported receipts, bills and balances will not change.</span></div>}
-      <div className="ag-cp-balance"><div><small><Wallet size={14}/> {balance<0?"Current account credit":"Current account due"}</small><strong>{money(Math.abs(balance))}</strong></div><div><small>Remaining after payment</small><strong>{valid?money(Math.max(0,plan.after)):money(Math.max(0,balance))}</strong>{valid&&plan.after<0&&<small>Credit {money(-plan.after)}</small>}</div></div>
-      {scopeActive&&<div className="ag-cp-scope-summary"><small>{collectionPeriodLabel(billScope)}{sourceFirm?" · "+sourceFirm:""} · {scopeSelection.count} bills</small><strong>{money(scopeSelection.due)}</strong><span>Selected balance after payment: <b>{money(Math.max(0,scopeSelection.due-(valid?value:0)))}</b></span>{scopeSelection.due>collectionLimit&&<small>Collectable capped at {money(collectionLimit)} by account balance.</small>}<button type="button" className="ag-btn ag-btn-outline" onClick={selectWholeAccount}>Use whole account instead</button></div>}
+      <div className="ag-cp-balance"><div><small><Wallet size={14}/> {balance<0?"Current account credit":"Current account due"}</small><strong>{money(Math.abs(balance))}</strong></div><div><small>Remaining after payment</small><strong>{amountValid?money(Math.max(0,plan.after)):money(Math.max(0,effectiveBalance))}</strong>{valid&&plan.after<0&&<small>Credit {money(-plan.after)}</small>}</div></div>
+      {addedInterest>0&&<div className="ag-cp-interest-total"><span><b>Existing due to collect</b><b>{money(principalLimit)}</b></span><span><b>Interest added</b><b>{money(addedInterest)}</b></span><strong><span>Total payable</span>{money(collectionLimit)}</strong><small>{historical?"Historical preview only":unverifiedInterest?"Estimate only — review before saving":"Interest assessed separately from sales."}</small></div>}
+      {scopeActive&&<div className="ag-cp-scope-summary"><small>{collectionPeriodLabel(billScope)}{sourceFirm?" · "+sourceFirm:""} · {scopeSelection.count} bills</small><strong>{money(scopeSelection.due)}</strong><span>Selected balance after payment: <b>{money(Math.max(0,scopeSelection.due+addedInterest-(amountValid?value:0)))}</b></span>{scopeSelection.due>collectionLimit&&<small>Collectable capped at {money(collectionLimit)} by account balance.</small>}<button type="button" className="ag-btn ag-btn-outline" onClick={selectWholeAccount}>Use whole account instead</button></div>}
       <div className="ag-cp-fields"><label><span><CalendarDays size={14}/> Payment date *</span><MuseDatePicker label="Receipt date" value={receiptDate} onChange={v=>{setReceiptDate(v);if(scopeActive)selectScope(billScope,sourceFirm,v);setPreviewDone(false);}}/></label><label><span><Landmark size={14}/> Payment method *</span><MuseSelect label="Payment mode" value={mode} options={props.cropPurchase?[{value:CROP_MODE,label:"Crop purchase / settlement"}]:["Cash","UPI","Card","Bank transfer","Cheque",{value:CROP_MODE,label:"Crop Settlement (saved purchase)"}]} onChange={v=>{setMode(v);setPreviewDone(false);setAllowAdvance(false);setCropAmount("");setCropVoucherId("");}}/></label>{!paddyMode&&<label className="ag-cp-wide"><span>{mode==="Cash"?"Reference (optional)":"Bank / UPI / cheque reference"}</span><input value={reference} onChange={e=>{setReference(e.target.value);setPreviewDone(false);}} placeholder="Actual external reference"/></label>}</div>
       {!paddyMode?<div className="ag-cp-payment">
         <label><span>Amount received (₹) <strong className="ag-fl-required">*</strong></span><input aria-label="Amount received" inputMode="decimal" value={amount} onChange={e=>{setAmount(e.target.value);setAllowAdvance(false);setPreviewDone(false);}}/></label>
@@ -914,7 +935,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
       {historical?<label className="ag-cp-test-files"><span>Payment documents (test selection only)</span><input type="file" multiple aria-label="Select payment documents for preview" onChange={e=>setTestFiles(Array.from(e.target.files??[]).map(f=>f.name))}/>{testFiles.length>0&&<small>{testFiles.join(", ")} · not uploaded</small>}</label>:<ReceiptDocuments value={attachments} onChange={setAttachments} onBusy={setUploading}/>}
       <label className="ag-cp-note"><span>Note (optional)</span><input value={note} onChange={e=>{setNote(e.target.value);setPreviewDone(false);}} placeholder="Add payment note"/></label>
       {plan.advance>0&&<label><span><input type="checkbox" checked={allowAdvance} onChange={e=>{setAllowAdvance(e.target.checked);setPreviewDone(false);}}/> Confirm {money(plan.advance)} as account credit</span></label>}
-      {!paddyMode&&!amountValid&&amount!==""&&<p role="alert" className="ag-cp-unverified">{scopeActive&&Number(amount)>collectionLimit?"Amount exceeds selected bill due.":"Enter a positive payment amount (up to 2 decimals) and valid date."}</p>}
+      {!paddyMode&&!amountValid&&amount!==""&&<p role="alert" className="ag-cp-unverified">{scopeActive&&Number(amount)>collectionLimit?"Amount exceeds selected principal plus interest.":"Enter a positive payment amount (up to 2 decimals) and valid date."}</p>}
       {issue&&<p role="alert" className="ag-cp-unverified">{issue}</p>}
       {historical&&previewDone&&<div className="ag-cp-notice"><Check size={16}/> Preview complete. Balance after hypothetical payment: {money(Math.abs(plan.after))} {plan.after<0?"Cr":"Dr"}. Nothing saved.</div>}
       </aside>
@@ -950,7 +971,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
             <footer><div><small>{bulkApplyCount} bills · Total interest estimate</small><strong>{money(bulkEstimate)}</strong></div><button type="button" className="ag-btn ag-btn-outline" onClick={()=>setBulkOpen(false)}>Cancel</button><button type="button" className="ag-btn ag-il-newentry" disabled={!bulkReady} onClick={applySelectedInterest}><Check size={16}/> Apply interest</button></footer>
           </section>}
         </div>
-        <div className="ag-cp-workfoot"><small>Showing {scopedRows.length} of {allRows.length} recorded invoices · period and source firm determine the selected allocation; category/search and sort affect display only. {interestCount>0?`${interestCount} selected · grid estimate ${money(gridEstimate)}${incompleteInterest?" · "+incompleteInterest+" need terms":""}. Interest from invoice date to today uses verified reducing principal where available; otherwise current-due estimate. They are NOT included in this receipt. Review category interest separately before posting.`:"Select unpaid bills individually or Select all unpaid, then click Interest below."}</small>
+        <div className="ag-cp-workfoot"><small>Showing {scopedRows.length} of {allRows.length} recorded invoices · period and source firm determine the selected allocation; category/search and sort affect display only. {interestCount>0?`${interestCount} selected · grid estimate ${money(gridEstimate)}${incompleteInterest?" · "+incompleteInterest+" need terms":""}. Interest from invoice date to today uses verified reducing principal where available; otherwise current-due estimate. Explicitly applied interest in this period is included in total payable; unverified estimates cannot be posted.`:"Select unpaid bills individually or Select all unpaid, then click Interest below."}</small>
           {canPreviewBills?<details className="ag-cp-reconcile ag-cp-reconcile-collapse" aria-label="Whole account payment breakdown"><summary><b><Scale size={15}/> Account breakdown <ChevronDown size={13}/></b><span>Bills {money(accountBreakdown.rows.find(r=>r.key==="bills")?.before??0)} · Other {money(roundMoney(balance-(accountBreakdown.rows.find(r=>r.key==="bills")?.before??0)))}</span><strong>Due {money(Math.abs(accountBreakdown.total.before))}{accountBreakdown.total.before<0?" Cr":""} · Applied {money(accountBreakdown.total.applied)} · After {money(Math.abs(accountBreakdown.total.after))}{accountBreakdown.total.after<0?" Cr":""}</strong></summary><header><b><Scale size={15}/> Account payment breakdown</b><small>All seasons · includes non-invoice balances</small></header><table><thead><tr><th>Account component</th><th>Due before</th><th>Applied now</th><th>Due after</th></tr></thead><tbody>{accountBreakdown.rows.map(r=><tr key={r.key}><td>{r.label}</td><td>{r.before<0?money(-r.before)+" Cr":money(r.before)}</td><td>{money(r.applied)}</td><td>{r.after<0?money(-r.after)+" Cr":money(r.after)}</td></tr>)}</tbody><tfoot><tr><th>Total account</th><th>{accountBreakdown.total.before<0?money(-accountBreakdown.total.before)+" Cr":money(accountBreakdown.total.before)}</th><th>{money(accountBreakdown.total.applied)}</th><th>{accountBreakdown.total.after<0?money(-accountBreakdown.total.after)+" Cr":money(accountBreakdown.total.after)}</th></tr></tfoot></table>{cashLentVouchers.length>0&&<details className="ag-cp-loan-vouchers" open={cashLentVouchers.length===1?true:undefined}><summary><Banknote size={14}/> Cash lent vouchers ({cashLentVouchers.length}) <b>{money(cashLentVouchers.reduce((n,r)=>n+r.amount,0))} original principal</b></summary><div>{cashLentVouchers.map(r=><div key={r.id}><b>{r.no}</b><span>{date(r.date)||"Date not recorded"}{r.mode?" · "+r.mode:""}{r.reason?" · "+r.reason:""}</span><strong>{money(r.amount)}</strong></div>)}</div></details>}{accountBreakdown.rows.some(r=>r.key==="other")&&<small>Non-invoice dues are separate from sales. Loan vouchers show original principal, not individual outstanding balances.</small>}</details>:<div className="ag-cp-unverified">Recorded bill due {money(historicalBillDue)} · Account balance {money(Math.abs(balance))}{balance<0?" Cr":""}. No bill allocations inferred until reconciled.</div>}</div>
         </>}
       </section>

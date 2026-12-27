@@ -147,3 +147,9 @@
 .ag-cp-form .ag-cp-interest-cell{min-width:70px;gap:3px}
 .ag-cp-form .ag-cp-rate-chip{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;padding:2px 5px;border:1px solid #e0c79c;border-radius:5px;background:#fff8e8;color:#85520f;font-size:10px;font-weight:750;cursor:pointer}
 .ag-cp-form .ag-cp-rate-chip[aria-expanded=true]{background:#fae5ba;border-color:#d8a75c}
+.ag-cp-form .ag-cp-interest-total{display:grid;gap:5px;padding:8px;border:1px solid #c5dfd2;border-radius:8px;background:linear-gradient(120deg,#edfaf3,#f1f8ff);color:#194b60}
+.ag-cp-interest-total>span,.ag-cp-interest-total>strong{display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:12px}
+.ag-cp-interest-total>strong{color:#126658;border-top:1px solid #c5dfd2;padding-top:5px;font-size:18px}
+.ag-cp-interest-total>strong>span{font-size:12px;font-weight:850}.ag-cp-interest-total>small{font-size:10px;font-weight:650;color:#6c5a3b}
+.ag-cp-form label,.ag-cp-form .ag-cp-full-table th,.ag-cp-form .ag-cp-full-table td,.ag-cp-form .ag-cp-workhead b,.ag-cp-form .ag-cp-workstats,.ag-cp-form .ag-cp-tab-period{font-weight:750!important}
+.ag-cp-form .ag-cp-full-table td small,.ag-cp-form .ag-cp-workfoot small,.ag-cp-form .ag-cp-workhead small{font-weight:650!important}
