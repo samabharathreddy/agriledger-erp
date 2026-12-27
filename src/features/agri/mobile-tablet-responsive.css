@@ -87,3 +87,67 @@
 @media screen and (max-width: 360px) {
  .ag-app .ag-page :is(.ag-kpis,.ag-stats,.ag-crop-kpis,.ag-il-cards,.ag-fl-vd-kpis),.ag-app .ag-crop-page :is(.ag-cr-headfields,.ag-cr-lotfields,.ag-cr-fields) { grid-template-columns:minmax(0,1fr)!important; }
 }
+
+/* Dashboard: stack the weather panel at phone/tablet widths. The desktop
+   hero keeps its existing two-column layout. All dates/values/actions remain
+   the same, including five forecast days and the advisory. */
+@media screen and (max-width: 1024px) {
+ .ag-app>.ag-main>.ag-content { width:100%!important; margin-inline:0!important; }
+ .ag-app .ag-dashd { min-width:0!important; max-width:100%!important; }
+ .ag-app .ag-dashd .ag-dashd-top { flex-wrap:wrap!important; width:100%!important; min-width:0!important; gap:8px!important; padding:8px!important; box-sizing:border-box!important; }
+ .ag-app .ag-dashd .ag-dashd-hero { display:grid!important; grid-template-columns:minmax(0,1fr)!important; grid-template-rows:auto auto!important; grid-template-areas:none!important; align-items:start!important; width:100%!important; min-width:0!important; max-width:100%!important; height:auto!important; min-height:0!important; padding:16px!important; gap:16px!important; border-radius:16px!important; box-sizing:border-box!important; overflow:visible!important; isolation:isolate; }
+ .ag-app .ag-dashd .ag-dashd-hero::before { border-radius:inherit!important; }
+ .ag-app .ag-dashd .ag-dashd-hero-main,.ag-app .ag-dashd .ag-dashd-hero-side { position:relative!important; inset:auto!important; grid-area:auto!important; min-width:0!important; max-width:100%!important; width:100%!important; height:auto!important; min-height:0!important; overflow:visible!important; box-sizing:border-box!important; transform:none!important; }
+ .ag-app .ag-dashd .ag-dashd-hero-main { display:flex!important; flex-direction:column!important; gap:8px!important; }
+ .ag-app .ag-dashd .ag-dashd-hero-meta { display:flex!important; flex-wrap:wrap!important; width:100%!important; gap:6px!important; }
+ .ag-app .ag-dashd .ag-dashd-hero-meta .ag-place-wrap { flex:1 1 150px!important; min-width:0!important; max-width:100%!important; }
+ .ag-app .ag-dashd .ag-dashd-place { max-width:100%!important; width:100%!important; min-width:0!important; }
+ .ag-app .ag-dashd .ag-dashd-hero-meta .ag-dashd-updated { display:flex!important; flex:0 1 auto!important; font-size:11px!important; }
+ .ag-app .ag-dashd .ag-dashd-hero h2 { margin:0!important; font-size:clamp(23px,4vw,32px)!important; line-height:1.16!important; white-space:normal!important; overflow-wrap:normal!important; }
+ .ag-app .ag-dashd .ag-dashd-hero-sub { margin:0!important; max-width:100%!important; font-size:13px!important; line-height:1.45!important; white-space:normal!important; overflow-wrap:break-word!important; }
+ .ag-app .ag-dashd .ag-dashd-weather-row { display:grid!important; grid-template-columns:repeat(3,minmax(0,1fr))!important; margin:4px 0 0!important; gap:10px!important; align-items:start!important; width:100%!important; min-width:0!important; }
+ .ag-app .ag-dashd .ag-dashd-weather-row>span { display:flex!important; align-items:flex-start!important; min-width:0!important; gap:8px!important; padding:5px!important; border-left:0!important; }
+ .ag-app .ag-dashd .ag-dashd-weather-row>span>span { min-width:0!important; }
+ .ag-app .ag-dashd .ag-dashd-weather-row>span>svg { flex:none!important; width:32px!important; height:32px!important; padding:7px!important; }
+ .ag-app .ag-dashd .ag-dashd-weather-row b { font-size:19px!important; line-height:1.2!important; white-space:normal!important; }
+ .ag-app .ag-dashd .ag-dashd-weather-row small { font-size:12px!important; line-height:1.4!important; white-space:normal!important; overflow-wrap:break-word!important; }
+ .ag-app .ag-dashd .ag-dashd-sun { display:flex!important; flex-wrap:wrap!important; align-items:center!important; font-size:12px!important; line-height:1.4!important; margin:0!important; white-space:normal!important; }
+ .ag-app .ag-dashd .ag-dashd-hero-side { display:grid!important; grid-template-columns:minmax(0,1fr)!important; gap:10px!important; align-content:start!important; }
+ .ag-app .ag-dashd .ag-dashd-forecast { display:grid!important; grid-template-columns:repeat(5,minmax(0,1fr))!important; width:100%!important; max-width:100%!important; gap:6px!important; overflow:visible!important; box-sizing:border-box!important; }
+ .ag-app .ag-dashd .ag-dashd-forecast>span { min-width:0!important; width:auto!important; height:auto!important; min-height:94px!important; padding:7px 2px!important; gap:3px!important; border-radius:10px!important; overflow:visible!important; box-sizing:border-box!important; text-align:center!important; }
+ .ag-app .ag-dashd .ag-dashd-forecast>span>svg { width:17px!important; height:17px!important; margin:1px 0!important; }
+ .ag-app .ag-dashd .ag-dashd-forecast small,.ag-app .ag-dashd .ag-dashd-forecast small:first-child { font-size:10.5px!important; line-height:1.3!important; white-space:normal!important; }
+ .ag-app .ag-dashd .ag-dashd-forecast b { font-size:11.5px!important; line-height:1.3!important; white-space:normal!important; overflow-wrap:normal!important; }
+ .ag-app .ag-dashd .ag-dashd-advisory { display:flex!important; align-items:center!important; position:relative!important; inset:auto!important; width:100%!important; max-width:100%!important; min-height:0!important; height:auto!important; padding:10px!important; gap:8px!important; border-radius:12px!important; font-size:12px!important; line-height:1.45!important; box-sizing:border-box!important; white-space:normal!important; }
+ .ag-app .ag-dashd .ag-dashd-advisory span { flex:1 1 0!important; min-width:0!important; text-align:left!important; white-space:normal!important; overflow-wrap:break-word!important; }
+ .ag-app .ag-dashd .ag-dashd-advisory>svg:first-child { width:32px!important; height:32px!important; padding:7px!important; flex:none!important; }
+ .ag-app .ag-dashd .ag-dashd-advisory>svg:last-child { width:16px!important; height:16px!important; flex:none!important; }
+ .ag-app .ag-dashd .ag-dashd-kpis { grid-template-columns:repeat(2,minmax(0,1fr))!important; gap:8px!important; }
+ .ag-app .ag-dashd .ag-dashd-kpis>button { min-width:0!important; min-height:0!important; padding:10px!important; }
+ .ag-app .ag-dashd .ag-dashd-kpis b { font-size:clamp(18px,5vw,25px)!important; white-space:normal!important; overflow-wrap:anywhere!important; }
+ .ag-app .ag-dashd .ag-dashd-kpi-foot { min-width:0!important; flex-wrap:wrap!important; }
+}
+@media screen and (max-width:600px) {
+ .ag-app .ag-dashd { grid-template-columns:minmax(0,1fr)!important; gap:9px!important; }
+ .ag-app .ag-dashd [data-widget] { grid-column:1/-1!important; min-width:0!important; }
+ .ag-app .ag-dashd .ag-dashd-top { display:grid!important; grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important; align-items:stretch!important; }
+ .ag-app .ag-dashd .ag-dashd-shop,.ag-app .ag-dashd .ag-dashd-search { grid-column:1/-1!important; min-width:0!important; width:100%!important; max-width:100%!important; }
+ .ag-app .ag-dashd .ag-dashd-shop h1,.ag-app .ag-dashd .ag-dashd-shop p { white-space:normal!important; overflow:visible!important; }
+ .ag-app .ag-dashd .ag-dashd-search input { width:100%!important; min-width:0!important; font-size:16px!important; }
+ .ag-app .ag-dashd .ag-dashd-top>.ag-dashd-rel,.ag-app .ag-dashd .ag-dashd-top>button { min-width:0!important; }
+ .ag-app .ag-dashd .ag-dashd-top :is(.ag-dashd-pill,.ag-dashd-counter,.ag-dashd-purchase) { width:100%!important; min-width:0!important; padding:6px!important; font-size:12px!important; min-height:44px!important; height:auto!important; justify-content:center!important; white-space:normal!important; }
+ .ag-app .ag-dashd .ag-dashd-bell-wrap { justify-self:end!important; }
+ .ag-app .ag-dashd .ag-dashd-hero { padding:12px!important; gap:12px!important; }
+ .ag-app .ag-dashd .ag-dashd-weather-row { grid-template-columns:minmax(0,1fr)!important; gap:7px!important; }
+ .ag-app .ag-dashd .ag-dashd-weather-row>span { padding:4px 0!important; }
+ .ag-app .ag-dashd .ag-dashd-forecast { gap:4px!important; }
+ .ag-app .ag-dashd .ag-dashd-kpis>button { min-height:0!important; }
+}
+@media screen and (max-width:360px) {
+ .ag-app .ag-dashd .ag-dashd-forecast { grid-template-columns:repeat(3,minmax(0,1fr))!important; }
+}
+
+@media screen and (max-width:1024px) {
+ /* Keep the widget visibility preference authoritative over layout display. */
+ .ag-app .ag-dashd [data-widget][style*="display: none"] { display:none!important; }
+}
