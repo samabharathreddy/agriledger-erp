@@ -14,7 +14,7 @@ import { invoiceCashReceived, invoiceAccountAfter, ledgerChronologicalCompare } 
 import { Printer, X } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { date, dueOf, inWords, lineTax, lineTaxable, linesOf, maskAadhaar, money, num, text, todayIso, totalsOf } from "./format";
+import { date, dueOf, inWords, inWordsExact, lineTax, lineTaxable, linesOf, maskAadhaar, money, num, text, todayIso, totalsOf } from "./format";
 import type { Column, Line, ModuleDef, Row, Store } from "./types";
 import { cellText } from "./ui";
 import { DEMO_BANK, DEMO_QR_DATA, DEMO_PAYMENT_LABEL } from "./invoice-bank-demo";
@@ -29,6 +29,7 @@ export { PRINT_DESIGNS } from "./invoice-designs";
  */
 export interface PrintDoc {
   title: string;
+  purchaseBill?: boolean;
   sourceInvoice?: Row;
   /** Read-only ledger bill pack, displayed and printed from the same projection. */
   farmerBills?: FarmerBillsPrintModel;
@@ -158,7 +159,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
     case "goods-receipts":
       return { ...base, ...toSupplier, title: "Goods receipt note", partyLabel: "Received from", meta: [["Purchase order", text(row.poNo)], ["Supplier invoice", text(row.supplierInvoiceNo)], ["Vehicle", text(row.vehicleNo)], ["Received by", text(row.receivedBy)]], note: text(row.notes), receiver: "Driver's signature" };
     case "purchase-bills":
-      return { ...base, ...toSupplier, title: "Purchase bill", meta: [["Supplier bill number", text(row.billNo)], ["Pay by", date(row.dueDate)]], adjustments: num(row.freight) ? [["Freight and other charges", num(row.freight)]] : [], paid: num(row.paid) };
+      return { ...base, ...toSupplier, title: "Purchase bill", purchaseBill:true, meta: [["Supplier bill number", text(row.billNo)], ["Goods receipt", text(row.grnNo)], ["Pay by", row.dueDate?date(row.dueDate):""], ["Status",text(row.status)]], adjustments: num(row.freight) ? [["Freight and other charges", num(row.freight)]] : [], paid: num(row.paid), receiver:"Supplier acknowledgement" };
     case "purchase-returns":
       return { ...base, ...toSupplier, title: "Debit note", partyLabel: "Returned to", number: text(row.debitNoteNo) || text(row.no), meta: [["Against bill", text(row.billNo)], ["Reason", text(row.reason)]], receiver: "Supplier's signature" };
     case "receipts":
@@ -578,7 +579,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
             {!doc.documentKind&&doc.paid !== undefined && (
               <>
                 <div>
-                  <dt>Received</dt>
+                  <dt>{doc.purchaseBill?"Paid to supplier":"Received"}</dt>
                   <dd>{money(Math.max(0,doc.paid-(doc.cropAdjusted??0)))}</dd>
                 </div>
                 {!!doc.cropAdjusted&&<div><dt>Crop purchase adjustment</dt><dd>{money(doc.cropAdjusted)}</dd></div>}{!!doc.advanceApplied&&<div><dt>Advance applied</dt><dd>{money(doc.advanceApplied)}</dd></div>}
@@ -586,7 +587,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
                 {!!doc.settlementWriteOff&&<div><dt>Written off</dt><dd>{money(doc.settlementWriteOff)}</dd></div>}
                 {!!doc.returnedAmount && <div><dt>Credit note / returns</dt><dd>{money(doc.returnedAmount)}</dd></div>}
                 <div className="ag-print-balance-due">
-                  <dt>Balance due</dt>
+                  <dt>{doc.purchaseBill?"Balance payable":"Balance due"}</dt>
                   <dd>{cancelled?"Not due":money(balance)}</dd>
                 </div>
                 {doc.previousBalance !== undefined && (!size.startsWith("A5")||doc.previousBalance!==0) && options?.showLedger !== false && cfg.printCurrentPartyBalance !== false && (<>
@@ -599,7 +600,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
           </dl>
         </section>
       )}
-      {isBill && <p className="ag-sheet-words">{inWords(doc.total)}</p>}
+      {isBill && <p className="ag-sheet-words">{doc.purchaseBill?inWordsExact(doc.total):inWords(doc.total)}</p>}
 
       {doc.paymentReceipt?<PaymentReceiptSheet data={doc.paymentReceipt} language={receiptLanguage}/>:doc.voucher && (
         <section className="ag-sheet-voucher">
@@ -673,10 +674,10 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
       )}
       {doc.sourceInvoice&&hasActiveRateCorrections(doc.sourceInvoice)&&<p className="ag-sheet-note"><b>Recorded price correction:</b> {invoiceRateSummary(doc.sourceInvoice)}</p>}
       {doc.note && options?.showDescription!==false && <p className="ag-sheet-note">{doc.note}</p>}
-      {isBill && !doc.documentKind&&show("printShowTerms", options?.showTerms) && (options?.terms ?? shop?.terms) ? <p className="ag-sheet-note">{options?.terms ?? text(shop?.terms)}</p> : null}
+      {isBill && !doc.purchaseBill && !doc.documentKind&&show("printShowTerms", options?.showTerms) && (options?.terms ?? shop?.terms) ? <p className="ag-sheet-note">{options?.terms ?? text(shop?.terms)}</p> : null}
 
       {doc.paymentReceipt&&bankBlock}
-      {!doc.documentKind&&!doc.paymentReceipt&&!doc.collectionList&&((options?.showBank!==false&&bankLines.length>0)||(options?.showBankQr!==false&&qrSrc)) && (
+      {!doc.purchaseBill&&!doc.documentKind&&!doc.paymentReceipt&&!doc.collectionList&&((options?.showBank!==false&&bankLines.length>0)||(options?.showBankQr!==false&&qrSrc)) && (
         <section className="ag-sheet-bank">
           {qrSrc&&options?.showBankQr!==false ? <img className="ag-sheet-qr" src={qrSrc} alt={options?.demoBank?"Test-only QR, not payable":"Bank UPI QR code"} /> : null}
           <div>
@@ -695,7 +696,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
           </span>
         </footer>
       )}
-      {!doc.documentKind&&options?.demoBank&&<p className="ag-demo-bank-warning">{DEMO_PAYMENT_LABEL}</p>}<footer className="ag-sheet-pagefoot"><span>{text(shop?.shopName) || "Shop"} · {doc.paymentReceipt?(doc.paymentReceipt.loanNo?"Cash loan repayment receipt":rl("title")):doc.title}</span>{!doc.farmerBills&&!doc.collectionList&&options?.showPageNumbers!==false&&<span className="ag-sheet-pageno">Page 1</span>}</footer>
+      {!doc.purchaseBill&&!doc.documentKind&&options?.demoBank&&<p className="ag-demo-bank-warning">{DEMO_PAYMENT_LABEL}</p>}<footer className="ag-sheet-pagefoot"><span>{text(shop?.shopName) || "Shop"} · {doc.paymentReceipt?(doc.paymentReceipt.loanNo?"Cash loan repayment receipt":rl("title")):doc.title}</span>{!doc.farmerBills&&!doc.collectionList&&options?.showPageNumbers!==false&&<span className="ag-sheet-pageno">Page 1</span>}</footer>
     </article>
   );
 }

@@ -289,6 +289,7 @@ export function LinesEditor({
   store,
   priceFrom,
   withExpiry,
+  exactTotal = false,
   error,
 }: {
   lines: Line[];
@@ -296,6 +297,7 @@ export function LinesEditor({
   store: Store;
   priceFrom: "buy" | "sell";
   withExpiry?: boolean;
+  exactTotal?: boolean;
   error?: string;
 }) {
   const listId = useId();
@@ -409,7 +411,7 @@ export function LinesEditor({
           </div>
           <div className="ag-lines-total">
             <dt>Items total</dt>
-            <dd>{money(Math.round(taxable + tax))}</dd>
+            <dd>{money(exactTotal?Math.round((taxable+tax)*100)/100:Math.round(taxable + tax))}</dd>
           </div>
         </dl>
       </div>

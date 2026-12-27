@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 registerHooks({resolve(specifier,context,next){try{return next(specifier,context)}catch(e){if(specifier.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return next(specifier+".ts",context);throw e}}});
 const {postPurchaseBill,purchaseProblem,purchasePaymentProblem}=await import("../src/features/agri/purchase-bill-model.ts");
-const {totalsOf}=await import("../src/features/agri/format.ts");
+const {totalsOf,inWordsExact}=await import("../src/features/agri/format.ts");
 const {applyEffects}=await import("../src/features/agri/store.ts");
 const today="2026-12-28";
 const l={product:"DAP",batch:"QA1",qty:4,rate:125.25,gst:5,expiry:"2027-12-31"};
@@ -14,3 +14,5 @@ test("existing goods receipt does not receive stock a second time and cannot be 
 test("duplicate supplier invoice, invalid price, future date, excess payment and expired stock blocked",()=>{const s=seed();for(const bad of [{lines:[{...l,rate:-1}]},{lines:[{...l,qty:0}]},{lines:[{...l,expiry:"2025-12-01"}]},{date:"2026-12-29"},{paid:9999},{paid:-3},{payMode:"UPI",reference:""},{lines:[l,l]}])assert.equal(postPurchaseBill(s,row(bad),today),s);const saved=postPurchaseBill(s,row(),today);assert.equal(postPurchaseBill(saved,row({id:"new",billNo:" a-1 "}),today),saved)});
 test("matching batch receives quantity; mismatched metadata is rejected",()=>{const s=seed();s.batches=[{id:"old",product:"DAP",batchNo:"QA1",expiryDate:l.expiry,purchaseRate:l.rate,qty:5}];assert.equal(postPurchaseBill(s,row(),today).batches[0].qty,9);assert.equal(postPurchaseBill(s,row({lines:[{...l,rate:130}]}),today),s)});
 test("later supplier payment validates bill owner, actual due and reference",()=>{const s=postPurchaseBill(seed(),row(),today),bill=s["purchase-bills"][0],payment={id:"pay",no:"SP-0999",supplier:"Supplier",againstBill:bill.no,firmId:"main",date:today,amount:329.3,mode:"Cash"};assert.equal(purchasePaymentProblem(s,payment,today),null);assert.ok(purchasePaymentProblem(s,{...payment,amount:330},today));assert.ok(purchasePaymentProblem(s,{...payment,supplier:"Another"},today));const next=applyEffects(s,"supplier-payments",payment);assert.equal(next["purchase-bills"][0].status,"Paid");assert.equal(next["purchase-bills"][0].paid,529.3);assert.equal(next.suppliers[0].balance,100)});
+
+test("purchase amount in words preserves paise",()=>assert.equal(inWordsExact(2572.5),"Rupees two thousand five hundred and seventy two and fifty paise only"));

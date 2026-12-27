@@ -45,3 +45,23 @@
 @media(max-width:640px){.ag-purchase-head,.ag-purchase-summary{grid-template-columns:minmax(0,1fr)}.ag-purchase-title{flex-wrap:wrap;gap:8px}.ag-purchase-title h1{font-size:18px}.ag-purchase-firm{margin-left:0;width:100%;box-sizing:border-box}.ag-purchase-details{grid-template-columns:repeat(2,minmax(0,1fr))}.ag-purchase-details>span:last-child{grid-column:1/-1}.ag-purchase-stock{display:grid}.ag-purchase-modes{display:grid}.ag-purchase-card{padding:10px}}
 
 .ag-purchase-pagination{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}.ag-purchase-pagination>span:first-child{margin-right:auto}.ag-purchase-pagination select{border:1px solid #cad7e5;padding:5px;border-radius:6px}.ag-purchase-pagination .ag-btn{padding:6px 10px}
+
+/* Fit all financial columns at desktop widths, keeping only the grid scrollable on phones. */
+.ag-purchase-items .ag-lines table{table-layout:fixed;min-width:695px}
+.ag-purchase-items .ag-lines th,.ag-purchase-items .ag-lines td{padding:6px 4px}
+.ag-purchase-items .ag-lines th:first-child{width:23%}
+.ag-purchase-items .ag-lines th:nth-child(2){width:15%}
+.ag-purchase-items .ag-lines th:nth-child(3){width:17%}
+.ag-purchase-items .ag-lines th:nth-child(4){width:8%}
+.ag-purchase-items .ag-lines th:nth-child(5){width:12%}
+.ag-purchase-items .ag-lines th:nth-child(6){width:7%}
+.ag-purchase-items .ag-lines th:nth-child(7){width:13%}
+.ag-purchase-items .ag-lines th:last-child{width:5%}
+.ag-purchase-items .ag-lines-product{min-width:0}
+.ag-purchase-items .ag-lines input,.ag-purchase-items .ag-lines select,.ag-purchase-items .ag-lines .ag-w-qty,.ag-purchase-items .ag-lines .ag-w-rate{width:100%!important;min-width:0;max-width:100%;padding:6px 5px;box-sizing:border-box}
+.ag-purchase-items .ag-lines-product button{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.ag-purchase-items .ag-lines-product button>span{overflow:hidden;text-overflow:ellipsis}
+.ag-purchase-entry:has(.ag-purchase-grn) .ag-lines th:nth-child(3){width:10%}
+.ag-purchase-entry:has(.ag-purchase-grn) .ag-lines th:nth-child(4){width:15%}
+.ag-purchase-entry:has(.ag-purchase-grn) .ag-lines th:nth-child(5){width:9%}
+.ag-purchase-entry:has(.ag-purchase-grn) .ag-lines th:nth-child(6){width:17%}

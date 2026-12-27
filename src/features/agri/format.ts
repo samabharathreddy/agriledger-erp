@@ -201,6 +201,13 @@ export const inWords = (value: unknown): string => {
   return `Rupees ${parts.join(" ")} only`;
 };
 
+/** Exact purchase-document amount in words, including paise. */
+export const inWordsExact = (value: unknown): string => {
+  const paise = Math.round(Math.abs(num(value))*100);
+  const rupees = Math.floor(paise/100), fraction = paise%100;
+  return fraction ? `${inWords(rupees).replace(/ only$/, "")} and ${below100(fraction)} paise only` : inWords(rupees);
+};
+
 /** Aadhaar is shown with only its last four digits: XXXX XXXX 1234. */
 export const maskAadhaar = (value: unknown): string => {
   const digits = text(value).replace(/\D/g, "");
