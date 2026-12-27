@@ -153,3 +153,16 @@
 .ag-cp-interest-total>strong>span{font-size:12px;font-weight:850}.ag-cp-interest-total>small{font-size:10px;font-weight:650;color:#6c5a3b}
 .ag-cp-form label,.ag-cp-form .ag-cp-full-table th,.ag-cp-form .ag-cp-full-table td,.ag-cp-form .ag-cp-workhead b,.ag-cp-form .ag-cp-workstats,.ag-cp-form .ag-cp-tab-period{font-weight:750!important}
 .ag-cp-form .ag-cp-full-table td small,.ag-cp-form .ag-cp-workfoot small,.ag-cp-form .ag-cp-workhead small{font-weight:650!important}
+
+/* One-line interest checkbox and rate chip; edit in a compact detached panel. */
+.ag-cp-form .ag-cp-interest-cell{display:flex;align-items:center;justify-content:flex-start;gap:5px;min-width:0;white-space:nowrap}
+.ag-cp-form .ag-cp-interest-cell .ag-cp-interest-check{display:inline-flex!important;flex-direction:row!important;gap:3px!important;align-items:center;flex:none}
+.ag-cp-form .ag-cp-interest-cell .ag-cp-interest-check input{width:13px!important;height:13px!important;margin:0!important}
+.ag-cp-form .ag-cp-interest-cell:has(.ag-cp-rate-chip) .ag-cp-interest-check span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.ag-cp-form .ag-cp-interest-cell .ag-cp-rate-chip{height:25px;padding:3px 6px;min-width:0;border-radius:6px;font-size:10px;font-weight:800;background:linear-gradient(125deg,#fff3d5,#fffaf0)}
+.ag-cp-form .ag-cp-single-interest{width:min(370px,calc(100% - 16px));padding:8px;gap:7px}
+.ag-cp-form .ag-cp-single-interest>header{padding:8px 10px}
+.ag-cp-form .ag-cp-single-interest>header h3{font-size:14px}
+.ag-cp-form .ag-cp-single-interest>footer{justify-content:flex-end}
+.ag-cp-form .ag-cp-single-interest>small{font-size:10px;color:#644e24}
+@media(max-width:520px){.ag-cp-form .ag-cp-single-interest{width:auto}}
