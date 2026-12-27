@@ -827,3 +827,8 @@
 .ag-il-category-drill-footer button{display:grid;place-items:center;width:30px;height:30px;border:1px solid #b9cddf;border-radius:7px;background:#fff;color:#274e75;cursor:pointer}
 .ag-il-category-drill-footer button:disabled{opacity:.4;cursor:not-allowed}
 @media(max-width:650px){.ag-il-category-drill-summary{grid-template-columns:1fr 1fr}.ag-il-category-drill-summary>div:first-child{grid-column:1/-1}.ag-il-category-drill-summary b{font-size:14px}}
+
+.ag-il-receipt-printhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.ag-il-receipt-printhead .ag-il-expand-head{margin:0}
+.ag-il-receipt-printhead .ag-il-receipt-print{min-height:28px!important;white-space:nowrap;font-size:11px!important;color:#165d79!important;border-color:#b8d4e4!important;background:#eaf5fb!important;font-weight:800}
+.ag-il .ag-il-actions-cell .ag-il-receipt-print-icon{display:inline-flex!important;align-items:center;justify-content:center;width:27px!important;height:27px!important;min-width:27px!important;margin-right:4px;color:#1b6688!important;border:1px solid #bbd6e8!important;background:#eaf5fc!important;border-radius:6px!important;padding:0!important}

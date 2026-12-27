@@ -252,7 +252,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const pageDebit = sum(pageRows as unknown as Row[], (r) => num((r as unknown as Entry).debit));
   const billPageRows=pageRows.flatMap(e=>e.kind==="bill"&&e.row&&!e.cancelled?[ledgerBill(e.row)]:[]);
   const billPageTotals=billPageRows.reduce((a,r)=>({billed:a.billed+r.billed,paid:a.paid+r.settled,due:a.due+r.due}),{billed:0,paid:0,due:0});
-  const gridMinWidth=32+cols.reduce((total,key)=>total+ledgerGridColumn(key,widths[key]),0)+58;
+  const gridMinWidth=32+cols.reduce((total,key)=>total+ledgerGridColumn(key,widths[key]),0)+70;
   const categoryPurchases=useMemo(()=>insideCategoryPurchases(invoices,products),[invoices,products]);
   const categoryTotal=categoryPurchases.reduce((a,c)=>a+c.value,0);
 
@@ -373,7 +373,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       const split = receiptSplit.get(e.row.id) ?? [];
       if(isHistoricalPaymentIn(e.row))return <div className="ag-il-expand ag-il-invoice-detail"><div className="ag-il-expanded-header"><span className="ag-il-exp-icon"><HandCoins size={17}/></span><b>Historical Payment-In · recorded source</b><span>{text(e.row.sourceWorkbook)} · row {text(e.row.sourceRow)}</span><button type="button" className="ag-il-exp-close" aria-label="Collapse payment details" onClick={ev=>{ev.stopPropagation();setExpanded("");}}><X size={15}/></button></div><div className="ag-il-expand-totals"><span><small>Reference</small><b>{text(e.row.sourceReferenceNo)||"Not recorded"}</b></span><span><small>Payment date</small><b>{date(e.date)}</b></span><span className="ag-il-exp-settled"><small>Amount received</small><b>{money(e.credit)}</b></span><span><small>Mode / source status</small><b>{text(e.row.sourcePaymentType)||text(e.row.mode)} · {text(e.row.sourceStatus)||"Recorded"}</b></span></div>{text(e.row.sourceDescription)&&<p className="ag-il-history-detail-note"><b>Source description: </b>{text(e.row.sourceDescription)}</p>}<p className="ag-il-history-detail-note">No invoice allocation was recorded. This is an imported Payment-In event, not a newly posted receipt.</p></div>;
       return (
-        <div className="ag-il-expand"><p className="ag-il-expand-head">Payment In {text(e.row.no)} · recorded receipt allocation:</p>
+        <div className="ag-il-expand"><div className="ag-il-receipt-printhead"><p className="ag-il-expand-head">Payment In {text(e.row.no)} · recorded receipt allocation:</p><button type="button" className="ag-btn ag-btn-outline ag-il-receipt-print" onClick={ev=>{ev.stopPropagation();printReceipt(e.row!);}}><Printer size={15}/> Print receipt</button></div>
           <ul className="ag-il-split">{split.map((s, i) => <li key={i}><span>{s.no}</span><b>{money(s.amount)}</b></li>)}
             {split.length === 0 && <li><span>On account · historical allocation not recorded</span><b>{money(e.credit)}</b></li>}</ul>
           {Array.isArray(e.row.attachments)&&e.row.attachments.length>0&&<ReceiptDocuments value={e.row.attachments} readOnly/>}
@@ -384,13 +384,14 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
 
   const toggleDetails=(id:string)=>setExpanded(current=>current===id?"":id);
   const printBill=(row:Row)=>{const doc=buildDoc("sales-invoices",row,store);if(doc)ui.print(doc);else notify("Invoice print details are unavailable.");};
+  const printReceipt=(row:Row)=>{const doc=buildDoc("receipts",row,store);if(doc)ui.print(doc);else notify("Receipt print details are unavailable.");};
   const entryActions=(e:(typeof pageRows)[number]):Action[]=>{
     const actions:Action[]=[{label:e.kind==="bill"?`View ${e.row&&linesOf(e.row).length?linesOf(e.row).length+" items":"items"}`:e.kind==="payment"?(e.row&&isHistoricalPaymentIn(e.row)?"View Payment-In record":"View bill-wise split"):"View details",icon:FileText,onSelect:()=>setExpanded(e.id)}];
     if(e.kind==="bill"&&e.row){
       if(e.row.sourceImport!==true)actions.push({label:"Print bill",icon:Printer,onSelect:()=>printBill(e.row!)});
       else actions.push({label:"Print all bills (historical)",icon:Printer,onSelect:()=>setPrintOpen(true)});
     }
-    if(e.kind==="payment")actions.push({label:"Print statement",icon:Printer,onSelect:showStatement});
+    if(e.kind==="payment"){if(e.row)actions.push({label:isHistoricalPaymentIn(e.row)?"Print Payment-In record":"Print receipt",icon:Printer,onSelect:()=>printReceipt(e.row!)});actions.push({label:"Print statement",icon:Printer,onSelect:showStatement});}
     if(e.kind==="cash"&&e.row)actions.push({label:"Print cash lent voucher",icon:Printer,onSelect:()=>{const doc=buildDoc("cash-advances",e.row!,store);if(doc)ui.print(doc);}});
     if(postingIssue&&customer.sourceImport!==true)actions.push({label:"Collection unavailable",icon:CircleHelp,onSelect:()=>notify(postingIssue)});
     else actions.push({label:"Collect payment",icon:HandCoins,onSelect:openCollect});
@@ -549,7 +550,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
         </div>:<>
           <div className="ag-il-gridscroll" aria-label={tab==="bills"?"Farmer bills table":"Farmer ledger table"} tabIndex={0}>
             {tab==="all"?<table className="ag-il-grid" style={{minWidth:gridMinWidth,tableLayout:"fixed"}}>
-              <colgroup><col style={{width:32}}/>{cols.map(key=><col key={key} style={{width:ledgerGridColumn(key,widths[key])}}/>)}<col style={{width:58}}/></colgroup>
+              <colgroup><col style={{width:32}}/>{cols.map(key=><col key={key} style={{width:ledgerGridColumn(key,widths[key])}}/>)}<col style={{width:70}}/></colgroup>
               <thead><tr>
                 <th className="ag-il-check"><input type="checkbox" aria-label="Select all" checked={pageRows.length>0&&pageRows.every(e=>checked.includes(e.id))} onChange={ev=>setChecked(ev.target.checked?[...new Set([...checked,...pageRows.map(e=>e.id)])]:checked.filter(id=>!pageRows.some(e=>e.id===id)))}/></th>
                 {cols.map(key=>{const col=COLUMNS.find(c=>c.key===key)!;return <th key={key} data-col={key} className={col.right?"ag-r":""}
@@ -566,7 +567,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
                   <tr className={`ag-il-data-row ${e.cancelled?"ag-il-cancelled":""} ${expanded===e.id?"ag-il-row-open":""}`} onClick={()=>toggleDetails(e.id)}>
                     <td className="ag-il-check" onClick={ev=>ev.stopPropagation()}><input type="checkbox" aria-label={`Select ${e.title}`} checked={checked.includes(e.id)} onChange={ev=>setChecked(ev.target.checked?[...checked,e.id]:checked.filter(id=>id!==e.id))}/></td>
                     {cols.map(key=><td key={key} data-col={key} className={COLUMNS.find(c=>c.key===key)?.right?`ag-r ag-num ag-il-number-${key}`:""}>{cell(e,key)}</td>)}
-                    <td className="ag-il-actions-cell" onClick={ev=>ev.stopPropagation()}><RowMenu actions={entryActions(e)} label={`Actions for ${e.sub||e.title}`}/></td>
+                    <td className="ag-il-actions-cell" onClick={ev=>ev.stopPropagation()}>{e.kind==="payment"&&e.row&&<button type="button" className="ag-il-bill-print ag-il-receipt-print-icon" title={isHistoricalPaymentIn(e.row)?"Print historical Payment-In record":"Print receipt"} aria-label={`Print ${isHistoricalPaymentIn(e.row)?"Payment-In record":"receipt"} ${text(e.row.no)}`} onClick={()=>printReceipt(e.row!)}><Printer size={15}/></button>}<RowMenu actions={entryActions(e)} label={`Actions for ${e.sub||e.title}`}/></td>
                   </tr>
                   {expanded===e.id&&<tr className="ag-il-expandrow"><td colSpan={cols.length+2}>{expandRow(e)??<p className="ag-il-expand-foot">{e.sub} · {e.status}</p>}</td></tr>}
                 </Fragment>)}
