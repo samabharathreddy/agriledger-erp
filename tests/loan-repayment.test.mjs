@@ -29,3 +29,15 @@ test("loan rejects overpayment, ambiguous history and incorrect firm; no loan mo
  assert.equal(loanAccountPaymentProblem(initial,{id:"generic",customer:"QA",firmId:"main",amount:4000}),"");
  const noInterest=postLoanReceipt(initial,{...input,amount:2000,loanAddInterest:false});assert.equal(noInterest.customers[0].balance,12000);assert.equal(loanState(noInterest,loan).principal,8000);
 });
+test("Cash lent grid tallies quoted and carried interest, partial payment and unselected rows",async()=>{
+ const {loanGridFigures}=await import("../src/features/agri/loan-repayment.ts");
+ const preview=loanPaymentPreview(initial,loan,{date:today,addInterest:true,rate:2,period:"Monthly",amount:1000});
+ const a=loanGridFigures(initial,loan,preview,true);
+ assert.deepEqual([a.given,a.settled,a.principal,a.interest,a.payable,a.applied,a.after,a.status],[10000,0,10000,200,10200,1000,9200,"Part-paid"]);
+ const b=loanGridFigures(initial,loan,preview,false);
+ assert.deepEqual([b.interest,b.payable,b.applied,b.after,b.status],[0,10000,0,10000,"Unpaid"]);
+ const saved=postLoanReceipt(initial,{...input,amount:100});
+ const c=loanGridFigures(saved,loan,null,false);
+ assert.deepEqual([c.paidInterest,c.carried,c.interest,c.payable,c.after],[100,100,100,10100,10100]);
+ assert.equal(loanGridFigures(initial,{...loan,sourceImport:true},preview,true).payable,null);
+});

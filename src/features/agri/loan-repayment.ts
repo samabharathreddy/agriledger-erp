@@ -76,3 +76,14 @@ export function loanAccountPaymentProblem(store:Store,row:Row){
  const billInterest=openInterestCharges(store.settlements??[],store.receipts??[],row.customer,firm).reduce((n,c)=>n+c.due,0);
  return num(row.amount)>round(billDue+billInterest)+.005?"Select Cash lent to repay the loan separately. This payment cannot be allocated to sales bills.":"";
 }
+
+/** Loan grid values use the same approved receipt quote; no estimate is posted. */
+export function loanGridFigures(store:Store,loan:Row,preview:ReturnType<typeof loanPaymentPreview>|null,selected:boolean){
+ const state=loanState(store,loan),review=loan.sourceImport===true||!!state.problem;
+ const q=selected?preview?.posting:undefined;
+ const newInterest=!review&&q?q.newInterest:0;
+ const interest=round(state.interest+newInterest),payable=round(state.principal+interest);
+ const applied=review?null:selected?(preview&&!preview.problem?round(q!.interestPaid+q!.principalPaid):null):0;
+ const after=applied===null?null:round(payable-applied);
+ return {state,review,given:num(loan.amount),settled:review?null:round(num(loan.amount)-state.principal),principal:review?null:state.principal,interest:review?null:interest,newInterest,carried:state.interest,paidInterest:state.posted.reduce((n,r)=>round(n+(loanPostingOf(r)?.interestPaid??0)),0),dueBefore:review?null:state.due,payable:review?null:payable,applied,after,status:review?"Review":state.due===0?"Closed":applied===null?(state.principal<num(loan.amount)?"Part-paid":"Unpaid"):after===0?"Will close":applied>0?"Part-paid":state.principal<num(loan.amount)?"Part-paid":"Unpaid"};
+}
