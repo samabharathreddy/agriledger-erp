@@ -279,7 +279,7 @@ test("partial selected-period interest receipt carries unpaid interest and rejec
  assert.equal(reversePostedSettlement(posted,posted.settlements[0].id).customers[0].balance,3000);
 });
 test("collection print preserves every product and original bill totals in a 12-item invoice",()=>{
- const lines=Array.from({length:12},(_,i)=>({product:"Product "+(i+1),qty:i+1,unit:"Bag",rate:100+i,gst:0,batch:"B-"+i}));
+ const lines=Array.from({length:12},(_,i)=>({product:"Product "+(i+1),qty:i+1,unit:"Bag",rate:100+i,gst:0,batch:"B-"+i,mfg:"2026-10-01",expiry:"2027-10-01",company:"QA Company"}));
  const b=bill("many","F-999","2026-12-01",0,0,{lines});
  const rows=collectionWorkspaceRows([b],receiptAllocationPreview([b],100000,0),true,"Rabi 2026-27");
  const doc=collectionListPrint(rows,"all",{id:"qa",name:"QA"},"Rabi 2026-27","2026-12-27",new Map(),new Map([[b.id,b]]));
@@ -287,6 +287,7 @@ test("collection print preserves every product and original bill totals in a 12-
  assert.deepEqual(doc.collectionItems[0].map(i=>i.product),lines.map(l=>l.product));
  assert.equal(doc.collectionItems[0][11].quantity,12);
  assert.equal(doc.collectionItems[0][11].rate,111);
+ assert.equal(doc.collectionItems[0][11].mfg,"2026-10-01");assert.equal(doc.collectionItems[0][11].expiry,"2027-10-01");assert.equal(doc.collectionItems[0][11].company,"QA Company");
  assert.equal(doc.table.rows.length,1);
 });
 test("explicitly applied current-due estimate saves without extra confirmation and retains original basis",async()=>{

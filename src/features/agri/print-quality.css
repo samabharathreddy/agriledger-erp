@@ -215,3 +215,25 @@
 .ag-sheet-collection-item-line .ag-sheet-item-index{text-align:center;color:#456b8b!important}
 .ag-sheet-collection-item-line .ag-sheet-item-ref{display:block;font-size:.85em;color:#55748c;margin-top:1px}
 @media print{.ag-sheet-layer .ag-sheet-collection-list .ag-sheet-collection-item-line{break-inside:avoid!important;page-break-inside:avoid!important}.ag-sheet-layer .ag-sheet-collection-list .ag-sheet-collection-item-head{break-after:avoid!important;page-break-after:avoid!important}.ag-sheet-layer .ag-sheet-collection-list .ag-sheet-collection-item-line>td{padding:2px 4px!important}.ag-sheet-layer .ag-sheet-collection-list .ag-sheet-collection-item-head>td{padding:3px 4px!important}}
+
+/* Collection list defaults to one compact line per item; extra fields are opt-in. */
+.ag-sheet-layer .ag-sheet-collection-list .ag-sheet-collection-item-line>td{padding:4px 5px!important;line-height:1.2!important;vertical-align:top!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-sheet-collection-item-line>td>small{display:inline!important;font-size:inherit!important;margin:0!important;white-space:normal!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-sheet-collection-item-line>td.ag-r{white-space:nowrap!important}
+.ag-collection-print-fields{position:relative;flex:none;z-index:8}
+.ag-collection-print-menu{position:absolute;top:calc(100% + 6px);left:0;width:235px;padding:10px;display:grid;gap:7px;background:white;border:1px solid #c8dcea;border-radius:9px;box-shadow:0 9px 28px #233f5633;color:#234e68;font-size:12px;z-index:20}
+.ag-collection-print-menu>small{font-size:10px;font-weight:600;color:#56748a}
+.ag-collection-print-menu>label{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;cursor:pointer}
+.ag-collection-print-menu>label input{width:14px;height:14px;accent-color:#1d7667;margin:0}
+.ag-collection-print-menu>.ag-btn{min-height:28px!important;margin-top:3px}
+@media screen{
+ .ag-sheet-layer .ag-sheet-scroll>.ag-sheet-collection-list.ag-sheet-a5{width:210mm!important;max-width:100%!important;min-width:0!important;min-height:148mm!important;padding:6mm!important;font-size:10px!important}
+ .ag-sheet-layer .ag-sheet-scroll>.ag-sheet-collection-list.ag-sheet-a5 .ag-sheet-table td,.ag-sheet-layer .ag-sheet-scroll>.ag-sheet-collection-list.ag-sheet-a5 .ag-sheet-table th{font-size:9px!important;padding:3px 3px!important}
+ .ag-sheet-layer .ag-sheet-scroll>.ag-sheet-collection-list.ag-sheet-a5 .ag-sheet-table td:nth-child(3){font-size:9px!important}
+}
+@media print{
+ .ag-sheet-layer .ag-sheet-scroll>.ag-sheet-collection-list.ag-sheet-a5{width:100%!important;max-width:100%!important;min-width:0!important;min-height:0!important;padding:0!important}
+ .ag-sheet-layer .ag-sheet-collection-list.ag-sheet-a5 .ag-sheet-table td,.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-a5 .ag-sheet-table th{font-size:7pt!important;padding:2px 3px!important}
+ .ag-sheet-layer .ag-sheet-collection-list.ag-sheet-a5 .ag-sheet-table td:nth-child(3){font-size:7pt!important}
+ .ag-sheet-layer .ag-collection-print-fields{display:none!important}
+}

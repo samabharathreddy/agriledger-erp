@@ -137,7 +137,7 @@ export function setCollectionInterestGroup(rows:CollectionBillRow[],targets:Coll
 export function collectionInvoiceItems(bill:Row|undefined){
  if(!bill)return [];
  return linesOf(bill).map((line,index)=>({
-   index:index+1,product:text(line.product).trim()||"Item name not recorded",batch:text(line.batch),
+   index:index+1,product:text(line.product).trim()||"Item name not recorded",batch:text(line.batch),mfg:text(line.mfg),expiry:text(line.expiry),company:text(line.company),
    quantity:typeof line.qty==="number"&&Number.isFinite(line.qty)?line.qty:null,unit:text(line.unit),
    rate:ledgerLineRate(bill,line),amount:insideLineValue(bill,line),
  }));
