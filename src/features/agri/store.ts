@@ -1,3 +1,4 @@
+import {finalizeReceiptAcknowledgement} from "./receipt-acknowledgement";
 import {queueReceiptDelivery,cancelReceiptDelivery} from "./receipt-delivery";
 import {collectionAssessmentQuote,collectionTenderByBill,type CollectionInterestAssessmentInput} from "./payment-workspace";
 import {SHIPMENTS,CROP_MASTERS,shipmentNumber,shipmentProblem,shipmentUpdateProblem,shipmentCancelProblem,cropMasterProblem} from "./crop-logistics-model";
@@ -271,7 +272,10 @@ export function applyCollectionInterestReceipt(current:Store,row:Row):Store{
   next=allocate(next,name,principal,"Payment received",firm,ids);
   const links=tender.interestAllocations.map(a=>({...a,settlementId}));
   next=recordReceiptPosting(current,next,receipt,interest,assessment,links,!!ids);
-  const posted=(next.receipts??[]).find(r=>r.id===receipt.id)!;
+  const savedReceipt=(next.receipts??[]).find(r=>r.id===receipt.id)!;
+  const posted=finalizeReceiptAcknowledgement(next,savedReceipt,row.acknowledgementDraft);
+  if(!posted)return current;
+  next={...next,receipts:(next.receipts??[]).map(r=>r.id===posted.id?posted:r)};
   const allocations=((posted.postedAllocations??[]) as PostedReceiptAllocation[]).map(a=>({invoiceId:a.invoiceId,cash:a.amount,discount:0,writeOff:0}));
   const carried=roundMoney(balance+interest-amount);
   const settlement:Row={...assessment,postedAt:stamp(),no:settlementNo,season,receiptId:receipt.id,postedAllocations:allocations,priorPromiseDate:text(party.promiseDate),priorLastSettled:text(party.lastSettled),dueBefore:balance,received:amount,mode:row.mode,discount:0,writtenOff:0,carried,promiseDate:text(party.promiseDate),notes:"Interest assessment at collection · original bill principal preserved"};
@@ -799,9 +803,15 @@ export function useAgriStore(): AgriStore {
         const next=applyPreparedReturn({...current,[moduleId]:[saved,...(current[moduleId]??[])]},saved);
         return queueWhatsApp(next,moduleId,"Sales return saved",saved);
       }
-      const next = applyEffects({ ...current, [moduleId]: [row, ...(current[moduleId] ?? [])] }, moduleId, row);
-      const saved = (next[moduleId] ?? []).find((r) => r.id === row.id) ?? row;
-      if(moduleId==="receipts"&&isPaddyReceipt(saved))return next;
+      let next = applyEffects({ ...current, [moduleId]: [row, ...(current[moduleId] ?? [])] }, moduleId, row);
+      let saved = (next[moduleId] ?? []).find((r) => r.id === row.id) ?? row;
+      if(moduleId==="receipts"){
+        if(isPaddyReceipt(saved)&&row.acknowledgementDraft)return current;
+        const finalized=finalizeReceiptAcknowledgement(next,saved,row.acknowledgementDraft);
+        if(!finalized)return current;
+        saved=finalized;next={...next,receipts:(next.receipts??[]).map(r=>r.id===saved.id?saved:r)};
+        if(isPaddyReceipt(saved))return next;
+      }
       return queueWhatsApp(next, moduleId, moduleId === "sales-invoices" ? "New bill" : `${WA_EVENTS[moduleId] ?? "Update"} saved`, saved);
     });
   }, []);

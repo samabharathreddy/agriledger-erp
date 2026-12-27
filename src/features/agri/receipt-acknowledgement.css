@@ -1,0 +1,17 @@
+.ag-ack-panel{border:1px solid #c4dce8;border-radius:9px;background:linear-gradient(120deg,#edf7ff,#f0faf5);overflow:hidden}
+.ag-ack-toggle{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;padding:9px;border:0;background:transparent;color:#204b68;font-size:12px;font-weight:850;text-align:left;cursor:pointer}
+.ag-ack-toggle>span{display:flex;align-items:center;gap:5px}.ag-ack-toggle>small{font-size:10px;font-weight:750;color:#087560;white-space:nowrap}
+.ag-ack-body{display:grid;gap:7px;background:white;border-top:1px solid #d9e6ed;padding:8px;color:#294e65}
+.ag-ack-body>p,.ag-ack-note{margin:0;font-size:10px;line-height:1.4;color:#567488}
+.ag-ack-methods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.ag-ack-methods button{display:flex;align-items:center;justify-content:center;gap:4px;min-height:32px;font-size:10px;font-weight:750;padding:4px;border:1px solid #d3e2e9;border-radius:6px;background:#f5f9fc;color:#345b73;cursor:pointer}
+.ag-ack-methods button[aria-pressed=true]{background:#e1f4ed;color:#17694d;border-color:#86c6af}
+.ag-ack-statement{display:grid;gap:4px;padding:7px;background:#f6fafc;border:1px solid #d4e4ec;border-radius:7px;font-size:11px}
+.ag-ack-statement>span{display:flex;justify-content:space-between;gap:4px}.ag-ack-statement>small{border-top:1px solid #dbe8ed;padding-top:5px;font-size:10px}
+.ag-ack-canvas{width:100%;height:105px;border:1px dashed #90b3c7;background:linear-gradient(to bottom,white 0 85%,#c9dbe6 85% 86%,white 86%);border-radius:6px;touch-action:none;cursor:crosshair}
+.ag-ack-actions{display:flex;gap:5px;justify-content:flex-end}.ag-ack-actions .ag-btn{min-height:30px;font-size:10px!important;padding:4px 8px!important}
+.ag-ack-warning{color:#9b5c12;font-size:10px;font-weight:750}
+.ag-ack-signed{display:grid;gap:5px;grid-template-columns:16px 1fr;align-items:center;color:#137b52;background:#eefbf3;border:1px solid #bce7cc;padding:7px;border-radius:7px}
+.ag-ack-signed img{grid-column:1/-1;max-height:75px;max-width:100%;object-fit:contain;background:white;border-radius:4px}.ag-ack-signed button{grid-column:1/-1}
+.ag-sheet-farmer-sign{display:block!important;max-width:155px!important;max-height:55px!important;object-fit:contain!important;margin:0 auto 4px}
+.ag-sheet-ack-status{display:block;color:#416d5c;font-size:.8em;margin:2px 0}

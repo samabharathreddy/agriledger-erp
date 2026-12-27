@@ -187,3 +187,13 @@
 @container(max-width:720px){.ag-cp-form .ag-cp-scope-toolbar.has-source .ag-cp-status-filter{grid-column:1;grid-row:4}.ag-cp-form .ag-cp-scope-toolbar:not(.has-source) .ag-cp-status-filter{grid-column:2;grid-row:3}}
 .ag-cp-form .ag-cp-full-table .ag-cp-return-badge{width:max-content;max-width:100%;display:flex;gap:3px;align-items:center;padding:2px 5px;margin-top:4px;border-radius:4px;color:#6641a3;background:#efe8fb;font-size:9px!important;font-weight:800!important}
 .ag-cp-form .ag-cp-full-table .ag-cp-state-returned{color:#6840a5;background:#eae0fc}
+
+/* Maximise the invoice viewport: keep only a slim selection bar and count. */
+.ag-cp-form .ag-cp-bulk-bottom{padding:4px 8px;gap:6px;min-height:32px}
+.ag-cp-form .ag-cp-bulk-bottom>.ag-btn{height:27px;min-height:27px;padding:3px 8px!important}
+.ag-cp-form .ag-cp-workfoot.ag-cp-workfoot-slim{padding:4px 8px;min-height:20px;display:flex;align-items:center;max-height:none;background:#f7fafd;font-size:10px}
+.ag-cp-form .ag-cp-workfoot.ag-cp-workfoot-slim small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-cp-side-reconcile .ag-cp-reconcile-collapse>summary{display:grid;gap:4px;padding:7px;grid-template-columns:minmax(0,1fr)}
+.ag-cp-side-reconcile .ag-cp-reconcile-collapse>summary strong{margin-left:0;font-size:10px}
+.ag-cp-side-reconcile .ag-cp-reconcile table{font-size:10px;width:100%}
+.ag-cp-side-reconcile .ag-cp-reconcile table th,.ag-cp-side-reconcile .ag-cp-reconcile table td{font-size:10px;padding:4px 3px;overflow-wrap:anywhere}

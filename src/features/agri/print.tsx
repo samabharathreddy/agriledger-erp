@@ -1,3 +1,4 @@
+import {receiptAcknowledgementOf,type ReceiptAcknowledgement} from "./receipt-acknowledgement";
 import {cropIntakeOf,INTAKES} from "./crop-intake-model";
 import { paddyOf, cropName, cropAllocationIndex } from "./paddy-settlement";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
@@ -61,6 +62,7 @@ export interface PrintDoc {
   summary?: [string, string][];
   /** Who signs at the bottom left. Left out for plain lists. */
   receiver?: string;
+  farmerAcknowledgement?:ReceiptAcknowledgement;
   /** "Original", "Duplicate" or "Triplicate", printed under the title. */
   copy?: string;
   /** Sale to another state: one IGST column instead of CGST and SGST. */
@@ -186,7 +188,8 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
           ["Remaining account balance",num(row.balanceAfter)<0?money(-num(row.balanceAfter))+" Cr":money(num(row.balanceAfter))]
         ] as [string,string][]:[["Previous / remaining due","Not recorded in original receipt"]] as [string,string][]), ...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[["Invoice allocation",text(row.againstInvoice)||"Not recorded"]] as [string,string][]), ...(Array.isArray(row.attachments)&&row.attachments.length?[["Documents",String(row.attachments.length)] as [string,string]]:[])] },
         note: text(row.notes),
-        receiver: "Payer's signature",
+        receiver: "Farmer's signature",
+        farmerAcknowledgement:receiptAcknowledgementOf(row),
       };
     case "supplier-payments":
       return {
@@ -671,7 +674,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
       )}
       {doc.receiver && (
         <footer className="ag-sheet-sign">
-          <span>{doc.receiver}</span>
+          <span>{doc.farmerAcknowledgement?.method==="digital"&&<img src={doc.farmerAcknowledgement.signature} alt="Farmer signature captured on receipt" className="ag-sheet-farmer-sign"/>}{doc.receiver}{doc.farmerAcknowledgement&&<small className="ag-sheet-ack-status">{doc.farmerAcknowledgement.status}</small>}</span>
           <span>
             {shop?.signature && show("printShowSignature",options?.showSignature) ? <img className="ag-sheet-signature" src={text(shop.signature)} alt="Authorised signature" /> : null}
             For {text(shop?.shopName) || "the shop"}<br />Authorised signatory
