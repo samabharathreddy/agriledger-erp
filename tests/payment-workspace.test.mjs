@@ -422,3 +422,12 @@ test("receipt action resolves exact linked settlement and rejects unrelated or a
  assert.equal(linkedReceiptSettlement({settlements:[s,{...s,id:"duplicate"}]},r),undefined);
  assert.equal(linkedReceiptSettlement({settlements:[{...s,status:"Reversed"}]},r),undefined);
 });
+test("bill-list print keeps assessed interest separate from a new estimate and tags the correct firm",()=>{
+ const b=bill("one","F-1","2026-12-01",5000,3000);
+ const r=collectionWorkspaceRows([b],receiptAllocationPreview([b],2000,0),true,"Rabi 2026-27")[0];
+ const doc=collectionListPrint([{...r,recordedInterest:100}],"all",{id:"qa",name:"QA",firmId:"firm-a"},"Rabi 2026-27","2026-12-28",new Map([["one",{amount:50}]]),new Map([["one",b]]));
+ assert.equal(doc.collectionFirmId,"firm-a");assert.equal(doc.table.head[7],"Interest (due/est.)");
+ assert.match(doc.table.rows[0][7],/100 due.*50 est\./);
+ assert.match(doc.summary.find(r=>r[0]==="Recorded interest due")[1],/100/);
+ assert.match(doc.summary.find(r=>r[0]==="Total due including interest")[1],/2,150/);
+});

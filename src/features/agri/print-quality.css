@@ -237,3 +237,22 @@
  .ag-sheet-layer .ag-sheet-collection-list.ag-sheet-a5 .ag-sheet-table td:nth-child(3){font-size:7pt!important}
  .ag-sheet-layer .ag-collection-print-fields{display:none!important}
 }
+/* Keep the print settings menu above comparison cards even at reduced zoom. */
+.ag-sheet-layer .ag-sheet-bar{position:relative;z-index:45;overflow:visible!important}
+.ag-sheet-layer .ag-collection-print-fields{z-index:50}
+.ag-sheet-layer .ag-collection-print-menu{z-index:60;max-height:70vh;overflow:auto;right:0;left:auto;width:265px}
+.ag-collection-field-quick{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.ag-sheet-layer .ag-sheet[data-company-size="Small"] .ag-sheet-shop h1{font-size:14px!important}
+.ag-sheet-layer .ag-sheet[data-company-size="Large"] .ag-sheet-shop h1{font-size:22px!important}
+.ag-sheet-layer .ag-sheet-a5[data-company-size="Small"] .ag-sheet-shop h1{font-size:12px!important}
+.ag-sheet-layer .ag-sheet-a5[data-company-size="Large"] .ag-sheet-shop h1{font-size:17px!important}
+.ag-sheet-layer .ag-sheet[data-logo-size="48"] .ag-sheet-logo,.ag-sheet-layer .ag-sheet[data-logo-size="48"] .ag-sheet-logo-tile{width:38px!important;height:38px!important;max-width:38px!important;max-height:38px!important}
+.ag-sheet-layer .ag-sheet[data-logo-size="96"] .ag-sheet-logo,.ag-sheet-layer .ag-sheet[data-logo-size="96"] .ag-sheet-logo-tile{width:72px!important;height:72px!important;max-width:72px!important;max-height:72px!important}
+.ag-sheet-layer .ag-sheet[data-accent="teal"]{--ag-print-accent:#147875}
+.ag-sheet-layer .ag-sheet[data-accent="navy"]{--ag-print-accent:#1e416a}
+.ag-sheet-layer .ag-sheet[data-accent="black"]{--ag-print-accent:#272727}
+.ag-sheet-layer .ag-sheet[data-accent="maroon"]{--ag-print-accent:#782d3b}
+.ag-sheet-layer .ag-sheet[data-accent="green"]{--ag-print-accent:#296843}
+.ag-sheet-layer .ag-sheet[data-accent="slate"]{--ag-print-accent:#526579}
+.ag-sheet-layer .ag-sheet:not([data-accent="default"]) .ag-sheet-title h2{color:var(--ag-print-accent)!important}
+.ag-sheet-layer .ag-sheet:not([data-accent="default"]) .ag-sheet-table thead th,.ag-sheet-layer .ag-sheet:not([data-accent="default"]) .ag-pr-amount{background:var(--ag-print-accent)!important;color:white!important}
