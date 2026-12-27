@@ -8,7 +8,7 @@ import { pendingBillInterest } from "./ledger-interest";
 import type { Row } from "./types";
 export type CollectionScope="all"|"current"|"earlier"|"older";
 export function collectionPeriodLabel(scope:CollectionScope){
- return {all:"All bills",current:"Current season",earlier:"Earlier season",older:"Before earlier season"}[scope];
+ return {all:"All bills",current:"This season",earlier:"Last season",older:"Older bills"}[scope];
 }
 export function collectionPeriodDescription(scope:CollectionScope,current:string){
  const previous=previousLedgerSeason(current);
@@ -81,8 +81,8 @@ export function collectionAccountBreakdown(preview:ReturnType<typeof receiptAllo
 }
 
 /** Original loan vouchers are source evidence, not sales or allocated balances. */
-export function collectionCashLentVouchers(rows:Row[],customer:Row,firm:string,asOf?:string){
- return rows.filter(r=>r.customer===customer.name&&(text(r.firmId)||"main")===firm&&r.status!=="Cancelled"&&r.status!=="Reversed"&&num(r.amount)>0&&(customer.sourceImport===true?r.sourceImport===true&&r.sourcePartyId===customer.id:r.sourceImport!==true))
+export function collectionCashLentVouchers(rows:Row[],customer:Row,firm:string,asOf?:string,sourceFirm=""){
+ return rows.filter(r=>r.customer===customer.name&&(text(r.firmId)||"main")===firm&&r.status!=="Cancelled"&&r.status!=="Reversed"&&num(r.amount)>0&&(customer.sourceImport===true?r.sourceImport===true&&r.sourcePartyId===customer.id:r.sourceImport!==true)&&(!sourceFirm||text(r.sourceFirm)===sourceFirm))
  .map(r=>({id:r.id,no:text(r.no)||"Unnumbered voucher",date:text(r.date),amount:num(r.amount),reason:text(r.reason),mode:text(r.mode),interestRate:num(r.interestRate),interestPeriod:text(r.interestPeriod),estimate:asOf&&num(r.interestRate)>0?cashLentInterestEstimate(r,asOf):null}))
  .sort((a,b)=>b.date.localeCompare(a.date)||a.no.localeCompare(b.no));
 }

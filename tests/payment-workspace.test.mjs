@@ -448,3 +448,14 @@ test("source firm dropdown follows all/closed/partial statuses and category sear
  assert.deepEqual(opts("all","Pesticide","P-2"),[["",1,0],["ODCMS",1,0],["Sri Venkateswara",0,0]]);
  assert.deepEqual(collectionScopeSelection(rows,"all","Rabi 2026-27","ODCMS",2500,"2026-12-28").ids,["o1"]);
 });
+
+test("Collection cards use plain season labels and cash lent honors the historical source firm",async()=>{
+ const {collectionPeriodLabel,collectionCashLentVouchers}=await import("../src/features/agri/payment-workspace.ts");
+ assert.deepEqual(["all","current","earlier","older"].map(collectionPeriodLabel),["All bills","This season","Last season","Older bills"]);
+ const customer={id:"archive-1",name:"QA",sourceImport:true};
+ const orig={customer:"QA",firmId:"main",sourceImport:true,sourcePartyId:"archive-1",date:"2026-08-10",amount:500};
+ const loans=[{...orig,id:"a",sourceFirm:"ODCMS"},{...orig,id:"b",sourceFirm:"Main",amount:750},{...orig,id:"c"},{...orig,id:"d",sourceFirm:"ODCMS",status:"Reversed"}];
+ assert.equal(collectionCashLentVouchers(loans,customer,"main").reduce((n,v)=>n+v.amount,0),1750);
+ assert.deepEqual(collectionCashLentVouchers(loans,customer,"main",undefined,"ODCMS").map(v=>v.id),["a"]);
+ assert.deepEqual(collectionCashLentVouchers(loans,customer,"main",undefined,"Main").map(v=>v.id),["b"]);
+});

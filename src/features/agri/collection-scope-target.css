@@ -39,7 +39,7 @@
 .ag-cp-scope-toolbar .ag-cp-scopes button{display:flex;flex-direction:column;flex-wrap:nowrap;justify-content:center;gap:1px;white-space:normal;text-align:center}
 .ag-cp-tab-label{display:flex;align-items:center;justify-content:center;gap:3px;font-weight:850;line-height:1.15}
 .ag-cp-tab-period{font-size:9px;line-height:1.15;font-weight:650;color:#56748c}
-.ag-cp-scopes button[aria-selected=true] .ag-cp-tab-period{color:#e5f3ff}
+.ag-cp-scopes button[aria-pressed=true] .ag-cp-tab-period{color:#e5f3ff}
 /* Compact selection bar beneath the bill grid. The calculator floats above it. */
 .ag-cp-period-older{background:#f3e7ff!important;color:#654197!important;border-color:#d9c6ef!important}
 .ag-cp-interest-selectall{display:inline-flex!important;align-items:center;gap:5px!important;white-space:nowrap;font-size:11px!important;font-weight:800;color:#275575}
@@ -92,22 +92,22 @@
 /* Period cards use the full available grid width; filters align on their own compact row. */
 .ag-cp-form .ag-cp-bills-panel .ag-cp-scope-toolbar{grid-template-columns:minmax(140px,1.35fr) minmax(180px,1.35fr) minmax(130px,.9fr) minmax(145px,.85fr) auto;gap:8px 9px;padding:9px 10px;background:linear-gradient(120deg,#f8fbfe,#fff);border-bottom:1px solid #dce7ef;align-items:end}
 .ag-cp-form .ag-cp-bills-panel .ag-cp-scope-toolbar:not(.has-source){grid-template-columns:minmax(180px,1.7fr) minmax(140px,1fr) minmax(145px,.9fr) auto}
-.ag-cp-form .ag-cp-scope-toolbar .ag-cp-scope-cards,.ag-cp-form .ag-cp-scope-toolbar:not(.has-source) .ag-cp-scope-cards{grid-column:1/-1;grid-row:1;display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));height:auto!important;padding:0;gap:7px;border:0;background:none;border-radius:0;align-items:stretch;width:100%}
+.ag-cp-form .ag-cp-scope-toolbar .ag-cp-scope-cards,.ag-cp-form .ag-cp-scope-toolbar:not(.has-source) .ag-cp-scope-cards{grid-column:1/-1;grid-row:1;display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));height:auto!important;padding:0;gap:7px;border:0;background:none;border-radius:0;align-items:stretch;width:100%}
 .ag-cp-form .ag-cp-scope-cards .ag-cp-season-card{--scope-ink:#1c5482;--scope-deep:#173c61;--scope-tint:#e9f4ff;--scope-border:#c6deef;--scope-icon:#d5e9fb;position:relative;display:grid!important;grid-template-columns:29px minmax(0,1fr) auto;grid-template-rows:auto auto auto;align-content:center;align-items:center;justify-content:stretch;gap:2px 7px;min-width:0;height:67px!important;text-align:left;white-space:normal;padding:7px 9px!important;border:1px solid var(--scope-border)!important;border-radius:9px;background:linear-gradient(135deg,var(--scope-tint),#fff 110%)!important;color:var(--scope-ink)!important;box-shadow:0 1px 3px #234f6e0b;transition:box-shadow .16s ease,border-color .16s ease}
 .ag-cp-form .ag-cp-scope-cards .ag-cp-season-current{--scope-ink:#147068;--scope-deep:#08564e;--scope-tint:#e3f7f0;--scope-border:#b7e3d3;--scope-icon:#c7eee1}
 .ag-cp-form .ag-cp-scope-cards .ag-cp-season-earlier{--scope-ink:#a45b12;--scope-deep:#87410b;--scope-tint:#fff2d9;--scope-border:#eed3a4;--scope-icon:#fbe3b4}
 .ag-cp-form .ag-cp-scope-cards .ag-cp-season-older{--scope-ink:#6542a7;--scope-deep:#513483;--scope-tint:#f0eaff;--scope-border:#dbcaf6;--scope-icon:#e2d6fa}
 .ag-cp-form .ag-cp-scope-cards .ag-cp-season-card:hover{border-color:var(--scope-ink)!important;box-shadow:0 2px 8px #234f6e22}
-.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card[aria-selected=true]{background:linear-gradient(125deg,var(--scope-ink),var(--scope-deep))!important;color:#fff!important;border-color:var(--scope-deep)!important;box-shadow:0 3px 8px #18384f25}
+.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card[aria-pressed=true]{background:linear-gradient(125deg,var(--scope-ink),var(--scope-deep))!important;color:#fff!important;border-color:var(--scope-deep)!important;box-shadow:0 3px 8px #18384f25}
 .ag-cp-form .ag-cp-scope-cards .ag-cp-season-card .ag-cp-season-icon{display:grid;place-items:center;grid-column:1;grid-row:1/4;width:29px;height:34px;border-radius:8px;background:var(--scope-icon);color:var(--scope-ink);justify-self:start}
-.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card[aria-selected=true] .ag-cp-season-icon{background:#ffffff26;color:#fff}
+.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card[aria-pressed=true] .ag-cp-season-icon{background:#ffffff26;color:#fff}
 .ag-cp-form .ag-cp-scope-cards .ag-cp-season-card .ag-cp-tab-label{grid-row:1;grid-column:2;display:block;text-align:left;font-size:11px!important;line-height:1.15;font-weight:850;white-space:normal}
 .ag-cp-form .ag-cp-scope-cards .ag-cp-season-card .ag-cp-season-count{grid-row:1;grid-column:3;align-self:start;justify-self:end;min-width:21px;text-align:center;font-size:11px!important;font-weight:850;padding:2px 5px;border-radius:6px;color:var(--scope-ink);background:var(--scope-icon);line-height:1.15}
-.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card[aria-selected=true] .ag-cp-season-count{background:#ffffffd9;color:var(--scope-deep)}
+.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card[aria-pressed=true] .ag-cp-season-count{background:#ffffffd9;color:var(--scope-deep)}
 .ag-cp-form .ag-cp-scope-cards .ag-cp-season-card .ag-cp-tab-period{grid-row:2;grid-column:2/4;font-size:10px!important;line-height:1.1;font-weight:650;color:#527188;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card[aria-selected=true] .ag-cp-tab-period{color:#e7f3fb}
+.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card[aria-pressed=true] .ag-cp-tab-period{color:#e7f3fb}
 .ag-cp-form .ag-cp-scope-cards .ag-cp-season-card .ag-cp-tab-due{grid-row:3;grid-column:2/4;min-width:0;font-size:16px!important;font-weight:900;letter-spacing:-.35px;line-height:1.15;color:var(--scope-ink);text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
-.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card[aria-selected=true] .ag-cp-tab-due{color:white}
+.ag-cp-form .ag-cp-scope-cards .ag-cp-season-card[aria-pressed=true] .ag-cp-tab-due{color:white}
 .ag-cp-form .ag-cp-scope-toolbar .ag-cp-filter-search{grid-column:1;grid-row:2;display:grid;gap:3px;min-width:0}
 .ag-cp-form .ag-cp-scope-toolbar .ag-cp-filter-label,.ag-cp-form .ag-cp-scope-toolbar .ag-cp-category-filter>span{display:flex!important;align-items:center;gap:4px;font-size:10px!important;font-weight:800;color:#345a76;line-height:1.2}
 .ag-cp-form .ag-cp-scope-toolbar .ag-cp-filter-search .ag-cp-search{display:flex!important;flex-direction:row!important;align-items:center;gap:5px!important;width:100%;height:34px;min-width:0;border:1px solid #c8dcea;border-radius:7px;padding:0 8px;background:#fff}
@@ -197,3 +197,12 @@
 .ag-cp-side-reconcile .ag-cp-reconcile-collapse>summary strong{margin-left:0;font-size:10px}
 .ag-cp-side-reconcile .ag-cp-reconcile table{font-size:10px;width:100%}
 .ag-cp-side-reconcile .ag-cp-reconcile table th,.ag-cp-side-reconcile .ag-cp-reconcile table td{font-size:10px;padding:4px 3px;overflow-wrap:anywhere}
+
+/* Cash lent is an independent disclosure, never a sales bill or payment scope. */
+.ag-cp-form .ag-cp-scope-cards .ag-cp-season-loan{--scope-ink:#a82f56;--scope-deep:#81213e;--scope-tint:#fff0f4;--scope-border:#f0c2d0;--scope-icon:#f9d4e0}
+.ag-cp-form .ag-cp-scope-cards .ag-cp-season-loan[aria-expanded=true]{border-color:var(--scope-ink)!important;box-shadow:0 0 0 2px #e8a7ba}
+.ag-cp-scope-loans{grid-column:1/-1;min-width:0;border:1px solid #edc3cf;border-radius:9px;background:#fff8fa;overflow:hidden;font-size:11px;color:#603145}
+.ag-cp-scope-loans header{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(120deg,#ffe4ec,#fff6f9);padding:6px 11px}
+.ag-cp-scope-loans header b{display:flex;align-items:center;gap:6px}.ag-cp-scope-loans p,.ag-cp-scope-loans>small{display:block;padding:8px 11px;margin:0}.ag-cp-loan-table{overflow:auto;background:white}.ag-cp-loan-table table{width:100%;border-collapse:collapse;white-space:nowrap}.ag-cp-loan-table th,.ag-cp-loan-table td{padding:7px 10px;text-align:left;border-bottom:1px solid #f1dbe2}.ag-cp-loan-table th{background:#fff2f6;font-weight:800}.ag-cp-loan-table td:nth-child(5){color:#9f264a;font-variant-numeric:tabular-nums}
+@container(max-width:1020px){.ag-cp-form .ag-cp-scope-toolbar .ag-cp-scope-cards,.ag-cp-form .ag-cp-scope-toolbar:not(.has-source) .ag-cp-scope-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container(max-width:640px){.ag-cp-form .ag-cp-scope-toolbar .ag-cp-scope-cards,.ag-cp-form .ag-cp-scope-toolbar:not(.has-source) .ag-cp-scope-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
