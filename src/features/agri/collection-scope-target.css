@@ -26,3 +26,11 @@
 .ag-cp-sidebar .ag-cp-scope-summary{gap:3px;padding:7px 8px}.ag-cp-sidebar .ag-cp-scope-summary strong{font-size:19px}.ag-cp-sidebar .ag-cp-scope-summary button{min-height:25px;padding:3px 6px}
 @container(max-width:650px){.ag-cp-bills-panel .ag-cp-scope-toolbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end}.ag-cp-scope-toolbar .ag-cp-scopes,.ag-cp-scope-toolbar:not(.has-source) .ag-cp-scopes{grid-column:1/-1;grid-row:1}.ag-cp-scope-toolbar .ag-cp-firm-filter{grid-column:1;grid-row:2}.ag-cp-scope-toolbar .ag-cp-kind-filter{grid-column:2;grid-row:2}.ag-cp-scope-toolbar:not(.has-source) .ag-cp-kind-filter{grid-column:1/-1}.ag-cp-scope-toolbar .ag-cp-search{grid-column:1/-1;grid-row:3}.ag-cp-scope-toolbar .ag-cp-closed{grid-column:1;grid-row:4}.ag-cp-scope-toolbar .ag-cp-print{grid-column:2;grid-row:4}}
 .ag-cp-bills-panel{container-type:inline-size}
+/* Collection actions belong in the header, not a full-width empty footer. */
+.ag-modal:has(.ag-cp-full)>header{align-items:center;padding:8px 14px!important;gap:10px;min-height:48px}
+.ag-modal:has(.ag-cp-full)>header h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:18px!important;margin:0}
+.ag-modal:has(.ag-cp-full) .ag-modal-head-actions{display:flex;align-items:center;gap:8px;flex:none}
+.ag-modal:has(.ag-cp-full) .ag-modal-head-actions .ag-cp-footer{width:auto;gap:6px;flex-wrap:nowrap}
+.ag-modal:has(.ag-cp-full) .ag-modal-head-actions .ag-cp-footer .ag-btn{min-height:33px;height:33px;padding:5px 11px!important;font-size:12px!important;border-radius:7px;white-space:nowrap}
+.ag-modal:has(.ag-cp-full) .ag-modal-head-actions .ag-modal-x{flex:none;width:32px;height:32px}
+@media(max-width:650px){.ag-modal:has(.ag-cp-full)>header{flex-wrap:wrap}.ag-modal:has(.ag-cp-full)>header h2{font-size:15px!important;white-space:normal}.ag-modal:has(.ag-cp-full) .ag-modal-head-actions{margin-left:auto;max-width:100%}.ag-modal:has(.ag-cp-full) .ag-modal-head-actions .ag-cp-footer{flex-wrap:wrap}}

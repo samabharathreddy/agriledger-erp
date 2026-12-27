@@ -245,9 +245,7 @@ export function Drawer({
             <h2 id={titleId}>{title}</h2>
             {subtitle && <p>{subtitle}</p>}
           </div>
-          <button className="ag-icon-btn ag-modal-x" aria-label="Close" onClick={onClose}>
-            <X size={18} />
-          </button>
+          {headerActions?<div className="ag-modal-head-actions">{headerActions}<button className="ag-icon-btn ag-modal-x" aria-label="Close" onClick={onClose}><X size={18}/></button></div>:<button className="ag-icon-btn ag-modal-x" aria-label="Close" onClick={onClose}><X size={18}/></button>}
         </header>
         <div className="ag-drawer-body">{children}</div>
         <footer className="ag-drawer-foot">{footer}</footer>
@@ -721,7 +719,7 @@ export function RowMenu({ actions, label }: { actions: Action[]; label: string }
 /* Small centred dialog: confirmations and history                     */
 /* ------------------------------------------------------------------ */
 
-export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+export function Modal({ title, onClose, children, footer, headerActions }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; headerActions?:ReactNode }) {
   const titleId = useId();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
