@@ -458,7 +458,9 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
                   <td>{money(v.b.paid)}</td>
                   <td className="ag-crop-due">{money(v.b.available)}</td>
                   <td>
-                    <span className="ag-crop-chip">{v.status}</span>
+                    <span className="ag-crop-chip" data-status={v.status}>
+                      {v.status}
+                    </span>
                   </td>
                   <td>
                     <div className="ag-crop-actions">

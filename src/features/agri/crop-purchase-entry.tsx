@@ -19,6 +19,7 @@ import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
 import { cropIntakePrint } from "./crop-purchase-print";
 import { MuseDatePicker } from "./muse-controls";
+import { CropFarmerPicker } from "./crop-farmer-picker";
 import "./crop-purchase-entry.css";
 export function CropPurchaseEntry({
   api,
@@ -41,7 +42,6 @@ export function CropPurchaseEntry({
       "Main shop";
   const prior = editRow ? cropIntakeOf(editRow) : undefined;
   const [farmerId, setFarmerId] = useState(editRow ? text(editRow.customerId) : initialFarmerId),
-    [query, setQuery] = useState(""),
     [when, setWhen] = useState(editRow ? text(editRow.date) : todayIso()),
     [season, setSeason] = useState(prior?.season || seasonOf(todayIso())),
     [lots, setLots] = useState<CropLotDraft[]>(
@@ -81,16 +81,7 @@ export function CropPurchaseEntry({
       text(f.name).toLowerCase() !== "walk-in customer" &&
       text(f.status) !== "Inactive",
   );
-  const farmer = farmers.find((f) => f.id === farmerId),
-    options = farmers
-      .filter(
-        (f) =>
-          f.id === farmerId ||
-          [f.name, f.village, f.phone].some((v) =>
-            text(v).toLowerCase().includes(query.toLowerCase()),
-          ),
-      )
-      .slice(0, 80);
+  const farmer = farmers.find((f) => f.id === farmerId);
   const plan = cropIntakePlan(lots, deductions, {
       slip,
       warehouse,
@@ -200,7 +191,7 @@ export function CropPurchaseEntry({
           <ArrowLeft size={16} /> Purchase register
         </button>
       </header>
-      <section className="ag-cr-card">
+      <section className="ag-cr-card ag-cr-person">
         <h3>
           <UserRound size={19} /> Purchase details{" "}
           <span className="ag-cr-auto">
@@ -208,32 +199,12 @@ export function CropPurchaseEntry({
           </span>
         </h3>
         <div className="ag-cr-fields ag-cr-headfields">
-          <label>
-            <span>Search farmer</span>
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Name, village, mobile"
-            />
-          </label>
-          <label>
-            <span>
-              Farmer <em>*</em>
-            </span>
-            <select
-              aria-label="Crop purchase farmer"
-              disabled={!!editRow}
-              value={farmerId}
-              onChange={(e) => setFarmerId(e.target.value)}
-            >
-              <option value="">Select farmer</option>
-              {options.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {text(f.name)} · {text(f.village)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <CropFarmerPicker
+            farmers={farmers}
+            value={farmerId}
+            onChange={setFarmerId}
+            disabled={!!editRow}
+          />
           <label>
             <span>Billing firm</span>
             <input readOnly value={firmName} />
@@ -266,7 +237,7 @@ export function CropPurchaseEntry({
           <p className="ag-crop-notice">Historical snapshot — preview only, not a live purchase.</p>
         )}
       </section>
-      <section className="ag-cr-card">
+      <section className="ag-cr-card ag-cr-weigh">
         <h3>
           <Scale size={19} /> Crop lots & weighment{" "}
           <button
@@ -295,8 +266,10 @@ export function CropPurchaseEntry({
                   {(["Bags", "Weighbridge", "Net weight"] as const).map((m) => (
                     <button
                       key={m}
+                      aria-pressed={l.weightMode === m}
                       className={l.weightMode === m ? "active" : ""}
-                      onClick={() =>
+                      onClick={() => {
+                        if (l.weightMode === m) return;
                         edit(i, {
                           weightMode: m,
                           bagCount: "",
@@ -304,8 +277,8 @@ export function CropPurchaseEntry({
                           grossKg: "",
                           tareKg: "",
                           actualNetKg: "",
-                        })
-                      }
+                        });
+                      }}
                     >
                       {m}
                     </button>
@@ -405,7 +378,7 @@ export function CropPurchaseEntry({
         </div>
       </section>
       <div className="ag-cr-bottom">
-        <section className="ag-cr-card">
+        <section className="ag-cr-card ag-cr-documents">
           <h3>
             <FileText size={18} /> Weighment & documents
           </h3>
@@ -416,7 +389,7 @@ export function CropPurchaseEntry({
           </div>
           <ReceiptDocuments value={attachments} onChange={setAttachments} onBusy={setBusy} />
         </section>
-        <section className="ag-cr-card">
+        <section className="ag-cr-card ag-cr-valuation">
           <h3>
             <Wallet size={18} /> Purchase valuation
           </h3>
@@ -438,7 +411,7 @@ export function CropPurchaseEntry({
             <strong>{quote ? money(quote.net) : "—"}</strong>
           </div>
         </section>
-        <section className="ag-cr-card">
+        <section className="ag-cr-card ag-cr-settlement">
           <h3>
             <FileText size={18} /> Settlement link · preview
           </h3>
