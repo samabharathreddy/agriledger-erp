@@ -113,11 +113,11 @@ export function collectionBulkCandidates(rows:CollectionBillRow[],ids:readonly s
  const allowed=new Set(ids);
  return rows.filter(r=>allowed.has(r.id)&&r.category===category&&!r.cancelled&&r.due>0);
 }
-/** Selection for the footer popup: only explicitly scoped, open, known-category
- * bill IDs. Pesticide is excluded unless the firm's own policy permits it. */
-export function collectionBulkSelection(rows:CollectionBillRow[],ids:readonly string[],allowPesticide:boolean){
+/** Explicit selection for a common-rate estimate, independent of item category.
+ * This does not modify firm policy or post an interest assessment. */
+export function collectionBulkSelection(rows:CollectionBillRow[],ids:readonly string[]){
  const allowed=new Set(ids);
- return rows.filter(r=>allowed.has(r.id)&&!r.cancelled&&r.due>0&&(r.category==="Fertilizer"||r.category==="Seed"||allowPesticide&&r.category==="Pesticide"));
+ return rows.filter(r=>allowed.has(r.id)&&!r.cancelled&&r.due>0);
 }
 export function toggleCollectionBulkSelection(selected:readonly string[],targets:readonly CollectionBillRow[],enabled:boolean){
  const ids=new Set(selected),targetIds=new Set(targets.map(r=>r.id));

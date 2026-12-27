@@ -84,3 +84,7 @@
 .ag-cp-form .ag-cp-interest-popup label.ag-cp-popup-title{display:grid!important;grid-template-columns:14px minmax(0,1fr) auto!important;align-items:center!important;gap:7px!important;margin:0!important}
 .ag-cp-form .ag-cp-interest-popup label.ag-cp-popup-title>span{margin-left:0!important;justify-self:end;text-align:right;white-space:nowrap}
 @media(max-width:520px){.ag-cp-form .ag-cp-interest-popup label.ag-cp-popup-title>span{white-space:normal;font-size:10px}}
+
+.ag-cp-popup-common{background:linear-gradient(125deg,#edf7ff,#f2fbf6);border-color:#cce2ef}
+.ag-cp-common-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#20516e;font-size:12px}
+.ag-cp-common-heading span{color:#4a697b;font-size:11px;font-weight:750}

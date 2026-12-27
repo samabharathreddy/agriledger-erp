@@ -186,23 +186,24 @@ test("bulk group interest selects exact category and period, preserves other sel
  assert.equal(estimate.collectionGridInterestQuote(targets[1],{mode:"fixed",value:"30"},date,rows[1],{id:"qa",name:"QA",firmId:"main"},[],previouslyCharged,[]).amount,30);
 });
 
-test("staged bulk select-all excludes closed, cancelled and unknown bills and respects firm's pesticide rule", async()=>{
+test("common-rate select-all includes every open category, excludes closed and cancelled, and preserves other periods", async()=>{
  const {collectionBulkSelection,toggleCollectionBulkSelection,collectionScopeSelection,setCollectionInterestGroup,collectionGridInterestQuote}=await import("../src/features/agri/payment-workspace.ts");
  const rows=[bill("f","F-1","2026-12-01",3000),bill("s","S-1","2026-12-02",2000),bill("p","P-1","2026-12-03",1000),bill("paid","F-2","2026-12-04",100,100),bill("cancel","F-3","2026-12-05",500,0,{status:"Cancelled"}),bill("old","F-4","2026-10-01",500),bill("other","123","2026-12-05",100)];
  const d="2026-12-27",season="Rabi 2026-27",scope=collectionScopeSelection(rows,"current",season,"",6600,d),table=collectionWorkspaceRows(rows,receiptAllocationPreview(rows,6600,0),true,season);
- const selected=collectionBulkSelection(table,scope.ids,false);
- assert.deepEqual(selected.map(r=>r.id),["f","s"]);
- assert.deepEqual(collectionBulkSelection(table,scope.ids,true).map(r=>r.id),["f","s","p"]);
+ const selected=collectionBulkSelection(table,scope.ids);
+ assert.deepEqual(selected.map(r=>r.id),["f","s","p","other"]);
  const staged=toggleCollectionBulkSelection(["old"],selected,true);
- assert.deepEqual(staged,["old","f","s"]);
+ assert.deepEqual(staged,["old","f","s","p","other"]);
  assert.deepEqual(toggleCollectionBulkSelection(staged,selected,true),staged);
  assert.deepEqual(toggleCollectionBulkSelection(staged,selected,false),["old"]);
  let p={policy:{Fertilizer:"select",Seed:"none",Pesticide:"none"},ids:["old"]};
- for(const category of ["Fertilizer","Seed"]){const targets=selected.filter(r=>r.category===category);p=setCollectionInterestGroup(table,targets,category,p.policy,p.ids,true);}
- assert.deepEqual(new Set(p.ids),new Set(["old","f","s"]));
+ for(const category of ["Fertilizer","Seed","Pesticide"]){const targets=selected.filter(r=>r.category===category);p=setCollectionInterestGroup(table,targets,category,p.policy,p.ids,true);}
+ assert.deepEqual(new Set(p.ids),new Set(["old","f","s","p"]));
  const customer={id:"c",name:"QA",firmId:"main"};
  const quoteF=collectionGridInterestQuote(selected[0],{mode:"monthly",value:"2"},d,rows[0],customer,[],[],[]);
- const quoteS=collectionGridInterestQuote(selected[1],{mode:"fixed",value:"25"},d,rows[1],customer,[],[],[]);
- assert.equal(quoteF.amount,52);assert.equal(quoteS.amount,25);
+ const quoteS=collectionGridInterestQuote(selected[1],{mode:"monthly",value:"2"},d,rows[1],customer,[],[],[]);
+ const quoteP=collectionGridInterestQuote(selected[2],{mode:"monthly",value:"2"},d,rows[2],customer,[],[],[]);
+ assert.equal(quoteF.amount,52);assert.equal(quoteS.amount,33.33);assert.equal(quoteP.amount,16);
+ assert.equal(selected.reduce((n,r)=>n+collectionGridInterestQuote(r,{mode:"fixed",value:"25"},d,rows.find(b=>b.id===r.id),customer,[],[],[]).amount,0),100);
  assert.equal(rows[0].paid,0);assert.equal(rows[1].paid,0);assert.equal(rows[2].paid,0);
 });
