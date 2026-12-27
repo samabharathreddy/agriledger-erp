@@ -1,3 +1,4 @@
+import { postPurchaseBill, purchasePaymentProblem } from "./purchase-bill-model";
 import {applyRateCorrection,reverseRateCorrection,type RateCorrectionRequest} from "./invoice-rate-correction";
 import {invoiceRateCorrections,hasActiveRateCorrections} from "./format";
 import {postLoanReceipt,loanPostingOf,seasonLoanAllocationProblem} from "./loan-repayment";
@@ -797,6 +798,13 @@ export function useAgriStore(): AgriStore {
     ]);
     setStore((current) => {
       if(moduleId==="firms")return createLocalFirm(current,input);
+      if(moduleId==="purchase-bills")return postPurchaseBill(current,row);
+      if(moduleId==="supplier-payments"){
+        if(purchasePaymentProblem(current,row))return current;
+        const bill=(current["purchase-bills"]??[]).find(b=>b.purchasePostingVersion===1&&b.no===row.againstBill&&returnFirmKey(b)===returnFirmKey(row));
+        if(bill)row.purchaseBillId=bill.id;
+      }
+      if(moduleId==="purchase-returns"&&(current["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&returnFirmKey(b)===returnFirmKey(row)&&b.supplier===row.supplier&&b.billNo===row.billNo))return current;
       if(moduleId==="invoice-rate-corrections"){
         if(row.action==="reverse")return reverseRateCorrection(current,row as unknown as Parameters<typeof reverseRateCorrection>[1],personOf(current),stamp());
         return applyRateCorrection(current,row as unknown as RateCorrectionRequest,personOf(current),stamp());
@@ -845,6 +853,7 @@ export function useAgriStore(): AgriStore {
       if(moduleId==="invoice-rate-corrections")return current;
       const before = (current[moduleId] ?? []).find((existing) => existing.id === row.id);
       if (!before) return current;
+      if(moduleId==="purchase-bills" || moduleId==="supplier-payments"&&before.purchaseBillId || moduleId==="goods-receipts"&&(current["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.grnNo===before.no&&returnFirmKey(b)===returnFirmKey(before)))return current;
       if(moduleId===SHIPMENTS){if(shipmentUpdateProblem(current,before,row))return current;return {...current,[SHIPMENTS]:(current[SHIPMENTS]??[]).map(v=>v.id===row.id?withHistory(row,note||"Crop shipment updated",personOf(current)):v)};}
       if(moduleId===CROP_MASTERS)return current;
       if(moduleId===INTAKES){const editing=note==="Crop purchase edited";if(editing?cropIntakeEditProblem(current,before,row):cropPayoutUpdateProblem(current,before,row))return current;const saved=editing?{...before,date:row.date,cropIntake:row.cropIntake,attachments:receiptAttachments(row.attachments)}:row;return {...current,[INTAKES]:(current[INTAKES]??[]).map(v=>v.id===row.id?withHistory(saved,editing?"Crop purchase edited":"Crop payout recorded",personOf(current)):v)};}
@@ -926,6 +935,7 @@ export function useAgriStore(): AgriStore {
       if(moduleId==="invoice-rate-corrections")return current;
       const target = (current[moduleId] ?? []).find((row) => row.id === id);
       if(target?.sourceImport===true)return current;
+      if(target&&(moduleId==="purchase-bills"||moduleId==="supplier-payments"&&target.purchaseBillId||moduleId==="goods-receipts"&&(current["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.grnNo===target.no&&returnFirmKey(b)===returnFirmKey(target))))return current;
       if(target&&moduleId===CROP_MASTERS)return current;
       if(target&&moduleId===SHIPMENTS){if(shipmentCancelProblem(target))return current;return {...current,[SHIPMENTS]:(current[SHIPMENTS]??[]).map(v=>v.id===id?withHistory({...v,status:"Reversed"},"Dispatch reversed",personOf(current)):v)};}
       if(target&&moduleId===INTAKES){if(cropIntakeCancelProblem(current,target))return current;return {...current,[INTAKES]:(current[INTAKES]??[]).map(v=>v.id===id?withHistory({...v,status:"Reversed"},"Crop purchase reversed",personOf(current)):v)};}

@@ -247,12 +247,11 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
     case "purchase-bills": {
       const due = dueOf(row);
       return [
-        edit,
+        {label:"View purchase bill",icon:ReceiptText,onSelect:ctx.edit},
         ...print,
         ...(due > 0 ? [{ label: `Pay supplier (${money(due)} due)`, icon: HandCoins, onSelect: () => go("supplier-payments", true, { supplier: row.supplier, againstBill: row.no, amount: due }) }] : []),
-        { label: "Convert to return", icon: ArrowLeftRight, onSelect: () => go("purchase-returns", true, { supplier: row.supplier, billNo: row.billNo, lines: copyLines(row) }) },
+        ...(row.purchasePostingVersion===1?[]:[{ label: "Convert to return", icon: ArrowLeftRight, onSelect: () => go("purchase-returns", true, { supplier: row.supplier, billNo: row.billNo, lines: copyLines(row) }) }]),
         history,
-        remove,
       ];
     }
     case "receipts": {

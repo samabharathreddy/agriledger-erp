@@ -1,3 +1,5 @@
+import { PurchaseBillEntry } from "./purchase-bill-entry";
+import { purchaseProblem, purchasePaymentProblem } from "./purchase-bill-model";
 import { isPaddyReceipt, paddyOf, cropName, paddyPayoutProblem, PADDY_PAYOUT_MODES } from "./paddy-settlement";
 import { receiptNumber, eligibleReceiptBills, receiptAttachments } from "./payment-receipt";
 import { ReceiptDocuments } from "./receipt-documents";
@@ -337,13 +339,16 @@ export function RecordsScreen(props: RecordsScreenProps) {
   const [receiptUploadBusy, setReceiptUploadBusy]=useState(false);
   const [receiptCollectCustomer,setReceiptCollectCustomer]=useState("");
   const [receiptCollectInvoice,setReceiptCollectInvoice]=useState("");
+  const [pendingPurchase,setPendingPurchase]=useState<{id:string;print:boolean;module:"purchase-bills"|"supplier-payments"}|null>(null);
+  const [purchasePage,setPurchasePage]=useState(1);const [purchasePageSize,setPurchasePageSize]=useState(12);
+  const purchaseLock=useRef(false);
   const [pendingReturn,setPendingReturn]=useState<{row:Row;isNew:boolean;print:boolean}|null>(null);
   const [pendingFarmerRecord,setPendingFarmerRecord]=useState<{row:Row;kind:"create"|"update"|"delete";print?:boolean}|null>(null);
   const returnLock=useRef(false);
   /** Click a column heading to sort by it; click again to reverse. */
   const [sort, setSort] = useState<{ key: string; down: boolean } | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Row | null>(null);
-  const [seasonSel, setSeasonSel] = useState("Rabi 2026-27");
+  const [seasonSel, setSeasonSel] = useState(module.id==="purchase-bills"?"All seasons":"Rabi 2026-27");
   const [productTab, setProductTab] = useState<"Overview" | "Manufacturers & Batches" | "Transactions">("Overview");
 
   // Opened from a shortcut elsewhere (for example "Receive payment" on an invoice).
@@ -353,7 +358,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     const blank = blankValues(module, api.store[module.id] ?? []);
     const given = Object.fromEntries(Object.entries(prefill ?? {}).filter(([, value]) => value !== undefined));
     setErrors({});
-    const values={...blank,...given};
+    const values={...blank,...given,...(module.id==="purchase-bills"?{purchaseStockMode:given.grnNo?"receipt":"direct",payMode:"Cash",reference:""}:{})};
     if(module.id==="receipts"){setReceiptCollectCustomer(text(given.customer));setReceiptCollectInvoice(text(given.againstInvoice));setEditing({values,isNew:true});onOpened?.();return;}
     if(module.id==="sales-returns"){
       const source=returnInvoice(api.store,values);
@@ -405,7 +410,11 @@ export function RecordsScreen(props: RecordsScreenProps) {
   }, [rows, query, tab, module.tabs, module.id, seasonSel, searchKeys, columns, filter, sort]);
 
   // Tab counts follow the outer filter, so "Paid 12" means 12 in the chosen period.
-  const scoped = filter ? rows.filter(filter) : rows;
+  const scoped = rows.filter(row=>{
+    if(filter&&!filter(row))return false;
+    if(module.id==="purchase-bills"&&seasonSel!=="All seasons"){const d=text(row.date),y=Number(d.slice(0,4)),m=Number(d.slice(5,7));const sn=m>=11?`Rabi ${y}-${String(y+1).slice(2)}`:m<=3?`Rabi ${y-1}-${String(y).slice(2)}`:`Kharif ${y}`;return sn===seasonSel;}
+    return true;
+  });
   const hasLines = (module.sections ?? []).some((section) => section.fields.some((field) => field.type === "lines"));
   const returnQuote=editing&&module.id==="sales-returns"?prepareSalesReturn(api.store,editing.values,{requireDetails:false,validateStock:false,isNew:editing.isNew}):undefined;
   const totals = editing ? module.id==="sales-returns" && (editing.isNew||editing.values.ledgerAmount!==undefined) ? {total:returnQuote?.total??0} : totalsOf(editing.values) : null;
@@ -414,7 +423,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     if(module.id==="receipts"){setReceiptCollectCustomer("");setReceiptCollectInvoice("");}
     setErrors({});
     setConfirmDelete(false);
-    setEditing({ values: blankValues(module, rows), isNew: true });
+    setEditing({ values: {...blankValues(module, rows),...(module.id==="purchase-bills"?{purchaseStockMode:"direct",payMode:"Cash",reference:""}:{})}, isNew: true });
   };
   const startEdit = (row: Row) => {
     if(module.id==="receipts"&&isHistoricalPaymentIn(row)){const doc=buildDoc(module.id,row,api.store);if(doc)ui.print(doc);return;}
@@ -457,8 +466,35 @@ export function RecordsScreen(props: RecordsScreenProps) {
     if(pendingFarmerRecord.print&&saved){const doc=buildDoc(module.id,saved,api.store);if(doc)ui.print(doc);}
   },[pendingFarmerRecord,api.store]);
 
+  useEffect(()=>{
+    if(!pendingPurchase)return;
+    const saved=(api.store[pendingPurchase.module]??[]).find(r=>r.id===pendingPurchase.id);
+    purchaseLock.current=false;setPendingPurchase(null);
+    if(!saved){notify("Purchase not saved. Supplier, item or receipt may have changed.");return;}
+    notify(pendingPurchase.module==="purchase-bills"?`Purchase ${text(saved.no)} saved · ${money(totalsOf(saved).total)}`:`Supplier payment ${text(saved.no)} saved · ${money(saved.amount)}`);
+    close();
+    if(pendingPurchase.print){const doc=buildDoc(pendingPurchase.module,saved,api.store);if(doc)ui.print(doc);}
+  },[pendingPurchase,api.store]);
   const save = (printAfter=false) => {
     if (!editing||pendingFarmerRecord||receiptUploadBusy) return;
+    if(module.id==="purchase-bills"){
+      if(!editing.isNew){notify("Posted purchase bills are locked.");return;}
+      if(api.bulkTest){notify("Use New Data for supplier purchase transactions.");return;}
+      const row={...editing.values,id:uid(),firmId:api.firmId||"main"} as Row;
+      const error=purchaseProblem(api.store,row);if(error){setErrors({purchase:error});notify(error);return;}
+      if(purchaseLock.current)return;
+      purchaseLock.current=true;setPendingPurchase({id:row.id,print:printAfter,module:"purchase-bills"});api.create(module.id,row);return;
+    }
+    if(module.id==="supplier-payments"&&editing.isNew){
+      const row={...editing.values,id:uid(),firmId:api.firmId||"main"} as Row;
+      const bill=(api.store["purchase-bills"]??[]).find(b=>b.no===row.againstBill&&b.purchasePostingVersion===1);
+      const issue=purchasePaymentProblem(api.store,row);if(issue){setErrors({amount:issue});notify(issue);return;}
+      if(bill){const found=validate(module,row);setErrors(found);if(Object.keys(found).length||purchaseLock.current)return;
+        purchaseLock.current=true;setPendingPurchase({id:row.id,print:printAfter,module:"supplier-payments"});api.create(module.id,row);return;}
+    }
+    if(module.id==="purchase-returns"&&(api.store["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.supplier===editing.values.supplier&&b.billNo===editing.values.billNo)){notify("A linked purchase return requires an audited stock and supplier debit-note reversal. This is not yet enabled for new purchases.");return;}
+    if(module.id==="supplier-payments"&&!editing.isNew&&editing.values.purchaseBillId){notify("Posted supplier payments are locked.");return;}
+    if(module.id==="goods-receipts"&&!editing.isNew&&(api.store["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.grnNo===editing.values.no)){notify("This receipt is linked to a posted purchase bill and is locked.");return;}
     if(module.id==="receipts"&&editing.values.sourceImport===true){notify("Historical Payment-In source records are read-only.");return;}
     if(module.id==="sales-returns"){
       const id=editing.isNew?uid():text(editing.values.id);
@@ -518,6 +554,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
 
   const remove = () => {
     if (!editing || editing.isNew || pendingFarmerRecord) return;
+    if(module.id==="supplier-payments"&&editing.values.purchaseBillId||module.id==="goods-receipts"&&(api.store["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.grnNo===editing.values.no)){notify("This record is linked to a posted purchase; reverse the purchase transaction first.");return;}
     if(module.id==="receipts"){const before=(api.store.receipts??[]).find(r=>r.id===editing.values.id);if(!before)return;const error=receiptReversalProblem(api.store,before);if(error){notify(error);return;}ui.confirm({title:`Reverse receipt ${text(before.no)}?`,body:"The original is archived and the farmer balance and bill allocation restored. No physical refund occurs.",action:"Reverse receipt",danger:true,onConfirm:()=>{setPendingFarmerRecord({row:before,kind:"delete"});api.remove(module.id,before.id);}});return;}
     if(module.id==="sales-returns"){
       const old=(api.store["sales-returns"]??[]).find(r=>r.id===editing.values.id);
@@ -537,8 +574,15 @@ export function RecordsScreen(props: RecordsScreenProps) {
     close();
   };
 
+  useEffect(()=>{setPurchasePage(1)},[query,tab,seasonSel,purchasePageSize,sort]);
+  const lastPurchasePage=Math.max(1,Math.ceil(filtered.length/purchasePageSize)), effectivePurchasePage=Math.min(purchasePage,lastPurchasePage);
+  const displayedRows=module.id==="purchase-bills"?filtered.slice((effectivePurchasePage-1)*purchasePageSize,effectivePurchasePage*purchasePageSize):filtered;
   const titleKey = module.numberKey ?? columns[0]?.key ?? "id";
 
+
+  if(module.id==="purchase-bills"&&editing){
+    return <PurchaseBillEntry values={editing.values} api={api} isNew={editing.isNew} errors={errors} saving={!!pendingPurchase} onClose={close} onChange={patch=>{setErrors({});setEditing(current=>current?{...current,values:{...current.values,...patch}}:current)}} onSave={save} onPrint={()=>{const doc=buildDoc(module.id,editing.values as Row,api.store);if(doc)ui.print(doc);}}/>;
+  }
 
   if (module.id === "products" && selectedProduct) {
     const productIds = Array.isArray(selectedProduct.duplicateProductIds) ? selectedProduct.duplicateProductIds.map(String) : [selectedProduct.id];
@@ -607,7 +651,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
           {module.id==="shop" && <button className="ag-btn ag-btn-soft" onClick={()=>notify("Print preview is in any bill Print — 4 designs there")}>Print preview</button>}
         </section>)}
       {module.id==="cash-advances"&&<div className="ag-cl-list-note"><Banknote size={21}/><div><b>Cash lending register</b><small>Principal only · adds to farmer debit and cash outflow · separate from Sales, GST and stock</small></div><span><ShieldCheck size={16}/> Voucher, not tax invoice</span></div>}
-      {above ?? (module.stats && <Stats stats={module.stats(rows, api.store)} />)}
+      {above ?? (module.stats && <Stats stats={module.stats(module.id==="purchase-bills"?scoped:rows, api.store)} />)}
 
       <section className="ag-card ag-table-card">
         <div className="ag-toolbar">
@@ -655,6 +699,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
                   onClick={() => {
                     setQuery("");
                     setTab("All");
+                    if(module.id==="purchase-bills")setSeasonSel("All seasons");
                   }}
                 >
                   Clear search and filter
@@ -681,7 +726,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((row) => (
+                {displayedRows.map((row) => (
                   <tr key={row.id} className={row.status === "Cancelled" ? "ag-row-void" : ""} onClick={() => (module.id === "products" ? (setSelectedProduct(row), setProductTab("Overview")) : onRowOpen ? onRowOpen(row) : startEdit(row))}>
                     {columns.map((column) => (
                       <td key={column.key} className={isRight(column.kind) ? "ag-r" : ""}>
@@ -701,7 +746,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
           </div>
         )}
         <footer className="ag-table-foot">
-          Showing {filtered.length} of {rows.length}. Use the three dots at the end of a row for print and other actions.
+          {module.id==="purchase-bills"?<div className="ag-purchase-pagination"><span>{filtered.length? (effectivePurchasePage-1)*purchasePageSize+1:0}–{Math.min(effectivePurchasePage*purchasePageSize,filtered.length)} of {filtered.length} purchase bills</span><label>Rows <select aria-label="Purchase rows per page" value={purchasePageSize} onChange={e=>setPurchasePageSize(Number(e.target.value))}>{[12,20,30,50].map(n=><option key={n}>{n}</option>)}</select></label><button className="ag-btn ag-btn-soft" disabled={effectivePurchasePage<=1} onClick={()=>setPurchasePage(effectivePurchasePage-1)}>Previous</button><b>{effectivePurchasePage} / {lastPurchasePage}</b><button className="ag-btn ag-btn-soft" disabled={effectivePurchasePage>=lastPurchasePage} onClick={()=>setPurchasePage(effectivePurchasePage+1)}>Next</button></div>:<>Showing {filtered.length} of {rows.length}. Use the three dots at the end of a row for print and other actions.</>}
         </footer>
       </section>
 
@@ -758,7 +803,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
                   </button>
                   {module.id==="cash-advances"&&<button className="ag-btn ag-btn-outline" disabled={!!pendingFarmerRecord} onClick={()=>save(true)}><Printer size={15}/> Save &amp; voucher</button>}
                   {module.id==="sales-returns"&&<button className="ag-btn ag-btn-outline" disabled={(!editing.isNew&&editing.values.ledgerAmount===undefined)||!(returnQuote?.total!==undefined&&linesOf(editing.values).some(l=>num(l.qty)>0))} onClick={()=>save(true)}><Printer size={15}/> Save &amp; preview</button>}
-                  <button className="ag-btn ag-btn-primary" disabled={receiptUploadBusy||!!pendingFarmerRecord||module.id==="sales-returns"&&((!editing.isNew&&editing.values.ledgerAmount===undefined)||!linesOf(editing.values).some(l=>num(l.qty)>0))} onClick={()=>save()}>
+                  <button className="ag-btn ag-btn-primary" disabled={receiptUploadBusy||!!pendingPurchase||!!pendingFarmerRecord||module.id==="sales-returns"&&((!editing.isNew&&editing.values.ledgerAmount===undefined)||!linesOf(editing.values).some(l=>num(l.qty)>0))} onClick={()=>save()}>
                     {module.id === "sales-returns" ? "Save return" : module.id==="cash-advances"?"Save debit":`Save ${module.singular}`}
                   </button>
                 </>

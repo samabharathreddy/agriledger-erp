@@ -114,7 +114,7 @@ export const totalsOf = (row: Record<string, unknown>): Totals => {
   const raw = taxable + tax - num(row.discount) + num(row.freight) + (row.interestIncluded === true ? num(row.interest) : 0);
   // New counter bills explicitly persist their rounding and interest choices.
   // Preserve historical totals for records created before the flag existed.
-  const total = row.interestIncluded === true && row.roundOffOn === false ? Math.round((raw + 1e-6) * 100) / 100 : Math.round(raw + 1e-6);
+  const total = (row.purchaseStockMode === "direct" || row.purchaseStockMode === "receipt" || row.interestIncluded === true && row.roundOffOn === false) ? Math.round((raw + 1e-6) * 100) / 100 : Math.round(raw + 1e-6);
   return { taxable, tax, total };
 };
 
