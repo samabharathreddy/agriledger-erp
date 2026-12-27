@@ -33,6 +33,24 @@ export function collectionWorkspaceRows(bills:Row[],preview:ReturnType<typeof re
  }).sort((a,b)=>a.date.localeCompare(b.date)||a.no.localeCompare(b.no)||a.id.localeCompare(b.id));
 }
 
+export function collectionBillDays(billDate:string,today:string):number|null{
+ if(!isValidLedgerDate(billDate)||!isValidLedgerDate(today)||billDate>today)return null;
+ return Math.round((Date.parse(today+"T00:00:00Z")-Date.parse(billDate+"T00:00:00Z"))/86400000);
+}
+export function collectionRowsWithInterest(rows:CollectionBillRow[],entries:readonly {invoiceId:string;amount:number}[],links:readonly {invoiceId:string;amount:number}[],today:string){
+ const round=(v:number)=>Math.round(v*100)/100;
+ const charged=new Map(entries.map(e=>[e.invoiceId,e.amount]));
+ const paid=new Map<string,number>();for(const link of links)paid.set(link.invoiceId,round((paid.get(link.invoiceId)??0)+link.amount));
+ return rows.map(row=>{
+   const interest=row.cancelled?0:charged.get(row.id)??0;
+   const interestPaid=Math.min(interest,paid.get(row.id)??0);
+   const totalPayable=round(row.due+interest);
+   const applied=row.applied===null?null:round(row.applied+interestPaid);
+   const after=applied===null?null:round(totalPayable-applied);
+   const status=row.cancelled?row.status:after===null?row.status:after===0?(row.due>0?"Closed":"Paid / closed"):applied&&applied>0?"Part-paid":row.status==="Closed"?"Unpaid":row.status;
+   return {...row,days:collectionBillDays(row.date,today),interest,totalPayable,principalApplied:row.applied,interestPaid,applied,after,status};
+ });
+}
 /** Reconciles the whole account, not just the visible invoice grid. All figures
  * are signed; an advance reduces the account balance but is not a bill payment.
  * Non-invoice amounts are net account balances, never assumed loan allocations. */
@@ -58,7 +76,7 @@ export function collectionCashLentVouchers(rows:Row[],customer:Row,firm:string){
  .map(r=>({id:r.id,no:text(r.no)||"Unnumbered voucher",date:text(r.date),amount:num(r.amount),reason:text(r.reason),mode:text(r.mode)}))
  .sort((a,b)=>b.date.localeCompare(a.date)||a.no.localeCompare(b.no));
 }
-export function scopedCollectionRows(rows:CollectionBillRow[],scope:CollectionScope,includeClosed:boolean,query="",category:CollectionCategoryFilter="all"){
+export function scopedCollectionRows<T extends CollectionBillRow>(rows:T[],scope:CollectionScope,includeClosed:boolean,query="",category:CollectionCategoryFilter="all"){
  const q=query.trim().toLowerCase();
  return rows.filter(r=>(scope==="all"||r.period===scope)&&(includeClosed||!r.cancelled&&r.due>0)&&(category==="all"||(category==="other"?r.category==="Mixed"||r.category==="Unclassified":r.category===category))&&(!q||[r.no,r.season,r.date,r.category].some(v=>v.toLowerCase().includes(q))));
 }
@@ -72,7 +90,7 @@ export function collectionScopeSelection(bills:Row[],scope:CollectionScope,seaso
  const due=Math.round(rows.reduce((n,b)=>n+ledgerBill(b).due,0)*100)/100;
  return {ids:rows.map(b=>b.id),due,collectable:Math.round(Math.min(Math.max(0,balance),due)*100)/100,count:rows.length};
 }
-export function sortCollectionRows(rows:CollectionBillRow[],sort:CollectionSort){
+export function sortCollectionRows<T extends CollectionBillRow>(rows:T[],sort:CollectionSort){
  return [...rows].sort((a,b)=>{
   const av=a[sort.key],bv=b[sort.key];
   // Missing values always go last, independent of sort direction.
@@ -149,7 +167,7 @@ export function collectionListPrint(rows:CollectionBillRow[],scope:CollectionSco
  return {title:`${collectionPeriodLabel(scope)} · Bill list`,collectionList:true as const,collectionItems:rows.map(r=>collectionInvoiceItems(billById.get(r.id))),summary:[["Principal due",money(sum("due"))],["Interest estimate",money(interestTotal)],["Total due including interest",money(sum("due")+interestTotal)]] as [string,string][],date:today,partyLabel:"Farmer",partyName:text(farmer.name),meta:[["Period",collectionPeriodDescription(scope,season)],["Invoices",String(rows.length)],["Category",rows.length&&rows.every(r=>r.category===rows[0].category)?rows[0].category:"All / mixed categories"]] as [string,string][],table:{head:["S.No","Invoice","Date","Category","Billed","Settled","Due","Interest (est.)","Status","Source firm"],rows:rows.map((r,i)=>[String(i+1),r.no,isValidLedgerDate(r.date)?r.date.split("-").reverse().join("/"):r.date||"Not recorded",r.category,money(r.billed),money(r.settled),money(r.due),interestCell(r),r.cancelled?"Cancelled":r.due<=0?"Paid / closed":r.settled>0?"Partial":"Unpaid",r.sourceFirm||"Current firm"]),right:[4,5,6,7],foot:["","Total (active)","","",money(sum("billed")),money(sum("settled")),money(sum("due")),money(interestTotal),"",""]},note:"Original recorded balances before proposed payment. Interest is a separate estimate, not added to invoice due or posted as a charge. This list is not a payment receipt."};
 }
 
-export type CollectionInterestMode="daily"|"monthly"|"annual"|"dailyAmount"|"fixed";
+export type CollectionInterestMode="monthly"|"annual"|"fixed";
 export type CollectionInterestInput={mode:CollectionInterestMode;value:string};
 /** Quote from recorded invoice date to the current date. The current-due
  * estimate is explicitly separate from a verified retrospective assessment. */
@@ -158,11 +176,8 @@ export function collectionGridInterestEstimate(row:CollectionBillRow,input:Colle
  if(!isValidLedgerDate(row.date)||!isValidLedgerDate(today)||row.date>today)return {days:0,amount:null,problem:"Review bill date"};
  const days=Math.round((Date.parse(today+"T00:00:00Z")-Date.parse(row.date+"T00:00:00Z"))/86400000);
  const value=Number(input.value);
- const moneyMethod=input.mode==="fixed"||input.mode==="dailyAmount",precision=input.mode==="daily"?10000:100;
- if(!["daily","monthly","annual","dailyAmount","fixed"].includes(input.mode)||!input.value.trim()||!Number.isFinite(value)||value<=0||Math.abs(value*precision-Math.round(value*precision))>0.00001||(!moneyMethod&&value>100))return {days,amount:null,problem:"Enter agreed amount / rate"};
- const raw=input.mode==="fixed"?value:input.mode==="dailyAmount"?value*days:row.due*(value/100)*days/(input.mode==="daily"?1:input.mode==="annual"?365:30);
- if(!Number.isFinite(raw)||raw>Number.MAX_SAFE_INTEGER/100)return {days,amount:null,problem:"Interest amount exceeds supported range"};
- const amount=Math.round(raw*100)/100;
+ if(!["monthly","annual","fixed"].includes(input.mode)||!input.value.trim()||!Number.isFinite(value)||value<=0||Math.abs(value*100-Math.round(value*100))>0.00001||input.mode!=="fixed"&&value>100)return {days,amount:null,problem:"Enter agreed amount / rate"};
+ const amount=Math.round((input.mode==="fixed"?value:row.due*(value/100)*days/(input.mode==="annual"?365:30))*100)/100;
  return {days,amount,problem:""};
 }
 
@@ -173,9 +188,9 @@ export function collectionGridInterestQuote(row:CollectionBillRow,input:Collecti
  const base=collectionGridInterestEstimate(row,input,today);
  const previous=settlements.some(s=>s.customer===customer.name&&(text(s.firmId)||"main")===(text(customer.firmId)||"main")&&s.status!=="Reversed"&&s.status!=="Cancelled"&&num(s.interest)>0&&isValidLedgerDate(s.date)&&text(s.date)>row.date&&(!Array.isArray(s.interestBillBreakdown)||(s.interestBillBreakdown as {id:string;interest:number}[]).some(q=>q.id===row.id&&num(q.interest)>0)));
  if(previous)return {...base,amount:null,problem:"Already assessed; review later period",label:"Review"};
- const label=input.mode==="dailyAmount"?"Fixed amount per day":row.category==="Mixed"||row.category==="Unclassified"?"Manual whole-bill estimate":input.mode==="fixed"?"Fixed quote":"Current due estimate";
- if(base.amount===null||!bill||input.mode==="fixed"||input.mode==="dailyAmount")return {...base,label};
- const quote=pendingBillInterest([bill],receipts,settlements,{rate:Number(input.value),period:input.mode==="daily"?"Daily":input.mode==="annual"?"Annual":"Monthly",start:row.date,end:today,scope:"all",season:"All seasons"},today,customer,products);
+ const label=row.category==="Mixed"||row.category==="Unclassified"?"Manual whole-bill estimate":input.mode==="fixed"?"Fixed quote":"Current due estimate";
+ if(base.amount===null||!bill||input.mode==="fixed")return {...base,label};
+ const quote=pendingBillInterest([bill],receipts,settlements,{rate:Number(input.value),period:input.mode==="annual"?"Annual":"Monthly",start:row.date,end:today,scope:"all",season:"All seasons"},today,customer,products);
  const result=quote.rows.find(r=>r.id===row.id);
  if(result?.problem.includes("already posted"))return {...base,amount:null,problem:"Already assessed; review later period",label:"Review"};
  return result&&!result.problem&&result.eligible?{...base,amount:result.interest,label:"Verified principal history"}:{...base,label};
@@ -188,6 +203,6 @@ export function collectionAssessmentQuote(bill:Row,input:CollectionInterestAsses
  const q=collectionGridInterestQuote(row,input,today,bill,customer,receipts,settlements,products);
  // Applying a disclosed current-due quote is an agreed interest amount, not verified historical interest.
  const acceptedEstimate=input.acceptCurrentDueEstimate===true&&(q.label==="Current due estimate"||q.label==="Manual whole-bill estimate");
- const verified=bill.sourceImport!==true&&q.amount!==null&&q.amount>0&&(input.mode==="fixed"||input.mode==="dailyAmount"||q.label==="Verified principal history"||acceptedEstimate);
+ const verified=bill.sourceImport!==true&&q.amount!==null&&q.amount>0&&(input.mode==="fixed"||q.label==="Verified principal history"||acceptedEstimate);
  return {verified,quote:q,row};
 }

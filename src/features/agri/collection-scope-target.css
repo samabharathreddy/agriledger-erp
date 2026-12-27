@@ -167,4 +167,14 @@
 .ag-cp-form .ag-cp-single-interest>small{font-size:10px;color:#644e24}
 @media(max-width:520px){.ag-cp-form .ag-cp-single-interest{width:auto}}
 
-.ag-cp-rate-days{margin-left:2px;padding-left:4px;border-left:1px solid #d7b98b;color:#78521a;font-size:9px!important;white-space:nowrap}
+/* Make all financial amounts easy to distinguish in rows and footer. */
+.ag-cp-form .ag-cp-full-table .ag-cp-days{text-align:center;color:#345f82;font-weight:800;white-space:nowrap}
+.ag-cp-form .ag-cp-full-table .ag-cp-days>span{border-radius:4px;background:#e6f1fc;padding:2px 5px}
+.ag-cp-form .ag-cp-full-table .ag-cp-amount-billed{color:#205da4!important;font-weight:850!important}
+.ag-cp-form .ag-cp-full-table .ag-cp-amount-settled,.ag-cp-form .ag-cp-full-table .ag-cp-amount-cleared{color:#16733c!important;font-weight:850!important}
+.ag-cp-form .ag-cp-full-table .ag-cp-amount-due{color:#ad5b0c!important;font-weight:850!important}
+.ag-cp-form .ag-cp-full-table .ag-cp-amount-applied{color:#087970!important;font-weight:850!important}
+.ag-cp-form .ag-cp-full-table .ag-cp-amount-remaining{color:#b1283d!important;font-weight:850!important}
+.ag-cp-form .ag-cp-full-table .ag-cp-amount-payable,.ag-cp-form .ag-cp-full-table .ag-cp-payable-head{color:#63439b!important;font-weight:850!important;background:#f1eafa!important}
+.ag-cp-form .ag-cp-full-table>table>thead>tr>th,.ag-cp-form .ag-cp-full-table>table>tbody>tr:not(.ag-cp-items-row)>td{padding:6px 5px!important;font-size:10.5px!important;white-space:nowrap}
+.ag-cp-form .ag-cp-full-table>table>tfoot>tr>th{padding:6px 5px!important;white-space:nowrap}

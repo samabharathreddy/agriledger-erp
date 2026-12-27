@@ -5,7 +5,7 @@ import { invoiceCashReceived,ledgerBill,postedPaymentsForBill } from "./farmer-l
 import { ledgerSeasonStart } from "./inside-ledger-ui";
 import type { Row } from "./types";
 export type InterestBillScope="all"|"season"|"carry";
-export type InterestTerms={rate:number;period:"Daily"|"Monthly"|"Annual";start:string;end:string;scope:InterestBillScope;season:string;policy?:InterestPolicy;selectedIds?:string[];categoryTerms?:CategoryInterestTerms};
+export type InterestTerms={rate:number;period:"Monthly"|"Annual";start:string;end:string;scope:InterestBillScope;season:string;policy?:InterestPolicy;selectedIds?:string[];categoryTerms?:CategoryInterestTerms};
 const moneyRound=(n:number)=>Math.round(n*100)/100;
 const day=(v:string)=>Date.parse(v+"T00:00:00Z")/86400000;
 /** Simple interest, recalculated after each verified principal receipt.
@@ -22,8 +22,8 @@ export function pendingBillInterest(bills:Row[],receipts:Row[],settlements:Row[]
  const eligibility=scoped.map(r=>({bill:r,...(terms.policy?interestEligibility(r,products,terms.policy,terms.selectedIds??[]):{category:"",eligible:true,reason:""})}));
  const included=eligibility.filter(r=>r.eligible);
  const principal=moneyRound(included.reduce((s,r)=>s+ledgerBill(r.bill).due,0));
- const result={principal,count:included.length,totalPrincipal:moneyRound(scoped.reduce((s,r)=>s+ledgerBill(r).due,0)),excludedCount:scoped.length-included.length,interest:0,rows:[] as {id:string;no:string;date:string;due:number;interest:number;problem:string;category:string;eligible:boolean;reason:string;rate?:number;period?:"Daily"|"Monthly"|"Annual";start?:string}[],problem:"",previousInterest};
- if(!terms.categoryTerms&&(!["Daily","Monthly","Annual"].includes(terms.period)||!Number.isFinite(terms.rate)||terms.rate<0||terms.rate>100)){result.problem="Enter the agreed rate (0–100%).";return result}
+ const result={principal,count:included.length,totalPrincipal:moneyRound(scoped.reduce((s,r)=>s+ledgerBill(r).due,0)),excludedCount:scoped.length-included.length,interest:0,rows:[] as {id:string;no:string;date:string;due:number;interest:number;problem:string;category:string;eligible:boolean;reason:string;rate?:number;period?:"Monthly"|"Annual";start?:string}[],problem:"",previousInterest};
+ if(!terms.categoryTerms&&(!["Monthly","Annual"].includes(terms.period)||!Number.isFinite(terms.rate)||terms.rate<0||terms.rate>100)){result.problem="Enter the agreed rate (0–100%).";return result}
  if(!terms.categoryTerms&&terms.rate===0){result.rows=eligibility.map(({bill:r,eligible,category,reason})=>({id:r.id,no:text(r.no),date:text(r.date),due:ledgerBill(r).due,interest:0,problem:"",category,eligible,reason}));return result;}
  if(!terms.categoryTerms&&(!isValidLedgerDate(terms.start)||!isValidLedgerDate(terms.end)||terms.start>terms.end)){result.problem="Choose an agreed start date and calculation date.";result.rows=eligibility.map(({bill:r,eligible,category,reason})=>({id:r.id,no:text(r.no),date:text(r.date),due:ledgerBill(r).due,interest:0,problem:"",category,eligible,reason}));return result}
  for(const {bill:r,category,eligible,reason} of eligibility){
@@ -36,7 +36,7 @@ export function pendingBillInterest(bills:Row[],receipts:Row[],settlements:Row[]
   if(terms.categoryTerms&&(!individual||typeof individual.rate!=="string"||!individual.rate.trim()||!Number.isFinite(rate)||rate<=0||rate>100||!["Monthly","Annual"].includes(period??"")||!isValidLedgerDate(agreedStart)||!isValidLedgerDate(terms.end)||agreedStart>terms.end)){
    result.rows.push({id:r.id,no:text(r.no),date:text(r.date),due:b.due,interest:0,problem:`Enter the agreed ${category.toLowerCase()} rate and start date.`,category,eligible,reason});continue;
   }
-  const denominator=period==="Daily"?1:period==="Monthly"?30:365;
+  const denominator=period==="Monthly"?30:365;
   let problem="";
   const priorThrough=settlements.filter(s=>s.customer===customer.name&&(text(s.firmId)||"main")===(text(customer.firmId)||"main")&&num(s.interest)>0&&s.status!=="Reversed"&&(!Array.isArray(s.interestBillBreakdown)||(s.interestBillBreakdown as {id:string;interest:number}[]).some(q=>q.id===r.id&&q.interest>0))).map(s=>text(s.date)).filter(isValidLedgerDate).sort().at(-1);
   if(priorThrough&&agreedStart<priorThrough)problem="Interest already posted through "+priorThrough+". Use a later start.";

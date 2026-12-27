@@ -313,20 +313,18 @@ test("explicitly applied current-due estimate saves without extra confirmation a
  assert.equal(saved.settlements[0].interestBillBreakdown[0].value,"2");
  assert.equal(applyCollectionInterestReceipt(saved,{...receipt,id:"again"}),saved);
 });
-test("daily percentage uses actual reducing principal days and rupees per day is bill-wise",async()=>{
- const {collectionGridInterestQuote,collectionGridInterestEstimate,collectionAssessmentQuote}=await import("../src/features/agri/payment-workspace.ts");
- const b=bill("daily","F-D","2026-11-27",10000,4000),row=collectionWorkspaceRows([b],receiptAllocationPreview([b],6000,1000),true,"Rabi 2026-27")[0];
- const c={id:"c",name:"QA",firmId:"main",balance:6000};
- const r={id:"receipt",customer:"QA",firmId:"main",date:"2026-12-12",amount:4000,postedAllocations:[{invoiceId:b.id,no:b.no,amount:4000}]};
- const daily={mode:"daily",value:"0.1"};
- const exact=collectionGridInterestQuote(row,daily,"2026-12-27",b,c,[r],[],[]);
- assert.equal(exact.days,30);assert.equal(exact.amount,240);assert.equal(exact.label,"Verified principal history");
- const est=collectionGridInterestQuote(row,daily,"2026-12-27",b,c,[],[],[]);
- assert.equal(est.amount,180);
- const fixed=collectionGridInterestQuote(row,{mode:"dailyAmount",value:"5"},"2026-12-27",b,c,[],[],[]);
- assert.equal(fixed.days,30);assert.equal(fixed.amount,150);assert.equal(fixed.label,"Fixed amount per day");
- assert.equal(collectionAssessmentQuote(b,{invoiceId:b.id,mode:"dailyAmount",value:"5",due:6000,amount:150},"2026-12-27",c,[],[],[]).verified,true);
- assert.equal(collectionGridInterestEstimate(row,daily,"2026-11-27").amount,0);
- assert.equal(collectionGridInterestEstimate(row,daily,"2026-11-26").amount,null);
- assert.equal(collectionGridInterestEstimate(row,{mode:"dailyAmount",value:"-5"},"2026-12-27").amount,null);
+test("actual elapsed days and bill payable/applied/remainder include applied interest only",async()=>{
+ const {collectionBillDays,collectionRowsWithInterest}=await import("../src/features/agri/payment-workspace.ts");
+ const b=bill("d","F-D","2026-12-21",6570,2370);
+ const rows=collectionWorkspaceRows([b],receiptAllocationPreview([b],4200,2500),true,"Rabi 2026-27");
+ assert.equal(collectionBillDays(b.date,"2026-12-27"),6);
+ assert.equal(collectionBillDays(b.date,"2026-12-21"),0);
+ assert.equal(collectionBillDays(b.date,"2026-12-20"),null);
+ let result=collectionRowsWithInterest(rows,[{invoiceId:b.id,amount:16.8}],[],"2026-12-27")[0];
+ assert.deepEqual([result.days,result.interest,result.totalPayable,result.applied,result.after,result.status],[6,16.8,4216.8,2500,1716.8,"Part-paid"]);
+ const fullPrincipal=collectionWorkspaceRows([b],receiptAllocationPreview([b],4200,4200),true,"Rabi 2026-27");
+ result=collectionRowsWithInterest(fullPrincipal,[{invoiceId:b.id,amount:16.8}],[{invoiceId:b.id,amount:6.8}],"2026-12-27")[0];
+ assert.deepEqual([result.totalPayable,result.applied,result.after,result.status],[4216.8,4206.8,10,"Part-paid"]);
+ result=collectionRowsWithInterest(fullPrincipal,[{invoiceId:b.id,amount:16.8}],[{invoiceId:b.id,amount:16.8}],"2026-12-27")[0];
+ assert.deepEqual([result.applied,result.after,result.status],[4216.8,0,"Closed"]);
 });
