@@ -694,7 +694,7 @@ export function RowMenu({ actions, label }: { actions: Action[]; label: string }
                   <li key={action.label} className={action.divider ? "ag-menu-divider" : ""} role="none">
                     <button
                       role="menuitem"
-                      className={action.danger ? "ag-menu-danger" : ""}
+                      className={action.danger?"ag-menu-danger":/^(collect (payment|money)|receive payment|record payment)$/i.test(action.label)?"ag-collect-action":""}
                       onClick={(event) => {
                         event.stopPropagation();
                         setAt(null);

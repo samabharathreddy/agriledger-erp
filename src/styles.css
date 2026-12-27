@@ -32,6 +32,7 @@
 @import "./features/agri/populated-alignment.css";
 @import "./features/agri/workspace-switch.css";
 @import "./features/agri/ledger-premium-muse.css";
+@import "./features/agri/collect-action.css";
 
 @import "tw-animate-css";
 /* shadcn v4 base (scrollbar/scroll-fade utilities, toast base) for src/components/ui */

@@ -1,0 +1,20 @@
+/* A single payment-action appearance, independent of the current screen or theme. */
+:root{
+ --ag-collect-gloss:linear-gradient(165deg,#42c79b 0%,#139d77 33%,#087960 70%,#075844 100%);
+ --ag-collect-hover:linear-gradient(165deg,#51d6aa 0%,#17ad85 35%,#087e63 72%,#065a45 100%);
+ --ag-collect-border:#08755b;
+ --ag-collect-shadow:inset 0 1px 0 #c0f9dfaa,0 3px 8px #08765a35;
+}
+button.ag-collect-action:is(.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>.ag-fl-collect,.ag-fl.ag-fl-khataPremium .ag-fl-actions .ag-fl-collect,.ag-il.ag-il-muse .ag-il-actions [data-ledger-action="collect"],.ag-il.ag-il-muse .ag-lc-tab-actions .ag-lc-collect,.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-collect-btn,.ag-modal .ag-cp-footer .ag-btn,button.ag-collect-action){
+ background:var(--ag-collect-gloss)!important;color:#fff!important;border:1px solid var(--ag-collect-border)!important;
+ box-shadow:var(--ag-collect-shadow)!important;text-shadow:0 1px 1px #064d36aa;font-weight:800!important;
+}
+button.ag-collect-action:is(.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>.ag-fl-collect,.ag-fl.ag-fl-khataPremium .ag-fl-actions .ag-fl-collect,.ag-il.ag-il-muse .ag-il-actions [data-ledger-action="collect"],.ag-il.ag-il-muse .ag-lc-tab-actions .ag-lc-collect,.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-collect-btn,.ag-modal .ag-cp-footer .ag-btn,button.ag-collect-action):hover:not(:disabled){
+ background:var(--ag-collect-hover)!important;box-shadow:inset 0 1px 0 #d6ffecb8,0 4px 10px #08765a40!important;color:#fff!important;
+}
+button.ag-collect-action:is(.ag-fl.ag-fl-khataPremium .ag-fl-p-actions>.ag-fl-collect,.ag-fl.ag-fl-khataPremium .ag-fl-actions .ag-fl-collect,.ag-il.ag-il-muse .ag-il-actions [data-ledger-action="collect"],.ag-il.ag-il-muse .ag-lc-tab-actions .ag-lc-collect,.ag-sales-grid-card .ag-sales-grid .ag-row-actions .ag-collect-btn,.ag-modal .ag-cp-footer .ag-btn,button.ag-collect-action):disabled{
+ background:linear-gradient(165deg,#cce7de,#8fb8a9)!important;color:#426d5d!important;border-color:#a9c7bb!important;box-shadow:none!important;opacity:.8!important;text-shadow:none;cursor:not-allowed!important;
+}
+button.ag-collect-action:focus-visible{outline:2px solid #09866a!important;outline-offset:2px!important}
+button.ag-collect-action svg,button.ag-collect-action:is(.ag-il.ag-il-muse .ag-il-actions [data-ledger-action="collect"],button.ag-collect-action)>svg{color:inherit!important;background:transparent!important;box-shadow:none!important}
+.ag-menu button.ag-collect-action{border-radius:6px!important;margin:2px 0!important}
