@@ -21,15 +21,16 @@ export function collectionBillPeriod(d:string,current:string):"current"|"earlier
 }
 export type CollectionCategory=InterestCategory|"Mixed"|"Unclassified";
 export type CollectionCategoryFilter="all"|InterestCategory|"other";
+export type CollectionStatusFilter="all"|"outstanding"|"unpaid"|"partial"|"closed"|"returned"|"cancelled";
 export type CollectionSortKey="no"|"date"|"season"|"category"|"billed"|"settled"|"due"|"applied"|"after"|"status";
 export type CollectionSort={key:CollectionSortKey;direction:"asc"|"desc"};
-export type CollectionBillRow={sourceFirm?:string;category:CollectionCategory;id:string;no:string;date:string;season:string;period:"current"|"earlier"|"older"|"other";billed:number;settled:number;due:number;applied:number|null;after:number|null;status:string;cancelled:boolean};
+export type CollectionBillRow={sourceFirm?:string;category:CollectionCategory;id:string;no:string;date:string;season:string;period:"current"|"earlier"|"older"|"other";billed:number;settled:number;due:number;returned:number;applied:number|null;after:number|null;status:string;cancelled:boolean};
 export function collectionWorkspaceRows(bills:Row[],preview:ReturnType<typeof receiptAllocationPreview>,canPreview:boolean,season:string,products:Row[]=[]):CollectionBillRow[]{
  const allocations=new Map(preview.bills.map(p=>[p.id,p]));
  return bills.map(b=>{
   const d=text(b.date),valid=isValidLedgerDate(d),billSeason=valid?seasonOf(d):"Date not recorded",a=ledgerBill(b),p=allocations.get(b.id),cancelled=b.status==="Cancelled"||b.status==="Reversed";
   const period=collectionBillPeriod(d,season);
-  return {sourceFirm:text(b.sourceFirm),category:ledgerBillClass(b,products),id:b.id,no:text(b.no)||"Unnumbered",date:d,season:billSeason,period,billed:cancelled?totalsOf(b).total:a.billed,settled:a.settled,due:a.due,applied:canPreview?p?.applied??0:null,after:canPreview?p?.dueAfter??a.due:null,status:cancelled?"Cancelled":a.due<=0?"Paid / closed":!canPreview?(a.settled>0?"Partial":"Unpaid"):p?.status??"Unpaid",cancelled};
+  return {sourceFirm:text(b.sourceFirm),category:ledgerBillClass(b,products),id:b.id,no:text(b.no)||"Unnumbered",date:d,season:billSeason,period,billed:cancelled?totalsOf(b).total:a.billed,settled:a.settled,due:a.due,returned:a.returned,applied:canPreview?p?.applied??0:null,after:canPreview?p?.dueAfter??a.due:null,status:cancelled?"Cancelled":a.due<=0?"Paid / closed":!canPreview?(a.settled>0?"Partial":"Unpaid"):p?.status??"Unpaid",cancelled};
  }).sort((a,b)=>a.date.localeCompare(b.date)||a.no.localeCompare(b.no)||a.id.localeCompare(b.id));
 }
 
@@ -72,7 +73,7 @@ export function collectionRowsWithInterest(rows:CollectionBillRow[],entries:read
    const totalPayable=round(row.due+interest);
    const applied=row.applied===null?null:round(row.applied+interestPaid);
    const after=applied===null?null:round(totalPayable-applied);
-   const status=row.cancelled?row.status:after===null?row.status:after===0?(row.due>0?"Closed":"Paid / closed"):applied&&applied>0?"Part-paid":row.status==="Closed"?"Unpaid":row.status;
+   const status=row.cancelled?row.status:row.returned>0&&row.billed===0?"Returned":after===null?row.status:after===0?(row.due>0?"Closed":"Paid / closed"):applied&&applied>0?"Part-paid":row.status==="Closed"?"Unpaid":row.status;
    return {...row,days:collectionBillDays(row.date,today),interest,totalPayable,principalApplied:row.applied,interestPaid,applied,after,status};
  });
 }
@@ -101,9 +102,17 @@ export function collectionCashLentVouchers(rows:Row[],customer:Row,firm:string){
  .map(r=>({id:r.id,no:text(r.no)||"Unnumbered voucher",date:text(r.date),amount:num(r.amount),reason:text(r.reason),mode:text(r.mode)}))
  .sort((a,b)=>b.date.localeCompare(a.date)||a.no.localeCompare(b.no));
 }
-export function scopedCollectionRows<T extends CollectionBillRow>(rows:T[],scope:CollectionScope,includeClosed:boolean,query="",category:CollectionCategoryFilter="all"){
+export function collectionRecordedStatus(row:CollectionBillRow):"cancelled"|"returned"|"closed"|"partial"|"unpaid"{
+ if(row.cancelled)return "cancelled";
+ if(row.returned>0&&row.billed===0)return "returned";
+ return row.due<=0?"closed":row.settled>0?"partial":"unpaid";
+}
+export function collectionRowStatusMatches(row:CollectionBillRow,status:CollectionStatusFilter){
+ return status==="all"||status==="outstanding"&&!row.cancelled&&row.due>0||status==="returned"&&!row.cancelled&&row.returned>0||collectionRecordedStatus(row)===status;
+}
+export function scopedCollectionRows<T extends CollectionBillRow>(rows:T[],scope:CollectionScope,includeClosed:boolean,query="",category:CollectionCategoryFilter="all",status:CollectionStatusFilter="all"){
  const q=query.trim().toLowerCase();
- return rows.filter(r=>(scope==="all"||r.period===scope)&&(includeClosed||!r.cancelled&&r.due>0)&&(category==="all"||(category==="other"?r.category==="Mixed"||r.category==="Unclassified":r.category===category))&&(!q||[r.no,r.season,r.date,r.category].some(v=>v.toLowerCase().includes(q))));
+ return rows.filter(r=>(scope==="all"||r.period===scope)&&(includeClosed||!r.cancelled&&r.due>0)&&collectionRowStatusMatches(r,status)&&(category==="all"||(category==="other"?r.category==="Mixed"||r.category==="Unclassified":r.category===category))&&(!q||[r.no,r.season,r.date,r.category].some(v=>v.toLowerCase().includes(q))));
 }
 const natural = new Intl.Collator("en-IN",{numeric:true,sensitivity:"base"});
 /** Period and historical source-firm are explicit allocation targets, not just display filters. */
@@ -189,7 +198,7 @@ export function collectionListPrint(rows:CollectionBillRow[],scope:CollectionSco
  const sum=(key:"billed"|"settled"|"due")=>Math.round(rows.filter(r=>!r.cancelled).reduce((n,r)=>n+r[key],0)*100)/100;
  const interestTotal=Math.round(rows.filter(r=>!r.cancelled&&r.due>0).reduce((n,r)=>n+(quotes.get(r.id)?.amount??0),0)*100)/100;
  const interestCell=(r:CollectionBillRow)=>r.cancelled||r.due<=0||!quotes.has(r.id)?"—":quotes.get(r.id)!.amount===null?"Review":money(quotes.get(r.id)!.amount);
- return {title:`${collectionPeriodLabel(scope)} · Bill list`,collectionList:true as const,collectionItems:rows.map(r=>collectionInvoiceItems(billById.get(r.id))),summary:[["Principal due",money(sum("due"))],["Interest estimate",money(interestTotal)],["Total due including interest",money(sum("due")+interestTotal)]] as [string,string][],date:today,partyLabel:"Farmer",partyName:text(farmer.name),meta:[["Period",collectionPeriodDescription(scope,season)],["Invoices",String(rows.length)],["Category",rows.length&&rows.every(r=>r.category===rows[0].category)?rows[0].category:"All / mixed categories"]] as [string,string][],table:{head:["S.No","Invoice","Date","Category","Billed","Settled","Due","Interest (est.)","Status","Source firm"],rows:rows.map((r,i)=>[String(i+1),r.no,isValidLedgerDate(r.date)?r.date.split("-").reverse().join("/"):r.date||"Not recorded",r.category,money(r.billed),money(r.settled),money(r.due),interestCell(r),r.cancelled?"Cancelled":r.due<=0?"Paid / closed":r.settled>0?"Partial":"Unpaid",r.sourceFirm||"Current firm"]),right:[4,5,6,7],foot:["","Total (active)","","",money(sum("billed")),money(sum("settled")),money(sum("due")),money(interestTotal),"",""]},note:"Original recorded balances before proposed payment. Interest is a separate estimate, not added to invoice due or posted as a charge. This list is not a payment receipt."};
+ return {title:`${collectionPeriodLabel(scope)} · Bill list`,collectionList:true as const,collectionItems:rows.map(r=>collectionInvoiceItems(billById.get(r.id))),summary:[["Principal due",money(sum("due"))],["Interest estimate",money(interestTotal)],["Total due including interest",money(sum("due")+interestTotal)]] as [string,string][],date:today,partyLabel:"Farmer",partyName:text(farmer.name),meta:[["Period",collectionPeriodDescription(scope,season)],["Invoices",String(rows.length)],["Category",rows.length&&rows.every(r=>r.category===rows[0].category)?rows[0].category:"All / mixed categories"]] as [string,string][],table:{head:["S.No","Invoice","Date","Category","Billed","Settled","Due","Interest (est.)","Status","Source firm"],rows:rows.map((r,i)=>[String(i+1),r.no,isValidLedgerDate(r.date)?r.date.split("-").reverse().join("/"):r.date||"Not recorded",r.category,money(r.billed),money(r.settled),money(r.due),interestCell(r),r.cancelled?"Cancelled":r.returned>0?(r.billed===0?"Returned":(r.due<=0?"Closed":"Open")+" · Part return "+money(r.returned)):r.due<=0?"Paid / closed":r.settled>0?"Partial":"Unpaid",r.sourceFirm||"Current firm"]),right:[4,5,6,7],foot:["","Total (active)","","",money(sum("billed")),money(sum("settled")),money(sum("due")),money(interestTotal),"",""]},note:"Original recorded balances before proposed payment. Interest is a separate estimate, not added to invoice due or posted as a charge. This list is not a payment receipt."};
 }
 
 export type CollectionInterestMode="monthly"|"annual"|"fixed";

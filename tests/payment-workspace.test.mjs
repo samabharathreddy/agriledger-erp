@@ -350,3 +350,15 @@ test("₹5,000 first closes ₹4,216.80 principal plus interest before paying th
  const full=collectionTenderByBill(rows,6086.8,6070,[terms]);assert.equal(full.principalTender,6070);assert.equal(full.interestPaid,16.8);
  const scoped=applyCollectionInterestReceipt(state,{...receipt,id:"scoped",scopedBillIds:["first","next"]});assert.equal(scoped.receipts[0].interestPaid,16.8);assert.equal(scoped["sales-invoices"].find(b=>b.id==="next").paid,783.2);
 });
+test("all statuses include closed and returns without reintroducing collectible debt",async()=>{
+ const {collectionRecordedStatus,collectionScopeSelection}=await import("../src/features/agri/payment-workspace.ts");
+ const rows=[bill("open","F-1","2026-12-04",1000),bill("partial","F-2","2026-12-05",1000,500),bill("closed","F-3","2026-12-06",1000,1000),bill("returned","P-1","2026-12-07",1000,0,{returnedAmount:1000}),bill("partreturn","P-2","2026-12-08",1000,0,{returnedAmount:300}),bill("cancel","P-3","2026-12-09",1000,0,{status:"Cancelled"})];
+ const table=collectionWorkspaceRows(rows,receiptAllocationPreview(rows,2200,0),true,"Rabi 2026-27");
+ assert.equal(scopedCollectionRows(table,"all",true).length,6);
+ assert.deepEqual(scopedCollectionRows(table,"all",true,"","all","returned").map(r=>r.id),["returned","partreturn"]);
+ assert.deepEqual(scopedCollectionRows(table,"all",true,"","all","closed").map(r=>r.id),["closed"]);
+ assert.equal(collectionRecordedStatus(table.find(r=>r.id==="returned")),"returned");
+ assert.deepEqual(collectionScopeSelection(rows,"all","Rabi 2026-27","",2200,"2026-12-27").ids,["open","partial","partreturn"]);
+ assert.equal(table.find(r=>r.id==="returned").due,0);
+ assert.equal(table.find(r=>r.id==="partreturn").due,700);
+});
