@@ -1,3 +1,4 @@
+import {loanAccountPaymentProblem,loanReceiptReversalProblem} from "./loan-repayment";
 import { isPaddyReceipt, paddyReceiptProblem, paddyOf } from "./paddy-settlement";
 import { duplicatePaymentReference, eligibleReceiptBills, receiptTargetBills, paymentModes, receiptFirm } from "./payment-receipt";
 import { dueOf, num, text, totalsOf, todayIso, seasonOf } from "./format";
@@ -77,6 +78,7 @@ export function linkedReceiptSettlement(store:import("./types").Store,receipt:Ro
 }
 export function receiptReversalProblem(store:import("./types").Store,receipt:Row):string{
   if(receipt.sourceImport===true)return "Historical source Payment-In records are read-only; no live receipt was posted to reverse.";
+  const loanProblem=loanReceiptReversalProblem(store,receipt);if(loanProblem)return loanProblem;
   if(paddyOf(receipt)?.payoutStatus==="Paid")return "Paddy payout already recorded. Reconcile the actual payout and crop return before reversal.";
   if(!Array.isArray(receipt.postedAllocations))return "Historical receipt has no verified allocation snapshot. Reconcile it before reversal.";
   if(text(receipt.notes).startsWith("Season settlement "))return "Reverse the linked season settlement as a whole, not its receipt.";
@@ -108,6 +110,7 @@ export function settlementReversalProblem(store:import("./types").Store,row:Row)
 
 export function receiptPostingProblem(store:import("./types").Store,r:Row,allowZero=false):string{
   if(r.sourceImport===true)return "Historical source Payment-In records cannot be posted as live receipts.";
+  const loanProblem=loanAccountPaymentProblem(store,r);if(loanProblem)return loanProblem;
   if(!Number.isFinite(Number(r.amount))||(isPaddyReceipt(r)||allowZero?num(r.amount)<0:num(r.amount)<=0)||Math.abs(num(r.amount)*100-Math.round(num(r.amount)*100))>0.00001)return "Enter a positive receipt amount with up to two decimal places.";
   const cropProblem=paddyReceiptProblem(store,r);if(cropProblem)return cropProblem;
   if(r.mode!==undefined&&!isPaddyReceipt(r)&&!paymentModes.includes(text(r.mode)))return "Choose a valid payment mode.";

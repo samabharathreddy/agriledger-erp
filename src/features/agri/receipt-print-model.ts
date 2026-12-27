@@ -1,3 +1,4 @@
+import {loanPostingOf} from "./loan-repayment";
 import {money,num,text} from "./format";
 import type {Row} from "./types";
 
@@ -28,11 +29,14 @@ export function receiptPostedDate(row:Row){
  return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(raw));
 }
 export type ReceiptPrintData={
- firmId:string;amount:number;mode:string;reference:string;time:string;recordedDate:string;reversed:boolean;documents:number;snapshot:boolean;
+ firmId:string;amount:number;mode:string;reference:string;time:string;recordedDate:string;reversed:boolean;documents:number;snapshot:boolean;loanNo?:string;
  previous?:number;interestCharged?:number;totalPayable?:number;principalPaid?:number;interestPaid?:number;otherPaid?:number;advance?:number;remaining?:number;remainingInterest?:number;
  allocations:{no:string;principal:number|null;interest:number|null;total:number;kind?:"other"|"advance"}[];
 };
 export function receiptPrintData(row:Row):ReceiptPrintData{
+ const loan=loanPostingOf(row);
+ if(loan)return {loanNo:loan.loanNo,firmId:text(row.firmId)||"main",amount:num(row.amount),mode:text(row.mode),reference:text(row.reference),time:receiptPrintTime(row),recordedDate:receiptPostedDate(row),reversed:row.status==="Reversed",documents:Array.isArray(row.attachments)?row.attachments.length:0,snapshot:true,previous:round(loan.principalBefore+loan.interestBefore),interestCharged:loan.newInterest,totalPayable:round(loan.principalBefore+loan.interestBefore+loan.newInterest),principalPaid:loan.principalPaid,interestPaid:loan.interestPaid,otherPaid:0,advance:0,remaining:loan.loanBalanceAfter,remainingInterest:loan.interestAfter,allocations:[{no:"Loan "+loan.loanNo,principal:loan.principalPaid,interest:loan.interestPaid,total:num(row.amount)}]};
+
  const known=typeof row.balanceBefore==="number"&&typeof row.balanceAfter==="number";
  const exact=(key:string)=>typeof row[key]==="number"?num(row[key]):undefined;
  const indexed=new Map<string,ReceiptPrintData["allocations"][number]>();

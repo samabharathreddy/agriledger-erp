@@ -1,3 +1,4 @@
+import {postLoanReceipt,loanPostingOf} from "./loan-repayment";
 import {finalizeReceiptAcknowledgement} from "./receipt-acknowledgement";
 import {queueReceiptDelivery,cancelReceiptDelivery} from "./receipt-delivery";
 import {collectionAssessmentQuote,type CollectionInterestAssessmentInput} from "./payment-workspace";
@@ -287,7 +288,7 @@ export function reversePostedReceipt(store:Store,id:string):Store{
   if(!receipt||receiptReversalProblem(store,receipt))return store;
   const allocations=receipt.postedAllocations as PostedReceiptAllocation[];
   const firm=returnFirmKey(receipt);
-  let next=adjustBalance(store,"customers",text(receipt.customer),num(receipt.amount),firm);
+  let next=adjustBalance(store,"customers",text(receipt.customer),roundMoney(num(receipt.amount)-(loanPostingOf(receipt)?.newInterest??0)),firm);
   next={...next,"sales-invoices":(next["sales-invoices"]??[]).map(b=>{
     const take=returnFirmKey(b)===firm?allocations.find(a=>a.invoiceId===b.id)?.amount??0:0;if(!take)return b;
     const paid=roundMoney(Math.max(0,num(b.paid)-take)),total=Math.max(0,totalsOf(b).total-num(b.returnedAmount));
@@ -795,12 +796,13 @@ export function useAgriStore(): AgriStore {
       if(moduleId==="receipts"&&(row.sourceImport===true||farmerPostingProblem(current,row.customer,returnFirmKey(row))))return current;
       if(moduleId==="sales-returns" && returnInvoice(current,row)?.sourceImport===true)return current;
       if(moduleId==="receipts"){
+        if(row.loanId!==undefined){const next=postLoanReceipt(current,row);const saved=(next.receipts??[]).find(r=>r.id===row.id);return next===current||!saved?current:queueReceiptDelivery(next,saved);}
         if(row.collectionInterestEntries!==undefined)return applyCollectionInterestReceipt(current,row);
         const firm=returnFirmKey(row);
         if(!row.date||(!isPaddyReceipt(row)&&!paymentModes.includes(text(row.mode)))||receiptPostingProblem(current,row)||!(current.customers??[]).some(c=>c.name===row.customer&&returnFirmKey(c)===firm)||[...(current.receipts??[]),...(current["receipt-reversals"]??[])].some(r=>r.id===row.id))return current;
         row.no=receiptNumber(current,firm);
         row.attachments=receiptAttachments(row.attachments);
-        delete row.postedAllocations;delete row.postedInterestAllocations;delete row.ledgerAllocation;delete row.unappliedAdvance;delete row.appliedAmount;
+        delete row.postedAllocations;delete row.postedInterestAllocations;delete row.ledgerAllocation;delete row.unappliedAdvance;delete row.appliedAmount;delete row.loanPosting;
       }
       if(moduleId==="sales-returns"){
         const plan=prepareSalesReturn(current,row,{isNew:true});

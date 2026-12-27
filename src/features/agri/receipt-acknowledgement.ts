@@ -15,7 +15,7 @@ function allocationKey(value:unknown){
 export function receiptAcknowledgementKey(row:Row,farmerId:string){
  return JSON.stringify([farmerId,text(row.firmId)||"main",text(row.customer),text(row.no),text(row.date),text(row.mode),text(row.reference),
   ...["balanceBefore","assessmentInterest","totalDueBefore","amount","principalPaid","interestPaid","otherDuePaid","unappliedAdvance","balanceAfter"].map(k=>rounded(row[k])),
-  allocationKey(row.postedAllocations),allocationKey(row.postedInterestAllocations)]);
+  allocationKey(row.postedAllocations),allocationKey(row.postedInterestAllocations),...(row.loanPosting?[row.loanPosting]:[])]);
 }
 export function isReceiptSignature(value:unknown):value is string{
  return typeof value==="string"&&value.length<=120000&&/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(value);

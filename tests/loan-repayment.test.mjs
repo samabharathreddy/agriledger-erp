@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {registerHooks} from "node:module";
+registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return n(s+".ts",c);throw e}}});
+const {todayIso,addDays}=await import("../src/features/agri/format.ts");
+const {loanState,loanPaymentPreview,loanReceiptCandidate,postLoanReceipt,loanAccountPaymentProblem}=await import("../src/features/agri/loan-repayment.ts");
+const {reversePostedReceipt}=await import("../src/features/agri/store.ts");
+const {receiptPrintData}=await import("../src/features/agri/receipt-print-model.ts");
+const today=todayIso(),loan={id:"loan",no:"CL-1",customer:"QA",firmId:"main",date:addDays(today,-30),amount:10000,interestRate:2,interestPeriod:"Monthly"};
+const bill={id:"s",no:"F-1",customer:"QA",firmId:"main",date:today,paid:0,status:"Credit",roundOffOn:false,lines:[{product:"QA",qty:1,rate:4000,gst:0}]};
+const initial={customers:[{id:"qa",name:"QA",firmId:"main",balance:14000}],"sales-invoices":[bill],"cash-advances":[loan],receipts:[],settlements:[]};
+const input={id:"receipt",loanId:"loan",customer:"QA",firmId:"main",date:today,amount:100,loanAddInterest:true,loanRate:2,loanPeriod:"Monthly",mode:"Cash"};
+test("loan interest first, partial repayment and reversal never modify invoice",()=>{
+ const quote=loanPaymentPreview(initial,loan,{date:today,addInterest:true,rate:2,period:"Monthly",amount:100});
+ assert.equal(quote.total,10200);assert.equal(quote.posting.interestPaid,100);assert.equal(quote.posting.principalAfter,10000);assert.equal(quote.posting.interestAfter,100);
+ const s=postLoanReceipt(initial,input);assert.notEqual(s,initial);assert.equal(s.customers[0].balance,14100);assert.deepEqual(s["sales-invoices"],[bill]);assert.equal(loanState(s,loan).due,10100);
+ const s2=postLoanReceipt(s,{...input,id:"r2",amount:3000});assert.equal(s2.customers[0].balance,11100);assert.equal(loanState(s2,loan).principal,7100);assert.equal(loanState(s2,loan).interest,0);
+ assert.equal(receiptPrintData(s2.receipts[0]).remaining,7100);assert.equal(receiptPrintData(s2.receipts[0]).interestPaid,100);
+ assert.equal(reversePostedReceipt(s2,input.id),s2);
+ const rev=reversePostedReceipt(s2,"r2");assert.equal(rev.customers[0].balance,14100);
+ const rev2=reversePostedReceipt(rev,input.id);assert.equal(rev2.customers[0].balance,14000);assert.equal(loanState(rev2,loan).due,10000);
+});
+test("loan rejects overpayment, ambiguous history and incorrect firm; no loan money in generic receipt",()=>{
+ assert.equal(postLoanReceipt(initial,{...input,amount:10201}),initial);
+ assert.equal(postLoanReceipt(initial,{...input,firmId:"other"}),initial);
+ const previous={...initial,receipts:[{id:"old",customer:"QA",firmId:"main",date:today,amount:1000,otherDuePaid:1000,postedAllocations:[]}]};
+ assert.match(loanReceiptCandidate(previous,input).problem,/earlier account/);
+ assert.match(loanAccountPaymentProblem(initial,{id:"generic",customer:"QA",firmId:"main",amount:4001}),/Cash lent/);
+ assert.equal(loanAccountPaymentProblem(initial,{id:"generic",customer:"QA",firmId:"main",amount:4000}),"");
+ const noInterest=postLoanReceipt(initial,{...input,amount:2000,loanAddInterest:false});assert.equal(noInterest.customers[0].balance,12000);assert.equal(loanState(noInterest,loan).principal,8000);
+});

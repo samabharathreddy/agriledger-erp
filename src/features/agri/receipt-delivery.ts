@@ -1,3 +1,4 @@
+import {loanPostingOf} from "./loan-repayment";
 import {date,money,num,text,todayIso,stamp} from "./format";
 import {normalizeWaPhone} from "./whatsapp-bill-model";
 import type {Row,Store} from "./types";
@@ -8,6 +9,9 @@ export type ReceiptDeliveryState="queued"|"submitted"|"delivered"|"retryable"|"f
 export type ReceiptDeliveryResult={channel:ReceiptDeliveryChannel;attemptId:string;result:"submitted"|"delivered"|"recipient-unavailable"|"retryable"|"failed";providerId?:string};
 export function receiptMessage(row:Row,shopName:string){
  const signed=(n:number)=>n<0?money(-n)+" credit":money(n);
+ const loan=loanPostingOf(row);
+ if(loan)return [shopName||"AgriLedger",`Namaste ${text(row.customer)},`,`Cash loan receipt ${text(row.no)} · Loan ${loan.loanNo}`,`Principal before: ${money(loan.principalBefore)}`,`Interest added: ${money(loan.newInterest)}`,`Interest paid: ${money(loan.interestPaid)}`,`Principal paid: ${money(loan.principalPaid)}`,`Amount received: ${money(row.amount)}`,`Loan principal remaining: ${money(loan.principalAfter)}`,`Loan interest remaining: ${money(loan.interestAfter)}`,`Loan balance: ${money(loan.loanBalanceAfter)}`, "Thank you."].join("\n");
+
  return [
   shopName||"AgriLedger",`Namaste ${text(row.customer)},`,
   `Payment receipt ${text(row.no)} · ${date(row.date)}`,
