@@ -149,7 +149,7 @@ export function collectionListPrint(rows:CollectionBillRow[],scope:CollectionSco
  return {title:`${collectionPeriodLabel(scope)} · Bill list`,collectionList:true as const,collectionItems:rows.map(r=>collectionInvoiceItems(billById.get(r.id))),summary:[["Principal due",money(sum("due"))],["Interest estimate",money(interestTotal)],["Total due including interest",money(sum("due")+interestTotal)]] as [string,string][],date:today,partyLabel:"Farmer",partyName:text(farmer.name),meta:[["Period",collectionPeriodDescription(scope,season)],["Invoices",String(rows.length)],["Category",rows.length&&rows.every(r=>r.category===rows[0].category)?rows[0].category:"All / mixed categories"]] as [string,string][],table:{head:["S.No","Invoice","Date","Category","Billed","Settled","Due","Interest (est.)","Status","Source firm"],rows:rows.map((r,i)=>[String(i+1),r.no,isValidLedgerDate(r.date)?r.date.split("-").reverse().join("/"):r.date||"Not recorded",r.category,money(r.billed),money(r.settled),money(r.due),interestCell(r),r.cancelled?"Cancelled":r.due<=0?"Paid / closed":r.settled>0?"Partial":"Unpaid",r.sourceFirm||"Current firm"]),right:[4,5,6,7],foot:["","Total (active)","","",money(sum("billed")),money(sum("settled")),money(sum("due")),money(interestTotal),"",""]},note:"Original recorded balances before proposed payment. Interest is a separate estimate, not added to invoice due or posted as a charge. This list is not a payment receipt."};
 }
 
-export type CollectionInterestMode="monthly"|"annual"|"fixed";
+export type CollectionInterestMode="daily"|"monthly"|"annual"|"dailyAmount"|"fixed";
 export type CollectionInterestInput={mode:CollectionInterestMode;value:string};
 /** Quote from recorded invoice date to the current date. The current-due
  * estimate is explicitly separate from a verified retrospective assessment. */
@@ -158,8 +158,11 @@ export function collectionGridInterestEstimate(row:CollectionBillRow,input:Colle
  if(!isValidLedgerDate(row.date)||!isValidLedgerDate(today)||row.date>today)return {days:0,amount:null,problem:"Review bill date"};
  const days=Math.round((Date.parse(today+"T00:00:00Z")-Date.parse(row.date+"T00:00:00Z"))/86400000);
  const value=Number(input.value);
- if(!["monthly","annual","fixed"].includes(input.mode)||!input.value.trim()||!Number.isFinite(value)||value<=0||Math.abs(value*100-Math.round(value*100))>0.00001||input.mode!=="fixed"&&value>100)return {days,amount:null,problem:"Enter agreed amount / rate"};
- const amount=Math.round((input.mode==="fixed"?value:row.due*(value/100)*days/(input.mode==="annual"?365:30))*100)/100;
+ const moneyMethod=input.mode==="fixed"||input.mode==="dailyAmount",precision=input.mode==="daily"?10000:100;
+ if(!["daily","monthly","annual","dailyAmount","fixed"].includes(input.mode)||!input.value.trim()||!Number.isFinite(value)||value<=0||Math.abs(value*precision-Math.round(value*precision))>0.00001||(!moneyMethod&&value>100))return {days,amount:null,problem:"Enter agreed amount / rate"};
+ const raw=input.mode==="fixed"?value:input.mode==="dailyAmount"?value*days:row.due*(value/100)*days/(input.mode==="daily"?1:input.mode==="annual"?365:30);
+ if(!Number.isFinite(raw)||raw>Number.MAX_SAFE_INTEGER/100)return {days,amount:null,problem:"Interest amount exceeds supported range"};
+ const amount=Math.round(raw*100)/100;
  return {days,amount,problem:""};
 }
 
@@ -170,9 +173,9 @@ export function collectionGridInterestQuote(row:CollectionBillRow,input:Collecti
  const base=collectionGridInterestEstimate(row,input,today);
  const previous=settlements.some(s=>s.customer===customer.name&&(text(s.firmId)||"main")===(text(customer.firmId)||"main")&&s.status!=="Reversed"&&s.status!=="Cancelled"&&num(s.interest)>0&&isValidLedgerDate(s.date)&&text(s.date)>row.date&&(!Array.isArray(s.interestBillBreakdown)||(s.interestBillBreakdown as {id:string;interest:number}[]).some(q=>q.id===row.id&&num(q.interest)>0)));
  if(previous)return {...base,amount:null,problem:"Already assessed; review later period",label:"Review"};
- const label=row.category==="Mixed"||row.category==="Unclassified"?"Manual whole-bill estimate":input.mode==="fixed"?"Fixed quote":"Current due estimate";
- if(base.amount===null||!bill||input.mode==="fixed")return {...base,label};
- const quote=pendingBillInterest([bill],receipts,settlements,{rate:Number(input.value),period:input.mode==="annual"?"Annual":"Monthly",start:row.date,end:today,scope:"all",season:"All seasons"},today,customer,products);
+ const label=input.mode==="dailyAmount"?"Fixed amount per day":row.category==="Mixed"||row.category==="Unclassified"?"Manual whole-bill estimate":input.mode==="fixed"?"Fixed quote":"Current due estimate";
+ if(base.amount===null||!bill||input.mode==="fixed"||input.mode==="dailyAmount")return {...base,label};
+ const quote=pendingBillInterest([bill],receipts,settlements,{rate:Number(input.value),period:input.mode==="daily"?"Daily":input.mode==="annual"?"Annual":"Monthly",start:row.date,end:today,scope:"all",season:"All seasons"},today,customer,products);
  const result=quote.rows.find(r=>r.id===row.id);
  if(result?.problem.includes("already posted"))return {...base,amount:null,problem:"Already assessed; review later period",label:"Review"};
  return result&&!result.problem&&result.eligible?{...base,amount:result.interest,label:"Verified principal history"}:{...base,label};
@@ -185,6 +188,6 @@ export function collectionAssessmentQuote(bill:Row,input:CollectionInterestAsses
  const q=collectionGridInterestQuote(row,input,today,bill,customer,receipts,settlements,products);
  // Applying a disclosed current-due quote is an agreed interest amount, not verified historical interest.
  const acceptedEstimate=input.acceptCurrentDueEstimate===true&&(q.label==="Current due estimate"||q.label==="Manual whole-bill estimate");
- const verified=bill.sourceImport!==true&&q.amount!==null&&q.amount>0&&(input.mode==="fixed"||q.label==="Verified principal history"||acceptedEstimate);
+ const verified=bill.sourceImport!==true&&q.amount!==null&&q.amount>0&&(input.mode==="fixed"||input.mode==="dailyAmount"||q.label==="Verified principal history"||acceptedEstimate);
  return {verified,quote:q,row};
 }

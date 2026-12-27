@@ -166,3 +166,5 @@
 .ag-cp-form .ag-cp-single-interest>footer{justify-content:flex-end}
 .ag-cp-form .ag-cp-single-interest>small{font-size:10px;color:#644e24}
 @media(max-width:520px){.ag-cp-form .ag-cp-single-interest{width:auto}}
+
+.ag-cp-rate-days{margin-left:2px;padding-left:4px;border-left:1px solid #d7b98b;color:#78521a;font-size:9px!important;white-space:nowrap}
