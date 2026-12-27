@@ -179,10 +179,12 @@ export function collectionGridInterestQuote(row:CollectionBillRow,input:Collecti
 }
 
 /** Exact reviewed bill terms are revalidated against current balances at save. */
-export type CollectionInterestAssessmentInput={invoiceId:string;mode:CollectionInterestMode;value:string;due:number;amount:number};
+export type CollectionInterestAssessmentInput={invoiceId:string;mode:CollectionInterestMode;value:string;due:number;amount:number;acceptCurrentDueEstimate?:boolean};
 export function collectionAssessmentQuote(bill:Row,input:CollectionInterestAssessmentInput,today:string,customer:Row,receipts:Row[],settlements:Row[],products:Row[]){
  const row=collectionWorkspaceRows([bill],receiptAllocationPreview([bill],ledgerBill(bill).due,0),true,seasonOf(today),products)[0];
  const q=collectionGridInterestQuote(row,input,today,bill,customer,receipts,settlements,products);
- const verified=bill.sourceImport!==true&&q.amount!==null&&q.amount>0&&(input.mode==="fixed"||q.label==="Verified principal history");
+ // Applying a disclosed current-due quote is an agreed interest amount, not verified historical interest.
+ const acceptedEstimate=input.acceptCurrentDueEstimate===true&&(q.label==="Current due estimate"||q.label==="Manual whole-bill estimate");
+ const verified=bill.sourceImport!==true&&q.amount!==null&&q.amount>0&&(input.mode==="fixed"||q.label==="Verified principal history"||acceptedEstimate);
  return {verified,quote:q,row};
 }

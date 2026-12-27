@@ -289,3 +289,26 @@ test("collection print preserves every product and original bill totals in a 12-
  assert.equal(doc.collectionItems[0][11].rate,111);
  assert.equal(doc.table.rows.length,1);
 });
+test("explicitly applied current-due estimate saves without extra confirmation and retains original basis",async()=>{
+ const {applyCollectionInterestReceipt}=await import("../src/features/agri/store.ts");
+ const {collectionAssessmentQuote}=await import("../src/features/agri/payment-workspace.ts");
+ const {todayIso}=await import("../src/features/agri/format.ts");
+ const today=todayIso(),prior=new Date(Date.parse(today+"T00:00:00Z")-6*86400000).toISOString().slice(0,10);
+ const invoice=bill("part","F-001",prior,6570,2370);
+ const customer={id:"qa",name:"QA",firmId:"main",balance:4200};
+ const store={customers:[customer],receipts:[],settlements:[],"sales-invoices":[invoice],products:[]};
+ const input={invoiceId:invoice.id,mode:"monthly",value:"2",due:4200,amount:16.8};
+ const preliminary=collectionAssessmentQuote(invoice,input,today,customer,[],[],[]);
+ assert.equal(preliminary.quote.label,"Current due estimate");
+ assert.equal(preliminary.quote.amount,16.8);
+ assert.equal(preliminary.verified,false);
+ const receipt={id:"qa-receipt",firmId:"main",customer:"QA",date:today,amount:2500,mode:"Cash",scopedBillIds:[invoice.id],collectionInterestEntries:[{...input,acceptCurrentDueEstimate:true}]};
+ assert.equal(applyCollectionInterestReceipt(store,{...receipt,collectionInterestEntries:[{...receipt.collectionInterestEntries[0],amount:99}]}),store);
+ const saved=applyCollectionInterestReceipt(store,receipt);
+ assert.equal(saved.customers[0].balance,1716.8);
+ assert.equal(saved.receipts[0].interestDueAfter,16.8);
+ assert.equal(saved.settlements[0].interestBillBreakdown[0].basis,"Current due estimate");
+ assert.equal(saved.settlements[0].interestBillBreakdown[0].mode,"monthly");
+ assert.equal(saved.settlements[0].interestBillBreakdown[0].value,"2");
+ assert.equal(applyCollectionInterestReceipt(saved,{...receipt,id:"again"}),saved);
+});
