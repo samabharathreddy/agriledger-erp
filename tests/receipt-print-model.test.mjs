@@ -32,3 +32,14 @@ test("receipt bank fields use only the original firm, configurable bank details,
  assert.deepEqual(receiptBankFields(shop,"firm-a"),[["Bank / branch","QA Bank · QA Branch"],["Account holder","QA Firm"],["Account no.","000001"],["IFSC","QA0000"],["UPI ID","qa@example"]]);
  for(const [lang] of RECEIPT_LANGUAGES)for(const k of ["bankDetails","bankName","holder","accountNo","ifsc","upi","thumbSign","thumbPending"])assert.ok(receiptLabel(k,lang));
 });
+test("optional QR is non-payable in demo and real QR is restricted to the correct outstanding firm",async()=>{
+ const {receiptPrintQr}=await import("../src/features/agri/receipt-print-model.ts");
+ const shop={id:"shop",firmId:"a",bankQr:"data:image/png;base64,QA"};
+ const options={show:true,demo:false,demoQr:"TEST ONLY",outstanding:500,allowReal:true};
+ assert.equal(receiptPrintQr(shop,"a",options),shop.bankQr);
+ assert.equal(receiptPrintQr(shop,"b",options),"");
+ assert.equal(receiptPrintQr(shop,"a",{...options,outstanding:0}),"");
+ assert.equal(receiptPrintQr(shop,"a",{...options,allowReal:false}),"");
+ assert.equal(receiptPrintQr(shop,"a",{...options,show:false}),"");
+ assert.equal(receiptPrintQr(shop,"a",{...options,demo:true,allowReal:false,outstanding:0}),"TEST ONLY");
+});

@@ -55,3 +55,13 @@ export function receiptBankFields(shop:Row|undefined,firmId:string,language:Rece
  ];
  return values.filter(([,value])=>value.trim()).map(([key,value])=>[receiptLabel(key,language),value]);
 }
+
+/** A demo QR is explicitly non-payable. Real QR is opt-in, and can only
+ * use the issuing firm's configured QR for a genuinely outstanding balance.
+ * Never use a third-party generated QR for receipt or historical bill-list prints. */
+export function receiptPrintQr(shop:Row|undefined,firmId:string,options:{show:boolean;demo:boolean;demoQr:string;outstanding:number;allowReal:boolean}):string{
+ if(!options.show)return "";
+ if(options.demo)return options.demoQr;
+ if(!options.allowReal||!(options.outstanding>0)||!shop||(text(shop.firmId)||"main")!==firmId)return "";
+ return text(shop.bankQr).trim();
+}

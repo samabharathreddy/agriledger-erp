@@ -72,3 +72,10 @@
 .ag-sheet-a5.ag-sheet-payment-receipt .ag-pr-bank dl{font-size:8.5px;gap:2px 6px}
 .ag-sheet-layer .ag-sheet-payment-receipt .ag-sheet-sign .ag-pr-thumb-box{display:block;width:64px;height:54px;margin:0 auto 4px;border:1px dashed #8298a9;border-radius:4px;padding:0}
 .ag-sheet-payment-receipt.ag-sheet-thermal .ag-pr-bank dl{grid-template-columns:1fr}
+.ag-pr-bank-with-qr{display:flex;align-items:center;gap:10px}
+.ag-pr-bank-text{flex:1;min-width:0}
+.ag-pr-bank-qr{flex:0 0 auto;display:grid;justify-items:center;gap:2px}
+.ag-pr-bank-qr img{display:block;width:69px;height:69px;object-fit:contain;background:white;border:1px solid #d8e1e8}
+.ag-pr-bank-qr small{font-size:8px;font-weight:750;text-align:center;color:#815019;max-width:85px}
+.ag-sheet-a5 .ag-pr-bank-qr img{width:52px;height:52px}
+.ag-sheet-a5 .ag-pr-bank-qr small{max-width:66px;font-size:7px}
