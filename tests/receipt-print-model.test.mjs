@@ -1,0 +1,25 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {registerHooks} from "node:module";
+registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return n(s+".ts",c);throw e}}});
+const {receiptPrintData,receiptPrintTime,receiptLabel,RECEIPT_LANGUAGES,receiptSignedAmount}=await import("../src/features/agri/receipt-print-model.ts");
+test("receipt print uses original time, exact allocations and balance snapshot, which tally",()=>{
+ const r={id:"r",no:"RC-0112",postedAt:"2026-12-27T18:00:01Z",date:"2026-12-27",amount:5000,mode:"Cash",reference:"",balanceBefore:6070,assessmentInterest:16.8,totalDueBefore:6086.8,principalPaid:4983.2,interestPaid:16.8,otherDuePaid:0,balanceAfter:1086.8,interestDueAfter:0,postedAllocations:[{invoiceId:"first",no:"INV-0182",amount:4200},{invoiceId:"next",no:"F-0059",amount:783.2}],postedInterestAllocations:[{invoiceId:"first",no:"INV-0182",amount:16.8}]};
+ const p=receiptPrintData(r);
+ assert.match(p.time,/11:30:01.*pm IST/i);
+ assert.equal(p.recordedDate,"2026-12-27");
+ assert.deepEqual(p.allocations,[{no:"INV-0182",principal:4200,interest:16.8,total:4216.8},{no:"F-0059",principal:783.2,interest:0,total:783.2}]);
+ assert.equal(p.allocations.reduce((n,a)=>n+a.total,0),5000);
+ assert.equal(p.remaining,1086.8);
+ assert.equal(receiptPrintTime({id:"old"}),"—");
+ const legacy=receiptPrintData({id:"legacy",amount:200,date:"2025-01-01",mode:"Cash"});
+ assert.equal(legacy.snapshot,false);assert.equal(legacy.remaining,undefined);
+});
+test("receipt print supports six local languages and bilingual labels, and all 15 design treatments",()=>{
+ for(const [lang] of RECEIPT_LANGUAGES){for(const k of ["title","received","remaining","invoice","principal","interest","signed","paperPending","documents"])assert.ok(receiptLabel(k,lang));}
+ for(const [lang] of RECEIPT_LANGUAGES.filter(([k])=>k!=="en"))assert.notEqual(receiptLabel("title",lang),receiptLabel("title","en"));
+ assert.match(receiptSignedAmount(-500,"te"),/500/);
+ const css=readFileSync(new URL("../src/features/agri/receipt-print-sheet.css",import.meta.url),"utf8");
+ for(let i=2;i<=15;i++)assert.match(css,new RegExp("ag-sheet-payment-receipt\\.ag-sheet-design-"+i+"\\s"));
+});

@@ -1,0 +1,47 @@
+import {money,num,text} from "./format";
+import type {Row} from "./types";
+
+export const RECEIPT_LANGUAGES=[["en","English"],["te","తెలుగు · Telugu"],["hi","हिन्दी · Hindi"],["kn","ಕನ್ನಡ · Kannada"],["ta","தமிழ் · Tamil"],["mr","मराठी · Marathi"],["en-te","English + తెలుగు"]] as const;
+export type ReceiptLanguage=typeof RECEIPT_LANGUAGES[number][0];
+const keys=["title","date","time","recordedTime","receiptNo","receivedFrom","received","mode","reference","account","previous","interestCharged","payable","payment","principalPaid","interestPaid","otherPaid","advance","remainingPrincipal","remainingInterest","remaining","allocation","invoice","principal","interest","total","other","unrecorded","noAllocation","reversed","farmerSign","shopSign","signed","paperPending","phone","email","fertilizer","insecticide","seed","registered","credit","cash","bank","card","cheque","documents"] as const;
+type Key=typeof keys[number];
+const translations:Record<Exclude<ReceiptLanguage,"en-te">,readonly string[]>={
+ en:["Payment receipt","Payment date","Time","Recorded time","Receipt no.","Received from","Amount received","Payment mode","Reference","Account summary","Previous balance","Interest added","Total payable","Payment allocation","Principal paid","Interest paid","Other dues paid","Advance credit","Remaining non-interest","Remaining interest","Remaining balance","Bill-wise allocation","Invoice no.","Principal","Interest","Total","Other account dues","Not recorded","Bill allocation not recorded","REVERSED","Farmer signature","Authorised signatory","Signature captured","Paper signature pending","Phone","Email","Fertilizer licence","Insecticide licence","Seed licence","Registered name","Credit","Cash","Bank transfer","Card","Cheque","Documents"],
+ te:["చెల్లింపు రసీదు","చెల్లింపు తేదీ","సమయం","నమోదు సమయం","రసీదు నంబర్","చెల్లించిన వారు","అందుకున్న మొత్తం","చెల్లింపు విధానం","లావాదేవీ నంబర్","ఖాతా సారాంశం","మునుపటి బాకీ","జోడించిన వడ్డీ","మొత్తం చెల్లించాల్సింది","చెల్లింపు వివరాలు","అసలు చెల్లింపు","చెల్లించిన వడ్డీ","ఇతర బాకీల చెల్లింపు","ముందస్తు జమ","మిగిలిన అసలు మరియు ఇతర బాకీ","మిగిలిన వడ్డీ","మిగిలిన బాకీ","బిల్లు వారీ చెల్లింపు","బిల్లు నంబర్","అసలు","వడ్డీ","మొత్తం","ఇతర ఖాతా బాకీలు","నమోదు కాలేదు","బిల్లు వారీ చెల్లింపు నమోదు కాలేదు","రద్దు చేయబడింది","రైతు సంతకం","అధీకృత సంతకం","సంతకం తీసుకున్నారు","కాగితంపై సంతకం పెండింగ్","ఫోన్","ఈమెయిల్","ఎరువుల లైసెన్స్","పురుగుమందుల లైసెన్స్","విత్తన లైసెన్స్","నమోదిత పేరు","జమ","నగదు","బ్యాంకు బదిలీ","కార్డు","చెక్కు","పత్రాలు"],
+ hi:["भुगतान रसीद","भुगतान दिनांक","समय","दर्ज करने का समय","रसीद संख्या","भुगतानकर्ता","प्राप्त राशि","भुगतान का तरीका","संदर्भ संख्या","खाते का सारांश","पिछला बकाया","जोड़ा गया ब्याज","कुल देय राशि","भुगतान विवरण","मूलधन भुगतान","ब्याज भुगतान","अन्य बकाया भुगतान","अग्रिम जमा","शेष मूलधन व अन्य बकाया","शेष ब्याज","शेष बकाया","बिलवार भुगतान","बिल संख्या","मूलधन","ब्याज","कुल","अन्य खाता बकाया","दर्ज नहीं","बिलवार भुगतान दर्ज नहीं","निरस्त","किसान के हस्ताक्षर","अधिकृत हस्ताक्षर","हस्ताक्षर दर्ज","कागज़ पर हस्ताक्षर लंबित","फोन","ईमेल","उर्वरक लाइसेंस","कीटनाशक लाइसेंस","बीज लाइसेंस","पंजीकृत नाम","जमा","नकद","बैंक हस्तांतरण","कार्ड","चेक","दस्तावेज़"],
+ kn:["ಪಾವತಿ ರಸೀದಿ","ಪಾವತಿ ದಿನಾಂಕ","ಸಮಯ","ದಾಖಲಿಸಿದ ಸಮಯ","ರಸೀದಿ ಸಂಖ್ಯೆ","ಪಾವತಿಸಿದವರು","ಸ್ವೀಕರಿಸಿದ ಮೊತ್ತ","ಪಾವತಿ ವಿಧಾನ","ಉಲ್ಲೇಖ ಸಂಖ್ಯೆ","ಖಾತೆ ಸಾರಾಂಶ","ಹಿಂದಿನ ಬಾಕಿ","ಸೇರಿಸಿದ ಬಡ್ಡಿ","ಒಟ್ಟು ಪಾವತಿಸಬೇಕಾದ ಮೊತ್ತ","ಪಾವತಿ ವಿವರಗಳು","ಮೂಲಧನ ಪಾವತಿ","ಬಡ್ಡಿ ಪಾವತಿ","ಇತರ ಬಾಕಿ ಪಾವತಿ","ಮುಂಗಡ ಜಮಾ","ಉಳಿದ ಮೂಲಧನ ಮತ್ತು ಇತರ ಬಾಕಿ","ಉಳಿದ ಬಡ್ಡಿ","ಉಳಿದ ಬಾಕಿ","ಬಿಲ್‌ವಾರು ಪಾವತಿ","ಬಿಲ್ ಸಂಖ್ಯೆ","ಮೂಲಧನ","ಬಡ್ಡಿ","ಒಟ್ಟು","ಇತರ ಖಾತೆ ಬಾಕಿ","ದಾಖಲಾಗಿಲ್ಲ","ಬಿಲ್‌ವಾರು ಪಾವತಿ ದಾಖಲಾಗಿಲ್ಲ","ರದ್ದುಪಡಿಸಲಾಗಿದೆ","ರೈತರ ಸಹಿ","ಅಧಿಕೃತ ಸಹಿ","ಸಹಿ ದಾಖಲಿಸಲಾಗಿದೆ","ಕಾಗದದ ಸಹಿ ಬಾಕಿ","ಫೋನ್","ಇಮೇಲ್","ರಸಗೊಬ್ಬರ ಪರವಾನಗಿ","ಕೀಟನಾಶಕ ಪರವಾನಗಿ","ಬೀಜ ಪರವಾನಗಿ","ನೋಂದಾಯಿತ ಹೆಸರು","ಜಮಾ","ನಗದು","ಬ್ಯಾಂಕ್ ವರ್ಗಾವಣೆ","ಕಾರ್ಡ್","ಚೆಕ್","ದಾಖಲೆಗಳು"],
+ ta:["பணம் செலுத்திய ரசீது","பணம் செலுத்திய தேதி","நேரம்","பதிவு நேரம்","ரசீது எண்","பணம் செலுத்தியவர்","பெற்ற தொகை","பணம் செலுத்தும் முறை","குறிப்பு எண்","கணக்கு சுருக்கம்","முந்தைய நிலுவை","சேர்க்கப்பட்ட வட்டி","செலுத்த வேண்டிய மொத்தம்","பணம் செலுத்திய விவரங்கள்","செலுத்திய அசல்","செலுத்திய வட்டி","பிற நிலுவை செலுத்தியது","முன்பணம்","மீதமுள்ள அசல் மற்றும் பிற நிலுவை","மீதமுள்ள வட்டி","மீதமுள்ள நிலுவை","பில் வாரியான செலுத்துதல்","பில் எண்","அசல்","வட்டி","மொத்தம்","பிற கணக்கு நிலுவை","பதிவு செய்யப்படவில்லை","பில் வாரியான விவரம் பதிவு செய்யப்படவில்லை","ரத்து செய்யப்பட்டது","விவசாயியின் கையொப்பம்","அங்கீகரிக்கப்பட்ட கையொப்பம்","கையொப்பம் பதிவு செய்யப்பட்டது","காகித கையொப்பம் நிலுவையில்","தொலைபேசி","மின்னஞ்சல்","உர உரிமம்","பூச்சிக்கொல்லி உரிமம்","விதை உரிமம்","பதிவு செய்யப்பட்ட பெயர்","வரவு","ரொக்கம்","வங்கி பரிமாற்றம்","அட்டை","காசோலை","ஆவணங்கள்"],
+ mr:["भरणा पावती","भरणा दिनांक","वेळ","नोंदणीची वेळ","पावती क्रमांक","भरणा करणारे","प्राप्त रक्कम","भरणा पद्धत","संदर्भ क्रमांक","खाते सारांश","मागील थकबाकी","जोडलेले व्याज","एकूण देय","भरणा तपशील","मुद्दल भरले","व्याज भरले","इतर थकबाकी भरली","आगाऊ जमा","शिल्लक मुद्दल व इतर थकबाकी","शिल्लक व्याज","शिल्लक थकबाकी","बिलनिहाय भरणा","बिल क्रमांक","मुद्दल","व्याज","एकूण","इतर खात्याची थकबाकी","नोंद नाही","बिलनिहाय भरण्याची नोंद नाही","रद्द","शेतकऱ्याची सही","अधिकृत सही","सही नोंदवली","कागदी सही प्रलंबित","फोन","ईमेल","खत परवाना","कीटकनाशक परवाना","बियाणे परवाना","नोंदणीकृत नाव","जमा","रोख","बँक हस्तांतरण","कार्ड","धनादेश","कागदपत्रे"]
+};
+export function receiptLabel(key:Key,language:ReceiptLanguage="en"){
+ const i=keys.indexOf(key),english=translations.en[i];
+ return language==="en-te"?english+" / "+translations.te[i]:(translations[language]?.[i]??english);
+}
+export function receiptMode(mode:string,lang:ReceiptLanguage){const map:Record<string,Key>={"Cash":"cash","Bank transfer":"bank","Card":"card","Cheque":"cheque"};return map[mode]?receiptLabel(map[mode],lang):mode;}
+const round=(n:number)=>Math.round(n*100)/100;
+export function receiptPrintTime(row:Row){
+ const raw=text(row.postedAt);if(!raw||!Number.isFinite(Date.parse(raw)))return "—";
+ return new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:true}).format(new Date(raw))+" IST";
+}
+export function receiptPostedDate(row:Row){
+ const raw=text(row.postedAt);if(!raw||!Number.isFinite(Date.parse(raw)))return "";
+ return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(raw));
+}
+export type ReceiptPrintData={
+ amount:number;mode:string;reference:string;time:string;recordedDate:string;reversed:boolean;documents:number;snapshot:boolean;
+ previous?:number;interestCharged?:number;totalPayable?:number;principalPaid?:number;interestPaid?:number;otherPaid?:number;advance?:number;remaining?:number;remainingInterest?:number;
+ allocations:{no:string;principal:number|null;interest:number|null;total:number;kind?:"other"|"advance"}[];
+};
+export function receiptPrintData(row:Row):ReceiptPrintData{
+ const known=typeof row.balanceBefore==="number"&&typeof row.balanceAfter==="number";
+ const exact=(key:string)=>typeof row[key]==="number"?num(row[key]):undefined;
+ const indexed=new Map<string,ReceiptPrintData["allocations"][number]>();
+ const add=(value:unknown,kind:"principal"|"interest")=>{if(!Array.isArray(value))return;for(const a of value){if(!a||!text(a.invoiceId)||num(a.amount)<=0)continue;const k=text(a.invoiceId),prior=indexed.get(k)??{no:text(a.no)||k,principal:0,interest:0,total:0};prior[kind]=round((prior[kind]??0)+num(a.amount));prior.total=round((prior.principal??0)+(prior.interest??0));indexed.set(k,prior);}};
+ add(row.postedAllocations,"principal");add(row.postedInterestAllocations,"interest");
+ const allocations=[...indexed.values()];
+ if(!known&&!allocations.length&&Array.isArray(row.ledgerAllocation))for(const a of row.ledgerAllocation){if(a&&num(a.amount)>0)allocations.push({no:text(a.no)||"—",principal:null,interest:null,total:num(a.amount)});}
+ if(known&&num(row.otherDuePaid)>0)allocations.push({no:"",kind:"other",principal:null,interest:null,total:num(row.otherDuePaid)});
+ if(known&&num(row.unappliedAdvance)>0)allocations.push({no:"",kind:"advance",principal:null,interest:null,total:num(row.unappliedAdvance)});
+ return {amount:num(row.amount),mode:text(row.mode),reference:text(row.reference),time:receiptPrintTime(row),recordedDate:receiptPostedDate(row),reversed:row.status==="Reversed",documents:Array.isArray(row.attachments)?row.attachments.length:0,snapshot:known,...(known?{previous:num(row.balanceBefore),interestCharged:exact("assessmentInterest"),totalPayable:exact("totalDueBefore"),principalPaid:exact("principalPaid"),interestPaid:exact("interestPaid"),otherPaid:exact("otherDuePaid"),advance:exact("unappliedAdvance"),remaining:num(row.balanceAfter),...(typeof row.interestDueAfter==="number"?{remainingInterest:num(row.interestDueAfter)}:{})}:{}),allocations};
+}
+export function receiptSignedAmount(value:number|undefined,lang:ReceiptLanguage){return value===undefined?"—":value<0?money(-value)+" "+receiptLabel("credit",lang):money(value);}
