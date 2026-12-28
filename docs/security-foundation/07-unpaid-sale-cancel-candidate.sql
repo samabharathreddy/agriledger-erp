@@ -9,6 +9,8 @@ create table private.agri_sale_cancellations(
  invoice_id uuid not null,
  cancellation_date date not null,
  reason text not null check(length(reason) between 1 and 240),
+ settlement_mode text not null default 'UNPAID' check(settlement_mode in ('UNPAID','CREDIT')),
+ restock boolean not null default true,
  result jsonb,
  created_at timestamptz not null default now(),
  primary key(shop_id,request_id),
@@ -41,7 +43,7 @@ begin
  insert into private.agri_sale_cancellations(shop_id,request_id,auth_actor_id,invoice_id,cancellation_date,reason) values(p_shop,p_request,actor,p_invoice,p_date,reason) on conflict do nothing;
  select * into prior from private.agri_sale_cancellations where shop_id=p_shop and request_id=p_request for update;
  if not found then raise exception 'Invoice already cancelled'; end if;
- if prior.auth_actor_id<>actor or prior.invoice_id<>p_invoice or prior.cancellation_date<>p_date or prior.reason<>reason then raise exception 'Request already used for another cancellation'; end if;
+ if prior.auth_actor_id<>actor or prior.invoice_id<>p_invoice or prior.cancellation_date<>p_date or prior.reason<>reason or prior.settlement_mode<>'UNPAID' or prior.restock is distinct from true then raise exception 'Request already used for another cancellation'; end if;
  if prior.result is not null then return prior.result; end if;
 
  perform 1 from public.agri_customers where shop_id=p_shop and id=inv.customer_id for update;
