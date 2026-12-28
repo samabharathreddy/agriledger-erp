@@ -52,7 +52,7 @@ export function importedVerifiedModeLabel(row:Row,receipts:Row[],direct?:Row){
  if(row.status==="Cancelled")return "";
  const modes=importedVerifiedModes(row,receipts,direct);
  const labels=["Cash","UPI","Bank transfer","Card","Cheque"].filter(m=>num(modes.get(m))>0);
- const pieces=[labels.length?labels.join(" + ")+" · verified":"",num(modes.get("Crop settlement"))>0?"Crop adjusted (non-cash)":"",num(row.settlementDiscount)+num(row.settlementWriteOff)>0?"Discount / write-off":"",num(row.advanceApplied)>0?"Advance adjusted":""].filter(Boolean);
+ const pieces=[labels.length?labels.join(" + ")+" · verified":"",num(modes.get("Crop settlement"))>0?"Crop adjusted (non-cash)":"",num(row.settlementDiscount)+num(row.settlementWriteOff)>0?"Discount / write-off":"",num(row.sourceCreditApplied)>0?"Firm credit applied":num(row.advanceApplied)>0?"Advance adjusted":""].filter(Boolean);
  return pieces.join(" · ");
 }
 export function receivedByMode(row: Row, receipts: Row[], mode: string, direct?:Row): number {

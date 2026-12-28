@@ -71,8 +71,9 @@ export function farmerMatchesSearch(farmer:Row,query:string){
 }
 
 function csvCell(value:unknown){return safeCsvCell(value);}
-export function farmerLedgerCSV(rows:Row[],bought:ReadonlyMap<string,number>){
-  return ["Farmer,Village,Phone,Bought,Balance Due,Advance Credit",...rows.map(c=>[text(c.name),text(c.village).trim(),text(c.phone),round(bought.get(text(c.name))??0),Math.max(0,num(c.balance)),Math.max(0,-num(c.balance))].map(csvCell).join(","))].join("\r\n");
+export function farmerLedgerCSV(rows:Row[],bought:ReadonlyMap<string,number>,sourceCredits?:ReadonlyMap<string,number>){
+ const separate=Boolean(sourceCredits&&rows.some(c=>(sourceCredits.get(c.id)??0)>0));
+ return ["Farmer,Village,Phone,Bought,Balance Due,Advance Credit"+(separate?",Separate Firm Credit,Net Account Balance":""),...rows.map(c=>{const credit=sourceCredits?.get(c.id)??0,net=num(c.balance),due=round(net+credit);return [text(c.name),text(c.village).trim(),text(c.phone),round(bought.get(text(c.name))??0),Math.max(0,due),round(Math.max(0,-due)+credit),...(separate?[credit,net]:[])].map(csvCell).join(",");})].join("\r\n");
 }
 
 type TrendOption={season:string;from:string;to:string;today:string};

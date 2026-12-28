@@ -1,5 +1,5 @@
 import {openInterestCharges} from "./interest-payments";
-import {historicalSourceOpenBillDue,historicalWorkingAdvanceBasis,historicalSourceCredits,historicalCreditLinks} from "./historical-firm-balance";
+import {historicalSourceOpenBillDue,historicalWorkingAdvanceBasis,historicalSourceCredits,historicalCreditLinks,historicalCreditOriginLabel} from "./historical-firm-balance";
 import {linesOf,lineTax,lineTaxable,money,nextNumber,num,text,totalsOf,todayIso} from "./format";
 import {historicalStockChangePlan,applyHistoricalStockMovement,historicalStockId,historicalStockKey,historicalStockRows} from "./historical-stock";
 import {isValidLedgerDate} from "./farmer-ledger-analytics";
@@ -101,7 +101,7 @@ export function postHistoricalWorkingSale(store:Store,request:HistoricalWorkingS
  if(p.problem||!p.customer||!p.rows||!p.marker||!p.changes||!p.receipts||p.balance===undefined)return store;
  let stock=store;
  for(const invoice of p.rows){const prior=stock;stock=applyHistoricalStockMovement(stock,invoice,"working-sale:"+invoice.id,"Sale bill",linesOf(invoice).map(line=>({line,delta:-line.qty})),by,at,"Sale entered in working account");if(stock===prior)return store;}
- const customer=p.customer,posted=p.rows.map(r=>audit({...r,postedAt:at},"Sale bill saved",by,at,["Bill "+text(r.no),"Amount "+money(r.sourceTotal),"Amount received "+money(r.cashAtBilling),"Firm "+request.sourceFirm,...(num(r.sourceCreditApplied)>0?["Source credit applied "+money(r.sourceCreditApplied),...((r.sourceCreditLinks as {creditId:string;amount:number}[]).map(l=>l.creditId+" "+money(l.amount)))]:[])]));
+ const customer=p.customer,posted=p.rows.map(r=>audit({...r,postedAt:at},"Sale bill saved",by,at,["Bill "+text(r.no),"Amount "+money(r.sourceTotal),"Amount received "+money(r.cashAtBilling),"Firm "+request.sourceFirm,...(num(r.sourceCreditApplied)>0?["Source credit applied "+money(r.sourceCreditApplied),...((r.sourceCreditLinks as {creditId:string;amount:number}[]).map(l=>historicalCreditOriginLabel(store,l.creditId,request.sourceFirm)+" "+money(l.amount)))]:[])]));
  return {...stock,"sales-invoices":[...posted,...(store["sales-invoices"]??[])],receipts:[...p.receipts.map(r=>audit({...r,postedAt:at},"Payment received at billing",by,at,["Receipt "+text(r.no)+" · "+money(r.amount)])),...(store.receipts??[])],
  customers:(store.customers??[]).map(c=>c.id===customer.id?audit({...c,originalImportedBalance:c.originalImportedBalance??c.balance,balance:p.balance},"Sale bill posted",by,at,["Balance "+money(c.balance)+" → "+money(p.balance),"Billing firm "+request.sourceFirm,"Invoices: "+posted.map(r=>text(r.no)).join(", ")]):c)};
 }

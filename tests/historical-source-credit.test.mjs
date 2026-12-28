@@ -62,3 +62,9 @@ test("billing receipt retains source-only balances and never presents Sri debt a
  assert.equal(r.sourceReceiptBalance.previous,170);assert.equal(r.sourceReceiptBalance.after,70);assert.equal(r.sourceReceiptBalance.creditAvailable,0);assert.equal(r.balanceAfter,1070);
  const {receiptMessage}=await import("../src/features/agri/receipt-delivery.ts");const m=receiptMessage(r,"Sri");assert.match(m,/ODCMS/);assert.match(m,/Remaining recorded firm bill balance: ₹ 70/);assert.doesNotMatch(m,/1,070|Sri/);
 });
+test("source credit export keeps collectable due and net account separate",async()=>{
+ const s=paidCredit();const {farmerLedgerCSV}=await import("../src/features/agri/farmer-ledger-analytics.ts");const csv=farmerLedgerCSV(s.customers,new Map([["QA",1000]]),new Map([["c",330]]));assert.match(csv,/Separate Firm Credit,Net Account Balance/);assert.match(csv,/"1000","1000","330","330","670"/);
+});
+test("credit history displays original transaction number rather than internal id",async()=>{
+ const s=sale(paidCredit(),"od-new","ODCMS",330);const {historicalInvoicePaymentHistory}=await import("../src/features/agri/historical-invoice-doc.ts");const h=historicalInvoicePaymentHistory(get(s,"od-new"),s);assert.equal(h[0].receipt,"Cancellation od");assert.equal(h[0].nonCash,true);assert.equal(h[0].principal,330);
+});

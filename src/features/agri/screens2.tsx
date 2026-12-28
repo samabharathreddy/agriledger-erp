@@ -1,3 +1,4 @@
+import {historicalSourceCredits} from "./historical-firm-balance";
 import {invoiceSearchMatches} from "./invoice-grid-utils";
 import {safeCsvCell} from "./spreadsheet-safety";
 import { isPaddyReceipt, cropAllocationIndex, CROP_MODE } from "./paddy-settlement";
@@ -364,7 +365,7 @@ export function SalesInvoices(props: PageProps) {
 
   const searchedRows=useMemo(()=>api.bulkTest?statusRows:statusRows.filter(matchesInvoiceSearch),[statusRows,query,customerLookup,productCategoryByName,api.bulkTest]);
   const sortValue = (row:Row,key:InvoiceColumn):string|number => {
-    switch(key){ case "amount": return totalsOf(row).total; case "paid": return invoiceCashReceived(row); case "balance": return dueOf(row);
+    switch(key){ case "amount": return totalsOf(row).total; case "paid": return api.bulkTest?ledgerBill(row).settled:invoiceCashReceived(row); case "balance": return dueOf(row);
       case "gst": return totalsOf(row).tax; case "farmer": return text(row.customer); case "village": return text(customerOfEarly(row)?.village);
       case "invoice": return text(row.no); case "products": return itemsSummary(row); case "payment": return row.sourceImport===true?importedPaymentLabel(row):text(row.payMode); case "status": return invoicePaymentStatus(row);
       case "saleType": return text(row.saleType); case "items": return linesOf(row).length; default: return text(row.date); } };
@@ -377,7 +378,7 @@ export function SalesInvoices(props: PageProps) {
   const printRows=printPreview?scopedPrintRows(visibleRows,checked,safePage,perPage,printScope):[];
   const printScopeLabel=printScope==="selected"?"Selected invoices":printScope==="page"?"Current grid page":"All filtered invoices";
   const printColumns=printableGridColumns(columns,"invoice" as InvoiceColumn);
-  const printActive=live(printRows),printTotal=sum(printActive,r=>totalsOf(r).total),printNet=ledgerBillTotals(printActive),printPaid=sum(printActive,r=>Math.min(invoiceCashReceived(r),totalsOf(r).total)),printBalance=sum(printActive,dueOf);
+  const printActive=live(printRows),printTotal=sum(printActive,r=>totalsOf(r).total),printNet=ledgerBillTotals(printActive),printPaid=api.bulkTest?printNet.settled:sum(printActive,r=>Math.min(invoiceCashReceived(r),totalsOf(r).total)),printBalance=sum(printActive,dueOf);
   const printCancelled=printRows.length-printActive.length;
   const pageAllSelected = pageRows.length>0 && pageRows.every(row=>checked.includes(row.id));
   const pageSomeSelected = pageRows.some(row=>checked.includes(row.id)) && !pageAllSelected;
@@ -475,9 +476,11 @@ export function SalesInvoices(props: PageProps) {
   const modeAmounts=useMemo(()=>new Map(["Cash","UPI","Bank transfer"].map(mode=>[mode,sum(rows,row=>receivedByMode(row,modeReceiptIndex(row),mode,directByInvoice.get(row.id)))])),[rows,modeReceiptIndex,directByInvoice]);
   const modeReceived=(mode:string)=>modeAmounts.get(mode)??0;
   const pct = (v:number) => received ? `${((v/received)*100).toFixed(1)}% of received` : "—";
+  const recordedSettled=api.bulkTest?ledgerBillTotals(rows).settled:received;
+  const nonCashSettled=api.bulkTest?Math.max(0,Math.round((recordedSettled-received)*100)/100):0;
   const allKpis = [
     {label:"NET SALES",value:total,icon:ReceiptText,tone:"deep",note:`${rows.length} invoice${rows.length===1?"":"s"}`,sub:"After returns"},
-    {label:"TOTAL RECEIVED",value:received,icon:Wallet,tone:"teal",note:`${rows.length} invoice${rows.length===1?"":"s"}`,sub:cropTotal>0?"Crop adjusted separately "+money(cropTotal):change!==null?`${change>=0?"↑":"↓"} ${Math.abs(change)}% vs period before`:""},
+    {label:api.bulkTest?"TOTAL BILLS SETTLED":"TOTAL RECEIVED",value:recordedSettled,icon:Wallet,tone:"teal",note:`${rows.length} invoice${rows.length===1?"":"s"}`,sub:api.bulkTest&&nonCashSettled>0?"Non-cash "+money(nonCashSettled)+" · recorded money "+money(received):cropTotal>0?"Crop adjusted separately "+money(cropTotal):change!==null?`${change>=0?"↑":"↓"} ${Math.abs(change)}% vs period before`:""},
     {label:"BALANCE DUE",value:balance,icon:HandCoins,tone:"orange",note:`${pendingFarmers} farmer${pendingFarmers===1?"":"s"} pending`,sub:`${pendingCount} bills due`},
     {label:"CASH COLLECTED",value:modeReceived("Cash"),icon:Banknote,tone:"green",note:pct(modeReceived("Cash")),sub:""},
     {label:"UPI COLLECTED",value:modeReceived("UPI"),icon:null,tone:"violet",note:pct(modeReceived("UPI")),sub:""},
@@ -510,7 +513,7 @@ export function SalesInvoices(props: PageProps) {
     : theme === "B" ? [allKpis[0], allKpis[2], allKpis[6], allKpis[1]]
     : theme === "D" ? [allKpis[0], allKpis[1], allKpis[2], allKpis[3]]
     : [allKpis[0], allKpis[1], allKpis[2], paymentSplit, allKpis[6]];
-  const collectedPct = total ? Math.round((received / total) * 100) : 0;
+  const collectedPct = total ? Math.round((recordedSettled / total) * 100) : 0;
 
   const splitParts = paymentSplit.split.filter(x => !["Other","Crop"].includes(x.label) || x.value > 0);
   const splitPcts = splitPct(paymentSplit.split, received);
@@ -519,11 +522,11 @@ export function SalesInvoices(props: PageProps) {
       <article className="ag-ref-kpi ag-ref-kpi-first">
         <span className="ag-ref-kpi-icon ag-ref-icon-green"><ReceiptText size={20} /></span>
         <span className="ag-ref-kpi-text"><small>NET SALES INVOICE AMOUNT</small><FitAmount value={total}/><em>{rows.length} invoice{rows.length===1?"":"s"} · {dateScopeLabel}</em></span>
-        <span className="ag-ref-kpi-foot"><b>{collectedPct}% collected</b><em>{returnedTotal>0?`Returns ${money(returnedTotal)} excluded`:"Cancelled excluded"}</em></span>
+        <span className="ag-ref-kpi-foot"><b>{collectedPct}% {api.bulkTest?"settled":"collected"}</b><em>{returnedTotal>0?`Returns ${money(returnedTotal)} excluded`:"Cancelled excluded"}</em></span>
       </article>
       <article className="ag-ref-kpi ag-ref-kpi-received">
         <span className="ag-ref-kpi-icon ag-ref-icon-blue">₹</span>
-        <span className="ag-ref-kpi-text"><small>TOTAL RECEIVED</small><FitAmount value={received}/><em>{cropTotal>0?"Crop adjusted "+money(cropTotal)+" separately":`${rows.length} invoice${rows.length===1?"":"s"} · ${dateScopeLabel}`}</em></span>
+        <span className="ag-ref-kpi-text"><small>{api.bulkTest?"TOTAL BILLS SETTLED":"TOTAL RECEIVED"}</small><FitAmount value={recordedSettled}/><em>{api.bulkTest&&nonCashSettled>0?"Recorded money "+money(received)+" · non-cash "+money(nonCashSettled):cropTotal>0?"Crop adjusted "+money(cropTotal)+" separately":`${rows.length} invoice${rows.length===1?"":"s"} · ${dateScopeLabel}`}</em></span>
         <span className="ag-ref-kpi-foot"><span className="ag-ref-pill-green">{change !== null ? `${change >= 0 ? "↗" : "↘"} ${Math.abs(change)}% vs before` : "— vs before"}</span><span className="ag-ref-dots">·······</span></span>
       </article>
       <article className="ag-ref-kpi">
@@ -532,7 +535,7 @@ export function SalesInvoices(props: PageProps) {
         <span className="ag-ref-kpi-foot"><span className="ag-ref-pill-peach">{overdueCount ? `${overdueCount} overdue` : "Nothing overdue"}</span></span>
       </article>
       <article className="ag-ref-kpi ag-ref-kpi-split">
-        <span className="ag-ref-split-head"><small>PAYMENT SPLIT</small><em>of received</em></span>
+        <span className="ag-ref-split-head"><small>PAYMENT SPLIT</small><em>{api.bulkTest?"money / recorded settlement":"of received"}</em></span>
         <span className="ag-ref-split-cols" data-parts={splitParts.length}>
           {splitParts.map(part => (
             <span key={part.label} className="ag-ref-split-col">
@@ -550,7 +553,7 @@ export function SalesInvoices(props: PageProps) {
     </section>
   );
 
-  const exportCsv = (bills:Row[]=visibleRows, filename="sales-invoices.csv") => { const csv=["Invoice,Farmer,Village,Date,Payment,Amount,Paid,Crop Adjusted,Money Received,Balance,Status",...bills.map(r=>[r.no,r.customer,customerOf(r)?.village??"",r.date,r.payMode,totalsOf(r).total,r.paid,cropPaid(r),Math.max(0,invoiceCashReceived(r)-cropPaid(r)),dueOf(r),r.status].map(safeCsvCell).join(","))].join("\n");
+  const exportCsv = (bills:Row[]=visibleRows, filename="sales-invoices.csv") => { const csv=api.bulkTest?["Invoice,Source Firm,Farmer,Village,Date,Status,Verified Payment Modes,Gross Bill,Returned,Net Billed,Recorded Settled,Recorded Monetary Settlement,Non-cash Settlement,Balance Due",...bills.map(r=>{const b=ledgerBill(r),cash=Math.min(b.settled,invoiceCashReceived(r));return [r.no,r.sourceFirm,r.customer,customerOf(r)?.village??"",r.date,invoicePaymentStatus(r),importedVerifiedModeLabel(r,modeReceiptIndex(r),directByInvoice.get(r.id)),totalsOf(r).total,b.returned,b.billed,b.settled,cash,Math.round((b.settled-cash)*100)/100,b.due].map(safeCsvCell).join(",");})].join("\n"):["Invoice,Farmer,Village,Date,Payment,Amount,Paid,Crop Adjusted,Money Received,Balance,Status",...bills.map(r=>[r.no,r.customer,customerOf(r)?.village??"",r.date,r.payMode,totalsOf(r).total,r.paid,cropPaid(r),Math.max(0,invoiceCashReceived(r)-cropPaid(r)),dueOf(r),r.status].map(safeCsvCell).join(","))].join("\n");
     const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"})); a.download=filename; a.click(); URL.revokeObjectURL(a.href); };
   const reminderPhone=(row:Row)=>{const digits=text(customerOf(row)?.phone||row.phone).replace(/\D/g,"");return digits.length===10?`91${digits}`:digits.length>=11&&digits.length<=15?digits:"";};
   const reminderRows=selectedLive.filter(row=>!api.bulkTest&&row.sourceImport!==true&&dueOf(row)>0&&reminderPhone(row));
@@ -610,7 +613,7 @@ export function SalesInvoices(props: PageProps) {
       case "date": return <span>{date(row.date)}</span>;
       case "payment": if(row.sourceImport===true){const label=importedPaymentLabel(row),status=invoicePaymentStatus(row);const direct=directByInvoice.get(row.id),details=importedVerifiedModeLabel(row,modeReceiptIndex(row),direct);return <span className="ag-two"><span className={`ag-status-pill ag-status-${status.toLowerCase()}`} title={`Source payment type: ${text(row.sourcePaymentType||row.payMode)||"Not recorded"}. State derived from actual paid and due amounts.`}>{label}</span>{details?<small>{details}</small>:null}</span>;}if(cropPaid(row)>0&&row.status!=="Cancelled")return <span className="ag-two"><span className="ag-crop-chip"><Wheat size={12}/> Crop adjusted</span><small>Original: {text(row.payMode)||"—"}</small></span>; return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : /^split(?:\s|\(|$)/i.test(text(row.payMode)) ? <span title={text(row.payMode)} className="ag-pay-pill ag-pay-split"><Split size={16}/>Split</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><img className="ag-upi-official-logo" src={officialUpiLogo} alt="UPI" /></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)==="Cash"?<CashIcon size={20}/>:text(row.payMode)==="Card"?<CreditCard size={16}/>:text(row.payMode)==="Bank transfer"?<BankIcon size={18}/>:text(row.payMode)==="Credit"?<HandCoins size={16}/>:null}{text(row.payMode)==="Bank transfer"?"Bank":text(row.payMode)||"—"}</span>;
       case "amount": return <span className="ag-grid-money-slot">{row.status==="Cancelled"?<FitAmount as="s" className="ag-num ag-amount-cancelled" value={totals.total}/>:<FitAmount className="ag-num" value={totals.total}/>}</span>;
-      case "paid": if(cropPaid(row)>0)return <span className="ag-two ag-num" title={`Crop adjustment ${money(cropPaid(row))} · monetary receipts ${money(invoiceCashReceived(row))}`}><b>{money(invoiceCashReceived(row))}</b><small className="ag-crop-green">Crop {money(cropPaid(row))}</small></span>;return <span title={invoiceNonCashSettled(row)>0?`Received ${money(invoiceCashReceived(row))}; non-cash settled ${money(invoiceNonCashSettled(row))}`:"Actual money received"} className="ag-num">{money(invoiceCashReceived(row))}{invoiceNonCashSettled(row)>0&&<small> + {money(invoiceNonCashSettled(row))} adj.</small>}</span>;
+      case "paid": if(row.sourceImport===true)return <span className="ag-num" title="Recorded bill settlement; includes non-cash adjustments">{money(ledgerBill(row).settled)}</span>;if(cropPaid(row)>0)return <span className="ag-two ag-num" title={`Crop adjustment ${money(cropPaid(row))} · monetary receipts ${money(invoiceCashReceived(row))}`}><b>{money(invoiceCashReceived(row))}</b><small className="ag-crop-green">Crop {money(cropPaid(row))}</small></span>;return <span title={invoiceNonCashSettled(row)>0?`Received ${money(invoiceCashReceived(row))}; non-cash settled ${money(invoiceNonCashSettled(row))}`:"Actual money received"} className="ag-num">{money(invoiceCashReceived(row))}{invoiceNonCashSettled(row)>0&&<small> + {money(invoiceNonCashSettled(row))} adj.</small>}</span>;
       case "balance": return row.status==="Cancelled" ? row.sourceImport===true?<span className="ag-two ag-cancelled-balance"><b>{money(0)}</b><small>{historicalCancellationOf(row)?money(historicalCancellationOf(row)?.dueBefore)+" removed":"Cancelled"}</small></span>:<span className="ag-two ag-cancelled-balance"><s>{money(totals.total - num(row.paid))}</s><small>not due</small></span> : <span className="ag-grid-money-slot"><FitAmount as="span" className={`ag-num ${due>0?"ag-tone-bad":""}`} value={due}/></span>;
       case "status": return invoicePaymentStatus(row)==="Cancelled" ? <span className="ag-status-pill ag-status-cancelled ag-cancelled-stamp">⦸ Cancelled</span> : <span className={`ag-status-pill ag-status-${invoicePaymentStatus(row).toLowerCase()}`}>{invoicePaymentStatus(row)}</span>;
       case "saleType": return text(row.saleType)||"—";
@@ -745,7 +748,7 @@ export function SalesInvoices(props: PageProps) {
       case "date":return date(r.date);
       case "payment":return r.sourceImport===true?importedPaymentLabel(r):cancelled?"Cancelled":cropPaid(r)>0?`${text(r.payMode)||"—"} · Crop adjusted ${money(cropPaid(r))}`:text(r.payMode)||"—";
       case "amount":return money(t.total);
-      case "paid":return cancelled?"—":money(invoiceCashReceived(r));
+      case "paid":return cancelled?"—":money(api.bulkTest?ledgerBill(r).settled:invoiceCashReceived(r));
       case "balance":return cancelled?"Not due":money(dueOf(r));
       case "gst":return money(t.tax);
       case "status":return invoicePaymentStatus(r)||"—";
@@ -768,7 +771,7 @@ export function SalesInvoices(props: PageProps) {
           title:"Sales Invoices",date:today,meta:[["Scope",printScopeLabel],["Showing",label.replace(" to "," – ")]],
           table:{head:printHead,rows:fullPrintData(),right:printColumns.map((key,i)=>printNumeric(key)?i:-1).filter(i=>i>=0),
             foot:printColumns.map((key,i)=>key==="amount"?money(printTotal):key==="paid"?money(printPaid):key==="balance"?money(printBalance):key==="gst"?money(sum(printActive,row=>totalsOf(row).tax)):i===0?"Total (active invoices)":"")},
-          summary:[["Invoices",String(printActive.length)],...(printCancelled?[["Cancelled (excluded)",String(printCancelled)] as [string,string]]:[]),["Gross invoice amount",money(printTotal)],...(printNet.returned>0?[["Returns",money(printNet.returned)] as [string,string]]:[]),["Net billed",money(printNet.billed)],["Total paid",money(printPaid)],["Balance due",money(printBalance)]],receiver:"Prepared by",
+          summary:[["Invoices",String(printActive.length)],...(printCancelled?[["Cancelled (excluded)",String(printCancelled)] as [string,string]]:[]),["Gross invoice amount",money(printTotal)],...(printNet.returned>0?[["Returns",money(printNet.returned)] as [string,string]]:[]),["Net billed",money(printNet.billed)],[api.bulkTest?"Recorded settled":"Total paid",money(printPaid)],["Balance due",money(printBalance)]],receiver:"Prepared by",
         });}}><Printer size={16}/> Print {printRows.length} invoices</button>
       </>}>
       <div className="ag-print-preview">
@@ -777,7 +780,7 @@ export function SalesInvoices(props: PageProps) {
         <div className="ag-print-cards">
           <span><small>INVOICES</small><b>{printRows.length}</b></span>
           <span><small>NET BILLED</small><b>{money(printNet.billed)}</b></span>
-          <span><small>RECEIVED</small><b className="ag-tone-good">{money(printPaid)}</b></span>
+          <span><small>{api.bulkTest?"SETTLED":"RECEIVED"}</small><b className="ag-tone-good">{money(printPaid)}</b></span>
           <span><small>BALANCE</small><b className="ag-tone-bad">{money(printBalance)}</b></span>
         </div>
         {printRows.length>previewRows.length&&<p className="ag-fl-meta">Preview: first {previewRows.length} of {printRows.length} invoices. CSV includes every selected row.</p>}<div className="ag-print-grid-scroll"><table className="ag-table"><thead><tr>{printColumns.map(key=><th key={key} className={printNumeric(key)?"ag-r":""}>{printColName(key)}</th>)}</tr></thead>
@@ -792,7 +795,7 @@ export function SalesInvoices(props: PageProps) {
   const historicalCancelRow=(api.store["sales-invoices"]??[]).find(r=>r.id===historicalCancelId&&r.sourceImport===true);
   const historicalCancelModal=historicalCancelRow&&<HistoricalCancelModal key={historicalCancelRow.id} row={historicalCancelRow} api={api} notify={props.notify} onClose={()=>setHistoricalCancelId("")}/>;
   const collectModal=collectRow&&collectCustomer&&<CollectModal key={collectRow.id} {...props} customer={collectCustomer} balance={num(collectCustomer.balance)} invoice={collectRow} onClose={()=>setCollectId("")}/>;
-  const invoicePreview=previewRow&&(()=>{const row=previewRow,customer=customerOf(row),totals=totalsOf(row),due=dueOf(row),prev=num(row.previousBalance),shop=(api.store.shop??[])[0]; const imported=row.sourceImport===true; const invoke=(name:string)=>{setPreviewId("");invoiceActions(row).find(action=>action.label===name)?.onSelect();};return <Modal title={`Preview · ${text(row.no)}`} onClose={()=>setPreviewId("")} footer={<div className="ag-muse-preview-foot"><button className="ag-btn ag-btn-outline" onClick={()=>invoke("Payment History")}><HandCoins size={16}/> Payment History</button><button className="ag-btn ag-btn-outline" onClick={()=>invoke("View History")}><History size={16}/> View History</button><button className="ag-btn ag-btn-outline" onClick={()=>invoke("Open PDF")}><Download size={16}/> Open PDF</button><button className="ag-btn ag-btn-outline" onClick={()=>{setPreviewId("");openWhatsapp(row)}}><WhatsAppIcon size={16}/> WhatsApp</button><button className="ag-btn ag-btn-outline" onClick={()=>{setPreviewId("");openEdit(row)}}><Pencil size={16}/> {imported?"Open Sale Bill":"Edit"}</button><button className="ag-btn ag-btn-primary" onClick={()=>invoke("Print")}><Printer size={16}/> Print</button></div>}><div className="ag-muse-preview"><div className="ag-muse-preview-head"><div><b>{imported?(text(row.sourceFirm)||"Source firm not recorded"):text(shop?.shopName)||text(shop?.name)||"Your shop"}</b><small>{imported?"Imported bill • historical reference":`Tax invoice · ${text(row.copies)||"Original"} copy`}</small></div><div><b>{text(row.no)}</b><small>{date(row.date)} {text(row.time)}</small></div></div><div className="ag-muse-preview-party"><span className="ag-avatar">{text(row.customer).split(" ").map(w=>w[0]).slice(0,2).join("")}</span><div><b>{text(row.customer)}</b><small>{[text(customer?.village),text(customer?.phone)].filter(Boolean).join(" · ")}</small><small>{[text(row.saleType),text(row.placeOfSupply)].filter(Boolean).join(" · ")}</small></div><Pill value={text(row.status)}/></div><div className="ag-muse-preview-cards"><div><small>BILL TOTAL</small><b>{money(totals.total)}</b></div><div><small>{imported?"RECORDED SETTLED":cropPaid(row)>0?"SETTLED · CROP + MONEY":`PAID · ${text(row.payMode).toUpperCase()}`}</small><b>{money(imported?ledgerBill(row).settled:invoiceCashReceived(row))}</b></div><div><small>BALANCE TO COLLECT</small><b>{row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil ✓"}</b></div></div><div className="ag-muse-preview-progress"><span style={{width:`${totals.total?Math.max(0,Math.min(100,(num(row.paid)/totals.total)*100)):0}%`}}/></div><table><thead><tr><th>#</th><th>ITEM</th><th>QTY</th><th>PRICE/UNIT</th><th>GST</th><th>AMOUNT</th></tr></thead><tbody>{linesOf(row).map((line,i)=><tr key={i}><td>{i+1}</td><td><b>{line.product}</b><small>{[text(line.company),line.batch?`Batch ${line.batch}`:"",line.expiry?`Exp ${date(line.expiry)}`:""].filter(Boolean).join(" · ")}</small></td><td>{num(line.qty)} {text(line.unit)}</td><td>{money(num(line.qty)?(lineTaxable(line)+lineTax(line))/num(line.qty):0)}</td><td>{imported?(line.sourceTax===undefined?"Not recorded":money(line.sourceTax)):`${num(line.gst)}%`}</td><td><b>{imported&&line.sourceAmount===undefined?"Not recorded":money(lineTaxable(line)+lineTax(line))}</b></td></tr>)}</tbody></table>{imported&&<p>Historical source copy only. Item details and amounts are shown as recorded; not a newly issued invoice.</p>}<dl className="ag-muse-preview-totals">{(imported?[["Source bill total",money(totals.total)],["Recorded paid / settled",money(ledgerBill(row).settled)],["Recorded balance",money(due)]]:[["Taxable value",money(totals.taxable)],["GST",money(totals.tax)],...(num(row.discount)?[["Discount",money(row.discount)]]:[]),["Current bill amount",money(totals.total)],["Previous amount",money(prev)],["Total amount",money(totals.total+prev)],...(cropPaid(row)>0?[["Money received",money(Math.max(0,invoiceCashReceived(row)-cropPaid(row)))],["Crop adjustment",money(cropPaid(row))]]:[[`Paid (${text(row.payMode)})`,money(invoiceCashReceived(row))]]),["Balance to collect",row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil ✓"]]).map(([label,value])=><div key={label} className={label==="Total amount"?"ag-muse-preview-total":""}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>{cropPaid(row)>0&&<section className="ag-crop-sale-links"><b><Wheat size={15}/> Crop purchase allocations</b>{cropLinks.get(row.id)?.vouchers.map(v=><button type="button" key={v.receiptId} onClick={()=>go("crop-purchases",false,{cropReceiptQuery:v.no})}>{v.no} · {v.crop} · {money(v.amount)} <ArrowUpRight size={13}/></button>)}</section>}{text(row.billImage).startsWith("data:image/")&&<div className="ag-muse-preview-attachment"><b>{text(row.billImageName)||"Bill attachment"}</b><img src={text(row.billImage)} alt="Invoice attachment"/></div>}</div></Modal>;})();
+  const invoicePreview=previewRow&&(()=>{const row=previewRow,customer=customerOf(row),totals=totalsOf(row),due=dueOf(row),prev=num(row.previousBalance),shop=(api.store.shop??[])[0]; const imported=row.sourceImport===true; const invoke=(name:string)=>{setPreviewId("");invoiceActions(row).find(action=>action.label===name)?.onSelect();};return <Modal title={`Preview · ${text(row.no)}`} onClose={()=>setPreviewId("")} footer={<div className="ag-muse-preview-foot"><button className="ag-btn ag-btn-outline" onClick={()=>invoke("Payment History")}><HandCoins size={16}/> Payment History</button><button className="ag-btn ag-btn-outline" onClick={()=>invoke("View History")}><History size={16}/> View History</button><button className="ag-btn ag-btn-outline" onClick={()=>invoke("Open PDF")}><Download size={16}/> Open PDF</button><button className="ag-btn ag-btn-outline" onClick={()=>{setPreviewId("");openWhatsapp(row)}}><WhatsAppIcon size={16}/> WhatsApp</button><button className="ag-btn ag-btn-outline" onClick={()=>{setPreviewId("");openEdit(row)}}><Pencil size={16}/> {imported?"Open Sale Bill":"Edit"}</button><button className="ag-btn ag-btn-primary" onClick={()=>invoke("Print")}><Printer size={16}/> Print</button></div>}><div className="ag-muse-preview"><div className="ag-muse-preview-head"><div><b>{imported?(text(row.sourceFirm)||"Source firm not recorded"):text(shop?.shopName)||text(shop?.name)||"Your shop"}</b><small>{imported?"Imported bill • historical reference":`Tax invoice · ${text(row.copies)||"Original"} copy`}</small></div><div><b>{text(row.no)}</b><small>{date(row.date)} {text(row.time)}</small></div></div><div className="ag-muse-preview-party"><span className="ag-avatar">{text(row.customer).split(" ").map(w=>w[0]).slice(0,2).join("")}</span><div><b>{text(row.customer)}</b><small>{[text(customer?.village),text(customer?.phone)].filter(Boolean).join(" · ")}</small><small>{[text(row.saleType),text(row.placeOfSupply)].filter(Boolean).join(" · ")}</small></div><Pill value={text(row.status)}/></div><div className="ag-muse-preview-cards"><div><small>BILL TOTAL</small><b>{money(totals.total)}</b></div><div><small>{imported?"RECORDED SETTLED":cropPaid(row)>0?"SETTLED · CROP + MONEY":`PAID · ${text(row.payMode).toUpperCase()}`}</small><b>{money(imported?ledgerBill(row).settled:invoiceCashReceived(row))}</b></div><div><small>BALANCE TO COLLECT</small><b>{row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil ✓"}</b></div></div><div className="ag-muse-preview-progress"><span style={{width:`${totals.total?Math.max(0,Math.min(100,(num(row.paid)/totals.total)*100)):0}%`}}/></div><table><thead><tr><th>#</th><th>ITEM</th><th>QTY</th><th>PRICE/UNIT</th><th>GST</th><th>AMOUNT</th></tr></thead><tbody>{linesOf(row).map((line,i)=><tr key={i}><td>{i+1}</td><td><b>{line.product}</b><small>{[text(line.company),line.batch?`Batch ${line.batch}`:"",line.expiry?`Exp ${date(line.expiry)}`:""].filter(Boolean).join(" · ")}</small></td><td>{num(line.qty)} {text(line.unit)}</td><td>{money(num(line.qty)?(lineTaxable(line)+lineTax(line))/num(line.qty):0)}</td><td>{imported?(line.sourceTax===undefined?"Not recorded":money(line.sourceTax)):`${num(line.gst)}%`}</td><td><b>{imported&&line.sourceAmount===undefined?"Not recorded":money(lineTaxable(line)+lineTax(line))}</b></td></tr>)}</tbody></table>{imported&&<p>Historical source copy only. Item details and amounts are shown as recorded; not a newly issued invoice.</p>}<dl className="ag-muse-preview-totals">{(imported?[["Source bill total",money(totals.total)],["Recorded paid / settled",money(ledgerBill(row).settled)],...(num(row.sourceCreditApplied)>0?[["Of which firm credit",money(row.sourceCreditApplied)]]:[]),["Recorded balance",money(due)]]:[["Taxable value",money(totals.taxable)],["GST",money(totals.tax)],...(num(row.discount)?[["Discount",money(row.discount)]]:[]),["Current bill amount",money(totals.total)],["Previous amount",money(prev)],["Total amount",money(totals.total+prev)],...(cropPaid(row)>0?[["Money received",money(Math.max(0,invoiceCashReceived(row)-cropPaid(row)))],["Crop adjustment",money(cropPaid(row))]]:[[`Paid (${text(row.payMode)})`,money(invoiceCashReceived(row))]]),["Balance to collect",row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil ✓"]]).map(([label,value])=><div key={label} className={label==="Total amount"?"ag-muse-preview-total":""}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>{cropPaid(row)>0&&<section className="ag-crop-sale-links"><b><Wheat size={15}/> Crop purchase allocations</b>{cropLinks.get(row.id)?.vouchers.map(v=><button type="button" key={v.receiptId} onClick={()=>go("crop-purchases",false,{cropReceiptQuery:v.no})}>{v.no} · {v.crop} · {money(v.amount)} <ArrowUpRight size={13}/></button>)}</section>}{text(row.billImage).startsWith("data:image/")&&<div className="ag-muse-preview-attachment"><b>{text(row.billImageName)||"Bill attachment"}</b><img src={text(row.billImage)} alt="Invoice attachment"/></div>}</div></Modal>;})();
   const waRow = waBillId ? all.find(r=>r.id===waBillId) : selected;
   const waFormatModal = waFormatOpen && waRow && (
     <WhatsAppBill key={waRow.id} previewOnly={!!api.bulkTest||waRow.sourceImport===true} row={waRow} store={api.store} format={waFormat}
@@ -1194,34 +1197,45 @@ export function Customers(props: PageProps) {
   }
 
   const firmNamed = customers.filter((c) => c.name !== "Walk-in customer");
+  const creditByParty=new Map<string,number>();
+  if(api.bulkTest){
+    const invoiceGroups=new Map<string,Row[]>(),returnGroups=new Map<string,Row[]>();
+    for(const r of api.store["sales-invoices"]??[]){if(r.sourceImport!==true)continue;const k=text(r.customer),g=invoiceGroups.get(k)??[];g.push(r);invoiceGroups.set(k,g);}
+    for(const r of api.store["sales-returns"]??[]){if(r.historicalReturn!==true)continue;const k=text(r.customer),g=returnGroups.get(k)??[];g.push(r);returnGroups.set(k,g);}
+    for(const c of firmNamed){if(c.sourceImport!==true)continue;const st={...api.store,"sales-invoices":invoiceGroups.get(text(c.name))??[],"sales-returns":returnGroups.get(text(c.name))??[]};const credit=historicalSourceCredits(st,c);if(!credit.problem&&credit.total>0)creditByParty.set(c.id,credit.total);}
+  }
+  const firmCredit=(c:Row)=>creditByParty.get(c.id)??0;
+  const displayBalance=(c:Row)=>firmCredit(c)>0?Math.round((num(c.balance)+firmCredit(c))*100)/100:num(c.balance);
+  const displayBalances=(list:Row[])=>{const v=farmerBalances(list.map(c=>({...c,balance:displayBalance(c)})));return {...v,advance:v.advance+list.reduce((n,c)=>n+firmCredit(c),0)};};
+  const displayDueRow=(c:Row)=>({...c,balance:displayBalance(c)===0&&firmCredit(c)>0?-firmCredit(c):displayBalance(c)});
   const named = firmNamed.filter(c=>villageMatches(c,ledgerVillage));
   const namedNames=new Set(named.map(c=>text(c.name)));
   const scopedInvoices=invoices.filter(r=>namedNames.has(text(r.customer)));
-  const dueStates=new Map(named.map(c=>[c.id,farmerDueStatus(c,invoicesByParty.get(text(c.name))??[],today)]));
-  const debtors = named.filter((c) => num(c.balance) > 0).sort((a, b) => num(b.balance) - num(a.balance));
+  const dueStates=new Map(named.map(c=>[c.id,farmerDueStatus(displayDueRow(c),invoicesByParty.get(text(c.name))??[],today)]));
+  const debtors = named.filter((c) => displayBalance(c) > 0).sort((a, b) => displayBalance(b) - displayBalance(a));
   const topBuyers = [...named].sort((a, b) => (bought.get(text(b.name)) ?? 0) - (bought.get(text(a.name)) ?? 0)).filter((c) => bought.get(text(c.name)));
   const active = named.filter((c) => (invoicesByParty.get(text(c.name))??[]).some(r=>daysUntil(r.date,today)>=-30)).length;
-  const overLimit = named.filter((c) => num(c.creditLimit) > 0 && num(c.balance) > num(c.creditLimit)).length;
-  const {due:totalDue,advance:totalAdvance}=farmerBalances(named);
-  const firmBalances=farmerBalances(firmNamed);
+  const overLimit = named.filter((c) => num(c.creditLimit) > 0 && displayBalance(c) > num(c.creditLimit)).length;
+  const {due:totalDue,advance:totalAdvance}=displayBalances(named);
+  const firmBalances=displayBalances(firmNamed);
   const villages = [...new Set(named.map(villageKey).filter(v=>v!==MISSING_VILLAGE))].sort();
   const firmVillages = [...new Set(firmNamed.map(villageKey))].sort();
   const missingVillageCount=firmNamed.filter(c=>villageKey(c)===MISSING_VILLAGE).length;
   const villageDues = firmVillages.map(village=>{
     const members=firmNamed.filter(c=>villageKey(c)===village);
-    return {village,due:farmerBalances(members).due,count:members.filter(c=>num(c.balance)>0).length};
+    return {village,due:displayBalances(members).due,count:members.filter(c=>displayBalance(c)>0).length};
   }).sort((a,b)=>b.due-a.due);
   const ledgerRows = [...named]
     .filter(c=>farmerMatchesSearch(c,ledgerQuery))
-    .filter((c) => ledgerStatus === "All" || (ledgerStatus === "Due" && num(c.balance) > 0) || (ledgerStatus === "Clear" && num(c.balance) === 0) || (ledgerStatus==="Advance" && num(c.balance)<0)
-      || (ledgerStatus === "Over-limit" && num(c.creditLimit) > 0 && num(c.balance) > num(c.creditLimit))
+    .filter((c) => ledgerStatus === "All" || (ledgerStatus === "Due" && displayBalance(c) > 0) || (ledgerStatus === "Clear" && displayBalance(c) === 0 && firmCredit(c)===0) || (ledgerStatus==="Advance" && (displayBalance(c)<0||firmCredit(c)>0))
+      || (ledgerStatus === "Over-limit" && num(c.creditLimit) > 0 && displayBalance(c) > num(c.creditLimit))
       || (ledgerStatus === "Overdue" && dueStates.get(c.id)?.status==="overdue"))
     .sort((a, b) => ledgerSort === "Name A-Z" ? text(a.name).localeCompare(text(b.name))
-      : ledgerSort === "Village" ? text(a.village).localeCompare(text(b.village)) || num(b.balance) - num(a.balance)
+      : ledgerSort === "Village" ? text(a.village).localeCompare(text(b.village)) || displayBalance(b) - displayBalance(a)
       : ledgerSort === "Bought high" ? (bought.get(text(b.name)) ?? 0) - (bought.get(text(a.name)) ?? 0)
-      : num(b.balance) - num(a.balance));
-  const rankedFarmers=ledgerRows.filter(c=>num(c.balance)>0);
-  const listTotals=farmerBalances(ledgerDesign==="collection"?rankedFarmers:ledgerRows);
+      : displayBalance(b) - displayBalance(a));
+  const rankedFarmers=ledgerRows.filter(c=>displayBalance(c)>0);
+  const listTotals=displayBalances(ledgerDesign==="collection"?rankedFarmers:ledgerRows);
   const isListFiltered=ledgerVillage!==ALL_VILLAGES||!!ledgerQuery.trim()||ledgerStatus!=="All"||ledgerDesign==="collection";
   const displayedFarmers=ledgerDesign==="collection"?rankedFarmers:ledgerRows;
   const farmerPage=boundedPage(displayedFarmers,bulkPage,farmerPageSize);
@@ -1240,10 +1254,10 @@ export function Customers(props: PageProps) {
     if(bucket)bucket.value+=ledgerBill(invoice).due;
   }
   const ageing=ageBuckets.map(b=>({...b,value:Math.round(b.value*100)/100}));
-  const farmerActions = (c: Row) => c.sourceImport===true?<span className="ag-fl-actions"><button className="ag-fl-collect ag-collect-action" disabled={num(c.balance)<=0} title="Collect payment in imported working copy" onClick={()=>setCollectId(c.id)}><HandCoins size={14}/> Collect</button><button className="ag-fl-icon ag-fl-ledger" title="Ledger" onClick={()=>setOpenId(c.id)}><BookOpen size={14}/> Ledger</button><button className="ag-fl-icon ag-fl-edit" title="Edit farmer" onClick={()=>setFarmerForm(c.id)}><Pencil size={14}/></button></span>:(
+  const farmerActions = (c: Row) => c.sourceImport===true?<span className="ag-fl-actions"><button className="ag-fl-collect ag-collect-action" disabled={displayBalance(c)<=0} title="Collect payment in imported working copy" onClick={()=>setCollectId(c.id)}><HandCoins size={14}/> Collect</button><button className="ag-fl-icon ag-fl-ledger" title="Ledger" onClick={()=>setOpenId(c.id)}><BookOpen size={14}/> Ledger</button><button className="ag-fl-icon ag-fl-edit" title="Edit farmer" onClick={()=>setFarmerForm(c.id)}><Pencil size={14}/></button></span>:(
     <span className="ag-fl-actions">
-      <button className="ag-fl-collect ag-collect-action" disabled={num(c.balance)<=0} onClick={() => setCollectId(c.id)}><HandCoins size={14} /> Collect</button>
-      {text(c.phone) && <a className="ag-fl-icon ag-fl-wa" title="WhatsApp" target="_blank" rel="noreferrer" href={whatsappLink(c.phone, `Namaste ${text(c.name)}, your balance due is ${money(c.balance)}. Please pay when possible.`)}><WhatsAppIcon size={16} /></a>}
+      <button className="ag-fl-collect ag-collect-action" disabled={displayBalance(c)<=0} onClick={() => setCollectId(c.id)}><HandCoins size={14} /> Collect</button>
+      {text(c.phone) && <a className="ag-fl-icon ag-fl-wa" title="WhatsApp" target="_blank" rel="noreferrer" href={whatsappLink(c.phone, `Namaste ${text(c.name)}, your balance due is ${money(displayBalance(c))}. Please pay when possible.`)}><WhatsAppIcon size={16} /></a>}
       {text(c.phone) && <a className="ag-fl-icon ag-fl-call" title="Call" href={`tel:${text(c.phone).replace(/\s/g, "")}`}><Phone size={14} /></a>}
       <button className="ag-fl-icon ag-fl-ledger" title="Ledger" onClick={() => setOpenId(c.id)}><BookOpen size={14} /> Ledger</button>
       <button className="ag-fl-icon ag-fl-edit" title="Edit farmer" onClick={() => setFarmerForm(c.id)}><Pencil size={14} /></button>
@@ -1252,15 +1266,15 @@ export function Customers(props: PageProps) {
   const farmerMeta = (c: Row) => [text(c.phone), text(c.crops), text(c.gstin) ? `GSTIN ${text(c.gstin)}` : ""].filter(Boolean).join(" · ");
   const villageBadge = (c: Row) => villageKey(c)!==MISSING_VILLAGE ? <span className="ag-fl-village-badge"><MapPin size={13} />{villageLabel(villageKey(c))}</span> : <span className="ag-fl-village-badge ag-fl-village-missing"><MapPin size={13} />Village not added</span>;
   const creditMeter = (c: Row) => {
-    const used = num(c.creditLimit) > 0 ? Math.max(0,Math.min(100, (num(c.balance) / num(c.creditLimit)) * 100)) : 0;
+    const used = num(c.creditLimit) > 0 ? Math.max(0,Math.min(100, (displayBalance(c) / num(c.creditLimit)) * 100)) : 0;
     return <span className="ag-fl-meter"><i style={{ width: `${used}%` }} /><small>{num(c.creditLimit) > 0 ? `${Math.round(used)}% of ${money(c.creditLimit)} limit` : "No credit limit"}</small></span>;
   };
   const farmerCard = (c: Row) => (
-    <article key={c.id} className={`ag-fl-card ${num(c.balance) > 0 ? "ag-fl-due" : "ag-fl-clear"}`}>
+    <article key={c.id} className={`ag-fl-card ${displayBalance(c) > 0 ? "ag-fl-due" : "ag-fl-clear"}`}>
       <button className="ag-fl-card-main" onClick={() => { setLedgerPick(c.id); setOpenId(c.id); }}>
         <span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span>
         <span className="ag-grow"><b>{text(c.name)}</b>{villageBadge(c)}<small>{farmerMeta(c) || text(c.type)}</small></span>
-        <span className="ag-fl-amount"><b>{money(c.balance)}</b><small>{num(c.balance) > 0 ? "Due" : num(c.balance)<0?"Advance":"Clear"}</small></span>
+        <span className="ag-fl-amount"><b>{money(displayBalance(c))}</b>{firmCredit(c)>0&&<small>Firm credit {money(firmCredit(c))}</small>}<small>{displayBalance(c) > 0 ? "Due" : displayBalance(c)<0?"Advance":"Clear"}</small></span>
       </button>
       {creditMeter(c)}
       <div className="ag-fl-card-foot"><small>Bought {money(bought.get(text(c.name)) ?? 0)} · Paid {money(paidMap.get(text(c.name)) ?? 0)} · {billCountMap.get(text(c.name)) ?? 0} bills{(cashMap.get(text(c.name)) ?? 0) > 0 ? ` · principal lent ${money(cashMap.get(text(c.name)) ?? 0)}` : ""}</small>{farmerActions(c)}</div>
@@ -1268,7 +1282,7 @@ export function Customers(props: PageProps) {
   );
   const miniLedger = () => selectedFarmer ? (
     <section className="ag-card ag-fl-mini">
-      <header className="ag-card-head"><h2>{text(selectedFarmer.name)}</h2><b className="ag-num">{money(selectedFarmer.balance)} due</b></header>
+      <header className="ag-card-head"><h2>{text(selectedFarmer.name)}</h2><b className="ag-num">{money(displayBalance(selectedFarmer))} due</b></header>
       <p className="ag-fl-meta ag-fl-mini-meta">{villageBadge(selectedFarmer)}<span>{farmerMeta(selectedFarmer)}</span></p>
       {creditMeter(selectedFarmer)}
       <ul className="ag-mini">{statementEntries(api.store, "customer", text(selectedFarmer.name)).slice(-6).reverse().map((entry, i) => (
@@ -1281,7 +1295,7 @@ export function Customers(props: PageProps) {
     <section className="ag-card"><header className="ag-card-head"><h2>Ageing</h2></header>
       <ul className="ag-mini">{ageing.map((bucket) => <li key={bucket.label}><span className="ag-grow">{bucket.label}</span><b className="ag-num">{money(bucket.value)}</b></li>)}</ul>
       <header className="ag-card-head"><h2>Top dues</h2></header>
-      <ul className="ag-mini">{debtors.slice(0, 5).map((c) => <li key={c.id}><button className="ag-mini-open" onClick={() => setOpenId(c.id)}><span className="ag-grow"><b>{text(c.name)}</b><small>{text(c.village)}</small></span><b className="ag-num">{money(c.balance)}</b></button></li>)}</ul>
+      <ul className="ag-mini">{debtors.slice(0, 5).map((c) => <li key={c.id}><button className="ag-mini-open" onClick={() => setOpenId(c.id)}><span className="ag-grow"><b>{text(c.name)}</b><small>{text(c.village)}</small></span><b className="ag-num">{money(displayBalance(c))}</b></button></li>)}</ul>
     </section>
   );
 
@@ -1318,13 +1332,13 @@ export function Customers(props: PageProps) {
   const trendBilledPts = trendMonths.map((m,i) => `${trendX(i)},${trendY(m.billed)}`).join(" ");
   const trendRate = trendTotal ? Math.round((trendCollected/trendTotal)*100) : 0;
   const overdue60 = ageing.filter(b=>b.key==="61-90"||b.key==="90+").reduce((total,b)=>total+b.value,0);
-  const clearCount = named.filter((c) => num(c.balance) === 0).length;
-  const advanceCount = named.filter(c=>num(c.balance)<0).length;
+  const clearCount = named.filter((c) => displayBalance(c) === 0&&firmCredit(c)===0).length;
+  const advanceCount = named.filter(c=>displayBalance(c)<0||firmCredit(c)>0).length;
   const latestReceiptByParty=new Map<string,Row>();for(const r of receiptsAll.filter(r=>!isPaddyReceipt(r))){const key=text(r.customer),prev=latestReceiptByParty.get(key);if(!prev||text(r.date)>text(prev.date))latestReceiptByParty.set(key,r)}
   const lastPaidOf=(c:Row)=>latestReceiptByParty.get(text(c.name));
   const latestLedgerReceipt=receiptsAll.filter(r=>!isPaddyReceipt(r)).reduce<Row|undefined>((latest,r)=>namedNames.has(text(r.customer))&&num(r.amount)>0&&!["cancelled","reversed","void"].includes(text(r.status).toLowerCase())&&(!latest||text(r.date)>text(latest.date))?r:latest,undefined);
   const settlementRate=overviewBought?Math.round(overviewCollected/overviewBought*100):0;
-  const statusInfo=(c:Row)=>dueStates.get(c.id)??farmerDueStatus(c,invoicesByParty.get(text(c.name))??[],today);
+  const statusInfo=(c:Row)=>dueStates.get(c.id)??farmerDueStatus(displayDueRow(c),invoicesByParty.get(text(c.name))??[],today);
   const statusLabel=(c:Row)=>{const d=statusInfo(c);return d.status==="overdue"?"OVERDUE":d.status==="unknown"?"UNKNOWN":d.status==="clear"?"CLEAR":d.status==="advance"?"ADVANCE":"DUE";};
   const statusTitle=(c:Row)=>{const d=statusInfo(c);return d.status==="overdue"?`${d.overdueDays} days overdue`:d.status==="unknown"?"Payment due; credit terms or due date not recorded":d.status==="advance"?"Advance credit":d.status==="clear"?"Clear account":d.nextDue?`Payment due ${date(d.nextDue)}`:"Payment due";};
   const statusTone=(c:Row)=>{const d=statusInfo(c);return d.status==="clear"||d.status==="advance"?"is-clear":d.status==="overdue"?"is-overdue":"is-due";};
@@ -1340,9 +1354,9 @@ export function Customers(props: PageProps) {
   const kpiIcons = [Wallet, Clock3, CheckCircle2, Users];
   const kpiRow = (items: [string, string, string][]) => (<div className="ag-fl-kpis">{items.map(([label, value, sub], i) => { const Icon = kpiIcons[i % kpiIcons.length]; return (<div key={label} className={`ag-fl-kpi ag-fl-kpi-${i}`}><span className="ag-fl-kpi-icon"><Icon size={18} /></span><span className="ag-fl-kpi-text"><span>{label}</span><b>{value}</b><small>{sub}</small></span></div>); })}</div>);
   const ageingDonut = (<section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>Ageing Summary</h2></header><div className="ag-fl-donutwrap"><div className="ag-fl-donut" style={{ background: donut }}><span><b>{moneyShort(ageingActual)}</b><small>Bill due</small></span></div><ul className="ag-mini ag-grow">{ageing.map((b, i) => <li key={b.label}><span className="ag-grow"><i className="ag-fl-dot" style={{ background: ageingColors[i] }} />{b.label}</span><b className="ag-num">{money(b.value)}</b><small>{Math.round((b.value / ageingTotal) * 100)}%</small></li>)}</ul></div>{overdue60 > 0 && <p className="ag-fl-alert">⚠ {money(overdue60)} overdue for more than 60 days. Follow up this week.</p>}</section>);
-  const topDues = (<section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2><Trophy size={17} className="ag-fl-icon-gold" /> Top 5 Dues</h2></header><ul className="ag-mini">{debtors.slice(0, 5).map((c, i) => <li key={c.id}><button className="ag-mini-open" onClick={() => { setLedgerPick(c.id); setOpenId(c.id); }}><span className="ag-fl-rank">{i + 1}</span><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b>{villageBadge(c)}</span><b className="ag-num ag-fl-red">{money(c.balance)}</b></button></li>)}</ul></section>);
+  const topDues = (<section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2><Trophy size={17} className="ag-fl-icon-gold" /> Top 5 Dues</h2></header><ul className="ag-mini">{debtors.slice(0, 5).map((c, i) => <li key={c.id}><button className="ag-mini-open" onClick={() => { setLedgerPick(c.id); setOpenId(c.id); }}><span className="ag-fl-rank">{i + 1}</span><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b>{villageBadge(c)}</span><b className="ag-num ag-fl-red">{money(displayBalance(c))}</b></button></li>)}</ul></section>);
   const targetPanel = (<section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2><Target size={17} className="ag-fl-icon-orange" /> Collection Target</h2></header><div className="ag-fl-target"><b>{targetPct}%</b><span>{money(collectedMonth)} collected<small>of {money(target)} (collected + due)</small></span></div><span className="ag-fl-meter"><i style={{ width: `${targetPct}%` }} /></span><p className="ag-fl-meta">Remaining <b>{money(totalDue)}</b> · {debtors.length} farmers to collect</p></section>);
-  const rankedRows = ()=>(<div className="ag-fl-ranked">{boundedFarmers.map((c, i) => { const lp = lastPaidOf(c); return (<article key={c.id} className={`ag-fl-rankrow ${selectedFarmer?.id === c.id ? "ag-fl-selected" : ""}`}><span className="ag-fl-rank">{(farmerPage.page-1)*farmerPageSize+i+1}</span><button className="ag-fl-card-main ag-grow" onClick={() => setLedgerPick(c.id)}><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b><span className="ag-fl-rank-meta">{villageBadge(c)}{text(c.phone) ? <small>{text(c.phone)}</small> : null}</span></span></button>{agePill(c)}<span className="ag-fl-amount"><small>BALANCE DUE</small><b>{money(c.balance)}</b><small>{lp ? `Last paid: ${money(lp.amount)} · ${date(lp.date)}` : "No payment yet"}</small></span>{farmerActions(c)}</article>); })}{debtors.length === 0 && <Empty title="No customer owes you" />}</div>);
+  const rankedRows = ()=>(<div className="ag-fl-ranked">{boundedFarmers.map((c, i) => { const lp = lastPaidOf(c); return (<article key={c.id} className={`ag-fl-rankrow ${selectedFarmer?.id === c.id ? "ag-fl-selected" : ""}`}><span className="ag-fl-rank">{(farmerPage.page-1)*farmerPageSize+i+1}</span><button className="ag-fl-card-main ag-grow" onClick={() => setLedgerPick(c.id)}><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b><span className="ag-fl-rank-meta">{villageBadge(c)}{text(c.phone) ? <small>{text(c.phone)}</small> : null}</span></span></button>{agePill(c)}<span className="ag-fl-amount"><small>BALANCE DUE</small><b>{money(displayBalance(c))}</b><small>{lp ? `Last paid: ${money(lp.amount)} · ${date(lp.date)}` : "No payment yet"}</small></span>{farmerActions(c)}</article>); })}{debtors.length === 0 && <Empty title="No customer owes you" />}</div>);
 
   const above = (
     <>
@@ -1424,7 +1438,7 @@ export function Customers(props: PageProps) {
               <p>Track, collect and reconcile every farmer due in one clean ledger — fertiliser, pesticide and seed bills, village by village.</p>
               <div className="ag-fl-vd-btns">
                 <button className="ag-fl-vd-primary" onClick={() => setLedgerDesign("village")}>View Village Dues →</button>
-                <button className="ag-fl-vd-ghost" title={`Download ${ledgerRows.length} ${isListFiltered?"filtered":"all"} farmers across all pages`} onClick={()=>{const csv=farmerLedgerCSV(ledgerRows,bought);const url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8;"}));const a=document.createElement("a");a.href=url;a.download=isListFiltered?"farmer-ledger-filtered.csv":"farmer-ledger-all.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}><Download size={15}/> {isListFiltered?`Download filtered (${ledgerRows.length})`:`Download Ledger (${ledgerRows.length})`}</button>
+                <button className="ag-fl-vd-ghost" title={`Download ${ledgerRows.length} ${isListFiltered?"filtered":"all"} farmers across all pages`} onClick={()=>{const csv=farmerLedgerCSV(ledgerRows,bought,creditByParty);const url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8;"}));const a=document.createElement("a");a.href=url;a.download=isListFiltered?"farmer-ledger-filtered.csv":"farmer-ledger-all.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}><Download size={15}/> {isListFiltered?`Download filtered (${ledgerRows.length})`:`Download Ledger (${ledgerRows.length})`}</button>
               </div>
               <div className="ag-fl-vd-hero-foot"><div className="ag-fl-vd-trust"><span className="ag-fl-trust-icon"><Users size={20}/></span><span><b>{ledgerVillage===MISSING_VILLAGE?"Village not added":`${villages.length} villages`} · {named.length} farmers</b><small>{text(activeFirm.shopName)} · {clearCount} clear accounts{advanceCount>0?` · ${advanceCount} with advance`:""}</small></span></div>
                 <div className="ag-fl-vd-recent"><Wallet size={19}/><span><b>Latest Payment</b><small>{latestLedgerReceipt ? `${money(latestLedgerReceipt.amount)} · ${text(latestLedgerReceipt.customer)}` : "No receipt recorded"}</small></span><time>{latestLedgerReceipt?date(latestLedgerReceipt.date):"—"}</time></div></div>
@@ -1522,12 +1536,12 @@ export function Customers(props: PageProps) {
         </div>
           <p ref={ledgerCardsStart} className="ag-fl-meta">Showing {ledgerRows.length} farmers · Sorted: <b>{ledgerSort}</b> · {ledgerView==="grid"?"Grid":"List"} view · {isListFiltered?"Filtered due":"Total due"} <b>{money(listTotals.due)}</b>{listTotals.advance>0?<> · Advance <b>{money(listTotals.advance)}</b></>:null}{isListFiltered?<> · Overview due <b>{money(totalDue)}</b></>:null}{(overLimit > 0 || ledgerStatus === "Over-limit") && <> · <button type="button" className="ag-fl-overlimit-filter" aria-pressed={ledgerStatus === "Over-limit"} onClick={() => setLedgerStatus(ledgerStatus === "Over-limit" ? "All" : "Over-limit")}>Over-limit ({overLimit})</button></>}{ledgerVillage !== "All villages" ? <> · Village: <b>{villageLabel(ledgerVillage)}</b></> : null}</p>
           {(
-          <div className={`ag-fl-premium-grid ag-fl-premium-grid-small ${ledgerView==="list"?"ag-fl-horizontal":""}`}>{boundedFarmers.map((c) => { const boughtAmt = bought.get(text(c.name)) ?? 0; const paidAmt = paidMap.get(text(c.name)) ?? 0; const usedPct = num(c.creditLimit) > 0 ? Math.max(0,Math.min(100, Math.round((num(c.balance) / num(c.creditLimit)) * 100))) : 0; const lp = lastPaidOf(c); const billCount = billCountMap.get(text(c.name))??0; const creditLeft = Math.max(0, num(c.creditLimit) - num(c.balance)); return (
-            <article key={c.id} className={`ag-fl-premium-card ag-fl-card-small ${num(c.balance)>0?"ag-fl-due":"ag-fl-clear"}`}>
+          <div className={`ag-fl-premium-grid ag-fl-premium-grid-small ${ledgerView==="list"?"ag-fl-horizontal":""}`}>{boundedFarmers.map((c) => { const boughtAmt = bought.get(text(c.name)) ?? 0; const paidAmt = paidMap.get(text(c.name)) ?? 0; const usedPct = num(c.creditLimit) > 0 ? Math.max(0,Math.min(100, Math.round((displayBalance(c) / num(c.creditLimit)) * 100))) : 0; const lp = lastPaidOf(c); const billCount = billCountMap.get(text(c.name))??0; const creditLeft = Math.max(0, num(c.creditLimit) - displayBalance(c)); return (
+            <article key={c.id} className={`ag-fl-premium-card ag-fl-card-small ${displayBalance(c)>0?"ag-fl-due":"ag-fl-clear"}`}>
               <div className="ag-fl-premium-top">
                 <div className="ag-fl-p-card-identity">{text(c.photo) ? <img className="ag-fl-cardphoto" src={text(c.photo)} alt="" /> : <span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span>}
                   <div className="ag-grow"><b title={text(c.name)}>{text(c.name)}</b><small className="ag-fl-card-subline">{text(c.type)||"Party"} · {billCount} bills</small></div>
-                  {ledgerView!=="list"&&<span className={`ag-fl-p-card-status ${statusTone(c)}`} title={statusTitle(c)}>{num(c.balance)<=0?<CheckCircle2 size={13}/>:<Clock3 size={13}/>}{statusLabel(c)}</span>}
+                  {ledgerView!=="list"&&<span className={`ag-fl-p-card-status ${statusTone(c)}`} title={statusTitle(c)}>{displayBalance(c)<=0?<CheckCircle2 size={13}/>:<Clock3 size={13}/>}{statusLabel(c)}</span>}
                 </div>
                 <div className="ag-fl-p-contact-row">
                   <span className="ag-fl-p-village"><span className="ag-fl-p-contact-icon"><MapPin size={15}/></span><span><b>{villageLabel(villageKey(c))}</b>{text(c.mandal)&&text(c.mandal)!==text(c.village)&&<small>{text(c.mandal)}</small>}</span></span>
@@ -1541,23 +1555,23 @@ export function Customers(props: PageProps) {
                 <span><small><Clock3 size={11}/> Due Age</small><b title={statusTitle(c)}>{dueAgeLabel(c)}</b></span>
               </div>
               <div className="ag-fl-premium-credit"><span><CreditCard size={12}/> Credit Limit</span>
-                <small>{num(c.creditLimit)>0? <>Used {money(c.balance)} of {money(c.creditLimit)} <b>{usedPct}%</b></>:"No credit limit"}</small>
+                <small>{num(c.creditLimit)>0? <>Used {money(displayBalance(c))} of {money(c.creditLimit)} <b>{usedPct}%</b></>:"No credit limit"}</small>
                 <span className="ag-fl-meter"><i style={{ width: `${usedPct}%` }} /></span><small className="ag-fl-credit-left">{num(c.creditLimit)>0 ? `${money(creditLeft)} credit left` : c.sourceImport===true ? "Credit limit not recorded" : "No credit limit set"}</small></div>
-              {(cashMap.get(text(c.name)) ?? 0) > 0 && <small className="ag-fl-cashnote">Principal lent {money(cashMap.get(text(c.name)) ?? 0)} (not in Bought)</small>}<div className="ag-fl-premium-money"><span><small>Bought</small><FitAmount value={boughtAmt}/></span><span><small>Bill settled</small><FitAmount value={paidAmt}/></span><span><small>{num(c.balance)<0?"Advance Credit":"Balance Due"}</small><FitAmount className={num(c.balance)>0?"ag-fl-red":"ag-fl-green"} value={Math.abs(num(c.balance))}/></span></div>
+              {(cashMap.get(text(c.name)) ?? 0) > 0 && <small className="ag-fl-cashnote">Principal lent {money(cashMap.get(text(c.name)) ?? 0)} (not in Bought)</small>}<div className="ag-fl-premium-money"><span><small>Bought</small><FitAmount value={boughtAmt}/></span><span><small>Bill settled</small><FitAmount value={paidAmt}/></span><span><small>{displayBalance(c)<0?"Advance Credit":"Balance Due"}</small><FitAmount className={displayBalance(c)>0?"ag-fl-red":"ag-fl-green"} value={Math.abs(displayBalance(c))}/>{firmCredit(c)>0&&<small>Separate firm credit {money(firmCredit(c))}</small>}</span></div>
               <div className="ag-fl-p-actions">
-                <button type="button" className="ag-fl-collect ag-collect-action" disabled={num(c.balance)<=0} title={c.sourceImport===true?"Collect payment in imported working copy":"Collect payment"} aria-label="Collect payment" onClick={()=>setCollectId(c.id)}><HandCoins size={ledgerView==="list"?22:16}/>{ledgerView!=="list"&&" Collect"}</button>
-                {c.sourceImport===true||!text(c.phone)?<button type="button" className="ag-fl-wa" disabled title={c.sourceImport===true?"WhatsApp disabled for imported data":"Phone not added"} aria-label="WhatsApp unavailable"><WhatsAppIcon size={ledgerView==="list"?23:19}/></button>:<a className="ag-fl-wa" title="WhatsApp" aria-label="WhatsApp" target="_blank" rel="noreferrer" href={whatsappLink(c.phone,`Namaste ${text(c.name)}, your balance due is ${money(c.balance)}. Please pay when possible.`)}><WhatsAppIcon size={ledgerView==="list"?23:19}/></a>}
+                <button type="button" className="ag-fl-collect ag-collect-action" disabled={displayBalance(c)<=0} title={c.sourceImport===true?"Collect payment in imported working copy":"Collect payment"} aria-label="Collect payment" onClick={()=>setCollectId(c.id)}><HandCoins size={ledgerView==="list"?22:16}/>{ledgerView!=="list"&&" Collect"}</button>
+                {c.sourceImport===true||!text(c.phone)?<button type="button" className="ag-fl-wa" disabled title={c.sourceImport===true?"WhatsApp disabled for imported data":"Phone not added"} aria-label="WhatsApp unavailable"><WhatsAppIcon size={ledgerView==="list"?23:19}/></button>:<a className="ag-fl-wa" title="WhatsApp" aria-label="WhatsApp" target="_blank" rel="noreferrer" href={whatsappLink(c.phone,`Namaste ${text(c.name)}, your balance due is ${money(displayBalance(c))}. Please pay when possible.`)}><WhatsAppIcon size={ledgerView==="list"?23:19}/></a>}
                 {c.sourceImport===true||!text(c.phone)?<button type="button" className="ag-fl-call" disabled title={c.sourceImport===true?"Call disabled for imported data":"Phone not added"} aria-label="Call unavailable"><Phone size={ledgerView==="list"?21:15}/>{ledgerView!=="list"&&" Call"}</button>:<a className="ag-fl-call" title="Call" aria-label="Call" href={`tel:${text(c.phone).replace(/\s/g,"")}`}><Phone size={ledgerView==="list"?21:15}/>{ledgerView!=="list"&&" Call"}</a>}
                 <button type="button" className="ag-fl-ledger" title="Ledger" onClick={()=>setOpenId(c.id)}><BookOpen size={15}/> Ledger</button>
               </div>
-              {ledgerView==="list"&&<div className="ag-fl-p-list-endstatus"><span className={`ag-fl-p-card-status ${statusTone(c)}`} title={statusTitle(c)}>{num(c.balance)<=0?<CheckCircle2 size={13}/>:<Clock3 size={13}/>}{statusLabel(c)}</span></div>}
+              {ledgerView==="list"&&<div className="ag-fl-p-list-endstatus"><span className={`ag-fl-p-card-status ${statusTone(c)}`} title={statusTitle(c)}>{displayBalance(c)<=0?<CheckCircle2 size={13}/>:<Clock3 size={13}/>}{statusLabel(c)}</span></div>}
               <button type="button" className="ag-fl-p-edit" title="Edit farmer" aria-label="Edit farmer" onClick={()=>setFarmerForm(c.id)}><Pencil size={13}/></button>
 
             </article>); })}{ledgerRows.length === 0 && <Empty title="No farmer found" />}</div>)}
         </>)}
         {ledgerDesign === "khata" && (<>
           {kpiRow([["Total Farmers", String(named.length), `${debtors.length} with dues`], ["Total Dues Outstanding", money(totalDue), `from ${debtors.length} farmers · ${money(overdue60)} overdue`], ["Collected This Month", money(collectedMonth), `${receiptsAll.filter((r) => !isPaddyReceipt(r)&&text(r.date).slice(0, 7) === monthKey).length} money payments${paddyMonth?" · Crop adjusted "+money(paddyMonth):""}`], ["Clear Accounts", String(clearCount), `${named.length ? Math.round((clearCount / named.length) * 100) : 0}% of farmers`]])}
-          <div className="ag-fl-collection"><section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>Farmer Cards</h2><small>{debtors.length} with dues</small></header><div className="ag-fl-cards ag-fl-cards-one">{boundedFarmers.map((c) => (<article key={c.id} className="ag-fl-khatacard"><button className="ag-fl-card-main ag-grow" onClick={() => setLedgerPick(c.id)}><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b>{villageBadge(c)}<small>{farmerMeta(c)}</small></span></button><span className="ag-fl-amount"><small>Balance Due</small><b>{money(c.balance)}</b></span>{agePill(c)}{farmerActions(c)}</article>))}</div></section>
+          <div className="ag-fl-collection"><section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>Farmer Cards</h2><small>{debtors.length} with dues</small></header><div className="ag-fl-cards ag-fl-cards-one">{boundedFarmers.map((c) => (<article key={c.id} className="ag-fl-khatacard"><button className="ag-fl-card-main ag-grow" onClick={() => setLedgerPick(c.id)}><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b>{villageBadge(c)}<small>{farmerMeta(c)}</small></span></button><span className="ag-fl-amount"><small>Balance Due</small><b>{money(displayBalance(c))}</b></span>{agePill(c)}{farmerActions(c)}</article>))}</div></section>
           <div className="ag-fl-side">{miniLedger()}{targetPanel}{topDues}</div></div>
         </>)}
         {ledgerDesign === "village" && (<>
@@ -1582,7 +1596,7 @@ export function Customers(props: PageProps) {
           <div className="ag-fl-side">{ageingDonut}{topDues}{targetPanel}</div></div>
         </>)}
         {ledgerDesign === "pro2" && (<>
-          {kpiRow([["TOTAL FARMERS", String(named.length), `${debtors.length} with dues`], ["TOTAL LEDGER DUES", money(totalDue), `to collect from ${debtors.length} farmers`], ["COLLECTED THIS MONTH", money(collectedMonth), `Target ${money(target)}`], ["BIGGEST DUE", debtors[0] ? money(debtors[0].balance) : "₹0", debtors[0] ? `${text(debtors[0].name)} · ${text(debtors[0].village)}` : "All clear"]])}
+          {kpiRow([["TOTAL FARMERS", String(named.length), `${debtors.length} with dues`], ["TOTAL LEDGER DUES", money(totalDue), `to collect from ${debtors.length} farmers`], ["COLLECTED THIS MONTH", money(collectedMonth), `Target ${money(target)}`], ["BIGGEST DUE", debtors[0] ? money(displayBalance(debtors[0])) : "₹0", debtors[0] ? `${text(debtors[0].name)} · ${text(debtors[0].village)}` : "All clear"]])}
           <div className="ag-fl-collection"><section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>Farmer Ledger Collection</h2><small>{named.length} Farmers</small></header>{<div className="ag-fl-cards">{boundedFarmers.map(farmerCard)}</div>}</section>
           <div className="ag-fl-side">{topDues}{miniLedger()}</div></div>
         </>)}

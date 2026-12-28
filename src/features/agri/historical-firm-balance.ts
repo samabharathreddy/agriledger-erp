@@ -80,3 +80,11 @@ export function historicalSourceBillSnapshotDue(row:Row):number|null{
  const previous=historicalSourcePreviousBillDue(row);
  return previous===null||row.status==="Cancelled"?null:round(previous+dueOf(row));
 }
+
+/** Human-readable origin; opaque IDs remain exact internal linkage. */
+export function historicalCreditOriginLabel(store:Store,creditId:string,source:string){
+ const [kind,...parts]=creditId.split(":");const id=parts.join(":");
+ const rows=kind==="cancel"?store["sales-invoices"]??[]:kind==="return"?store["sales-returns"]??[]:[];
+ const r=rows.find(r=>r.id===id&&text(r.sourceFirm)===source);
+ return r?((kind==="cancel"?"Cancellation ":"Return ")+text(r.no)):"Credit reference not recorded";
+}
