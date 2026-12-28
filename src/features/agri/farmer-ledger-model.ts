@@ -148,6 +148,15 @@ export function receiptPostingProblem(store:import("./types").Store,r:Row,allowZ
 /** Use captured posting time first. Historical date-only entries keep a deterministic fallback. */
 export function ledgerPostingTime(r?:Row):number|null{
   if(!r)return null;
+  // A source bill's later correction timestamp is not its original posting time.
+  // Synthetic working-copy event rows carry their own explicit postedAt.
+  if(r.sourceImport===true&&!text(r.postedAt)){
+    const day=text(r.date).slice(0,10),clock=text(r.time);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(day)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(clock)){
+      const at=Date.parse(day+"T"+clock+":00+05:30");if(Number.isFinite(at))return at;
+    }
+    return null;
+  }
   const h=Array.isArray(r.history)?r.history as {at?:string;what?:string}[]:[];
   const first=h.find(x=>x.what==="Created")??h[0];
   const raw=text(r.postedAt)||text(first?.at);

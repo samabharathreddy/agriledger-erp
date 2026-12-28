@@ -46,3 +46,12 @@ test("Imported working copy: full collection and reversal restore exact due and 
  assert.equal(dueOf(bill(reversed)),1000);assert.equal(s.customers[0].balance,0);assert.equal(reversed.customers[0].balance,1000);
  assert.equal(reversed["receipt-reversals"][0].status,"Reversed");assert.equal(bill(reversed).sourceDue,1000);assert.equal(bill(reversed).paid,0);
 });
+test("Working-copy cancellation sorts by cancellation posting time, not source invoice edit time",async()=>{
+ const {ledgerChronologicalCompare,ledgerPostingTime}=await import("../src/features/agri/farmer-ledger-model.ts");
+ const source={...invoice,history:[{what:"Imported bill details edited",at:"2026-12-28T18:00:00Z"}]};
+ assert.equal(ledgerPostingTime(source),null);
+ const paymentEvent={id:"p",date:"2026-12-29",row:{id:"p",postedAt:"2026-12-28T18:50:00Z"},debit:0};
+ const returnEvent={id:"r",date:"2026-12-29",row:{id:"r",postedAt:"2026-12-28T18:52:00Z"},debit:0};
+ const cancelEvent={id:"c",date:"2026-12-29",row:{...source,postedAt:"2026-12-28T18:53:00Z"},debit:0};
+ assert.deepEqual([cancelEvent,returnEvent,paymentEvent].sort(ledgerChronologicalCompare).map(e=>e.id),["p","r","c"]);
+});

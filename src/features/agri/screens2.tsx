@@ -22,6 +22,7 @@ import {invoicePaymentStatus,importedPaymentLabel} from "./imported-invoice-stat
 import { Empty, FitAmount, Modal, Pill, RowMenu } from "./ui";
 import { actionsFor } from "./actions";
 import { HistoricalCancelModal } from "./historical-cancel-ui";
+import { historicalCancellationOf } from "./historical-cancel";
 import officialUpiLogo from "./upi-official.svg";
 import "./muse-counter.css";
 import { MuseSelect, MuseDatePicker } from "./muse-controls";
@@ -273,7 +274,7 @@ export function SalesInvoices(props: PageProps) {
   // (same ranges as seasonOf in format.ts). Current season first, then previous.
   const all = api.store["sales-invoices"] ?? [];
   const todaySales=useMemo(()=>dailySalesSummary(all,today,api.firmId||"main"),[all,today,api.firmId]);
-  const seasonOptions = useMemo(()=>{
+  const {seasonOptions,earliestYear,latestYear} = useMemo(()=>{
     const y=Number(today.slice(0,4));let earliestYear=y-3,latestYear=y+1,latestDate=today;
     for(const row of all){const date=text(row.date).slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;const year=Number(date.slice(0,4));earliestYear=Math.min(earliestYear,year);latestYear=Math.max(latestYear,year);if(date>latestDate)latestDate=date;}
     const list: { key: string; name: string; from: string; to: string; months: string }[] = [];
@@ -282,7 +283,7 @@ export function SalesInvoices(props: PageProps) {
       list.push({ key: `kharif-${yr}`, name: `Kharif ${yr}`, from: `${yr}-06-01`, to: `${yr}-10-31`, months: `Jun – Oct ${yr}` });
       list.push({ key: `summer-${yr}`, name: `Summer ${yr}`, from: `${yr}-04-01`, to: `${yr}-05-31`, months: `Apr – May ${yr}` });
     }
-    return list.filter((o) => o.from <= latestDate).sort((a, b) => b.from.localeCompare(a.from));
+    return {seasonOptions:list.filter((o) => o.from <= latestDate).sort((a, b) => b.from.localeCompare(a.from)),earliestYear,latestYear};
   },[all,today]);
   const currentSeason = seasonOptions.find(o => o.from <= today && o.to >= today);
   const selectedSeason = seasonOptions.find((o) => o.key === seasonKey) ?? null;
@@ -605,7 +606,7 @@ export function SalesInvoices(props: PageProps) {
       case "payment": if(row.sourceImport===true){const label=importedPaymentLabel(row),status=invoicePaymentStatus(row);const direct=directByInvoice.get(row.id),cash=receivedByMode(row,modeReceiptIndex(row),"Cash",direct),upi=receivedByMode(row,modeReceiptIndex(row),"UPI",direct);return <span className="ag-two"><span className={`ag-status-pill ag-status-${status.toLowerCase()}`} title={`Source payment type: ${text(row.sourcePaymentType||row.payMode)||"Not recorded"}. State derived from actual paid and due amounts.`}>{label}</span>{cash>0||upi>0?<small>{[cash>0?"Cash":"",upi>0?"UPI":""].filter(Boolean).join(" + ")} · verified</small>:null}</span>;}if(cropPaid(row)>0&&row.status!=="Cancelled")return <span className="ag-two"><span className="ag-crop-chip"><Wheat size={12}/> Crop adjusted</span><small>Original: {text(row.payMode)||"—"}</small></span>; return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : /^split(?:\s|\(|$)/i.test(text(row.payMode)) ? <span title={text(row.payMode)} className="ag-pay-pill ag-pay-split"><Split size={16}/>Split</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><img className="ag-upi-official-logo" src={officialUpiLogo} alt="UPI" /></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)==="Cash"?<CashIcon size={20}/>:text(row.payMode)==="Card"?<CreditCard size={16}/>:text(row.payMode)==="Bank transfer"?<BankIcon size={18}/>:text(row.payMode)==="Credit"?<HandCoins size={16}/>:null}{text(row.payMode)==="Bank transfer"?"Bank":text(row.payMode)||"—"}</span>;
       case "amount": return <span className="ag-grid-money-slot">{row.status==="Cancelled"?<FitAmount as="s" className="ag-num ag-amount-cancelled" value={totals.total}/>:<FitAmount className="ag-num" value={totals.total}/>}</span>;
       case "paid": if(cropPaid(row)>0)return <span className="ag-two ag-num" title={`Crop adjustment ${money(cropPaid(row))} · monetary receipts ${money(Math.max(0,invoiceCashReceived(row)-cropPaid(row)))}`}><b>{money(invoiceCashReceived(row))}</b><small className="ag-crop-green">Crop {money(cropPaid(row))}</small></span>;return <span title={invoiceNonCashSettled(row)>0?`Received ${money(invoiceCashReceived(row))}; non-cash settled ${money(invoiceNonCashSettled(row))}`:"Actual money received"} className="ag-num">{money(invoiceCashReceived(row))}{invoiceNonCashSettled(row)>0&&<small> + {money(invoiceNonCashSettled(row))} adj.</small>}</span>;
-      case "balance": return row.status==="Cancelled" ? <span className="ag-two ag-cancelled-balance"><s>{money(totals.total - num(row.paid))}</s><small>not due</small></span> : <span className="ag-grid-money-slot"><FitAmount as="span" className={`ag-num ${due>0?"ag-tone-bad":""}`} value={due}/></span>;
+      case "balance": return row.status==="Cancelled" ? row.sourceImport===true?<span className="ag-two ag-cancelled-balance"><b>{money(0)}</b><small>{historicalCancellationOf(row)?money(historicalCancellationOf(row)?.dueBefore)+" removed":"Cancelled"}</small></span>:<span className="ag-two ag-cancelled-balance"><s>{money(totals.total - num(row.paid))}</s><small>not due</small></span> : <span className="ag-grid-money-slot"><FitAmount as="span" className={`ag-num ${due>0?"ag-tone-bad":""}`} value={due}/></span>;
       case "status": return invoicePaymentStatus(row)==="Cancelled" ? <span className="ag-status-pill ag-status-cancelled ag-cancelled-stamp">⦸ Cancelled</span> : <span className={`ag-status-pill ag-status-${invoicePaymentStatus(row).toLowerCase()}`}>{invoicePaymentStatus(row)}</span>;
       case "saleType": return text(row.saleType)||"—";
       case "items": return `${linesOf(row).length} items`;

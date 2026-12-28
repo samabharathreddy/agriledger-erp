@@ -162,7 +162,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
         id:`cancel-${workingCancellation.id}`,date:workingCancellation.date,kind:"return",title:"Sale bill cancelled",
         sub:`${text(r.no)} · ${workingCancellation.sourceFirm||"Source firm not recorded"} · ${workingCancellation.reason}${workingCancellation.refundAmount>0?" · Test refund "+money(workingCancellation.refundAmount):""}${workingCancellation.creditAmount>0?" · Customer credit "+money(workingCancellation.creditAmount):""}`,
         category:"Cancellation",item:workingCancellation.mode,qty:"—",rate:0,credit:workingCancellation.ledgerAmount,debit:0,status:"Cancelled",statusTone:"pending",
-        row:r,season:ledgerSeason(workingCancellation.date),
+        row:{...r,postedAt:workingCancellation.at,historicalCancellationEvent:true},season:ledgerSeason(workingCancellation.date),
       });
     });
     receipts.forEach((r) => list.push({
@@ -353,6 +353,12 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   };
 
   const expandRow = (e: (typeof pageRows)[number]) => {
+    if(e.row?.historicalCancellationEvent===true){
+      const c=historicalCancellationOf(e.row);if(c)return <div className="ag-il-expand ag-il-invoice-detail"><div className="ag-il-expanded-header"><b>Cancellation details · {text(e.row.no)}</b><span>{c.sourceFirm} · {date(c.date)}</span><button type="button" className="ag-btn ag-btn-outline" onClick={()=>printBill(e.row!)}><Printer size={15}/> Print cancelled bill</button></div><ul className="ag-il-split">{[["Reason",c.reason],["Amount received before cancellation",money(c.settledBefore)],["Pending amount removed",money(c.dueBefore)],["Test refund",money(c.refundAmount)],["Credit to farmer",money(c.creditAmount)],["Farmer balance before",money(c.balanceBefore)],["Farmer balance after",money(c.balanceAfter)],["Stock restored",String(c.stockQuantity)+(c.stockPending?" · opening pending":"")]].map(([label,value])=><li key={label}><span>{label}</span><b>{value}</b></li>)}</ul></div>;
+    }
+    if(e.kind==="return"&&e.row?.historicalReturn===true){
+      const r=e.row;return <div className="ag-il-expand ag-il-invoice-detail"><div className="ag-il-expanded-header"><b>Sales return · {text(r.no)}</b><span>{text(r.sourceFirm)} · {text(r.invoiceNo)}</span><button type="button" className="ag-btn ag-btn-outline" onClick={()=>{const doc=buildDoc("sales-returns",r,store);if(doc)ui.print(doc);}}><Printer size={15}/> Print return</button></div><ul className="ag-il-split">{[["Reason",text(r.reason)],["Credit note",money(totalsOf(r).total)],["Due reduced",money(r.dueReduction)],["Account credit",money(r.creditAmount)],["Test refund",money(r.refundAmount)],["Stock restored",r.restock?"Yes":"No"],["Balance after return",money(r.dueAfter)]].map(([label,value])=><li key={label}><span>{label}</span><b>{value}</b></li>)}</ul></div>;
+    }
     if (e.kind === "bill" && e.row) {
       const lines = linesOf(e.row); const a = allocById.get(e.row.id);
       const itemValues=lines.map(line=>insideLineValue(e.row!,line));
