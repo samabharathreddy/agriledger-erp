@@ -145,6 +145,28 @@ export function receiptPostingProblem(store:import("./types").Store,r:Row,allowZ
   }
   return "";
 }
+/** Keep original bill-date debit and put each recorded working-copy correction
+ * on its own actual posting date. Do not manufacture an adjustment date if the
+ * older snapshot lacks verifiable before/after history. */
+export function historicalLedgerCorrections(row:Row){
+ const total=totalsOf(row).total,delta=round(num(row.historicalAmountDelta));
+ const empty={originalDebit:total,events:[] as {id:string;at:string;date:string;delta:number;reason:string}[]};
+ if(row.sourceImport!==true||!Array.isArray(row.history))return empty;
+ const events=empty.events.slice();
+ const moneyValue=(v:string)=>Number(v.replace(/[₹,\s]/g,""));
+ for(const [index,h] of row.history.entries()){
+  if(!h||h.what!=="Bill amount corrected"||!Number.isFinite(Date.parse(text(h.at)))||!Array.isArray(h.details))continue;
+  const d=h.details.find((x:unknown)=>text(x).startsWith("Bill amount: "));
+  const parts=text(d).replace(/^Bill amount: /,"").split(" → ");if(parts.length!==2||!parts[0].trim()||!parts[1].trim())continue;
+  const before=moneyValue(parts[0]),after=moneyValue(parts[1]);if(!Number.isFinite(before)||!Number.isFinite(after))continue;
+  const change=round(after-before);if(Math.abs(change)<.005)continue;
+  const at=text(h.at),date=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(at));
+  const reason=text(h.details.find((x:unknown)=>text(x).startsWith("Reason: "))).replace(/^Reason: /,"");
+  events.push({id:row.id+":"+index,at,date,delta:change,reason});
+ }
+ if(!events.length||Math.abs(round(events.reduce((s,e)=>s+e.delta,0))-delta)>.005)return empty;
+ return {originalDebit:round(total-delta),events};
+}
 /** Use captured posting time first. Historical date-only entries keep a deterministic fallback. */
 export function ledgerPostingTime(r?:Row):number|null{
   if(!r)return null;

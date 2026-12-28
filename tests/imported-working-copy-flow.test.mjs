@@ -55,3 +55,10 @@ test("Working-copy cancellation sorts by cancellation posting time, not source i
  const cancelEvent={id:"c",date:"2026-12-29",row:{...source,postedAt:"2026-12-28T18:53:00Z"},debit:0};
  assert.deepEqual([cancelEvent,returnEvent,paymentEvent].sort(ledgerChronologicalCompare).map(e=>e.id),["p","r","c"]);
 });
+
+test("Historical bill edits have a separate ledger event at the real edit time, not an altered prior balance",async()=>{
+ const {historicalLedgerCorrections}=await import("../src/features/agri/farmer-ledger-model.ts");
+ const invoice={id:"md-test",sourceImport:true,sourceTotal:29600,sourceDue:29600,historicalAmountDelta:1800,history:[{what:"Bill amount corrected",at:"2026-12-28T19:27:00Z",details:["Bill amount: ₹ 29,600 → ₹ 31,400","Reason: QA quantity correction"]}]};
+ const x=historicalLedgerCorrections(invoice);assert.equal(x.originalDebit,29600);assert.equal(x.events[0].delta,1800);assert.equal(x.events[0].date,"2026-12-29");assert.equal(x.events[0].reason,"QA quantity correction");
+ const incomplete=historicalLedgerCorrections({...invoice,history:[]});assert.equal(incomplete.events.length,0);assert.equal(incomplete.originalDebit,31400);
+});

@@ -30,7 +30,7 @@ test("Source print shows previous, paid and current account due, and bank only f
  const source={id:"old-qa",no:"OLD-QA",customer:"QA",sourceImport:true,sourceFirm:"ODCMS",sourceTotal:800,sourceDue:600,paid:200,sourceTax:0,sourceTaxable:800,date:"2026-12-25",previousBalance:100,lines:[{product:"QA Seed",qty:2,rate:400,gst:0,sourceTax:0,sourceAmount:800}]};
  const st={shop:[{id:"wrong",shopName:"Wrong firm",accountNo:"WRONG ACCOUNT"},{id:"correct",shopName:"ODCMS",bankName:"Test Bank",accountNo:"EXACT ACCOUNT"}],customers:[{id:"f",sourceImport:true,name:"QA",balance:700}]};
  const p=await invoiceBatchPreview([source],st,"A5",{showBank:true,showBankQr:true});const svg=p.pages.join(" ");
- assert.match(svg,/Current bill amount/);assert.match(svg,/Previous balance at billing/);assert.match(svg,/Farmer account/);assert.match(svg,/EXACT ACCOUNT/);assert.doesNotMatch(svg,/WRONG ACCOUNT/);
+ assert.match(svg,/Original Bill Amount/);assert.match(svg,/Previous balance at billing/);assert.match(svg,/Farmer account/);assert.match(svg,/EXACT ACCOUNT/);assert.doesNotMatch(svg,/WRONG ACCOUNT/);
 });
 
 test("Cancelled imported bill prints original money, cancellation settlement and reason; no payment QR",async()=>{

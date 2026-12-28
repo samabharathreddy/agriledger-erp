@@ -1322,7 +1322,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
               {items.map((item, index) => {
                 const product = find(item.product);
                 const kind = kindOf(item.product);
-                const short = items.filter(entry=>entry.product===item.product).reduce((sum,entry)=>sum+num(entry.qty),0)>num(product?.stock)+originalLines.filter(line=>line.product===item.product).reduce((sum,line)=>sum+num(line.qty),0);
+                const short = !imported&&items.filter(entry=>entry.product===item.product).reduce((sum,entry)=>sum+num(entry.qty),0)>num(product?.stock)+originalLines.filter(line=>line.product===item.product).reduce((sum,line)=>sum+num(line.qty),0);
                 const listId = `bl-batches-${index}`;
                 return (
                   <tr key={historicalRow?index:`${item.product}-${item.batch}-${index}`}>
@@ -1335,7 +1335,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
                         <small>
                           {!gInvoice && `${kind} · `}{text(product?.packSize)}{!gInvoice&&!historicalRow && ` · ${sellableRemaining(item.product)} sellable left`}
                           {Boolean(product?.restricted) && ", restricted"}
-                          {short && <em className="ag-tone-bad">, only {num(product?.stock)} in stock</em>}
+                          {short && <em className="ag-tone-bad">, only {num(product?.stock)} in stock</em>}{imported&&<small> · Working stock checked separately</small>}
                         </small>
                       </span>
                       {!gInvoice&&<button type="button" className="ag-sale-inline-remove" title={`Remove ${item.product}`} aria-label={`Remove ${item.product}`} onClick={event=>{event.stopPropagation();removeProduct(index);}}><Trash2 size={15}/></button>}

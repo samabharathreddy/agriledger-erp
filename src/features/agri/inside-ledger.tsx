@@ -34,7 +34,7 @@ import { buildDoc, statementDoc } from "./print";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
 import { Empty, FitAmount, Modal, RowMenu, type Action } from "./ui";
-import { collectionPlan,receiptAllocationPreview,postedPaymentsForBill,receiptPostingProblem, ledgerBill, ledgerChronologicalCompare, ledgerPostingTime, receiptReversalProblem, settlementReversalProblem, linkedReceiptSettlement } from "./farmer-ledger-model";
+import { collectionPlan,receiptAllocationPreview,postedPaymentsForBill,receiptPostingProblem, ledgerBill, historicalLedgerCorrections, ledgerChronologicalCompare, ledgerPostingTime, receiptReversalProblem, settlementReversalProblem, linkedReceiptSettlement } from "./farmer-ledger-model";
 import { MuseDatePicker, MuseSelect } from "./muse-controls";
 import { returnLedgerCredit, roundMoney } from "./return-plan";
 
@@ -139,9 +139,10 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const { entries, opening } = useMemo(() => {
     const list: Entry[] = [];
     invoices.forEach((r) => {
-      const lines = linesOf(r); const total = totalsOf(r).total; const a = allocById.get(r.id);
+      const lines = linesOf(r); const a = allocById.get(r.id);
       const isCancelled = r.status === "Cancelled";
       const workingCancellation=historicalCancellationOf(r);
+      const corrections=historicalLedgerCorrections(r);
       const iDue=billInterestDue(r.id);
       const status = isCancelled ? "Cancelled" : a && a.pending+iDue <= 0 ? "Paid" : a && a.allocated > 0 ? "Partial" : "Unpaid";
       const billClass=ledgerBillClass(r,products); const rateInfo=ledgerRateSummary(r);
@@ -153,11 +154,12 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
         category: billClass==="Unclassified"?"Bill":billClass, item: lines.map((l) => l.product).join(", ") || "—",
         qty: lines.length ? `${lines.reduce((s, l) => s + num(l.qty), 0)}` : "—",
         rate: rateInfo.value??0, rateInfo,
-        credit: directPaid, debit: isCancelled&&!workingCancellation ? 0 : total, status,
+        credit: directPaid, debit: isCancelled&&!workingCancellation ? 0 : corrections.originalDebit, status,
         statusTone: status === "Paid" ? "paid" : (a?.overdueDays??0)>0 || status === "Cancelled" ? "bad" : status === "Partial" ? "warn" : "pending",
         row: r, season: ledgerSeason(r.date), cancelled: isCancelled,
         overdueDays: a?.overdueDays, dueDate: a?.dueDate,
       });
+      if(!isCancelled||workingCancellation)for(const edit of corrections.events)list.push({id:"edit-"+edit.id,date:edit.date,kind:"discount",title:"Bill amount corrected",sub:"Bill "+text(r.no)+" · "+text(r.sourceFirm)+(edit.reason?" · "+edit.reason:""),category:"Correction",item:edit.reason||"Amount changed",qty:"—",rate:0,credit:Math.max(0,-edit.delta),debit:Math.max(0,edit.delta),status:"Adjusted",statusTone:"pending",row:{...r,postedAt:edit.at,historicalCorrectionEvent:true},season:ledgerSeason(edit.date)});
       if(workingCancellation)list.push({
         id:`cancel-${workingCancellation.id}`,date:workingCancellation.date,kind:"return",title:"Sale bill cancelled",
         sub:`${text(r.no)} · ${workingCancellation.sourceFirm||"Source firm not recorded"} · ${workingCancellation.reason}${workingCancellation.refundAmount>0?" · Test refund "+money(workingCancellation.refundAmount):""}${workingCancellation.creditAmount>0?" · Customer credit "+money(workingCancellation.creditAmount):""}`,
@@ -353,6 +355,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   };
 
   const expandRow = (e: (typeof pageRows)[number]) => {
+    if(e.row?.historicalCorrectionEvent===true){return <div className="ag-il-expand ag-il-invoice-detail"><div className="ag-il-expanded-header"><b>Bill amount correction · {text(e.row.no)}</b><span>{text(e.row.sourceFirm)} · {date(e.date)}</span></div><ul className="ag-il-split">{[["Reason",e.item],["Amount added",money(e.debit)],["Amount reduced",money(e.credit)]].map(([label,value])=><li key={label}><span>{label}</span><b>{value}</b></li>)}</ul></div>;}
     if(e.row?.historicalCancellationEvent===true){
       const c=historicalCancellationOf(e.row);if(c)return <div className="ag-il-expand ag-il-invoice-detail"><div className="ag-il-expanded-header"><b>Cancellation details · {text(e.row.no)}</b><span>{c.sourceFirm} · {date(c.date)}</span><button type="button" className="ag-btn ag-btn-outline" onClick={()=>printBill(e.row!)}><Printer size={15}/> Print cancelled bill</button></div><ul className="ag-il-split">{[["Reason",c.reason],["Amount received before cancellation",money(c.settledBefore)],["Pending amount removed",money(c.dueBefore)],["Test refund",money(c.refundAmount)],["Credit to farmer",money(c.creditAmount)],["Farmer balance before",money(c.balanceBefore)],["Farmer balance after",money(c.balanceAfter)],["Stock restored",String(c.stockQuantity)+(c.stockPending?" · opening pending":"")]].map(([label,value])=><li key={label}><span>{label}</span><b>{value}</b></li>)}</ul></div>;
     }
@@ -1038,7 +1041,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
       {addedInterest>0&&<div className="ag-cp-interest-total"><span><b>Existing due to collect</b><b>{money(principalLimit)}</b></span><span><b>Interest added</b><b>{money(addedInterest)}</b></span><strong><span>Total payable</span>{money(collectionLimit)}</strong><small>{historical?"Test interest assessed separately":unverifiedInterest?"Based on current unpaid balance":"Interest assessed separately from sales."}</small></div>}
       {(addedInterest>0||interestCharges.length>0)&&<div className="ag-cp-payment-split"><b>Payment breakdown</b><span>Principal paid now <strong>{money(accountBreakdown.rows.find(r=>r.key==="bills")?.applied??0)}</strong></span><span>Interest paid now <strong>{money(interestApplied)}</strong></span>{(accountBreakdown.rows.find(r=>r.key==="other")?.applied??0)>0&&<span>Other dues paid <strong>{money(accountBreakdown.rows.find(r=>r.key==="other")!.applied)}</strong></span>}<hr/><span>Remaining bill principal <strong>{money(accountBreakdown.rows.find(r=>r.key==="bills")?.after??0)}</strong></span><span>Remaining interest <strong>{money(accountBreakdown.rows.find(r=>r.key==="interest")?.after??0)}</strong></span>{(accountBreakdown.rows.find(r=>r.key==="other")?.after??0)!==0&&<span>Other account balance <strong>{money(accountBreakdown.rows.find(r=>r.key==="other")!.after)}</strong></span>}<span className="ag-cp-split-total">Total remaining <strong>{money(Math.max(0,plan.after))}</strong></span></div>}
       {scopeActive&&<div className="ag-cp-scope-summary"><small>{collectionPeriodLabel(billScope)}{sourceFirm?" · "+sourceFirm:""} · {scopeSelection.count} bills</small><strong>{money(scopeSelection.due)}</strong><span>Selected balance after payment: <b>{money(Math.max(0,scopeSelection.due+addedInterest-(amountValid?value:0)))}</b></span>{scopeSelection.due>collectionLimit&&<small>Collectable capped at {money(collectionLimit)} by account balance.</small>}<button type="button" className="ag-btn ag-btn-outline" onClick={selectWholeAccount}>Use whole account instead</button></div>}
-      <div className="ag-cp-fields"><label><span><CalendarDays size={14}/> Payment date *</span><MuseDatePicker label="Receipt date" value={receiptDate} onChange={v=>{setReceiptDate(v);if(scopeActive)selectScope(billScope,sourceFirm,v);}}/></label><label><span><Landmark size={14}/> Payment method *</span><MuseSelect label="Payment mode" value={mode} options={historical?["Cash","UPI","Card","Bank transfer","Cheque"]:props.cropPurchase?[{value:CROP_MODE,label:"Crop purchase / settlement"}]:["Cash","UPI","Card","Bank transfer","Cheque",{value:CROP_MODE,label:"Crop Settlement (saved purchase)"}]} onChange={v=>{setMode(v);setAllowAdvance(false);setCropAmount("");setCropVoucherId("");}}/></label>{!paddyMode&&<label className="ag-cp-wide"><span>{mode==="Cash"?"Reference (optional)":"Bank / UPI / cheque reference"}</span><input value={reference} onChange={e=>{setReference(e.target.value);}} placeholder="Actual external reference"/></label>}</div>
+      <div className="ag-cp-fields"><label><span><CalendarDays size={14}/> Payment date *</span><MuseDatePicker label="Receipt date" value={receiptDate} onChange={v=>{setReceiptDate(v);if(scopeActive)selectScope(billScope,sourceFirm,v);}}/></label><label><span><Landmark size={14}/> Payment method *</span><MuseSelect label="Payment mode" value={mode} options={historical?["Cash","UPI","Card","Bank transfer","Cheque"]:props.cropPurchase?[{value:CROP_MODE,label:"Crop purchase / settlement"}]:["Cash","UPI","Card","Bank transfer","Cheque",{value:CROP_MODE,label:"Crop Settlement (saved purchase)"}]} onChange={v=>{setMode(v);setAllowAdvance(false);setCropAmount("");setCropVoucherId("");}}/></label>{!paddyMode&&<label className="ag-cp-wide"><span>{mode==="Cash"?"Reference (optional)":historical?"Payment transaction reference *":"Bank / UPI / cheque reference"}</span><input value={reference} onChange={e=>{setReference(e.target.value);}} placeholder="Actual external reference"/></label>}</div>
       {!paddyMode?<div className="ag-cp-payment">
         <label><span>Amount received (₹) <strong className="ag-fl-required">*</strong></span><input aria-label="Amount received" inputMode="decimal" value={amount} onChange={e=>{setAmount(e.target.value);setAllowAdvance(false);}}/></label>
         <div className="ag-cp-quick">{[["Full due",collectionLimit],["Half",roundMoney(collectionLimit/2)],["₹5,000",5000],["₹10,000",10000]].map(([label,n])=><button type="button" key={label} disabled={scopeActive&&Number(n)>collectionLimit} aria-pressed={value===n} onClick={()=>{setAmount(String(n));setAllowAdvance(false);}}>{label}</button>)}</div>

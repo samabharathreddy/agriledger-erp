@@ -171,7 +171,8 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
     if(sold.some(l=>!Number.isFinite(l.qty)||l.qty<=0||typeof l.sourceAmount!=="number"||!Number.isFinite(l.sourceAmount)||l.sourceAmount<0||typeof l.sourceTax!=="number"||l.sourceTax<0||l.sourceTax>l.sourceAmount))errors.lines="Original item values are incomplete. Verify the source bill before returning products.";
   }
   if(lines.some(l=>!l.product || num(l.rate)<0 || num(l.gst)<0))errors.lines="The original item has invalid price or tax details.";
-  const mode=text(draft.refundMode)||"Adjust in ledger";
+  const requestedMode=text(draft.refundMode)||"Adjust in ledger";
+  let mode=requestedMode;
   if(!RETURN_SETTLEMENTS.includes(mode as typeof RETURN_SETTLEMENTS[number]))errors.refundMode="Choose a valid settlement mode.";
   if(requireDetails && draft.restock){
     const unsuitable=["Damaged pack","Leaking pack","Expired stock"].includes(text(draft.reason));
@@ -196,11 +197,15 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
   const discount=Number((grossThis-total).toFixed(8));
   const priorApplied=Math.max(0,num(invoice.returnedAmount)-(previousSame && previous?.ledgerAmount!==undefined?oldTotal:0));
   const dueBefore=imported?roundMoney(dueOf(invoice)+(previousSame?num(previous?.dueReduction):0)):roundMoney(Math.max(0,totalsOf(invoice).total-num(invoice.paid)-priorApplied));
+  if(imported&&total<=dueBefore+.005)mode="Adjust in ledger";
   const settlement=returnSettlement(total,dueBefore,mode);
   if(imported){
     const party=(store.customers??[]).filter(c=>c.name===invoice.customer&&returnFirmKey(c)===returnFirmKey(invoice)&&c.sourceImport===true);
     if(party.length!==1)errors.customer="The original imported farmer could not be identified uniquely.";
     if(settlement.creditAmount+settlement.refundAmount>0&&(Math.abs(num(invoice.sourceTotal)-num(invoice.sourceDue)-num(invoice.paid))>.005||roundMoney(settlement.creditAmount+settlement.refundAmount)>roundMoney(num(invoice.paid)+num(invoice.historicalPaymentApplied))))errors.refundMode="A return above the original pending amount requires verified paid values. Review the source bill before refunding or carrying credit.";
+    const refundReference=text(draft.refundReference).trim();
+    if(requireDetails&&settlement.refundAmount>0&&mode!=="Cash refund"&&!refundReference)errors.refundReference="Enter the refund transaction reference.";
+    if(requireDetails&&settlement.refundAmount>0&&refundReference&&[...(store["sales-returns"]??[]),...(store["sales-invoices"]??[])].some(r=>r.id!==draft.id&&r.status!=="Reversed"&&returnFirmKey(r)===returnFirmKey(invoice)&&text(r.sourceFirm)===text(invoice.sourceFirm)&&((num(r.refundAmount)>0&&text(r.refundReference).trim().toLowerCase()===refundReference.toLowerCase())||(r.historicalCancellation&&typeof r.historicalCancellation==="object"&&num((r.historicalCancellation as Row).refundAmount)>0&&text((r.historicalCancellation as Row).refundReference).trim().toLowerCase()===refundReference.toLowerCase()))))errors.refundReference="This refund reference is already recorded for the source firm.";
     if(validateStock&&draft.restock){
      const stockProblem=historicalRestockProblem(store,invoice,lines);
      if(stockProblem)errors.restock=stockProblem;
@@ -213,7 +218,7 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
   const normalized:Row={...draft,sourceImport:false,historicalReturn:imported,id:text(draft.id),invoiceId:invoice.id,invoiceNo:text(invoice.no),customer:text(invoice.customer),
     firmId:returnFirmKey(invoice),...(imported?{historicalReturn:true,historicalStockVersion:previous?.restock&&previous.historicalStockVersion!==1?0:1,sourceFirm:invoice.sourceFirm,sourceInvoiceTotal:invoice.sourceTotal,sourceInvoiceDue:invoice.sourceDue}:{}),gstEnabled:imported?num(invoice.sourceTax)>0:invoice.gstEnabled!==false,placeOfSupply:invoice.placeOfSupply,
     no:text(draft.no).trim(),lines,discount,freight:0,interest:0,interestIncluded:true,roundOffOn:false,restock:Boolean(draft.restock),
-    refundMode:mode,...settlement,status:settlement.refundAmount>0?"Refunded":"Adjusted"};
+    refundMode:mode,...(imported&&settlement.refundAmount<=0?{refundReference:""}:{}),...settlement,status:settlement.refundAmount>0?"Refunded":"Adjusted"};
   if(lines.length && validateStock){const error=returnStockErrors(store,normalized,previous);if(error)errors.restock=error;}
   return {errors,invoice,row:normalized,availability,gross:roundMoney(grossThis),total:totalsOf(normalized).total,discount,dueBefore,priorCredit,...settlement};
 }

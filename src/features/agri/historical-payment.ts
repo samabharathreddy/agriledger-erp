@@ -30,6 +30,7 @@ export function historicalPaymentPlan(store:Store,row:Row,now=todayIso()):Plan{
  const date=text(row.date);
  if(!isValidLedgerDate(date)||date>now)return fail("Select a valid payment date, not in the future.");
  if(!paymentModes.includes(text(row.mode)))return fail("Select Cash, UPI, Card, Bank transfer or Cheque.");
+ if(row.mode!=="Cash"&&!text(row.reference).trim())return fail("Enter the payment transaction reference before saving.");
  if(typeof row.no!=="string"||!row.no.trim()||[...(store.receipts??[]),...(store["receipt-reversals"]??[])].some(r=>r.id===row.id||firmEq(r,row)&&r.sourceImport!==true&&text(r.no).trim().toUpperCase()===text(row.no).trim().toUpperCase()))return fail("This receipt number is already recorded. Reopen Collect payment for a new number.");
  if(duplicatePaymentReference(store,row))return fail("This payment reference is already recorded.");
  const all=billRows(store,customer);

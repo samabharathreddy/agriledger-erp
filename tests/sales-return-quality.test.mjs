@@ -161,3 +161,13 @@ test("Mapped source firm returns to its separate working stock; surplus refund o
  const wrong={...st,"sales-invoices":[{...source,paid:190}]};
  assert.ok(prepareSalesReturn(wrong,draft,{isNew:true}).errors.refundMode);
 });
+
+test("Imported unpaid returns cannot be marked as refunds; real digital surplus refunds need one unique reference",()=>{
+ const b={id:"src-qa",sourceImport:true,sourceFirm:"ODCMS",sourceTotal:300,sourceDue:300,paid:0,sourceTaxable:300,sourceTax:0,customer:"QA Farmer",date,no:"QA-3",lines:[{product:"QA Seed",qty:3,rate:100,gst:0,sourceAmount:300,sourceTax:0}]};
+ const st={"sales-invoices":[b],"sales-returns":[],customers:[{id:"f",sourceImport:true,name:b.customer,balance:300}]};
+ const d={id:"r1",no:"SR-1",date,customer:b.customer,invoiceId:b.id,invoiceNo:b.no,reason:"Bought extra",refundMode:"UPI refund",refundReference:"unneeded",restock:false,lines:returnDraftLines(st,b).map(l=>({...l,qty:2}))};
+ let q=prepareSalesReturn(st,d,{isNew:true});assert.deepEqual(q.errors,{});assert.equal(q.row.refundMode,"Adjust in ledger");assert.equal(q.refundAmount,0);assert.equal(q.row.refundReference,"");
+ const paid={...b,sourceDue:100,paid:200};const p={...st,"sales-invoices":[paid],customers:[{...st.customers[0],balance:100}]};
+ q=prepareSalesReturn(p,{...d,refundReference:""},{isNew:true});assert.match(q.errors.refundReference,/transaction reference/);
+ const dup={...p,"sales-returns":[{id:"other",invoiceId:"other-bill",sourceFirm:"ODCMS",refundAmount:50,refundReference:"QA-123",status:"Refunded"}]};q=prepareSalesReturn(dup,{...d,refundReference:"qa-123"},{isNew:true});assert.match(q.errors.refundReference,/already recorded/);
+});
