@@ -97,3 +97,19 @@ test("Demo bank is preview-only, does not expose real details or QR when cancell
  const cancelled=await invoiceBatchPreview([{...row,status:"Cancelled"}],actualStore,"A5",{demoBank:true});assert.ok(cancelled);assert.ok(!(await cancelled.blob.text()).includes("/QR Do"));
  assert.equal(actualStore.shop[0].accountNo,"REAL ACCOUNT");
 });
+
+test("Five layouts preserve all line items in both paper orientations, and vary structure rather than only ink",async()=>{
+ const {invoiceBatchPreview}=await import("../src/features/agri/invoice-pdf.ts");
+ const {PRINT_DESIGNS}=await import("../src/features/agri/invoice-designs.ts");
+ const many={...row,lines:Array.from({length:12},(_,i)=>({...item,product:"QA Unique Item "+(i+1)}))};
+ for(const paper of ["A4","A5"])for(const orientation of ["portrait","landscape"]){
+   const views=await Promise.all(PRINT_DESIGNS.map(design=>invoiceBatchPreview([many],store,paper,{design,orientation})));
+   for(const view of views){assert.ok(view);const svg=view.pages.join(" ");for(let i=1;i<=12;i++)assert.ok(svg.includes("QA Unique Item "+i+"</text>"),"Item "+i);assert.equal(view.width>view.height,orientation==="landscape");}
+   const [classic,letterhead,voucher,ledger,cards]=views.map(v=>v.pages[0]);
+   assert.ok(letterhead.indexOf("QA Agro Legal")<letterhead.indexOf("TAX INVOICE"));
+   assert.ok(voucher.indexOf("TAX INVOICE")<voucher.indexOf("QA Agro Legal"));
+   assert.ok(ledger.includes(">SELLER</text>"));
+   assert.ok(cards.indexOf(">BILL TO</text>")<cards.indexOf(">INVOICE DETAILS</text>"));
+   assert.notEqual(classic,letterhead);
+ }
+});

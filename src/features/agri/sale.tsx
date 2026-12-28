@@ -470,7 +470,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   const paid = Math.min(total, Math.max(0,tendered));
   const advanceApplied=editingRow?num(editingRow.advanceApplied):usableAdvance(priorAccount,total,paid);
   const balance = historicalRow?ledgerBill(historicalRow).due:round2(Math.max(0,total-paid-advanceApplied-(editingRow?num(editingRow.settlementDiscount)+num(editingRow.settlementWriteOff)+num(editingRow.returnedAmount):0)));
-  const accountAfter=round2(priorAccount+total-paid);
+  const accountAfter=historicalRow?priorAccount:round2(priorAccount+total-paid);
   const tenderProblem=editingRow?"":digitalTenderProblem(total,bill.payMode,tendered,splitPay?num(bill.payUpi):null);
   const change = tenderProblem?0:Math.max(0, round2(tendered - total));
   // Allocate every payment and every paise of credit only once across the invoices.
@@ -757,7 +757,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     return {value:option.value,label:auto?"Automatic":option.value,description:auto?`By bill date · ${effectiveCounterSeason(bill.date)}`:option.label,icon:<span className={`ag-sale-season-icon ag-season-${kind}`}><SeasonIcon size={19}/></span>};
   });
   const farmerPhone=billingWhatsAppNumber(bill.phone||party?.phone);
-  const creditInfo=farmerCreditProfile(walkIn?undefined:party,total-paid);
+  const creditInfo=farmerCreditProfile(walkIn?undefined:party,historicalRow?0:total-paid);
   const farmArea=!walkIn&&num(party?.landAcres)>0?`${num(party?.landAcres).toLocaleString("en-IN",{maximumFractionDigits:2})} ${text(party?.landUnit)||"acres"}`:"";
 
   const totalQty = items.reduce((sum, i) => sum + num(i.qty), 0);
@@ -1027,7 +1027,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
                   <span className="ag-sale-insight-icon"><Wallet size={19}/></span>
                   <div><small>Available credit</small><b>{creditInfo.available!==null?money(creditInfo.available):"—"}</b><span>{creditInfo.limit!==null?`Limit ${money(creditInfo.limit)}`:walkIn?"Select farmer":"Credit limit not set"}</span></div>
                   {creditInfo.percent!==null&&<div className="ag-sale-credit-meter" role="progressbar" aria-label="Credit limit used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={creditInfo.percent}><span style={{width:`${creditInfo.percent}%`}}/></div>}
-                  {creditInfo.after!==null&&balance>0&&<small className="ag-sale-credit-after">After this bill: {money(creditInfo.after)}</small>}
+                  {!historicalRow&&creditInfo.after!==null&&balance>0&&<small className="ag-sale-credit-after">After this bill: {money(creditInfo.after)}</small>}
                 </article>
                 <article className="ag-sale-insight ag-sale-insight-terms">
                   <span className="ag-sale-insight-icon"><CalendarClock size={19}/></span>
@@ -1075,7 +1075,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
 
           {!gInvoice && <div className="ag-muse-invoice">
             <h2><span className="ag-muse-icon purple"><NotebookText size={17}/></span> Invoice Details <span className="ag-grow"/><small title={seriesCaption}>{seriesCaption}</small></h2>
-            <div className="ag-sale-firm-picker"><button type="button" className="ag-sale-firm-avatar" title={currentBillingFirm?.logo?"Open shop profile":"Add shop logo in Shop Profile"} aria-label="Open shop profile for firm logo" onClick={()=>go("shop")}><Building2 size={24}/>{currentBillingFirm?.logo&&<img src={currentBillingFirm.logo} alt={`${currentBillingFirm.label} logo`} onError={e=>{e.currentTarget.style.visibility="hidden"}}/>}</button><div className="ag-sale-firm-copy"><div className="ag-sale-firm-kicker"><small>Billing firm <span className="ag-sale-required" aria-hidden="true">*</span></small><div className="ag-sale-firm-location" title={currentBillingFirm?.location||"Set shop address in Shop Profile"}><MapPin size={11}/><span>{currentBillingFirm?.location||"Address not set"}</span></div><span><i/> Active</span></div><MuseSelect label="Select billing firm" title="Choose billing firm" value={billingFirmId} options={[...billingFirms,{value:"add-firm",label:"Add new firm",description:"Create a separate shop and start billing there",icon:<Plus size={16}/>},{value:"manage-firms",label:"Manage firms",description:"Add or manage your shops in Farmers Ledger",icon:<Settings size={16}/>}]} width={340} popupClassName="ag-sale-firm-pop" showOptionIconInTrigger={false} onChange={switchBillingFirm}/></div></div><label>Invoice number <span className="ag-sale-required" aria-hidden="true">*</span></label>
+            <div className="ag-sale-firm-picker"><button type="button" className="ag-sale-firm-avatar" title={currentBillingFirm?.logo?"Open shop profile":"Add shop logo in Shop Profile"} aria-label="Open shop profile for firm logo" onClick={()=>go("shop")}><Building2 size={24}/>{currentBillingFirm?.logo&&<img src={currentBillingFirm.logo} alt={`${currentBillingFirm.label} logo`} onError={e=>{e.currentTarget.style.visibility="hidden"}}/>}</button><div className="ag-sale-firm-copy"><div className="ag-sale-firm-kicker"><small>Billing firm <span className="ag-sale-required" aria-hidden="true">*</span></small><div className="ag-sale-firm-location" title={currentBillingFirm?.location||"Set shop address in Shop Profile"}><MapPin size={11}/><span>{currentBillingFirm?.location||"Address not set"}</span></div><span><i/> Active</span></div><MuseSelect label="Select billing firm" title="Choose billing firm" value={billingFirmId} displayLabel={historicalRow?text(historicalRow.sourceFirm)||"Source firm not recorded":undefined} options={[...billingFirms,{value:"add-firm",label:"Add new firm",description:"Create a separate shop and start billing there",icon:<Plus size={16}/>},{value:"manage-firms",label:"Manage firms",description:"Add or manage your shops in Farmers Ledger",icon:<Settings size={16}/>}]} width={340} popupClassName="ag-sale-firm-pop" showOptionIconInTrigger={false} onChange={switchBillingFirm}/></div></div><label>Invoice number <span className="ag-sale-required" aria-hidden="true">*</span></label>
             {editingRow?<div className="ag-muse-number ag-sale-saved-number"><b title="Existing saved invoice number">{text(editingRow.no)}</b></div>:<div className="ag-muse-number ag-sale-invoice-chip-row" role="group" aria-label="Invoice series and category numbers">
               <div className="ag-sale-season-select"><MuseSelect label="Invoice season" title="Invoice numbering season" value={bill.seasonSeries||"auto"} options={seasonOptions} displayLabel={seasonSeries} showOptionIconInTrigger={false} popupClassName="ag-sale-season-pop" onChange={v=>{set({seasonSeries:v==="auto"?undefined:v});notify(`Invoice season changed to ${v==="auto"?effectiveCounterSeason(bill.date):v}`);}} width={300}/></div>
               {seriesChips.map(chip=><b key={chip.letter} className={`ag-sale-series-chip ag-series-${chip.letter} ${chip.active?"ag-series-active":""}`} aria-label={`${chip.full}${chip.active?", selected for this sale":", next invoice number"}`} title={`${chip.full}${chip.active&&chip.amount!==undefined?" · "+money(chip.amount):" · Next available number"}`}>
@@ -1282,7 +1282,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
                       <span className="ag-sale-grid-product-text">
                         <b>{item.product}</b>
                         <small>
-                          {!gInvoice && `${kind} · `}{text(product?.packSize)}{!gInvoice && ` · ${sellableRemaining(item.product)} sellable left`}
+                          {!gInvoice && `${kind} · `}{text(product?.packSize)}{!gInvoice&&!historicalRow && ` · ${sellableRemaining(item.product)} sellable left`}
                           {Boolean(product?.restricted) && ", restricted"}
                           {short && <em className="ag-tone-bad">, only {num(product?.stock)} in stock</em>}
                         </small>

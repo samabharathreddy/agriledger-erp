@@ -238,6 +238,70 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
   if(cancelled)art={...art,qr:undefined};
   const drawArt=(page:Page,image:LogoImage|undefined,x:number,y:number,maxW:number,maxH:number,name:"Logo"|"QR"|"Signature")=>{if(!image)return;const scale=Math.min(maxW/image.width,maxH/image.height);page.image(x+(maxW-image.width*scale)/2,y+(maxH-image.height*scale)/2,image.width*scale,image.height*scale,name);};
   const brandMark=(page:Page,x:number,y:number,mark:number)=>{if(!showLogo)return;if(logo){drawArt(page,logo,x,y,mark,mark,"Logo");return;}page.fill(x,y,mark,mark);page.rect(x,y,mark,mark);page.txt(shopName.split(/\s+/).filter(Boolean).slice(0,2).map(v=>v[0]).join("").toUpperCase(),x+mark/2,y+mark*.63,mark*.34,true,"center");};
+  // Each design uses a different information hierarchy and block arrangement.
+  // The document data, totals, item rows, page continuation and settings stay shared.
+  const alternateHeader=(p:Page,m:number,w:number,label:string,small:boolean)=>{
+    const fs=small?7.4:8.5, big=small?11.5:15, pad=small?5:8, gap=small?5:8;
+    const shopText=[shopName,shop.gstLegalName&&shop.gstLegalName!==shopName?"Registered: "+text(shop.gstLegalName):"",address,shop.gstin&&showGstin?"GSTIN: "+text(shop.gstin):"",[shop.phone?"Tel "+text(shop.phone):"",text(shop.email)].filter(Boolean).join(" | "),...licences.map(([key,value])=>key+": "+value)].map(text).filter(Boolean);
+    const buyerText=[name||"Walk-in customer",buyerAddress,row.phone||buyer?.phone?"Phone: "+text(row.phone||buyer?.phone):"",buyer?.gstin&&showGstin?"GSTIN: "+text(buyer.gstin):""].filter(Boolean);
+    const invoiceText=[docTitle,text(row.no),label,[isoDate(row.date),clockTime(row.time)].filter(Boolean).join(" | "),[text(row.saleType),text(row.placeOfSupply||row.place||buyer?.state)].filter(Boolean).join(" | "),cancelled?"CANCELLED - NOT DUE":text(row.status)].filter(Boolean);
+    const make=(values:string[],width:number,headSize=big)=>values.flatMap((v,i)=>wrap(v,width,i===0?headSize:fs,i===0).map(t=>({t,sz:i===0?headSize:fs,bold:i===0})));
+    const measureBlock=(values:string[],width:number,headSize=big)=>make(values,width,headSize).reduce((sum,x)=>sum+x.sz+2,0);
+    const block=(values:string[],x:number,y:number,width:number,headSize=big,align:"left"|"center"|"right"="left")=>{
+      let yy=y;for(const e of make(values,width,headSize)){yy+=e.sz;p.txt(e.t,align==="center"?x+width/2:align==="right"?x+width:x,yy,e.sz,e.bold,align);yy+=2;}return yy;
+    };
+    const seller=(x:number,y:number,width:number,align:"left"|"center"="left")=>{
+      const mark=small?29:40,offset=showLogo?mark+gap:0;
+      if(showLogo)brandMark(p,x,y,mark);
+      return Math.max(block(shopText,x+offset,y,width-offset,big,align),y+(showLogo?mark:0));
+    };
+    const field=(caption:string,values:string[],x:number,y:number,width:number,headSize=big)=>{
+      p.txt(caption,x,y+fs,fs-0.5,true,"left",.35);
+      return block(values,x,y+fs+3,width,headSize);
+    };
+    let y=m;
+    if(designNo===2){
+      // Letterhead: full-width centered business masthead, horizontal invoice strip,
+      // and separate full-width bill-to information below.
+      y=seller(m,y,w,"center")+gap;
+      p.line(m,y,m+w,y);y+=pad;
+      const metaLeft=[docTitle,text(row.no),label].filter(Boolean),metaRight=[[isoDate(row.date),clockTime(row.time)].filter(Boolean).join(" | "),[text(row.saleType),text(row.placeOfSupply||row.place||buyer?.state)].filter(Boolean).join(" | "),cancelled?"CANCELLED - NOT DUE":text(row.status)].filter(Boolean);
+      y=Math.max(block(metaLeft,m,y,w*.52,big/1.1),block(metaRight,m+w*.54,y,w*.46,fs+1,"right"))+pad;
+      p.line(m,y,m+w,y);y+=pad;
+      y=field("BILL TO",buyerText,m,y,w,big/1.15)+gap;
+    }else if(designNo===3){
+      // Compact voucher: invoice number and date lead on the left; seller
+      // information is to the right, with a slim address band underneath.
+      const left=w*.38,right=w-left-gap;
+      const a=measureBlock(invoiceText,left-pad*2,fs+2),b=measureBlock(shopText,right-pad*2-(showLogo?(small?29:40)+gap:0),big);
+      const h=Math.max(a,b,showLogo?(small?29:40):0)+pad*2;
+      p.rect(m,y,left,h);block(invoiceText,m+pad,y+pad,left-2*pad,fs+2);
+      seller(m+left+gap,y+pad,right-pad);y+=h+gap;
+      p.line(m,y,m+w,y);y+=pad;
+      y=field("BILL TO",buyerText,m,y,w,fs+1)+gap;
+    }else if(designNo===4){
+      // Ledger register: invoice identity first, then seller and buyer in
+      // two equally sized ruled account blocks, like a register statement.
+      p.line(m,y,m+w,y);y+=pad;
+      y=block(invoiceText,m,y,w,fs+2,"center")+pad;
+      const half=w/2,inner=half-pad*2;
+      const h=Math.max(measureBlock(shopText,inner-(showLogo?(small?29:40)+gap:0),big),measureBlock(buyerText,inner,fs+2),showLogo?(small?29:40):0)+2*pad+fs+4;
+      p.rect(m,y,w,h);p.line(m+half,y,m+half,y+h);
+      p.txt("SELLER",m+pad,y+fs+pad,fs-0.5,true,"left",.35);
+      seller(m+pad,y+fs+pad+3,inner);
+      field("BILL TO",buyerText,m+half+pad,y+pad,inner,fs+2);y+=h+gap;
+    }else{
+      // Split card: full-width shop header, then independent farmer and
+      // invoice cards side-by-side, with the customer given more room.
+      y=seller(m,y,w)+gap;
+      const left=(w-gap)*.57,right=w-gap-left;
+      const h=Math.max(measureBlock(buyerText,left-pad*2,big/1.1),measureBlock(invoiceText,right-pad*2,fs+2))+2*pad+fs+3;
+      p.fill(m,y,left,h);p.rect(m,y,left,h);p.rect(m+left+gap,y,right,h);
+      field("BILL TO",buyerText,m+pad,y+pad,left-2*pad,big/1.1);
+      field("INVOICE DETAILS",invoiceText,m+left+gap+pad,y+pad,right-2*pad,fs+2);y+=h+gap;
+    }
+    return y;
+  };
   if(paper==="A5"){
     // Native ISO A5: compact 148 x 210 mm, not A4 scaled to half size.
     const width=landscape?595.28:419.53,height=landscape?419.53:595.28,m=19,r=width-m,w=width-m*2,limit=height-(options.demoBank?50:36);
@@ -249,6 +313,7 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
     };
     const fit=(page:Page,value:unknown,xx:number,yy:number,ww:number,size=8,bold=false,align:"left"|"right"|"center"="left",grey=0)=>page.txt(value,xx,yy,Math.max(6.5,Math.min(size,ww/Math.max(1,measure(ascii(value),1,bold))*0.97)),bold,align,grey);
     const header=(page:Page,copyLabel:string,continued=false)=>{
+      if(!continued&&designNo!==1)return alternateHeader(page,m,w,copyLabel,true);
       let y=m;if(minimal){page.line(m,y+1,r,y+1);y+=8;}else if(premium){page.fill(m,y,w,23,...tone.accent);page.txt(docTitle,m+8,y+16,13,true,"left",1);page.txt(copyLabel,r-7,y+15,6.8,false,"right",1);y+=28;}else if(ruledTitle){page.fill(m,y,w,15);page.rect(m,y,w,15);page.txt(docTitle,m+w/2,y+10.5,9,true,"center");y+=19;}else{page.fill(m,y,w,rightLogo?6:3.5,...tone.accent);y+=11;}
       if(continued){fit(page,shopName,m,y+10,w*.58,11,true);fit(page,docTitle,r,y+10,w*.4,9.5,true,"right");fit(page,text(row.no)+" | "+copyLabel,m,y+23,w*.78,7.6);page.txt(cancelled?"CANCELLED":"CONTINUED",r,y+23,7.6,true,"right");page.line(m,y+28,r,y+28);return y+34;}
       const mark=compact?Math.min(a5Mark,31):a5Mark, sellerWidth=w*sellerShare, nx=showLogo&&!rightLogo?m+mark+6:m, nw=m+sellerWidth-nx-5-(showLogo&&rightLogo?mark+6:0);
@@ -341,6 +406,7 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
   const lines=(value:unknown,width:number,size=9,bold=false)=>wrap(value,width,size,bold);
   function writeLines(p:Page,values:string[],xx:number,yy:number,size=9,bold=false,grey=0){values.forEach((l,i)=>p.txt(l,xx,yy+i*(size+3),size,bold,"left",grey));return yy+values.length*(size+3);}
   function header(p:Page,label:string,continued=false){
+    if(!continued&&designNo!==1)return alternateHeader(p,M,WIDTH,label,false);
     let y=M;
     if(minimal){p.line(M,y+1,R,y+1);y+=11;}else if(premium){p.fill(M,y,WIDTH,34,...tone.accent);p.txt(docTitle,M+11,y+23,18,true,"left",1);p.txt(label,R-10,y+22,8,false,"right",1);y+=40;}else if(ruledTitle){p.fill(M,y,WIDTH,20);p.rect(M,y,WIDTH,20);p.txt(docTitle,M+WIDTH/2,y+14,12,true,"center");y+=25;}else{p.fill(M,y,WIDTH,rightLogo?8:5,...tone.accent);y+=14;}
     if(continued){
