@@ -29,3 +29,11 @@ test("cross-firm, other farmer, invalid date, double disbursement, overpayment a
  for(const patch of [{historicalSourceFirm:"Sri"},{historicalCustomerId:"other"},{amount:1021},{date:addDays(t,1)}])assert.equal(postLoanReceipt(s,{...pay,...patch}),s);
  const saved=postLoanReceipt(s,{...pay,mode:"UPI",reference:"TEST1"});assert.notEqual(saved,s);assert.equal(postLoanReceipt(saved,{...pay,id:"pay2",mode:"UPI",reference:"test1"}),saved);
 });
+test("loan reversal preserves original voucher, cannot remove a loan with live receipts",async()=>{
+ const {reverseHistoricalLoan}=await import("../src/features/agri/historical-loan.ts");
+ const s=postHistoricalLoan(base,req,"QA",t),loan=s["cash-advances"][0];
+ const p=postLoanReceipt(s,pay);assert.equal(reverseHistoricalLoan(p,loan,"QA",t),p);
+ const r=reverseHistoricalReceipt(p,p.receipts[0],"QA",t);
+ const c=reverseHistoricalLoan(r,loan,"QA",t);assert.equal(c.customers[0].balance,1000);assert.equal(c["cash-advances"][0].status,"Reversed");assert.equal(c["cash-advances"][0].amount,1000);
+ assert.equal(reverseHistoricalLoan(c,c["cash-advances"][0],"QA",t),c);
+});

@@ -216,14 +216,15 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
       };
     case "cash-advances":
       return {
-        title: "Cash Lent Voucher",
+        title: row.historicalTest===true?"Cash Lent Voucher — TEST ONLY":"Cash Lent Voucher",
+        sourceReferenceFirm:row.historicalTest===true?text(row.sourceFirm):undefined,
         documentKind:"cash-lent",gstEnabled:false,
         number: text(row.no),
         date: text(row.date),
         partyLabel: "Given to",
         partyName: text(row.customer),
         partyLines: customerLines(store, row.customer).filter(v=>!v.startsWith("GSTIN")),
-        voucher: { sentence: `Cash lent to ${text(row.customer)}, added to the amount due`, amount: num(row.amount), rows: [["Posting", "Farmer ledger debit (principal)"], ["Mode", text(row.mode)], ["Reference",text(row.reference)], ["Reason", text(row.reason)], ["To be returned by", row.returnBy ? date(row.returnBy) : ""], ["Agreed simple interest",num(row.interestRate)>0?`${num(row.interestRate)}% ${text(row.interestPeriod).toLowerCase()}; separate settlement`:"Not recorded"]] },
+        voucher: { sentence: row.status==="Reversed"?"Reversed — no amount due from this voucher":`Cash lent to ${text(row.customer)}, added to the amount due`, amount: num(row.amount), rows: [["Posting", "Farmer ledger debit (principal)"], ["Mode", text(row.mode)], ["Reference",text(row.reference)], ["Reason", text(row.reason)], ["To be returned by", row.returnBy ? date(row.returnBy) : ""], ["Agreed simple interest",num(row.interestRate)>0?`${num(row.interestRate)}% ${text(row.interestPeriod).toLowerCase()}; separate settlement`:"Not recorded"]] },
         note: text(row.notes),
         receiver: "Receiver's signature",
       };
@@ -371,7 +372,7 @@ const SIZES = ["A4", "A5", "Thermal 3 inch"];
 
 /** One printed page: an invoice, voucher, statement or list. */
 function SheetPage({ doc, store, size, design, options, comparisonPreview=false }: { doc: PrintDoc; store: Store; size: string; design?: string; options?: PrintOptions; comparisonPreview?:boolean }) {
-  const originalShop=shopOf(store); const historicalSourcePrint=doc.documentKind==="historical-source"||doc.sourceInvoice?.historicalReturn===true||doc.paymentReceipt?.historicalTest===true; const shop:Row|undefined=historicalSourcePrint?{id:"historical-source",shopName:doc.sourceReferenceFirm||text(doc.sourceInvoice?.sourceFirm)||"Source firm not recorded"}:options?.demoBank?{...(originalShop??{id:"demo-print-shop"}),...DEMO_BANK,bankQr:DEMO_QR_DATA}:originalShop;
+  const originalShop=shopOf(store); const historicalSourcePrint=doc.documentKind==="historical-source"||doc.sourceInvoice?.historicalReturn===true||doc.paymentReceipt?.historicalTest===true||doc.documentKind==="cash-lent"&&!!doc.sourceReferenceFirm; const shop:Row|undefined=historicalSourcePrint?{id:"historical-source",shopName:doc.sourceReferenceFirm||text(doc.sourceInvoice?.sourceFirm)||"Source firm not recorded"}:options?.demoBank?{...(originalShop??{id:"demo-print-shop"}),...DEMO_BANK,bankQr:DEMO_QR_DATA}:originalShop;
   const printAddress=text(shop?.gstAddress||shop?.registeredAddress)||[shop?.address,shop?.town,shop?.district,shop?.state,shop?.pin].map(text).filter(Boolean).join(", ");
   const licence = (word: string) => text((store.licences ?? []).find((row) => text(row.name).includes(word))?.number);
   const licences = historicalSourcePrint?[]:[
