@@ -87,7 +87,7 @@ begin
   prepared:=prepared||jsonb_build_array(jsonb_build_object('batch_id',batch.id,'product_id',product.id,'unit_id',line.unit_id,'qty',line.qty,'price',line.unit_price,'tax_rate',rate,'tax_amount',line_tax,'line_total',line_net+line_tax,'unit_cost',batch.unit_cost));
  end loop;
  total:=subtotal+tax;if total<=0 then raise exception 'Invalid sale total'; end if;
- perform set_config('agri.request_id',p_request::text,true);
+ perform set_config('agri.request_id','SALE:'||p_request::text,true);
  perform set_config('agri.change_reason','Credit sale with exact stock posting',true);
  update public.agri_document_sequences set next_number=next_number+1 where shop_id=p_shop and branch_id=p_branch and document_type='SALE_'||p_category returning * into seq;
  if not found or btrim(seq.prefix)='' or length((seq.next_number-1)::text)>seq.padding then raise exception 'Invoice series not configured or exhausted'; end if;
