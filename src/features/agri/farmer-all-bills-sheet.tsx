@@ -1,6 +1,8 @@
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { date, inWords, money, text } from "./format";
-import { type FarmerBillsPrintModel, printLineValue } from "./farmer-all-bills-print";
+import { type FarmerBillsPrintModel, printLineValue, reportPrintItemDetails, reportBillFirm } from "./farmer-all-bills-print";
+import type { Store } from "./types";
+import type { PrintOptions } from "./print";
 import { isValidLedgerDate } from "./farmer-ledger-analytics";
 
 /** Shared A4/A5 summary: same numbers as the continuous item table. */
@@ -8,23 +10,26 @@ export function FarmerAllBillsSummary({report:r}:{report:FarmerBillsPrintModel})
   return <div className="ag-lpb-sheet-summary">{[["Bills / items",`${r.billCount} / ${r.itemCount}`],["Net billed",money(r.totalBilled)],["Paid / settled",money(r.settled)],["Bill pending",money(r.pending)],["Interest (preview)",money(r.interest)],["Total to pay",money(r.payable)]].map(([label,value])=><span key={label}><small>{label}</small><b>{value}</b></span>)}</div>;
 }
 
-export function FarmerAllBillsSheet({report:r}: {report:FarmerBillsPrintModel}){
+export function FarmerAllBillsSheet({report:r,options,store}: {report:FarmerBillsPrintModel;options?:PrintOptions;store:Store}){
+  const showBatch=options?.collectionShowBatch!==false,showExpiry=options?.collectionShowExpiry!==false;
+  const showUnit=options?.collectionShowUnit!==false,showDue=options?.reportShowDueDate!==false;
+  const itemHeading=["Item",showBatch?"batch":"",showExpiry?"expiry":"",options?.collectionShowMfg?"mfg":"",options?.collectionShowCompany?"company":""].filter(Boolean).join(" / ");
   return <section className="ag-lpb-sheet" aria-label="Farmer bill statement">
     <p className="ag-lpb-sheet-counts">{r.paidCount} paid · {r.partialCount} partial · {r.pendingCount} pending{r.cancelledCount?` · ${r.cancelledCount} cancelled shown (excluded)`:""}{r.excludedCancelled?` · ${r.excludedCancelled} cancelled excluded`:""}{r.options.interestOn&&r.options.method==="bag"?` · ${r.pendingBags===null?"Pending bags unknown":`${r.pendingBags} verified pending bags`}`:""}</p>
     {r.historical&&<p className="ag-lpb-sheet-notice">Historical reference only. Account balances are source snapshots and require reconciliation before payment.</p>}
     {!r.blocks.length&&<p className="ag-lpb-sheet-counts">No bills match the selected scope.</p>}
     {r.blocks.length>0&&<table className="ag-lpb-sheet-table ag-lpb-continuous" aria-label="Bills and item details">
       <colgroup><col className="ag-lpb-col-index"/><col className="ag-lpb-col-item"/><col className="ag-lpb-col-qty"/><col className="ag-lpb-col-rate"/><col className="ag-lpb-col-amount"/></colgroup>
-      <thead>{r.options.itemWise?<tr><th>#</th><th>Item / batch / expiry</th><th className="ag-r">Qty</th><th className="ag-r">Rate</th><th className="ag-r">Amount</th></tr>:<tr><th colSpan={4}>Bill / settlement details</th><th className="ag-r">Net billed</th></tr>}</thead>
+      <thead>{r.options.itemWise?<tr><th>#</th><th>{itemHeading}</th><th className="ag-r">Qty</th><th className="ag-r">Rate</th><th className="ag-r">Amount</th></tr>:<tr><th colSpan={4}>Bill / settlement details</th><th className="ag-r">Net billed</th></tr>}</thead>
       {r.blocks.map((a,i)=><tbody key={a.bill.id} className="ag-lpb-bill-group">
         <tr className="ag-lpb-bill-heading">
-          <th colSpan={4} scope="rowgroup"><span className="ag-lpb-bill-meta"><strong>{i+1}. Bill {text(a.bill.no)||"number not recorded"}</strong><span>{isValidLedgerDate(a.bill.date)?date(a.bill.date):"Date not recorded"}</span><span>{a.category==="Unclassified"?"Category not recorded":a.category}</span><b data-status={a.status}>{a.status.toUpperCase()}</b></span></th>
+          <th colSpan={4} scope="rowgroup"><span className="ag-lpb-bill-meta"><strong>{i+1}. Bill {text(a.bill.no)||"number not recorded"}</strong><span>{isValidLedgerDate(a.bill.date)?date(a.bill.date):"Date not recorded"}</span><span>{a.category==="Unclassified"?"Category not recorded":a.category}</span>{options?.reportShowFirm&&<span>{reportBillFirm(a.bill,store)}</span>}<b data-status={a.status}>{a.status.toUpperCase()}</b></span></th>
           <th className="ag-r">{a.status==="Cancelled"?"Excluded":money(a.netBilled)}</th>
         </tr>
         {a.status==="Cancelled"?<tr className="ag-lpb-bill-summary"><td colSpan={5}>Cancelled — excluded from all financial totals.</td></tr>:<>
-          {r.options.itemWise&&(a.lines.length?a.lines.map((l,n)=>{const v=printLineValue(l);return <tr key={n} className="ag-lpb-item-row"><td>{n+1}</td><td><b>{text(l.product)||"Item not recorded"}</b>{(l.batch||l.expiry)&&<small>{l.batch?`Batch: ${l.batch}`:""}{l.expiry?(l.batch?" · ":"")+`Expiry: ${isValidLedgerDate(l.expiry)?date(l.expiry):text(l.expiry)}`:""}</small>}</td><td className="ag-r">{v.qty}</td><td className="ag-r">{v.rate}</td><td className="ag-r">{v.amount}</td></tr>;}):<tr><td colSpan={5}>No item details recorded for this bill.</td></tr>)}
+          {r.options.itemWise&&(a.lines.length?a.lines.map((l,n)=>{const v=printLineValue(l,showUnit);const details=reportPrintItemDetails(l,options);return <tr key={n} className="ag-lpb-item-row"><td>{n+1}</td><td><b>{text(l.product)||"Item not recorded"}</b>{details.length>0&&<small>{details.join(" · ")}</small>}</td><td className="ag-r">{v.qty}</td><td className="ag-r">{v.rate}</td><td className="ag-r">{v.amount}</td></tr>;}):<tr><td colSpan={5}>No item details recorded for this bill.</td></tr>)}
           <tr className="ag-lpb-bill-summary"><td colSpan={5}><div className="ag-lpb-sheet-billtotals">
-            <span>Settled <b>{money(a.settled)}</b></span><span>Pending <b>{money(a.pending)}</b></span>{r.options.interestOn&&<span>Interest <b>{money(a.interest)}</b></span>}<span>Due date <b>{a.dueDate?date(a.dueDate):"Not recorded"}</b></span>
+            <span>Settled <b>{money(a.settled)}</b></span><span>Pending <b>{money(a.pending)}</b></span>{r.options.interestOn&&<span>Interest <b>{money(a.interest)}</b></span>}{showDue&&<span>Due date <b>{a.dueDate?date(a.dueDate):"Not recorded"}</b></span>}
           </div></td></tr>
         </>}
       </tbody>)}

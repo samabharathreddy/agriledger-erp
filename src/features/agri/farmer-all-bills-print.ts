@@ -1,7 +1,7 @@
 import { interestEligibility, type InterestPolicy, type CategoryInterestTerms, type InterestCategory } from "./interest-policy";
 import { pendingBillInterest } from "./ledger-interest";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
-import type { Line, Row } from "./types";
+import type { Line, Row, Store } from "./types";
 import { date, daysUntil, lineTax, lineTaxable, linesOf, money, num, seasonOf, text } from "./format";
 import { ledgerBill, ledgerBillTotals, printAccountAdjustment } from "./farmer-ledger-model";
 import { billDueDate, isValidLedgerDate } from "./farmer-ledger-analytics";
@@ -186,7 +186,22 @@ export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:
   const explanation=!opts.interestOn?"No interest added.":opts.categoryTerms?`Independent category rates · ${opts.method==="date"?"each bill’s "+opts.dateBasis+" date through "+date(opts.tillDate)+" (30-day months; verified reducing principal; agreed start overrides if entered)":opts.method==="bag"?"verified pending bags × "+months+" months":"pending principal × "+months+" months (prospective estimate)"}.`:opts.method==="bag"?`₹${opts.perBag} per verified pending bag/month × ${months} months.`:opts.method==="date"?`₹${rate} per ₹100/month from recorded ${opts.dateBasis} date to ${date(opts.tillDate)} (30-day months, verified reducing principal).`:`₹${rate} per ₹100/month × ${months} months, prospective estimate assuming no further repayment.`;
   return {options:opts,blocks,payments:paymentRows,totalBilled:totals.billed,settled:totals.settled,pending,accountAdjustment,amountDue,interest,payable,paidCount,partialCount,pendingCount,cancelledCount,billCount:ordered.length,itemCount,pendingBags,unlinkedPayments,excludedCancelled:seasonCancelled.length-cancelledCount,explanation:explanation+(opts.interestOn&&opts.interestPolicy?" Only eligible category/selected bills included.":""),problem,historical:customer.sourceImport===true,reportDate:today,scopeLabel:opts.scope==="all"?"All bills":opts.scope==="pending"?"Pending & partial bills":"Paid bills",pageEstimate};
 }
-export function printLineValue(line:Line){
+export function printLineValue(line:Line,showUnit=true){
   const qty=Number(line.qty);
-  return {qty:Number.isFinite(qty)&&qty>0?`${qty}${text(line.unit)?` ${text(line.unit)}`:""}`:"Not recorded",rate:Number.isFinite(Number(line.rate))?money(line.rate):"Not recorded",amount:money(roundMoney(lineTaxable(line)+lineTax(line)))};
+  return {qty:Number.isFinite(qty)&&qty>0?`${qty}${showUnit&&text(line.unit)?` ${text(line.unit)}`:""}`:"Not recorded",rate:Number.isFinite(Number(line.rate))?money(line.rate):"Not recorded",amount:money(roundMoney(lineTaxable(line)+lineTax(line)))};
+}
+
+/** Optional statement fields use original invoice line values only. */
+export function reportPrintItemDetails(line:Line,options:{collectionShowBatch?:boolean;collectionShowExpiry?:boolean;collectionShowMfg?:boolean;collectionShowCompany?:boolean}={}){
+ const displayDate=(value:string)=>isValidLedgerDate(value)?date(value):text(value);
+ return [options.collectionShowBatch!==false&&line.batch?`Batch: ${line.batch}`:"",options.collectionShowExpiry!==false&&line.expiry?`Expiry: ${displayDate(line.expiry)}`:"",options.collectionShowMfg?`Mfg: ${line.mfg?displayDate(line.mfg):"Not recorded"}`:"",options.collectionShowCompany?`Company: ${line.company||"Not recorded"}`:""].filter(Boolean);
+}
+export function reportBillFirm(bill:Row,store:Store){
+ const source=text(bill.sourceFirm||bill.firmName);
+ if(source)return source;
+ if(bill.sourceImport===true)return "Source firm not recorded";
+ const firm=text(bill.firmId)||"main";
+ const shop=(store.shop??[]).find(r=>(text(r.firmId)||"main")===firm);
+ const entry=(store.firms??[]).find(r=>r.id===firm);
+ return text(shop?.shopName||entry?.shopName)||"Source firm not recorded";
 }

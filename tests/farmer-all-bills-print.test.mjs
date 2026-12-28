@@ -124,3 +124,18 @@ test("Print interest defaults to each original bill date through today, not a sh
  assert.deepEqual(Object.fromEntries(result.blocks.map(b=>[b.bill.id,b.interest])),{older:40,paid:0,newer:20,today:0});
  assert.equal(result.interest,60);assert.equal(result.payable,3060);
 });
+
+test("Optional print fields preserve original values and totals, including source firm",async()=>{
+ const {reportPrintItemDetails,reportBillFirm}=await import("../src/features/agri/farmer-all-bills-print.ts");
+ const line={product:"Seed",qty:3,rate:500,gst:0,batch:"A23",expiry:"2028-01-01",mfg:"2026-07-01",company:"QA Co",unit:"Bag"};
+ assert.deepEqual(reportPrintItemDetails(line),["Batch: A23","Expiry: 01 Jan 2028"]);
+ assert.deepEqual(reportPrintItemDetails(line,{collectionShowBatch:false,collectionShowExpiry:false,collectionShowMfg:true,collectionShowCompany:true}),["Mfg: 01 Jul 2026","Company: QA Co"]);
+ assert.deepEqual(reportPrintItemDetails({...line,mfg:undefined,company:undefined},{collectionShowBatch:false,collectionShowExpiry:false,collectionShowMfg:true,collectionShowCompany:true}),["Mfg: Not recorded","Company: Not recorded"]);
+ assert.equal(printLineValue(line).qty,"3 Bag");
+ assert.equal(printLineValue(line,false).qty,"3");
+ assert.equal(printLineValue(line,false).amount,printLineValue(line).amount);
+ const store={shop:[{id:"main",shopName:"Main shop"}],firms:[{id:"f",shopName:"Second shop"}]};
+ assert.equal(reportBillFirm({id:"1",firmId:"f"},store),"Second shop");
+ assert.equal(reportBillFirm({id:"2",sourceImport:true,sourceFirm:"ODCMS"},store),"ODCMS");
+ assert.equal(reportBillFirm({id:"3",sourceImport:true},store),"Source firm not recorded");
+});
