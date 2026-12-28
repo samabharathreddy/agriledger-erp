@@ -812,7 +812,8 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const [pending,setPending]=useState<{id:string;amount:number;after:number;whatsapp:boolean}|null>(null);
   const [shareSummary,setShareSummary]=useState({amount:0,after:0,id:""});
   const paddyMode=mode===PADDY_MODE||mode===CROP_MODE;
-  const scopeInterest=recordedInterest;
+  const interestDate=historical?receiptDate:todayIso();
+  const scopeInterest=historical?interestDueByInvoice(interestCharges.filter(c=>c.date<=receiptDate)):recordedInterest;
   const availablePurchases=availableCropIntakes(api.store,customer,firm,receiptDate).filter(r=>!historical||!sourceFirm||r.sourceFirm===sourceFirm);
   const chosenCrop=cropVoucherId?availablePurchases.find(v=>v.id===cropVoucherId):availablePurchases[0];
   const originalCrop=chosenCrop?cropIntakeOf(chosenCrop):undefined;
@@ -831,10 +832,10 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const firmProducts=(api.store.products??[]).filter(r=>(text(r.firmId)||"main")===firm);
   const billById=new Map(bills.map(r=>[r.id,r]));
   const baseRows=collectionWorkspaceRows(bills,receiptAllocationPreview(bills,balance,0),canPreviewBills,currentSeason,firmProducts);
-  const canQuote=(r:CollectionBillRow)=>r.date<=todayIso()&&collectionGridInterestAllowed(r,billById.get(r.id),historical);
+  const canQuote=(r:CollectionBillRow)=>r.date<=interestDate&&collectionGridInterestAllowed(r,billById.get(r.id),historical);
   const selectedForQuote=(r:CollectionBillRow)=>canQuote(r)&&(r.category==="Mixed"||r.category==="Unclassified"?otherInterestIds.includes(r.id):collectionInterestSelected(r,interestDraft.policy,interestDraft.selectedIds));
   const interestInput=(row:CollectionBillRow):CollectionInterestInput=>gridInterest[row.id]??{mode:row.category==="Mixed"||row.category==="Unclassified"?"monthly":interestDraft.categoryTerms[row.category].period==="Annual"?"annual":"monthly",value:row.category==="Mixed"||row.category==="Unclassified"?"":interestDraft.categoryTerms[row.category].rate};
-  const gridInterestQuotes=new Map(baseRows.filter(selectedForQuote).map(r=>[r.id,collectionGridInterestQuote(r,interestInput(r),todayIso(),billById.get(r.id),customer,api.store.receipts??[],api.store.settlements??[],firmProducts)]));
+  const gridInterestQuotes=new Map(baseRows.filter(selectedForQuote).map(r=>[r.id,collectionGridInterestQuote(r,interestInput(r),interestDate,billById.get(r.id),customer,api.store.receipts??[],api.store.settlements??[],firmProducts)]));
   const includedIds=new Set(scopeSelection.ids);
   // Only explicitly applied terms are included in collection, not default or staged quotes.
   const interestRows=baseRows.filter(r=>includedIds.has(r.id)&&selectedForQuote(r)&&!!gridInterest[r.id]&&(!invoice||scopeActive||invoice.id===r.id));
@@ -861,12 +862,12 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const paddyPlan=paddyMode&&chosenCrop&&value>0?cropReceiptSnapshot(chosenCrop,value,effectiveBalance):null;
   const amountValid=Number.isFinite(value)&&value>0&&Math.abs(value*100-Math.round(value*100))<0.00001&&receiptDate<=todayIso()&&isValidLedgerDate(receiptDate)&&(!paddyMode||!!chosenCrop&&value<=maxCrop+.005)&&(!scopeActive||canPreviewBills&&scopeSelection.ids.length>0&&value<=collectionLimit+.005)&&(!addedInterest||value<=collectionLimit+.005);
   const cropFields=(id:string)=>paddyMode&&chosenCrop?{cropIntakeId:chosenCrop.id,paddySettlement:paddyPlan,reference:text(chosenCrop.no)+"/"+id}:{};
-  const interestProblem=addedInterest&&receiptDate!==todayIso()?"Interest is calculated to today. Select today's receipt date to post it together.":"";
+  const interestProblem=!historical&&addedInterest&&receiptDate!==todayIso()?"Interest is calculated to today. Select today's receipt date to post it together.":"";
   const projected=amountValid?value:0;
   const tenderRows=allocatableBills.filter(b=>historical&&paddyMode?scopeSelection.ids.includes(b.id):!scopeActive&&!invoice||scopeActive&&scopeSelection.ids.includes(b.id)||!scopeActive&&invoice?.id===b.id).filter(b=>text(b.date)<=receiptDate);
   const selectedIds=scopeActive||historical&&paddyMode?scopeSelection.ids:invoice?[invoice.id]:undefined;
   const previewAssessment:Row={id:"collection-preview-interest",firmId:firm,customer:customer.name,date:receiptDate,interestBillBreakdown:interestEntries.map(e=>({id:e.invoiceId,no:text(billById.get(e.invoiceId)?.no),interest:e.amount}))};
-  const previewCharges=openInterestCharges([...eligibleSettlements,previewAssessment],eligibleReceipts,customer.name,firm).filter(c=>(!selectedIds||selectedIds.includes(c.invoiceId))&&tenderRows.some(b=>b.id===c.invoiceId));
+  const previewCharges=openInterestCharges([...eligibleSettlements,previewAssessment],eligibleReceipts,customer.name,firm).filter(c=>(!historical||c.date<=receiptDate)&&(!selectedIds||selectedIds.includes(c.invoiceId))&&tenderRows.some(b=>b.id===c.invoiceId));
   const tender=interestFirstPlan(previewCharges,projected,bills);
   const principalPaid=tender?.principalTender??projected;
   const newInterestPaid=roundMoney((tender?.links??[]).filter(a=>a.settlementId===previewAssessment.id).reduce((n,a)=>n+a.amount,0));
@@ -898,7 +899,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const saveBlockedReason=!ackReady?"Confirm the farmer signature or choose another acknowledgement option.":expandedInterestEditor?"Finish or cancel the interest edit before saving.":interestPanel?"Close the interest settings to save.":uploading?"Wait for documents to finish loading.":issue||(!amountValid?"Enter a valid payment amount and date for the selected bills.":paddyMode&&!paddyPlan?"Select an available crop purchase.":plan.advance>0&&!allowAdvance?"Confirm the account credit before saving.":"");
   const allRows=useMemo(()=>collectionWorkspaceRows(bills,preview,canPreviewBills,currentSeason,firmProducts),[bills,preview,canPreviewBills,currentSeason,api.store.products,firm]);
   const sourceRows=sourceFirm?allRows.filter(r=>r.sourceFirm===sourceFirm):allRows;
-  const displayRows=collectionRowsWithInterest(sourceRows,interestEntries,previewInterestAllocation,todayIso(),recordedInterest);
+  const displayRows=collectionRowsWithInterest(sourceRows,interestEntries,previewInterestAllocation,interestDate,recordedInterest);
   const scopedRows=sortCollectionRows(scopedCollectionRows(displayRows,billScope,true,billQuery,billCategory,billStatus),billSort);
   const viewTotals=collectionViewTotals(scopedRows);
   const sourceFirmOptions=collectionSourceFirmOptions(allRows.map(r=>({...r,recordedInterest:recordedInterest.get(r.id)??0})),sourceFirms,billScope,billQuery,billCategory,billStatus);
@@ -915,7 +916,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const visiblePayableTotal=roundMoney(scopedRows.filter(r=>!r.cancelled).reduce((n,r)=>n+r.totalPayable,0));
   const incompleteInterest=[...gridInterestQuotes.values()].filter(q=>q.amount===null).length;
   const editedInterestRow=allRows.find(r=>r.id===expandedInterestEditor);
-  const editedInterestQuote=editedInterestRow?collectionGridInterestQuote(editedInterestRow,rowInterestDraft,todayIso(),billById.get(editedInterestRow.id),customer,api.store.receipts??[],api.store.settlements??[],firmProducts):undefined;
+  const editedInterestQuote=editedInterestRow?collectionGridInterestQuote(editedInterestRow,rowInterestDraft,interestDate,billById.get(editedInterestRow.id),customer,api.store.receipts??[],api.store.settlements??[],firmProducts):undefined;
   const finishInterestEdit=()=>{if(!editedInterestRow||editedInterestQuote?.amount==null)return;setGridInterest(prev=>({...prev,[editedInterestRow.id]:rowInterestDraft}));setExpandedInterestEditor("");};
   // Selection is staged; the bottom popup applies one common-rate estimate
   // only to the checked bill IDs in the current period and source firm.
@@ -928,8 +929,8 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const allBulkChecked=selectableRows.length>0&&selectedBulkRows.length===selectableRows.length;
   const selectedPeriodRows=allRows.filter(r=>periodIds.has(r.id)&&selectedForQuote(r));
   const selectedPeriodEstimate=roundMoney(selectedPeriodRows.reduce((n,r)=>n+(gridInterestQuotes.get(r.id)?.amount??0),0));
-  const bulkValueValid=selectedBulkRows.length>0&&collectionGridInterestEstimate(selectedBulkRows[0],bulkTerms,todayIso()).amount!==null;
-  const bulkQuotes=bulkOpen&&bulkValueValid?selectedBulkRows.map(row=>({row,quote:collectionGridInterestQuote(row,bulkTerms,todayIso(),billById.get(row.id),customer,api.store.receipts??[],api.store.settlements??[],firmProducts)})):[];
+  const bulkValueValid=selectedBulkRows.length>0&&collectionGridInterestEstimate(selectedBulkRows[0],bulkTerms,interestDate).amount!==null;
+  const bulkQuotes=bulkOpen&&bulkValueValid?selectedBulkRows.map(row=>({row,quote:collectionGridInterestQuote(row,bulkTerms,interestDate,billById.get(row.id),customer,api.store.receipts??[],api.store.settlements??[],firmProducts)})):[];
   const applicableBulk=bulkQuotes.filter(v=>v.quote.amount!==null).map(v=>v.row);
   const bulkApplyCount=applicableBulk.length,bulkEstimate=roundMoney(bulkQuotes.reduce((n,q)=>n+(q.quote.amount??0),0));
   const bulkReady=bulkValueValid&&bulkApplyCount>0;
@@ -1048,7 +1049,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
               {bulkValueValid&&bulkQuotes.length>0&&<small>Bill ages: {Math.min(...bulkQuotes.map(q=>q.quote.days))}–{Math.max(...bulkQuotes.map(q=>q.quote.days))} days · calculated individually from each invoice date.</small>}
               {bulkValueValid&&bulkApplyCount<selectedBulkRows.length&&<small>{selectedBulkRows.length-bulkApplyCount} bill(s) skipped: already assessed or need review.</small>}
             </article>
-            <p className="ag-cp-popup-note">Same rate for every checked bill, regardless of category. Each calculation uses its own unpaid balance and original bill date. Untick any exceptions in the grid. Monthly rates use actual days ÷ 30, annual rates use actual days ÷ 365. Fixed amount is per bill. Apply the displayed amount to the receipt; no charge is posted until you save.</p>
+            <p className="ag-cp-popup-note">Same rate for every checked bill, regardless of category. Each calculation uses its own unpaid balance and original bill date through {date(interestDate)}. Untick any exceptions in the grid. Monthly rates use actual days ÷ 30, annual rates use actual days ÷ 365. Fixed amount is per bill. Apply the displayed amount to the receipt; no charge is posted until you save.</p>
             <footer><div><small>{bulkApplyCount} bills · Total interest estimate</small><strong>{money(bulkEstimate)}</strong></div><button type="button" className="ag-btn ag-btn-outline" onClick={()=>setBulkOpen(false)}>Cancel</button><button type="button" className="ag-btn ag-il-newentry" disabled={!bulkReady} onClick={applySelectedInterest}><Check size={16}/> Apply interest</button></footer>
           </section>}
         </div>

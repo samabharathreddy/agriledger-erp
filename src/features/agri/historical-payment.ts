@@ -54,23 +54,21 @@ export function historicalPaymentPlan(store:Store,row:Row,now=todayIso()):Plan{
  if(crop&&!source)return fail("Select the source firm for the crop purchase.");
  const targetIds=new Set(target.map(b=>b.id));
  const assessments=Array.isArray(row.collectionInterestEntries)?row.collectionInterestEntries as CollectionInterestAssessmentInput[]:[];
- if(assessments.length&&date!==now)return fail("Use today's payment date to save the interest reviewed for today.");
  const priorSettlements=(store.settlements??[]).filter(s=>s.historicalTest===true),priorReceipts=(store.receipts??[]).filter(r=>r.historicalTest===true&&r.historicalCustomerId===customer.id);
- const priorCharges=openInterestCharges(priorSettlements,priorReceipts,customer.name,receiptFirm(row));
  const checked=new Set<string>();
  const interestBillBreakdown:{id:string;no:string;sourceFirm:string;interest:number;method:string;terms:string;basis:string}[]=[];
  for(const a of assessments){
    const b=target.find(v=>v.id===a.invoiceId);
    if(!b||checked.has(b.id)||!cents(a.amount)||a.amount<=0||!cents(a.due)||Math.abs(a.due-dueOf(b))>.005)return fail("Review the selected bill interest and current due before saving.");
    checked.add(b.id);
-   const quote=collectionAssessmentQuote(b,a,now,customer,priorReceipts,priorSettlements,store.products??[]).quote;
+   const quote=collectionAssessmentQuote(b,a,date,customer,priorReceipts,priorSettlements,store.products??[]).quote;
    if(quote.amount==null||quote.amount<=0||Math.abs(a.amount-quote.amount)>.005||a.mode!=="fixed"&&quote.label!=="Verified principal history"&&a.acceptCurrentDueEstimate!==true)return fail("Review and apply the agreed interest amount before saving.");
    interestBillBreakdown.push({id:b.id,no:text(b.no),sourceFirm:text(b.sourceFirm),interest:quote.amount,method:a.mode,terms:a.value,basis:quote.label});
  }
  const interest=round(interestBillBreakdown.reduce((n,b)=>n+b.interest,0)),before=num(customer.balance);
  const assessment:Row|undefined=interest>0?{id:"historical-interest:"+row.id,no:"Interest "+text(row.no),firmId:receiptFirm(row),customer:customer.name,historicalCustomerId:customer.id,sourceImport:false,historicalTest:true,historicalSourceFirm:source||([...new Set(interestBillBreakdown.map(b=>b.sourceFirm))].length===1?interestBillBreakdown[0].sourceFirm:""),date,receiptId:row.id,interest,interestBillBreakdown,status:"Posted",notes:"Test interest assessment: explicit reviewed current due or fixed amount; not a source history reconstruction."}:undefined;
  const charges=openInterestCharges(assessment?[...priorSettlements,assessment]:priorSettlements,priorReceipts,customer.name,receiptFirm(row));
- const scopedCharges=charges.filter(c=>targetIds.has(c.invoiceId));
+ const scopedCharges=charges.filter(c=>targetIds.has(c.invoiceId)&&c.date<=date);
  const scopedDue=round(target.reduce((n,b)=>n+dueOf(b),0)+scopedCharges.reduce((n,c)=>n+c.due,0));
  const loans=historicalLoanStates(store,customer);
  if(loans.some(s=>s.problem))return fail("Review the exact cash lent balance before collecting.");
@@ -96,6 +94,16 @@ export function historicalPaymentPlan(store:Store,row:Row,now=todayIso()):Plan{
  const other=hasScope?0:round(Math.min(residual,Math.max(0,billAccountDue-interestPlan.interestPaid-principalPaid)));
  const advance=round(num(amount)-interestPlan.interestPaid-principalPaid-other);
  if(advance>.005&&(hasScope||loanDue>0||row.historicalAllowAdvance!==true))return fail("The remainder cannot be allocated to the selected bills. Use whole account or confirm an advance.");
+ // Backdated receipts are allowed when independent of later postings. Never
+ // consume a future interest charge or silently recalculate an issued receipt.
+ const affected=new Set([...principal.map(a=>a.invoiceId),...interestPlan.links.map(a=>a.invoiceId),...interestBillBreakdown.map(a=>a.id)]);
+ if(date<now){
+   const later=priorReceipts.filter(r=>active(r)&&text(r.date)>date);
+   const laterCharge=charges.find(c=>c.date>date&&affected.has(c.invoiceId));
+   const overlapping=later.find(r=>(Array.isArray(r.postedAllocations)&&r.postedAllocations.some(a=>affected.has(text(a.invoiceId))))||(Array.isArray(r.postedInterestAllocations)&&r.postedInterestAllocations.some(a=>affected.has(text(a.invoiceId))))||(Array.isArray(r.seasonDiscountAllocations)&&r.seasonDiscountAllocations.some(a=>affected.has(text(a.invoiceId)))));
+   if(laterCharge||overlapping)return fail("A later payment or interest assessment already affects bill "+(laterCharge?.no??text(all.find(b=>affected.has(b.id))?.no))+". Review or reverse that linked transaction first; unrelated bills can still be collected.");
+   if((other>0||advance>0)&&later.length)return fail("This backdated amount includes an unallocated balance or advance used by later account activity. Select the original bill or reconcile the account first.");
+ }
  const after=round(totalDue-num(amount));
  return {problem:"",customer,principal,interestLinks:interestPlan.links,assessment,interest,principalPaid,other,advance,before,after,remainingInterest:round(charges.reduce((n,c)=>n+c.due,0)-interestPlan.interestPaid)};
 }

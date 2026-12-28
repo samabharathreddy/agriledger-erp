@@ -99,3 +99,14 @@ test("Imported digital reference is optional; similar missing-reference receipts
  const actual=postHistoricalPayment(first,{...again,historicalRepeatConfirmed:true},"QA",at,now);assert.equal(actual.customers[0].balance,130);
  assert.equal(historicalPaymentProblem(first,{...again,amount:11},now),"");
 });
+
+test("Backdated payment against an independent imported bill uses actual date; overlapping later interest is not consumed",()=>{
+ const later=postHistoricalPayment(st,request(30,{scopedBillIds:["sri"],collectionInterestEntries:[{invoiceId:"sri",mode:"fixed",value:"50",due:100,amount:50}]}),"QA",at,now);
+ const independent=request(15,{id:"old",no:"RC-0002",date:"2026-12-20",scopedBillIds:["odcms"],historicalSourceFirm:"ODCMS",collectionInterestEntries:[{invoiceId:"odcms",mode:"fixed",value:"5",due:50,amount:5}]});
+ assert.equal(historicalPaymentProblem(later,independent,now),"");
+ const next=postHistoricalPayment(later,independent,"QA",at,now);
+ assert.equal(next.receipts[0].date,"2026-12-20");assert.equal(next.receipts[0].interestPaid,5);assert.equal(next.receipts[0].principalPaid,10);
+ assert.equal(dueOf(get(next,"odcms")),40);assert.equal(dueOf(get(next,"sri")),100);
+ assert.match(historicalPaymentProblem(later,request(10,{id:"old",no:"RC-0002",date:"2026-12-20",scopedBillIds:["sri"]}),now),/later payment or interest assessment/);
+ assert.equal(openInterestCharges(next.settlements,next.receipts,customer.name,"main").find(c=>c.invoiceId==="sri").due,20);
+});
