@@ -1,5 +1,5 @@
 import {hasActiveRateCorrections} from "./format";
-import { date, linesOf, money, num, seasonOf, text, totalsOf } from "./format";
+import { date, dueOf, linesOf, money, num, seasonOf, text, totalsOf } from "./format";
 import { ledgerBill, oldestLedgerBills, receiptAllocationPreview } from "./farmer-ledger-model";
 import { isValidLedgerDate } from "./farmer-ledger-analytics";
 import { ledgerSeasonStart, previousLedgerSeason, ledgerBillClass, insideLineValue, ledgerLineRate } from "./inside-ledger-ui";
@@ -138,7 +138,7 @@ export function collectionViewTotals(rows:CollectionBillRow[]){
  * whole historical account does not reconcile for hypothetical allocation. */
 export function collectionGridInterestAllowed(row:CollectionBillRow,bill:Row|undefined,historical:boolean){
  if(row.cancelled||row.due<=0||!bill||!isValidLedgerDate(row.date))return false;
- return !historical||typeof bill.sourceDue==="number"&&Number.isFinite(bill.sourceDue)&&Math.abs(bill.sourceDue-row.due)<0.005;
+ return !historical||typeof bill.sourceDue==="number"&&Number.isFinite(bill.sourceDue)&&Math.abs(dueOf(bill)-row.due)<0.005;
 }
 export function collectionInterestSelected(row:CollectionBillRow,policy:InterestPolicy,ids:string[]){
  if(row.cancelled||row.due<=0||row.category==="Mixed"||row.category==="Unclassified")return false;

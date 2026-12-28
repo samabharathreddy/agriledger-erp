@@ -1,4 +1,4 @@
-import { hasActiveRateCorrections, linesOf, lineTaxable, lineTax, num, text, todayIso, totalsOf } from "./format";
+import { dueOf, hasActiveRateCorrections, linesOf, lineTaxable, lineTax, num, text, todayIso, totalsOf } from "./format";
 import type { Line, Row, Store } from "./types";
 
 export const RETURN_REASONS = ["Bought extra", "Wrong item given", "Damaged pack", "Leaking pack", "Near expiry", "Expired stock", "Other"] as const;
@@ -22,7 +22,7 @@ export function returnInvoice(store: Store, draft: ReturnDraft): Row | undefined
 }
 export const linkedReturns = (store: Store, invoice: Row, excludeId?: string) =>
   (store["sales-returns"] ?? []).filter(r=>r.id!==excludeId && r.status!=="Cancelled" &&
-    (r.invoiceId ? r.invoiceId===invoice.id : text(r.invoiceNo)===text(invoice.no) && text(r.customer)===text(invoice.customer) && returnFirmKey(r)===returnFirmKey(invoice)));
+    (r.invoiceId ? r.invoiceId===invoice.id : invoice.sourceImport!==true && text(r.invoiceNo)===text(invoice.no) && text(r.customer)===text(invoice.customer) && returnFirmKey(r)===returnFirmKey(invoice)));
 
 /**
  * Allocate legacy return lines without source IDs deterministically, exact price first.
@@ -58,10 +58,32 @@ export function returnAvailability(store: Store, invoice: Row, excludeId?: strin
   const prior=allocateReturned(sold,previous.flatMap(linesOf));
   return sold.map((line,i)=>({line,index:i,sold:roundQty(num(line.qty)),returned:prior.qty[i],remaining:Math.max(0,roundQty(num(line.qty)-prior.qty[i]))}));
 }
+/** Source item values are recorded totals, not unit prices. Scale the sold
+ * amount and tax by returned quantity; use cumulative cents to avoid drift. */
+export function returnLineAtQuantity(line:Line,qty:number,prior=0):ReturnLine {
+ const sold=num(line.qty),result:ReturnLine={...line,qty};
+ if(line.sourceAmount!==undefined&&sold>0){
+  const fraction=(q:number)=>Math.min(1,Math.max(0,q/sold));
+  const part=(v:unknown)=>roundMoney(roundMoney(num(v)*fraction(prior+qty))-roundMoney(num(v)*fraction(prior)));
+  result.sourceAmount=part(line.sourceAmount);result.sourceTax=part(line.sourceTax);
+ }
+ return result;
+}
+/** Restock imported goods only into a verified source shop and exact product/batch. */
+export function historicalRestockProblem(store:Store,invoice:Row,lines:Line[]=linesOf(invoice)):string|undefined{
+ if(invoice.sourceImport!==true)return;
+ const source=text(invoice.sourceFirm).trim().toLowerCase(),firm=returnFirmKey(invoice);
+ const matching=(store.shop??[]).filter(shop=>returnFirmKey(shop)===firm);
+ const profile=matching[0],shopName=text(profile?.shopName).trim().toLowerCase();
+ const mapped=matching.length===1&&!!source&&(text(profile.sourceFirm).trim().toLowerCase()===source||shopName===source||source==="sri venkateswara"&&shopName==="sri venkateswara agro"&&firm==="main");
+ if(!mapped)return "Original shop stock is not mapped. Record the return without saleable restock until the source shop is linked.";
+ if(lines.some(l=>!text(l.batch)||(store.batches??[]).filter(b=>returnFirmKey(b)===firm&&b.product===l.product&&text(b.batchNo)===text(l.batch)&&/^\d{4}-\d{2}-\d{2}$/.test(text(b.expiryDate))).length!==1))return "The exact returned batch and expiry must be verified before saleable restock.";
+ return returnStockErrors(store,{firmId:firm,restock:true,lines});
+}
 export function returnDraftLines(store: Store, invoice: Row, current?: ReturnDraft): ReturnLine[] {
   const availability=returnAvailability(store,invoice,text(current?.id)||undefined);
   const quantities=current ? allocateReturned(linesOf(invoice),linesOf(current),undefined).qty : [];
-  return availability.map(({line,index})=>({...line,sourceLineIndex:index,qty:quantities[index]??0}));
+  return availability.map(({line,index,returned})=>({...returnLineAtQuantity(line,quantities[index]??0,returned),sourceLineIndex:index}));
 }
 
 export function returnSettlement(total: number, dueBefore: number, mode: string) {
@@ -136,8 +158,13 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
   const requested=linesOf(draft);
   const allocation=allocateReturned(sold,requested,availability.map(a=>a.remaining),true);
   if(allocation.excess)errors.lines="Return quantities must be from the original invoice and cannot exceed its remaining quantity.";
-  const lines=allocation.qty.map((qty,i)=>({...sold[i],sourceLineIndex:i,qty})).filter(l=>l.qty>0);
+  const lines=allocation.qty.map((qty,i)=>({...returnLineAtQuantity(sold[i],qty,availability[i].returned),sourceLineIndex:i})).filter(l=>l.qty>0);
   if(!lines.length)errors.lines=errors.lines??"Enter a return quantity for at least one item.";
+  const imported=invoice.sourceImport===true;
+  if(imported){
+    if(typeof invoice.sourceTotal!=="number"||!Number.isFinite(invoice.sourceTotal)||invoice.sourceTotal<0||typeof invoice.sourceDue!=="number"||!Number.isFinite(invoice.sourceDue)||invoice.sourceDue<0||invoice.sourceDue>invoice.sourceTotal)errors.invoiceNo="Original bill total or pending amount is not recorded accurately.";
+    if(sold.some(l=>!Number.isFinite(l.qty)||l.qty<=0||typeof l.sourceAmount!=="number"||!Number.isFinite(l.sourceAmount)||l.sourceAmount<0||typeof l.sourceTax!=="number"||l.sourceTax<0||l.sourceTax>l.sourceAmount))errors.lines="Original item values are incomplete. Verify the source bill before returning products.";
+  }
   if(lines.some(l=>!l.product || num(l.rate)<0 || num(l.gst)<0))errors.lines="The original item has invalid price or tax details.";
   const mode=text(draft.refundMode)||"Adjust in ledger";
   if(!RETURN_SETTLEMENTS.includes(mode as typeof RETURN_SETTLEMENTS[number]))errors.refundMode="Choose a valid settlement mode.";
@@ -155,22 +182,31 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
   const priorCredit=Math.max(0,roundMoney(Math.max(num(invoice.returnedAmount)-oldTotal,previousReturns.reduce((s,r)=>s+totalsOf(r).total,0))));
   const grossSold=sold.reduce((s,l)=>s+grossOf(l),0);
   // Freight and interest do not form part of the credit for physical goods returned.
-  const goodsCap=Math.max(0,roundMoney(totalsOf(invoice).total-Math.max(0,num(invoice.freight))-(invoice.interestIncluded===true?Math.max(0,num(invoice.interest)):0)));
+  const goodsCap=Math.max(0,roundMoney(Math.min(imported?grossSold:Infinity,totalsOf(invoice).total-Math.max(0,num(invoice.freight))-(invoice.interestIncluded===true?Math.max(0,num(invoice.interest)):0))));
   const grossThis=lines.reduce((s,l)=>s+grossOf(l),0);
-  const grossPrior=availability.reduce((s,a)=>s+grossOf({...a.line,qty:a.returned}),0);
+  const grossPrior=availability.reduce((s,a)=>s+grossOf(returnLineAtQuantity(a.line,a.returned)),0);
   const cumulative=roundMoney(goodsCap * Math.min(1,grossSold>0?(grossPrior+grossThis)/grossSold:0));
   // Cumulative value less previous credit avoids per-return rounding drift.
   const total=roundMoney(Math.max(0,Math.min(cumulative-priorCredit,goodsCap-priorCredit)));
   const discount=Number((grossThis-total).toFixed(8));
   const priorApplied=Math.max(0,num(invoice.returnedAmount)-(previousSame && previous?.ledgerAmount!==undefined?oldTotal:0));
-  const dueBefore=roundMoney(Math.max(0,totalsOf(invoice).total-num(invoice.paid)-priorApplied));
+  const dueBefore=imported?roundMoney(dueOf(invoice)+(previousSame?num(previous?.dueReduction):0)):roundMoney(Math.max(0,totalsOf(invoice).total-num(invoice.paid)-priorApplied));
   const settlement=returnSettlement(total,dueBefore,mode);
+  if(imported){
+    const party=(store.customers??[]).filter(c=>c.name===invoice.customer&&returnFirmKey(c)===returnFirmKey(invoice)&&c.sourceImport===true);
+    if(party.length!==1)errors.customer="The original imported farmer could not be identified uniquely.";
+    if(settlement.creditAmount+settlement.refundAmount>0&&(Math.abs(num(invoice.sourceTotal)-num(invoice.sourceDue)-num(invoice.paid))>.005||roundMoney(settlement.creditAmount+settlement.refundAmount)>roundMoney(num(invoice.paid))))errors.refundMode="A return above the original pending amount requires verified paid values. Review the source bill before refunding or carrying credit.";
+    if(validateStock&&draft.restock){
+     const stockProblem=historicalRestockProblem(store,invoice,lines);
+     if(stockProblem)errors.restock=stockProblem;
+    }
+  }
   if(settlement.ledgerAmount>0 && (store.customers??[]).filter(c=>c.name===invoice.customer&&returnFirmKey(c)===returnFirmKey(invoice)).length!==1)
     errors.customer="The original farmer account is missing or ambiguous. Resolve it before posting ledger credit.";
   if(settlement.creditAmount>0 && text(invoice.customer).toLowerCase()==="walk-in customer")
     errors.refundMode="Walk-in bills cannot carry credit to a shared customer account. Choose a recorded refund mode.";
-  const normalized:Row={...draft,id:text(draft.id),invoiceId:invoice.id,invoiceNo:text(invoice.no),customer:text(invoice.customer),
-    firmId:returnFirmKey(invoice),gstEnabled:invoice.gstEnabled!==false,placeOfSupply:invoice.placeOfSupply,
+  const normalized:Row={...draft,sourceImport:false,historicalReturn:imported,id:text(draft.id),invoiceId:invoice.id,invoiceNo:text(invoice.no),customer:text(invoice.customer),
+    firmId:returnFirmKey(invoice),...(imported?{historicalReturn:true,sourceFirm:invoice.sourceFirm,sourceInvoiceTotal:invoice.sourceTotal,sourceInvoiceDue:invoice.sourceDue}:{}),gstEnabled:imported?num(invoice.sourceTax)>0:invoice.gstEnabled!==false,placeOfSupply:invoice.placeOfSupply,
     no:text(draft.no).trim(),lines,discount,freight:0,interest:0,interestIncluded:true,roundOffOn:false,restock:Boolean(draft.restock),
     refundMode:mode,...settlement,status:settlement.refundAmount>0?"Refunded":"Adjusted"};
   if(lines.length && validateStock){const error=returnStockErrors(store,normalized,previous);if(error)errors.restock=error;}

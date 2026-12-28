@@ -780,7 +780,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const available=chosenCrop?cropIntakeBalance(api.store,chosenCrop).available:0;
   const bills=historical?(historicalPreview?.bills??[]):(api.store["sales-invoices"]??[]).filter(r=>r.customer===customer.name&&(text(r.firmId)||"main")===firm&&r.sourceImport!==true);
   const historicalBillDue=roundMoney(bills.reduce((n,r)=>n+ledgerBill(r).due,0));
-  const canPreviewBills=!historical||Boolean(historicalPreview?.verified&&Math.abs(historicalBillDue-Math.max(0,balance))<0.005&&bills.filter(r=>ledgerBill(r).due>0).every(r=>isValidLedgerDate(r.date)&&typeof r.sourceDue==="number"&&r.sourceDue>=0&&Math.abs(r.sourceDue-ledgerBill(r).due)<0.005));
+  const canPreviewBills=!historical||Boolean(historicalPreview?.verified&&Math.abs(historicalBillDue-Math.max(0,balance))<0.005&&bills.filter(r=>ledgerBill(r).due>0).every(r=>isValidLedgerDate(r.date)&&typeof r.sourceDue==="number"&&r.sourceDue>=0&&Math.abs(dueOf(r)-ledgerBill(r).due)<0.005));
   const currentSeason=presentSeason();
   const sourceFirms=historical?[...new Set(bills.map(b=>text(b.sourceFirm)).filter(Boolean))].sort():[];
   const scopeSelection=collectionScopeSelection(bills,billScope,currentSeason,sourceFirm,balance,receiptDate,scopeInterest);

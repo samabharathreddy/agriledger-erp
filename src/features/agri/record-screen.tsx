@@ -17,7 +17,7 @@ import type { ScreenProps } from "./shell";
 import type { AgriStore } from "./store";
 import type { Field, Line, ModuleDef, Row, Section } from "./types";
 import { Cell, Drawer, Empty, FieldControl, RowMenu, Stats } from "./ui";
-import { prepareSalesReturn, returnAvailability, returnDraftLines, returnInvoice, returnStockErrors, returnCommitMatches, roundMoney, RETURN_REASONS, RETURN_SETTLEMENTS, type ReturnLine } from "./return-plan";
+import { prepareSalesReturn, returnAvailability, returnDraftLines, returnInvoice, returnStockErrors, returnCommitMatches, returnLineAtQuantity, historicalRestockProblem, roundMoney, RETURN_REASONS, RETURN_SETTLEMENTS, type ReturnLine } from "./return-plan";
 import "./return-quality.css";
 import "./cash-lent.css";
 import { cashLentBalanceImpact,cashLentInterestEstimate,cashLentTermsProblem } from "./cash-lent-model";
@@ -151,14 +151,14 @@ function ReturnForm({values,errors,onChange,api,isNew,onSave,onClose}:{
   const settlement=text(values.refundMode)||"Adjust in ledger";
   const returnQty=lines.reduce((s,l)=>s+num(l.qty),0);
   const selectedLines=lines.filter(l=>num(l.qty)>0).length;
-  const grossTaxable=roundMoney(lines.reduce((sum,line)=>sum+lineTaxable(line),0));
-  const grossTax=roundMoney(lines.reduce((sum,line)=>sum+lineTax(line),0));
+  const grossTaxable=roundMoney((quote.row?linesOf(quote.row):lines).reduce((sum,line)=>sum+lineTaxable(line),0));
+  const grossTax=roundMoney((quote.row?linesOf(quote.row):lines).reduce((sum,line)=>sum+lineTax(line),0));
   const canSave=!historical&&selectedLines>0;
   const selectedInvoice=text(invoice?.id);
   const fullyReturned=!!invoice && availability.every(a=>a.remaining<=0);
   const changeLine=(index:number,qty:number)=>{
     const max=availability.find(a=>a.index===Number(lines[index]?.sourceLineIndex))?.remaining??0;
-    onChange("lines",lines.map((l,i)=>i===index?{...l,qty:Math.round(Math.min(max,Math.max(0,qty))*1e6)/1e6}:l));
+    onChange("lines",lines.map((l,i)=>{if(i!==index)return l;const a=availability.find(v=>v.index===l.sourceLineIndex);const q=Math.round(Math.min(max,Math.max(0,qty))*1e6)/1e6;return {...(a?returnLineAtQuantity(a.line,q,a.returned):{...l,qty:q}),sourceLineIndex:l.sourceLineIndex};}));
   };
   const pickInvoice=(id:string)=>{
     const picked=invoices.find(r=>r.id===id);
@@ -166,9 +166,9 @@ function ReturnForm({values,errors,onChange,api,isNew,onSave,onClose}:{
     onChange("invoiceNo",text(picked?.no));
     onChange("customer",text(picked?.customer));
     onChange("firmId",text(picked?.firmId));
-    onChange("lines",picked?returnDraftLines(api.store,picked):[]);
+    onChange("lines",picked?returnDraftLines(api.store,picked):[]);if(picked?.sourceImport===true)onChange("restock",false);
   };
-  const markAll=(all:boolean)=>onChange("lines",lines.map(l=>({...l,qty:all?(availability.find(a=>a.index===l.sourceLineIndex)?.remaining??0):0})));
+  const markAll=(all:boolean)=>onChange("lines",lines.map(l=>{const a=availability.find(x=>x.index===l.sourceLineIndex);return {...(a?returnLineAtQuantity(a.line,all?a.remaining:0,a.returned):{...l,qty:0}),sourceLineIndex:l.sourceLineIndex};}));
   const pickReason=(reason:string)=>{
     onChange("reason",reason);
     if(["Damaged pack","Leaking pack","Expired stock"].includes(reason))onChange("restock",false);
@@ -250,7 +250,7 @@ function ReturnForm({values,errors,onChange,api,isNew,onSave,onClose}:{
         {refund>0&&settlement!=="Cash refund"&&<label className="ag-rq-note-label">Refund reference <input value={text(values.refundReference)} onChange={e=>onChange("refundReference",e.target.value)} disabled={historical} placeholder="UPI / bank transaction reference (optional)" /></label>}
         <div className="ag-return-restock"><span><b>Return to saleable stock</b><small>Increases product and original batch stock. Leave off for damaged, opened or expired items.</small></span>
           <button type="button" role="switch" aria-label="Return to saleable stock" aria-checked={Boolean(values.restock)} disabled={historical} className={values.restock?"ag-on":""} onClick={()=>onChange("restock",!values.restock)}><i/></button>
-        </div>{err("restock")}</section>
+        </div>{invoice?.sourceImport===true&&<p className="ag-rq-warning">Imported bill: credit adjusts the original pending amount. Saleable stock can be restored only when original firm, product and batch are verified. {historicalRestockProblem(api.store,invoice,lines.filter(l=>num(l.qty)>0))||""}</p>}{err("restock")}</section>
         </div>
         <aside className="ag-return-card ag-rq-summary-panel" aria-label="Return summary">
           <div className="ag-rq-summary-heading"><span className="ag-rq-summary-icon"><Coins size={21}/></span><div><small>LIVE CALCULATION</small><h3>Return summary</h3></div><span className="ag-rq-reference">{text(values.no)||"New return"}</span></div>
@@ -362,7 +362,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     if(module.id==="receipts"){setReceiptCollectCustomer(text(given.customer));setReceiptCollectInvoice(text(given.againstInvoice));setEditing({values,isNew:true});onOpened?.();return;}
     if(module.id==="sales-returns"){
       const source=returnInvoice(api.store,values);
-      Object.assign(values,{lines:source?returnDraftLines(api.store,source):[], ...(source?{invoiceId:source.id,invoiceNo:source.no,customer:source.customer,firmId:source.firmId}:{}),reason:"",status:"Pending"});
+      Object.assign(values,{lines:source?returnDraftLines(api.store,source):[], ...(source?{invoiceId:source.id,invoiceNo:source.no,customer:source.customer,firmId:source.firmId,...(source.sourceImport===true?{restock:false}:{} )}:{}),reason:"",status:"Pending"});
     }
     setEditing({ values, isNew: true });
     onOpened?.();

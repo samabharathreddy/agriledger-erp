@@ -590,7 +590,11 @@ const reconcileReturnStock = (input:Store, before:Row|undefined, after:Row|undef
   return store;
 };
 
-const changeReturnLedger=(input:Store,row:Row,delta:number):Store=>({...input,customers:(input.customers??[]).map(c=>c.name===row.customer&&returnFirmKey(c)===returnFirmKey(row)?{...c,balance:roundMoney(num(c.balance)+delta)}:c)});
+const changeReturnLedger=(input:Store,row:Row,delta:number):Store=>({...input,customers:(input.customers??[]).map(c=>{
+ if(c.name!==row.customer||returnFirmKey(c)!==returnFirmKey(row))return c;
+ const balance=roundMoney(num(c.balance)+delta);
+ return withHistory({...c,balance,...(row.historicalReturn===true&&c.originalImportedBalance===undefined?{originalImportedBalance:c.balance}:{})},`Return ${text(row.no)} ${delta<0?"applied":"reversed"}`,personOf(input),[`Account balance: ${inr(c.balance)} → ${inr(balance)}`]);
+})});
 const applyPreparedReturn = (input:Store,row:Row,includeStock=true):Store => {
   const total=totalsOf(row).total;
   let store=includeStock?reconcileReturnStock(input,undefined,row):input;
@@ -601,15 +605,16 @@ const applyPreparedReturn = (input:Store,row:Row,includeStock=true):Store => {
     store={...store,"sales-invoices":(store["sales-invoices"]??[]).map(r=>{
       if(r.id!==invoice.id)return r;
       const returnedAmount=roundMoney(num(r.returnedAmount)+total);
-      const due=roundMoney(Math.max(0,totalsOf(r).total-num(r.paid)-returnedAmount));
+      const updated={...r,returnedAmount,...(r.sourceImport===true?{historicalReturnDueReduction:roundMoney(num(r.historicalReturnDueReduction)+dueReduction)}:{})};
+      const due=dueOf(updated);
       const status=due<=0?"Paid":num(r.paid)>0?"Partial":"Credit";
-      return withHistory({...r,returnedAmount,status},`Return ${text(row.no)} received`,personOf(store),[
+      return withHistory({...updated,status},`Return ${text(row.no)} received`,personOf(store),[
         `Returned qty: ${linesOf(row).reduce((a,l)=>a+num(l.qty),0)}`,
         `Return credit note: ${inr(total)}`,
         `Invoice due reduced: ${inr(dueReduction)}`,
         ...(creditAmount>0?[`Credit carried on farmer account: ${inr(creditAmount)}`]:[]),
         ...(refundAmount>0?[`Refund recorded: ${inr(refundAmount)} (${text(row.refundMode)})`]:[]),
-        `Balance due now: ${inr(due)}`]);
+        `Balance due: ${inr(dueOf(r))} → ${inr(due)}`]);
     })};
   }
   return {...store,"sales-returns":(store["sales-returns"]??[]).map(r=>r.id===row.id?row:r)};
@@ -627,10 +632,11 @@ export const reverseReturn = (input:Store,row:Row,includeStock=true):Store => {
     store={...store,"sales-invoices":(store["sales-invoices"]??[]).map(r=>{
       if(r.id!==invoice.id)return r;
       const returnedAmount=roundMoney(Math.max(0,num(r.returnedAmount)-total));
-      const due=roundMoney(Math.max(0,totalsOf(r).total-num(r.paid)-returnedAmount));
+      const updated={...r,returnedAmount,...(r.sourceImport===true?{historicalReturnDueReduction:roundMoney(Math.max(0,num(r.historicalReturnDueReduction)-num(row.dueReduction)))}:{})};
+      const due=dueOf(updated);
       const status=due<=0?"Paid":num(r.paid)>0?"Partial":"Credit";
-      return withHistory({...r,returnedAmount,status},`Return ${text(row.no)} reversed`,personOf(store),[
-        `Returned amount removed: ${inr(total)}`,`Balance due now: ${inr(due)}`]);
+      return withHistory({...updated,status},`Return ${text(row.no)} reversed`,personOf(store),[
+        `Returned amount removed: ${inr(total)}`,`Balance due: ${inr(dueOf(r))} → ${inr(due)}`]);
     })};
   }
   return store;
@@ -821,7 +827,7 @@ export function useAgriStore(): AgriStore {
       if(moduleId==="sales-invoices"&&saleFarmerPostingProblem(current,row.customer,returnFirmKey(row)))return current;
       // Historical data is a fixture, not a stock or receivable posting.
       if(moduleId==="receipts"&&(row.sourceImport===true||farmerPostingProblem(current,row.customer,returnFirmKey(row))))return current;
-      if(moduleId==="sales-returns" && returnInvoice(current,row)?.sourceImport===true)return current;
+
       if(moduleId==="receipts"){
         if(row.loanId!==undefined){const next=postLoanReceipt(current,row);const saved=(next.receipts??[]).find(r=>r.id===row.id);return next===current||!saved?current:queueReceiptDelivery(next,saved);}
         if(row.collectionInterestEntries!==undefined)return applyCollectionInterestReceipt(current,row);
@@ -832,11 +838,12 @@ export function useAgriStore(): AgriStore {
         delete row.postedAllocations;delete row.postedInterestAllocations;delete row.ledgerAllocation;delete row.unappliedAdvance;delete row.appliedAmount;delete row.loanPosting;
       }
       if(moduleId==="sales-returns"){
+        if((current[moduleId]??[]).some(r=>r.id===row.id))return current;
         const plan=prepareSalesReturn(current,row,{isNew:true});
         if(!plan.row || Object.keys(plan.errors).length)return current;
         const saved=plan.row;
         const next=applyPreparedReturn({...current,[moduleId]:[saved,...(current[moduleId]??[])]},saved);
-        return queueWhatsApp(next,moduleId,"Sales return saved",saved);
+        return saved.historicalReturn===true?next:queueWhatsApp(next,moduleId,"Sales return saved",saved);
       }
       let next = applyEffects({ ...current, [moduleId]: [row, ...(current[moduleId] ?? [])] }, moduleId, row);
       let saved = (next[moduleId] ?? []).find((r) => r.id === row.id) ?? row;
@@ -920,7 +927,7 @@ export function useAgriStore(): AgriStore {
         if(next===current)return current;
         const applied=(next[moduleId]??[]).find(r=>r.id===row.id)??row;
         const done={...next,[moduleId]:(next[moduleId]??[]).map(r=>r.id===row.id?withHistory(applied,note,personOf(current),diffDetails(before,applied)):r)};
-        return queueWhatsApp(done,moduleId,"Sales return updated",applied);
+        return applied.historicalReturn===true?done:queueWhatsApp(done,moduleId,"Sales return updated",applied);
       }
       const done = {
         ...next,
@@ -961,7 +968,7 @@ export function useAgriStore(): AgriStore {
       if (target && moduleId === "sales-invoices") {
         done["sale-number-history"] = [...(next["sale-number-history"] ?? []), { id: target.id, no: target.no, date: target.date, firmId: target.firmId }];
       }
-      return target ? queueWhatsApp(preserveAuditDeletion(done,moduleId,target,stamp(),personOf(current)), moduleId, `${WA_EVENTS[moduleId] ?? "Record"} deleted`, target) : done;
+      return target?.historicalReturn===true?preserveAuditDeletion(done,moduleId,target,stamp(),personOf(current)):target ? queueWhatsApp(preserveAuditDeletion(done,moduleId,target,stamp(),personOf(current)), moduleId, `${WA_EVENTS[moduleId] ?? "Record"} deleted`, target) : done;
     });
   }, []);
 

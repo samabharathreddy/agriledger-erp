@@ -129,7 +129,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
         return [
           {label:"View/Edit",icon:Pencil,onSelect:ctx.edit},
           {label:"G-Invoice",icon:FileText,onSelect:historical("G-Invoice")},
-          {label:"Convert To Return",icon:Undo2,onSelect:historical("Return")},
+          {label:"Convert To Return",icon:Undo2,onSelect:()=>row.status==="Cancelled"?notify("Cancelled invoices cannot be returned."):!returnAvailability(api.store,row).some(l=>l.remaining>0)?notify("No recorded items remaining to return."):go("sales-returns",true,{customer:row.customer,invoiceNo:row.no,invoiceId:row.id,returnToSales:true,restock:false})},
           {label:"Preview Delivery Challan",icon:Truck,onSelect:()=>ui.print(historicalInvoiceDoc(row,api.store,"challan"))},
           {label:"Payment History",icon:HandCoins,onSelect:()=>ui.print(historicalInvoiceDoc(row,api.store,"payment"))},
           {label:"Cancel Invoice",icon:Ban,danger:true,divider:true,onSelect:historical("Cancellation")},
