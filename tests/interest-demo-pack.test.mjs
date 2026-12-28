@@ -28,3 +28,8 @@ test("QA sample data installs once without changing existing farmers, stock or i
  const result=pendingBillInterest([b],pack.receipts,[],{rate:2,period:"Monthly",start:b.date,end:today,scope:"all",season:"All seasons"},today,partial);
  assert.equal(result.problem,"");assert.ok(result.interest>0);
 });
+
+test("Existing demo with original sample customers survives a separate historical record and renamed profile ID",()=>{
+ const mixed={...demo,shop:[{...demo.shop[0],id:"renamed-local-profile"}],customers:[{id:"c1",name:"Ramesh Reddy",balance:100},{id:"old-other",firmId:"secondary",sourceImport:true},{id:"old-main-fixture",sourceImport:true}]};
+ const pack=installInterestDemoPack(mixed,"2026-12-28");assert.equal(pack.customers.length,6);assert.strictEqual(pack.customers.find(c=>c.id==="c1"),mixed.customers[0]);
+});

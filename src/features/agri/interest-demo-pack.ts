@@ -3,14 +3,14 @@ import {ledgerBill} from "./farmer-ledger-model";
 import {ledgerSeasonStart,previousLedgerSeason} from "./inside-ledger-ui";
 import type {Row,Store} from "./types";
 
-const MARKER="qa-interest-pack-v1";
+const MARKER="qa-interest-pack-v2";
 const FIRM="main";
 const names=["QA Farmer — Unpaid Bills","QA Farmer — Partial Payments","QA Farmer — Multiple Seasons"];
 const productDefs=[["qa-interest-fertilizer","QA Test Fertilizer","Fertilizer","Bag",1000,5],["qa-interest-pesticide","QA Test Pesticide","Pesticide","Bottle",300,18],["qa-interest-seed","QA Test Seed","Seed","Packet",1800,0]] as const;
 /** Local demo fixtures only; no external payment, messaging, GST filing, or actual stock transactions. */
 export function installInterestDemoPack(store:Store,today:string):Store{
  const main=(store.shop??[]).find(s=>(text(s.firmId)||FIRM)===FIRM);
- if(!main||main.id!=="shop"||main.email!=="svagro@example.com"||(store.customers??[]).some(c=>c.sourceImport===true)||(store["demo-fixtures"]??[]).some(r=>r.id===MARKER))return store;
+ if(!main||text(main.shopName)!=="Sri Venkateswara Agro"||text(main.email).trim().toLowerCase()!=="svagro@example.com"||((store.customers??[]).some(c=>c.sourceImport===true&&(text(c.firmId)||FIRM)===FIRM)&&!(store.customers??[]).some(c=>c.sourceImport!==true&&(text(c.firmId)||FIRM)===FIRM&&/^c[1-6]$/.test(c.id)))||(store["demo-fixtures"]??[]).some(r=>r.id===MARKER))return store;
  const current=seasonOf(today),last=previousLedgerSeason(current),older=last&&previousLedgerSeason(last);
  const currentStart=ledgerSeasonStart(current),lastStart=last&&ledgerSeasonStart(last),olderStart=older&&ledgerSeasonStart(older);
  if(!currentStart||!lastStart||!olderStart)return store;

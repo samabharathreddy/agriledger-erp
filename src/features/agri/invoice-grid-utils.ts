@@ -1,9 +1,14 @@
-import { invoiceCashReceived } from "./farmer-ledger-model";
+import { invoiceCashReceived,ledgerBill } from "./farmer-ledger-model";
 import { dueOf, live, num, sum, text, totalsOf, productInvoiceAmount, invoiceEmbeddedInterest } from "./format";
 import type { Row } from "./types";
 
 export const isSplitPayment = (value: unknown) => /^split(?:\s|\(|$)/i.test(text(value));
-export const matchesInvoiceMode = (row: Row, mode: string) => mode === "All" || (mode === "Credit" ? row.status !== "Cancelled" && dueOf(row) > 0 : mode === "Split" ? isSplitPayment(row.payMode) : row.payMode === mode);
+export function matchesInvoiceMode(row:Row,mode:string,receipts:Row[]=[],direct?:Row):boolean{
+ if(mode==="All")return true;
+ if(mode==="Credit")return row.status!=="Cancelled"&&dueOf(row)>0;
+ if(row.sourceImport===true)return mode==="Split"?receivedByMode(row,receipts,"Cash",direct)>0&&receivedByMode(row,receipts,"UPI",direct)>0:receivedByMode(row,receipts,mode,direct)>0;
+ return mode==="Split"?isSplitPayment(row.payMode):row.payMode===mode;
+}
 
 /** Only selected, currently filtered bills are used; cancelled bills remain visible but never count toward totals. */
 export function summarizeSelection(rows: Row[], checked: string[]) {
@@ -21,7 +26,25 @@ export function chronologicalReceipts(receipts: Row[]) {
 }
 
 /** Split billing receipts consume the recorded cash/UPI parts rather than being counted as Other. */
-export function receivedByMode(row: Row, receipts: Row[], mode: string): number {
+export function receivedByMode(row: Row, receipts: Row[], mode: string, direct?:Row): number {
+  if(row.sourceImport===true){
+    // The archived Cash label is routinely a placeholder. Count only verified
+    // received amounts, never guess the method for an unallocated receipt.
+    if(row.status==="Cancelled")return 0;
+    let available=Math.max(0,Math.min(ledgerBill(row).settled,num(row.paid))),received=0;
+    const matches=(actual:string)=>mode==="Bank transfer"?["Bank transfer","Bank","Card","Cheque"].includes(actual):actual===mode;
+    const take=(amount:number,actual:string)=>{const valid=Math.max(0,Math.min(available,amount));available-=valid;if(matches(actual))received+=valid;};
+    if(direct?.billId===row.id&&(text(direct.firmId)||"main")===(text(row.firmId)||"main")&&num(direct.amount)>0){
+      let recognized=Math.min(available,num(direct.amount));
+      const cash=Math.min(recognized,Math.max(0,num(direct.cash)));recognized-=cash;take(cash,"Cash");
+      take(Math.min(recognized,Math.max(0,num(direct.upi))),"UPI");
+    }
+    for(const receipt of chronologicalReceipts(receipts.filter(r=>r.customer===row.customer&&(text(r.firmId)||"main")===(text(row.firmId)||"main")&&r.status!=="Reversed"&&r.status!=="Cancelled"&&Array.isArray(r.postedAllocations)))){
+      const allocation=(receipt.postedAllocations as {invoiceId:string;amount:number}[]).find(a=>a.invoiceId===row.id);
+      if(allocation)take(num(allocation.amount),text(receipt.mode));
+    }
+    return received;
+  }
   let available=Math.max(0,Math.min(invoiceCashReceived(row),totalsOf(row).total)), received=0;
   const parts=row.payments&&typeof row.payments==="object"?row.payments as Record<string,unknown>:null;
   let cashLeft=Math.max(0,num(parts?.cash)), upiLeft=Math.max(0,num(parts?.upi));

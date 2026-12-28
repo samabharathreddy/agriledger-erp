@@ -413,3 +413,9 @@
  .ag-sheet-layer .ag-paper-orientation-control{display:none!important}
  .ag-sheet-layer .ag-sheet-a5.ag-sheet-collection-list:not(.ag-sheet-landscape) .ag-cl-register :is(th,td){font-size:7pt!important}
 }
+
+/* All non-thermal documents use their actual paper dimensions, including imported bills and receipts. */
+@media screen{
+ .ag-sheet-layer .ag-sheet-scroll>.ag-sheet-a5.ag-sheet-landscape:not(.ag-sheet-collection-list):not(.ag-sheet-farmer-bills){width:794px!important;min-height:559px!important;padding:23px!important}
+ .ag-sheet-layer .ag-sheet-scroll>.ag-sheet-a4.ag-sheet-landscape:not(.ag-sheet-collection-list):not(.ag-sheet-farmer-bills){width:1123px!important;min-height:794px!important;padding:30px!important}
+}

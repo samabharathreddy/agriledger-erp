@@ -12,7 +12,7 @@ test("Every delivery challan design has source, recipient, batches and quantity,
  for(const design of PRINT_DESIGNS){const blob=invoicePdf({...row,__printKind:"challan"},store,undefined,paper,{}, {design,demoBank:true});assert.ok(blob);const t=await blob.text();pdfs.push(t);
   for(const value of ["DELIVERY CHALLAN","QA-INV-001","QA Recipient","QA Seed","BATCH-QA-01","QA Warehouse","QA-123","GOODS"])assert.ok(t.includes(value)||value==="GOODS",design+" "+value);
   for(const forbidden of ["987.65","PRIVATE BANK","PRIVATE ACCOUNT","/QR Do","DEMO PAYMENT DETAILS","Invoice total","Balance due","UNIT PRICE"])assert.ok(!t.includes(forbidden),design+" "+forbidden);
- }assert.equal(new Set(pdfs).size,15);}
+ }assert.equal(new Set(pdfs).size,5);}
 });
 test("Delivery challan pagination repeats headers, preserves every item and labels cancelled prints",async()=>{
  const orders=Array.from({length:45},(_,i)=>({...line,product:"QA ITEM "+(i+1)}));

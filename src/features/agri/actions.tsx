@@ -127,7 +127,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
         const historical=(label:string)=>()=>notify(label+" is not posted from imported history. Reconcile or use a New Data test bill.");
         const printSource=()=>ui.print(historicalInvoiceDoc(row,api.store));
         return [
-          {label:"View/Edit",icon:Pencil,onSelect:ctx.previewInvoice??ctx.edit},
+          {label:"View/Edit",icon:Pencil,onSelect:ctx.edit},
           {label:"G-Invoice",icon:FileText,onSelect:historical("G-Invoice")},
           {label:"Convert To Return",icon:Undo2,onSelect:historical("Return")},
           {label:"Preview Delivery Challan",icon:Truck,onSelect:()=>ui.print(historicalInvoiceDoc(row,api.store,"challan"))},

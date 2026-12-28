@@ -1,3 +1,5 @@
+import {invoicePaymentStatus} from "./imported-invoice-status";
+import {ledgerBill} from "./farmer-ledger-model";
 import {hasActiveRateCorrections,invoiceRateSummary} from "./format";
 import { cropAllocationIndex } from "./paddy-settlement";
 import { invoiceCashReceived, invoiceAccountAfter } from "./farmer-ledger-model";
@@ -193,8 +195,18 @@ function renderRelatedDocument(row:Row,store:Store,logo:LogoImage|undefined,pape
  return {pages,width,height};
 }
 function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:InvoicePaper,art:InvoiceArtwork,options:InvoiceLayoutOptions={}):RenderedInvoice|null {
-  const cropAmount=cropAllocationIndex([row],store.receipts??[]).get(row.id)?.amount??0;
-  const monetaryReceived=Math.max(0,invoiceCashReceived(row)-cropAmount);
+  const historical=row.sourceImport===true;
+  if(historical){
+    // Same invoice renderer and five layouts, without borrowing another firm's details or issuing a fresh invoice.
+    const sourceFirm=text(row.sourceFirm)||"Source firm not recorded";
+    const matched=(store.customers??[]).filter(c=>c.sourceImport===true&&c.name===row.customer);
+    const farmer=matched.length===1?matched[0]:undefined;
+    row={...row,status:invoicePaymentStatus(row),payMode:invoicePaymentStatus(row)==="Partial"?"Part-paid":invoicePaymentStatus(row),gstEnabled:false,previousBalance:undefined,notes:[text(row.notes),"Imported bill - historical reference only. Not a newly issued tax invoice."].filter(Boolean).join(" | ")};
+    store={...store,shop:[{id:"historical-source",shopName:sourceFirm}],customers:farmer?[farmer]:[],products:[],batches:[],licences:[],receipts:[]};
+    logo=undefined;art={};options={...options,demoBank:false,showBank:false,showBankQr:false,showLedger:false,waBalanceSummary:false,showTaxBreakdown:false,showDescription:true,showSignature:false,showGstin:false,copies:"Original",signatureText:"Historical reference"};
+  }
+  const cropAmount=historical?0:cropAllocationIndex([row],store.receipts??[]).get(row.id)?.amount??0;
+  const monetaryReceived=historical?ledgerBill(row).settled:Math.max(0,invoiceCashReceived(row)-cropAmount);
   const kind=relatedKind(row);if(kind)return renderRelatedDocument(row,store,logo,paper,{signature:art.signature},options,kind);
   const original=(store.shop??[])[0]??{} as Row, cfg:Record<string,unknown>=(store.settings??[])[0]??{}, buyer=(store.customers??[]).find(c=>c.name===row.customer);
   const show=(opt:keyof InvoiceLayoutOptions,setting:string)=>options[opt]===undefined?cfg[setting]!==false:options[opt]!==false;
@@ -208,7 +220,7 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
   if(options.showBankQr===false)art={...art,qr:undefined};
   if(!show("showSignature","printShowSignature"))art={...art,signature:undefined};
   const logoChoice=Number(options.logoSize||72),a5Mark=logoChoice<=48?29:logoChoice>=96?46:37,a4Mark=logoChoice<=48?42:logoChoice>=96?69:56;
-  const showLedger=show("showLedger","printCurrentPartyBalance"),showGstin=show("showGstin","printShowGstin"),showHsn=show("showHsn","printShowHsn"),showTaxBreakdown=show("showTaxBreakdown","printShowTax"),showReceived=show("showReceived","printShowReceived"),showBalance=show("showBalance","printShowBalance"),showPayment=show("showPaymentMode","printPaymentMode"),showDescription=show("showDescription","printDescription"),showPageNumbers=show("showPageNumbers","printPageNumbers"),showQuantityTotal=options.showQuantityTotal??cfg.printTotalItemQuantity===true; const companySize=text(options.companyTextSize??cfg.printCompanyNameTextSize)||"Medium",signatureText=text(options.signatureText??cfg.printSignatureText)||"Authorised signatory"; const copySelection=options.copies||text(row.copies||row.copy)||(cfg.printTriplicate===true?"Triplicate":cfg.printDuplicate===true?"Original + Duplicate":"Original");
+  const showLedger=show("showLedger","printCurrentPartyBalance"),showGstin=show("showGstin","printShowGstin"),showHsn=show("showHsn","printShowHsn"),showTaxBreakdown=show("showTaxBreakdown","printShowTax"),showReceived=show("showReceived","printShowReceived"),showBalance=show("showBalance","printShowBalance"),showPayment=show("showPaymentMode","printPaymentMode"),showDescription=show("showDescription","printDescription"),showPageNumbers=show("showPageNumbers","printPageNumbers"),showQuantityTotal=options.showQuantityTotal??cfg.printTotalItemQuantity===true; const companySize=text(options.companyTextSize??cfg.printCompanyNameTextSize)||"Medium",signatureText=text(options.signatureText??cfg.printSignatureText)||"Authorised signatory"; const copySelection=historical?"Original":options.copies||text(row.copies||row.copy)||(cfg.printTriplicate===true?"Triplicate":cfg.printDuplicate===true?"Original + Duplicate":"Original");
   const items=linesOf(row), product=(name:string)=>(store.products??[]).find(p=>p.name===name);
   const batchFor=(l:ReturnType<typeof linesOf>[number])=>(store.batches??[]).find(b=>b.product===l.product&&b.batchNo===l.batch);
   const shopName=text(shop.shopName||shop.name)||"Shop";
@@ -220,7 +232,7 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
   const prev=showLedger?(row.previousBalance!=null?num(row.previousBalance):Math.max(0,num(buyer?.balance)-unpaid)):0;
   const waPrev=row.previousBalance==null||text(row.previousBalance).trim()===""?null:num(row.previousBalance);
   const waLedger:[string,string,boolean?][]=cancelled?[]:[["Previous at billing",waPrev===null?"Not recorded":rs(waPrev)],[(invoiceAccountAfter(row)??0)<0?"Advance credit (snapshot)":"Total due (snapshot)",waPrev===null?"Not available":rs(Math.abs(invoiceAccountAfter(row)??0)),true]];
-  const docTitle=gst?"TAX INVOICE":hasActiveRateCorrections(row)?"CORRECTED BILL OF SUPPLY":"BILL OF SUPPLY";
+  const docTitle=historical?"SALE BILL":gst?"TAX INVOICE":hasActiveRateCorrections(row)?"CORRECTED BILL OF SUPPLY":"BILL OF SUPPLY";
   const allText=[shopName,shop.accountName,shop.gstLegalName,address,shop.phone,shop.email,shop.owner,shop.gstin,shop.terms,shop.bankName,shop.bankBranch,shop.accountNo,shop.ifsc,shop.upiId,name,buyerAddress,buyer?.gstin,buyer?.phone,row.phone,row.no,row.saleType,row.placeOfSupply,row.payMode,row.notes,correctionText(row),row.biller,...licences.map(x=>x[1]),...items.flatMap(l=>[l.product,l.company,l.batch,l.unit,product(l.product)?.brand,product(l.product)?.hsn,product(l.product)?.unit,batchFor(l)?.company])];
   if(row.billKind==="g-invoice"||!couldPrint(allText))return null;
   if(cancelled)art={...art,qr:undefined};
@@ -231,7 +243,7 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
     const width=landscape?595.28:419.53,height=landscape?419.53:595.28,m=19,r=width-m,w=width-m*2,limit=height-(options.demoBank?50:36);
     const pages:Page[]=[];
     const copies=copySelection;
-    const labels=copies==="Original + Duplicate"?["ORIGINAL FOR RECIPIENT","DUPLICATE FOR TRANSPORTER"]:copies==="Triplicate"?["ORIGINAL FOR RECIPIENT","DUPLICATE FOR TRANSPORTER","TRIPLICATE FOR SUPPLIER"]:copies==="Duplicate"?["DUPLICATE FOR TRANSPORTER"]:["ORIGINAL FOR RECIPIENT"];
+    const labels=copies==="Original + Duplicate"?["ORIGINAL FOR RECIPIENT","DUPLICATE FOR TRANSPORTER"]:copies==="Triplicate"?["ORIGINAL FOR RECIPIENT","DUPLICATE FOR TRANSPORTER","TRIPLICATE FOR SUPPLIER"]:copies==="Duplicate"?["DUPLICATE FOR TRANSPORTER"]:[historical?"HISTORICAL COPY":"ORIGINAL FOR RECIPIENT"];
     const write=(page:Page,value:unknown,xx:number,yy:number,ww:number,size=8,bold=false,grey=0)=>{
       const values=wrap(value,ww,size,bold);values.forEach((v,i)=>page.txt(v,xx,yy+i*(size+1.5),size,bold,"left",grey));return yy+values.length*(size+1.5);
     };
@@ -280,7 +292,7 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
       if(i%2)page.fill(m,y,w,d.ht,...tone.stripe);if(tone.ruled){page.rect(m,y,w,d.ht);for(let c=1;c<xs.length-1;c++)page.line(xs[c],y,xs[c],y+d.ht);}else page.line(m,y+d.ht,r,y+d.ht);
       page.txt(i+1,m+3,y+11,8);let iy=y+11;d.title.forEach(v=>{page.txt(v,xs[1]+4,iy,8.5,true);iy+=10;});d.details.forEach(v=>{page.txt(v,xs[1]+4,iy,7.2,false,"left",.27);iy+=8.5;});
       d.qty.forEach((v,x)=>page.txt(v,xs[2]+3,y+11+x*9,7.5));
-      const amount=lineTaxable(item)+lineTax(item);fit(page,rs(num(item.qty)?amount/num(item.qty):0),xs[4]-4,y+11,col[3]-8,8,false,"right");fit(page,rs(amount),r-4,y+11,col[4]-8,8.3,true,"right");return y+d.ht;
+      const amount=lineTaxable(item)+lineTax(item);fit(page,historical?(item.rate==null?"-":rs(item.rate)):rs(num(item.qty)?amount/num(item.qty):0),xs[4]-4,y+11,col[3]-8,8,false,"right");fit(page,rs(amount),r-4,y+11,col[4]-8,8.3,true,"right");return y+d.ht;
     };
     for(const copyLabel of labels){
       let p=new Page(height,tone),y=header(p,copyLabel),index=0;
@@ -291,8 +303,8 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
       y+=6;
       const igst=!!row.placeOfSupply&&!!shop.state&&row.placeOfSupply!==shop.state;
       const slabs=[...new Set(items.map(l=>num(l.gst)))].sort((a,b)=>a-b).map(rate=>({rate,taxable:items.filter(l=>num(l.gst)===rate).reduce((s,l)=>s+lineTaxable(l),0),tax:items.filter(l=>num(l.gst)===rate).reduce((s,l)=>s+lineTax(l),0)}));
-      const ro=Math.round((totals.total-totals.taxable-totals.tax+num(row.discount)-num(row.freight)-(row.interestIncluded===true?num(row.interest):0))*100)/100;
-      const sums:[string,string,boolean?][]=[[gst?"Taxable":"Subtotal",rs(totals.taxable)],...(gst?[["GST",rs(totals.tax)] as [string,string]]:[]),...(num(row.discount)?[["Discount",rs(-num(row.discount))] as [string,string]]:[]),...(num(row.freight)?[["Delivery",rs(row.freight)] as [string,string]]:[]),...(row.interestIncluded===true&&num(row.interest)?[["Interest",rs(row.interest)] as [string,string]]:[]),...(ro?[["Round off",rs(ro)] as [string,string]]:[]),[options.waBalanceSummary?"Current bill amount":"Invoice total",rs(totals.total),true],...(num(row.returnedAmount)?[["Credit note",rs(row.returnedAmount)] as [string,string]]:[]),...(showReceived?[["Received",rs(monetaryReceived)] as [string,string],...(cropAmount?[["Crop adjustment",rs(cropAmount)] as [string,string]]:[])]:[]),...(num(row.advanceApplied)?[["Advance applied",rs(row.advanceApplied)] as [string,string]]:[]),...(num(row.settlementDiscount)?[["Settlement discount",rs(row.settlementDiscount)] as [string,string]]:[]),...(num(row.settlementWriteOff)?[["Written off",rs(row.settlementWriteOff)] as [string,string]]:[]),...(showBalance?[[options.waBalanceSummary?"Current bill due":"Balance due",cancelled?"NOT DUE":rs(unpaid),true] as [string,string,boolean]]:[]),...(options.waBalanceSummary?waLedger:prev?[["Previous balance",rs(prev)] as [string,string],["Total incl. previous",rs(prev+totals.total)] as [string,string],[(invoiceAccountAfter(row)??(prev+unpaid))<0?"Account credit":"Total outstanding",cancelled?"NOT DUE":rs(Math.abs(invoiceAccountAfter(row)??(prev+unpaid))),true] as [string,string,boolean]]:[])];
+      const ro=historical?0:Math.round((totals.total-totals.taxable-totals.tax+num(row.discount)-num(row.freight)-(row.interestIncluded===true?num(row.interest):0))*100)/100;
+      const sums:[string,string,boolean?][]=[[gst?"Taxable":"Subtotal",(historical&&!items.length?"Not recorded":rs(totals.taxable))],...(gst||historical&&items.length?[["GST",rs(totals.tax)] as [string,string]]:[]),...(num(row.discount)?[["Discount",rs(-num(row.discount))] as [string,string]]:[]),...(num(row.freight)?[["Delivery",rs(row.freight)] as [string,string]]:[]),...(row.interestIncluded===true&&num(row.interest)?[["Interest",rs(row.interest)] as [string,string]]:[]),...(ro?[["Round off",rs(ro)] as [string,string]]:[]),[options.waBalanceSummary?"Current bill amount":"Invoice total",rs(totals.total),true],...(num(row.returnedAmount)?[["Credit note",rs(row.returnedAmount)] as [string,string]]:[]),...(showReceived?[["Received",rs(monetaryReceived)] as [string,string],...(cropAmount?[["Crop adjustment",rs(cropAmount)] as [string,string]]:[])]:[]),...(num(row.advanceApplied)?[["Advance applied",rs(row.advanceApplied)] as [string,string]]:[]),...(num(row.settlementDiscount)?[["Settlement discount",rs(row.settlementDiscount)] as [string,string]]:[]),...(num(row.settlementWriteOff)?[["Written off",rs(row.settlementWriteOff)] as [string,string]]:[]),...(showBalance?[[options.waBalanceSummary?"Current bill due":"Balance due",cancelled?"NOT DUE":rs(unpaid),true] as [string,string,boolean]]:[]),...(options.waBalanceSummary?waLedger:prev?[["Previous balance",rs(prev)] as [string,string],["Total incl. previous",rs(prev+totals.total)] as [string,string],[(invoiceAccountAfter(row)??(prev+unpaid))<0?"Account credit":"Total outstanding",cancelled?"NOT DUE":rs(Math.abs(invoiceAccountAfter(row)??(prev+unpaid))),true] as [string,string,boolean]]:[])];
       const mid=m+w*([.495,.52,.50,.49,.53,.48,.57,.54,.45,.55,.49,.52,.44,.58,.47][designNo-1]),lw=mid-m,rw=r-mid;
       const modeLines=wrap(row.payMode||"-",lw-12,7.5),words=wrap(inWords(totals.total),lw-12,7.5);
       const leftH=(gst&&showTaxBreakdown?28+slabs.length*12:0)+23+(showPayment?modeLines.length*9:0)+words.length*9+(showQuantityTotal?11:0);
@@ -301,7 +313,7 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
       if(gst&&showTaxBreakdown){p.txt("GST BREAKDOWN",m+5,a,7.8,true);a+=12;
         p.txt("Rate",m+5,a,6.9,true);p.txt("Taxable",m+lw*.50,a,6.9,true,"right");p.txt(igst?"IGST":"CGST",m+lw*.75,a,6.9,true,"right");if(!igst)p.txt("SGST",mid-5,a,6.9,true,"right");a+=11;
         for(const v of slabs){p.txt(v.rate+"%",m+5,a,7.2);fit(p,rs(v.taxable),m+lw*.50,a,lw*.34,7.2,false,"right");fit(p,rs(igst?v.tax:v.tax/2),m+lw*.75,a,lw*.25-4,7.1,false,"right");if(!igst)fit(p,rs(v.tax/2),mid-5,a,lw*.25-4,7.1,false,"right");a+=12;}a+=3;}
-      if(showPayment){p.txt("PAYMENT AT BILLING",m+5,a,7.2,true,"left",.35);a+=10;modeLines.forEach(v=>{p.txt(v,m+5,a,7.5);a+=9;});}if(showQuantityTotal){p.txt("Total quantity: "+items.reduce((s,l)=>s+num(l.qty),0),m+5,a,7.5,true);a+=11;}
+      if(showPayment){p.txt(historical?"PAYMENT STATUS":"PAYMENT AT BILLING",m+5,a,7.2,true,"left",.35);a+=10;modeLines.forEach(v=>{p.txt(v,m+5,a,7.5);a+=9;});}if(showQuantityTotal){p.txt("Total quantity: "+items.reduce((s,l)=>s+num(l.qty),0),m+5,a,7.5,true);a+=11;}
       p.txt("AMOUNT IN WORDS",m+5,a,7.2,true,"left",.35);a+=10;words.forEach(v=>{p.txt(v,m+5,a,7.5);a+=9;});
       let sy=y;for(const [k,v,bold] of sums){if(bold)p.fill(mid,sy,rw,12.5);p.line(mid,sy+12.5,r,sy+12.5);fit(p,k,mid+5,sy+9,rw*.52,7.6,!!bold);fit(p,v,r-5,sy+9,rw*.45,7.9,!!bold,"right");sy+=12.5;}
       y+=h+5;
@@ -325,7 +337,7 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
   const x=[M];colW.forEach(w=>x.push(x[x.length-1]+w));
   const pages:Page[]=[]; const limit=H-63, lineH=11;
   const copy=copySelection;
-  const copyLabels=copy==="Original + Duplicate"?["ORIGINAL FOR RECIPIENT","DUPLICATE FOR TRANSPORTER"]:copy==="Triplicate"?["ORIGINAL FOR RECIPIENT","DUPLICATE FOR TRANSPORTER","TRIPLICATE FOR SUPPLIER"]:copy==="Duplicate"?["DUPLICATE FOR TRANSPORTER"]:["ORIGINAL FOR RECIPIENT"];
+  const copyLabels=copy==="Original + Duplicate"?["ORIGINAL FOR RECIPIENT","DUPLICATE FOR TRANSPORTER"]:copy==="Triplicate"?["ORIGINAL FOR RECIPIENT","DUPLICATE FOR TRANSPORTER","TRIPLICATE FOR SUPPLIER"]:copy==="Duplicate"?["DUPLICATE FOR TRANSPORTER"]:[historical?"HISTORICAL COPY":"ORIGINAL FOR RECIPIENT"];
   const lines=(value:unknown,width:number,size=9,bold=false)=>wrap(value,width,size,bold);
   function writeLines(p:Page,values:string[],xx:number,yy:number,size=9,bold=false,grey=0){values.forEach((l,i)=>p.txt(l,xx,yy+i*(size+3),size,bold,"left",grey));return yy+values.length*(size+3);}
   function header(p:Page,label:string,continued=false){
@@ -372,7 +384,7 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
     if(i%2)p.fill(M,y,WIDTH,d.h,...tone.stripe);if(tone.ruled){p.rect(M,y,WIDTH,d.h);for(let c=1;c<x.length-1;c++)p.line(x[c],y,x[c],y+d.h);}else p.line(M,y+d.h,R,y+d.h);
     p.txt(i+1,M+5,y+15,8.5);let iy=writeLines(p,d.title,x[1]+5,y+15,9,true);writeLines(p,d.details,x[1]+5,iy,7.8,false,.35);
     writeLines(p,d.batch,x[2]+4,y+15,8.2);writeLines(p,d.dates,x[3]+4,y+15,8.2);writeLines(p,d.qty,x[4]+4,y+15,8.4);
-    const value=lineTaxable(l)+lineTax(l);p.txt(rs(num(l.qty)?value/num(l.qty):0),x[6]-4,y+15,8.5,false,"right");p.txt(rs(value),R-4,y+15,8.8,true,"right");return y+d.h;
+    const value=lineTaxable(l)+lineTax(l);p.txt(historical?(l.rate==null?"-":rs(l.rate)):rs(num(l.qty)?value/num(l.qty):0),x[6]-4,y+15,8.5,false,"right");p.txt(rs(value),R-4,y+15,8.8,true,"right");return y+d.h;
   }
   for(const label of copyLabels){
     let p=new Page(H,tone),y=header(p,label),index=0;
@@ -383,8 +395,8 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
     y+=13;
     const igst=!!row.placeOfSupply&&!!shop.state&&row.placeOfSupply!==shop.state;
     const slabs=[...new Set(items.map(l=>num(l.gst)))].sort((a,b)=>a-b).map(rate=>({rate,taxable:items.filter(l=>num(l.gst)===rate).reduce((s,l)=>s+lineTaxable(l),0),tax:items.filter(l=>num(l.gst)===rate).reduce((s,l)=>s+lineTax(l),0)}));
-    const ro=Math.round((totals.total-totals.taxable-totals.tax+num(row.discount)-num(row.freight)-(row.interestIncluded===true?num(row.interest):0))*100)/100;
-    const totalsRows:[string,string,boolean?][]=[[gst?"Taxable value":"Subtotal",rs(totals.taxable)],...(gst?[["GST",rs(totals.tax)] as [string,string]]:[]),...(num(row.discount)?[["Discount",rs(-num(row.discount))] as [string,string]]:[]),...(num(row.freight)?[["Transport / delivery",rs(row.freight)] as [string,string]]:[]),...(row.interestIncluded===true&&num(row.interest)?[["Interest",rs(row.interest)] as [string,string]]:[]),...(ro?[["Round off",rs(ro)] as [string,string]]:[]),[options.waBalanceSummary?"Current bill amount":"Invoice total",rs(totals.total),true],...(num(row.returnedAmount)?[["Credit note / returns",rs(row.returnedAmount)] as [string,string]]:[]),...(showReceived?[["Paid / received",rs(monetaryReceived)] as [string,string],...(cropAmount?[["Crop adjustment",rs(cropAmount)] as [string,string]]:[])]:[]),...(num(row.advanceApplied)?[["Advance applied",rs(row.advanceApplied)] as [string,string]]:[]),...(num(row.settlementDiscount)?[["Settlement discount",rs(row.settlementDiscount)] as [string,string]]:[]),...(num(row.settlementWriteOff)?[["Written off",rs(row.settlementWriteOff)] as [string,string]]:[]),...(showBalance?[[options.waBalanceSummary?"Current bill due":"Balance due",cancelled?"CANCELLED - NOT DUE":rs(unpaid),true] as [string,string,boolean]]:[]),...(options.waBalanceSummary?waLedger:showLedger?[["Previous amount",rs(prev)] as [string,string],["Total including previous",rs(prev+totals.total)] as [string,string],[(invoiceAccountAfter(row)??(prev+unpaid))<0?"Account credit":"Total outstanding",cancelled?"NOT DUE":rs(Math.abs(invoiceAccountAfter(row)??(prev+unpaid))),true] as [string,string,boolean]]:[])];
+    const ro=historical?0:Math.round((totals.total-totals.taxable-totals.tax+num(row.discount)-num(row.freight)-(row.interestIncluded===true?num(row.interest):0))*100)/100;
+    const totalsRows:[string,string,boolean?][]=[[gst?"Taxable value":"Subtotal",(historical&&!items.length?"Not recorded":rs(totals.taxable))],...(gst||historical&&items.length?[["GST",rs(totals.tax)] as [string,string]]:[]),...(num(row.discount)?[["Discount",rs(-num(row.discount))] as [string,string]]:[]),...(num(row.freight)?[["Transport / delivery",rs(row.freight)] as [string,string]]:[]),...(row.interestIncluded===true&&num(row.interest)?[["Interest",rs(row.interest)] as [string,string]]:[]),...(ro?[["Round off",rs(ro)] as [string,string]]:[]),[options.waBalanceSummary?"Current bill amount":"Invoice total",rs(totals.total),true],...(num(row.returnedAmount)?[["Credit note / returns",rs(row.returnedAmount)] as [string,string]]:[]),...(showReceived?[["Paid / received",rs(monetaryReceived)] as [string,string],...(cropAmount?[["Crop adjustment",rs(cropAmount)] as [string,string]]:[])]:[]),...(num(row.advanceApplied)?[["Advance applied",rs(row.advanceApplied)] as [string,string]]:[]),...(num(row.settlementDiscount)?[["Settlement discount",rs(row.settlementDiscount)] as [string,string]]:[]),...(num(row.settlementWriteOff)?[["Written off",rs(row.settlementWriteOff)] as [string,string]]:[]),...(showBalance?[[options.waBalanceSummary?"Current bill due":"Balance due",cancelled?"CANCELLED - NOT DUE":rs(unpaid),true] as [string,string,boolean]]:[]),...(options.waBalanceSummary?waLedger:showLedger?[["Previous amount",rs(prev)] as [string,string],["Total including previous",rs(prev+totals.total)] as [string,string],[(invoiceAccountAfter(row)??(prev+unpaid))<0?"Account credit":"Total outstanding",cancelled?"NOT DUE":rs(Math.abs(invoiceAccountAfter(row)??(prev+unpaid))),true] as [string,string,boolean]]:[])];
     const mid=M+WIDTH*([.49,.52,.50,.49,.53,.48,.57,.54,.45,.55,.49,.52,.44,.58,.47][designNo-1]), lw=mid-M-12, rw=R-mid;
     const modeLines=lines(row.payMode||"-",lw-15,8.6), words=lines(inWords(totals.total),lw-15,8.6);
     const leftH=(gst&&showTaxBreakdown?30+slabs.length*17:0)+55+(showPayment?modeLines.length*12:0)+words.length*12+(showQuantityTotal?15:0);
@@ -397,7 +409,7 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
       p.txt("Rate",M+8,a,7.8,true);p.txt("Taxable",M+lw*.56,a,7.8,true,"right");p.txt(igst?"IGST":"CGST",M+lw*.78,a,7.8,true,"right");if(!igst)p.txt("SGST",mid-9,a,7.8,true,"right");a+=14;
       for(const v of slabs){p.txt(v.rate+"%",M+8,a,8);p.txt(rs(v.taxable),M+lw*.56,a,8,false,"right");p.txt(rs(igst?v.tax:v.tax/2),M+lw*.78,a,8,false,"right");if(!igst)p.txt(rs(v.tax/2),mid-9,a,8,false,"right");a+=17;}a+=8;
     }
-    if(showPayment){p.txt("PAYMENT AT BILLING",M+8,a,8.5,true,"left",.35);a=writeLines(p,modeLines,M+8,a+13,8.6);}if(showQuantityTotal){p.txt("Total quantity: "+items.reduce((s,l)=>s+num(l.qty),0),M+8,a,8.5,true);a+=15;}
+    if(showPayment){p.txt(historical?"PAYMENT STATUS":"PAYMENT AT BILLING",M+8,a,8.5,true,"left",.35);a=writeLines(p,modeLines,M+8,a+13,8.6);}if(showQuantityTotal){p.txt("Total quantity: "+items.reduce((s,l)=>s+num(l.qty),0),M+8,a,8.5,true);a+=15;}
     p.txt("AMOUNT IN WORDS",M+8,a+3,8.5,true,"left",.35);writeLines(p,words,M+8,a+16,8.6);
     let sy=y;
     for(const [k,v,bold] of totalsRows){if(bold)p.fill(mid,sy,rw,16);p.line(mid,sy+16,R,sy+16);p.txt(k,mid+7,sy+11,8.4,!!bold);p.txt(v,R-7,sy+11,8.5,!!bold,"right");sy+=16;}

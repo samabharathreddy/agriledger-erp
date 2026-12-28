@@ -1,3 +1,4 @@
+import {importedPaymentLabel} from "./imported-invoice-status";
 import {InvoiceRatePanel} from "./invoice-rate-panel";
 import {hasActiveRateCorrections} from "./format";
 import {loanPostingOf,loanState} from "./loan-repayment";
@@ -145,7 +146,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       list.push({
         id: `bill-${r.id}`, date: text(r.date), kind: "bill",
         title: billClass==="Unclassified"?"Sales Bill":billClass==="Mixed"?"Mixed Category Bill":`${billClass} Bill`, billClass,
-        sub: `Bill ${text(r.no)}${hasActiveRateCorrections(r)?" · Rate corrected":""} · ${text(r.payMode) || "Credit"}${directPaid>0?` · Direct payment ${money(directPaid)}`:""}${iDue>0?` · Interest due ${money(iDue)}`:""}`,
+        sub: `Bill ${text(r.no)}${hasActiveRateCorrections(r)?" · Rate corrected":""} · ${r.sourceImport===true?importedPaymentLabel(r):(text(r.payMode) || "Credit")}${directPaid>0?` · Direct payment ${money(directPaid)}`:""}${iDue>0?` · Interest due ${money(iDue)}`:""}`,
         category: billClass==="Unclassified"?"Bill":billClass, item: lines.map((l) => l.product).join(", ") || "—",
         qty: lines.length ? `${lines.reduce((s, l) => s + num(l.qty), 0)}` : "—",
         rate: rateInfo.value??0, rateInfo,
