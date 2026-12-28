@@ -144,14 +144,16 @@ export function invoiceCalendarPlacement(rect:{left:number;top:number;bottom:num
 /** Posted sales only: drafts and void invoices never inflate revenue. Deduplicate by ID. */
 export function postedSalesRows(rows:Row[]):Row[]{
   const seen=new Set<string>();
-  return rows.filter(r=>{if(["Cancelled","Draft"].includes(text(r.status)))return false;const id=text(r.id);if(id&&seen.has(id))return false;if(id)seen.add(id);return true;});
+  return rows.filter(r=>{if(["Cancelled","Draft","Reversed"].includes(text(r.status)))return false;const id=text(r.id);if(id&&seen.has(id))return false;if(id)seen.add(id);return true;});
 }
 /** One daily sales definition for the sidebar, sale header, invoice list and dashboard.
  * Posted B2B sales are sales too; e-Invoice workspace drafts are a separate module.
  */
 export function dailySalesSummary(rows:Row[],isoDay:string,firmId="main"){
  const active=postedSalesRows(rows.filter(r=>text(r.date).slice(0,10)===isoDay&&(text(r.firmId)||"main")===firmId));
- return {rows:active,count:active.length,amount:sum(active,productInvoiceAmount),invoiceAmount:sum(active,r=>totalsOf(r).total),interestIncludedAmount:sum(active,invoiceEmbeddedInterest),received:sum(active,r=>Math.min(invoiceCashReceived(r),totalsOf(r).total)),due:sum(active,dueOf)};
+ const net=(r:Row)=>r.sourceImport===true?ledgerBill(r).billed:totalsOf(r).total;
+ const productNet=(r:Row)=>r.sourceImport===true?Math.max(0,productInvoiceAmount(r)-ledgerBill(r).returned):productInvoiceAmount(r);
+ return {rows:active,count:active.length,amount:sum(active,productNet),invoiceAmount:sum(active,net),returned:sum(active,r=>r.sourceImport===true?ledgerBill(r).returned:0),fullyReturned:active.filter(r=>r.sourceImport===true&&ledgerBill(r).gross>0&&ledgerBill(r).billed===0).length,interestIncludedAmount:sum(active,invoiceEmbeddedInterest),received:sum(active,r=>Math.min(invoiceCashReceived(r),net(r))),due:sum(active,dueOf)};
 }
 export function todayActiveInvoiceCount(rows:Row[],isoDay:string,firmId="main"):number{
  return dailySalesSummary(rows,isoDay,firmId).count;

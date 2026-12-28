@@ -16,6 +16,7 @@ import { isPaddyReceipt, paddyCashbookEntries, paddyPendingPayable } from "./pad
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { buildSalesIndex,boundedPage } from "./bulk-performance";
 import { LiveIstClock } from "./live-clock";
+import { returnAvailability } from "./return-plan";
 import { dailySalesSummary, postedSalesRows } from "./invoice-grid-utils";
 import { ArrowDown, ArrowDownRight, ChartColumn, ChartPie, Check, List, LocateFixed, Sunset, TriangleAlert, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, GripVertical, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, PartyPopper, Plus, Printer, Search, ShoppingBag, Sprout, Store, ArrowUp, Sun, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
 import { SmallCalendar } from "./new-farmer";
@@ -359,7 +360,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const daySummary=dailySalesSummary(store["sales-invoices"]??[],viewDate,api.firmId||"main");
   const dayInvoices=daySummary.rows;
   const daySales=daySummary.amount;
-  const dayQty=dayInvoices.reduce((s,r)=>s+linesOf(r).reduce((a,l)=>a+num(l.qty),0),0);
+  const dayQty=dayInvoices.reduce((s,r)=>s+(api.bulkTest?returnAvailability(store,r).reduce((n,l)=>n+l.remaining,0):linesOf(r).reduce((a,l)=>a+num(l.qty),0)),0);
   const dayReceipts=receipts.filter(r=>r.date===viewDate);
   const workingCash=api.bulkTest?historicalCashbookEntries(store,api.firmId||"main"):null;
   const dayCashTotals=workingCash?workingCashTotals(workingCash.filter(r=>r.date===viewDate)):null;
@@ -394,7 +395,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const dashMatch=(hay:string)=>{const h=hay.toLowerCase().replace(/\s+/g," ");const flat=h.replace(/\s/g,"");return dashTokens.every(t=>h.includes(t)||flat.includes(t))};
   const searchHits=dashTokens.length?[...customers.filter(c=>dashMatch(`${text(c.name)} ${text(c.village)} ${text(c.phone)}`)).slice(0,4).map(c=>({label:text(c.name),sub:`Farmer · ${text(c.village)}`,to:"customers"})),...invoices.filter(r=>dashMatch(`${text(r.no)} ${text(r.customer)}`)).slice(0,4).map(r=>({label:text(r.no),sub:`Bill · ${text(r.customer)} · ${money(totalsOf(r).total)}`,to:"sales-invoices"}))]:[];
   const spark=(values:number[])=>{const max=Math.max(1,...values);return values.map((v,i)=>`${(3+i*(66/Math.max(1,values.length-1))).toFixed(1)},${(24-(v/max)*19).toFixed(1)}`).join(" ")};
-  const last7Sales=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return sum(invoices.filter(r=>r.date===day),productInvoiceAmount)});
+  const last7Sales=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return api.bulkTest?dailySalesSummary(store["sales-invoices"]??[],day,api.firmId||"main").amount:sum(invoices.filter(r=>r.date===day),productInvoiceAmount)});
   const last7Coll=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return workingCash?workingCashTotals(workingCash.filter(r=>r.date===day)).moneyIn:sum(receipts.filter(r=>r.date===day),r=>num(r.amount))});
   const last7Farmers=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return new Set((index.rowsByDay.get(day)??[]).map(r=>text(r.customer))).size});
 
@@ -591,7 +592,7 @@ export function Dashboard({ api, go }: ScreenProps) {
         <button onClick={()=>go("sales-invoices",false,viewDate===today?{today:true}:{salesDay:viewDate})}>
           <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><ShoppingBag size={18} /></span><small>{viewDate===today?"TODAY COUNTER SALES":"SELECTED DAY SALES"}</small></span><b>{money(daySales)}</b>
           <span className="ag-dashd-kpi-foot"><span>{dayInvoices.length} bills · avg {money(dayInvoices.length?daySales/dayInvoices.length:0)} / bill · {dayQty} qty</span><svg viewBox="0 0 72 28" aria-hidden="true"><polyline points={spark(last7Sales)} /></svg></span>
-          <em>{daySales?"Counter active today":"No sales yet today"}</em>
+          <em>{api.bulkTest&&daySummary.returned>0?money(daySummary.returned)+" returns excluded"+(daySummary.fullyReturned?" · "+daySummary.fullyReturned+" fully returned":""):daySales?"Counter active today":"No sales yet today"}</em>
         </button>
         <button onClick={()=>api.bulkTest?go("cashbook",false,{cashbookDay:viewDate}):go("receipts")}>
           <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Wallet size={18} /></span><small>{viewDate===today?"TODAY MONEY RECEIVED":"SELECTED DAY MONEY RECEIVED"}</small></span><b>{money(dayCollected)}</b>
