@@ -1,3 +1,4 @@
+import {historicalBillStockChanges,historicalStockChangePlan,applyHistoricalStockMovement} from "./historical-stock";
 import {dueOf,originalLinesOf,money,num,text,totalsOf,lineTaxable,lineTax,invoiceRateCorrections,todayIso} from "./format";
 import {hasInvoiceReturn} from "./invoice-return-status";
 import {returnFirmKey,roundMoney} from "./return-plan";
@@ -91,6 +92,14 @@ export function historicalEditPlan(store:Store,request:HistoricalBillEditRequest
  updated.lines=nextLines;
  updated.historicalDetailsVersion=request.version+1;updated.historicalLastEditId=request.id;
  const snapshotKey=row.sourceImport===true?"originalImportedDetails":"originalBillDetails";updated[snapshotKey]=row[snapshotKey]??{biller:row.biller,time:row.time,notes:row.notes,items:lines.map(l=>Object.fromEntries(HIST_ITEM_FIELDS.map(k=>[k,l[k]])))};
+ // Imported sales were not originally posted to demo inventory. Reconcile only
+ // their working-copy quantity changes in the separate source-firm stock ledger.
+ const historicalStockChanges=imported?historicalBillStockChanges(lines,nextLines):[];
+ if(historicalStockChanges.length){
+   const stockPlan=historicalStockChangePlan(store,row,historicalStockChanges);
+   if(stockPlan.problem)return {problem:stockPlan.problem};
+   for(const e of stockPlan.entries)changes.push(`Working stock ${e.product} · ${e.batch||"batch not recorded"}: ${e.before===null?"Opening not entered":e.before} → ${e.after===null?`pending ${e.delta>=0?"+":""}${e.delta}`:e.after}`);
+ }
  const beforeTotal=totalsOf(row).total,beforeDue=dueOf(row);
  if(financial){
    if(imported){
@@ -112,18 +121,25 @@ export function historicalEditPlan(store:Store,request:HistoricalBillEditRequest
      if(matches.length!==1||num(matches[0].qty)+change<-.000001)return {problem:"Insufficient or unverified batch stock for "+product+" · "+batch+"."};
      if(change<0&&text(matches[0].expiryDate)&&text(matches[0].expiryDate)<todayIso())return {problem:"Cannot increase quantity from an expired batch."};
    }
-   updated.status=dueOf(updated)<=0?"Paid":num(row.paid)>0?"Partial":"Credit";
+   updated.status=dueOf(updated)<=0?"Paid":num(row.paid)+(imported?num(row.historicalPaymentApplied):0)>0?"Partial":"Credit";
    changed("Bill amount",money(beforeTotal),money(totalsOf(updated).total));changed("Balance due",money(beforeDue),money(dueOf(updated)));
    changed("Farmer balance",money(customers[0].balance),money(roundMoney(num(customers[0].balance)+delta)));
-   if(imported)changes.push("Imported test copy: historical inventory was not posted; stock mapping remains a migration task.");
+   
  }
  if(updated.paid!==row.paid||updated.sourceDue!==row.sourceDue||updated.sourceTotal!==row.sourceTotal||(!financial&&(totalsOf(updated).total!==beforeTotal||dueOf(updated)!==beforeDue)))return {problem:"Original payment and source values must stay unchanged."};
- return {row,updated,changes,problem:"",financial,delta:roundMoney(totalsOf(updated).total-beforeTotal),customer:financial?customers[0]:undefined,stockDeltas,batchDeltas};
+ return {row,updated,changes,problem:"",financial,delta:roundMoney(totalsOf(updated).total-beforeTotal),customer:financial?customers[0]:undefined,stockDeltas,batchDeltas,historicalStockChanges};
 }
 export function applyHistoricalBillEdit(store:Store,request:HistoricalBillEditRequest,by:string,at:string):Store{
  const plan=historicalEditPlan(store,request);if(!plan.updated||!plan.row)return store;
- const updated={...plan.updated,history:[...(Array.isArray(plan.row.history)?plan.row.history:[]),{at,by,what:plan.financial?"Bill amount corrected":plan.row.sourceImport===true?"Imported bill details edited":"Posted bill details edited",details:[...plan.changes!,`Reason: ${request.reason.trim()}`,plan.financial?`Payment unchanged — ${money(plan.row.paid)}; difference ${money(plan.delta)}`:`Financial values unchanged — bill ${money(totalsOf(plan.row).total)}, paid ${money(plan.row.paid)}, due ${money(dueOf(plan.row))}`]}]};
- const result={...store,"sales-invoices":(store["sales-invoices"]??[]).map(row=>row===plan.row?updated:row)};
+ const effectivePaid=num(plan.row.paid)+(plan.row.sourceImport===true?num(plan.row.historicalPaymentApplied):0);
+ const updated={...plan.updated,history:[...(Array.isArray(plan.row.history)?plan.row.history:[]),{at,by,what:plan.financial?"Bill amount corrected":plan.row.sourceImport===true?"Imported bill details edited":"Posted bill details edited",details:[...plan.changes!,`Reason: ${request.reason.trim()}`,plan.financial?`Payment unchanged — ${money(effectivePaid)}; difference ${money(plan.delta)}`:`Financial values unchanged — bill ${money(totalsOf(plan.row).total)}, paid ${money(effectivePaid)}, due ${money(dueOf(plan.row))}`]}]};
+ let result:Store={...store,"sales-invoices":(store["sales-invoices"]??[]).map(row=>row===plan.row?updated:row)};
+ if(plan.row.sourceImport===true&&plan.historicalStockChanges?.length){
+   const stockResult=applyHistoricalStockMovement(result,plan.row,"bill-edit:"+request.id,"Test bill stock correction",plan.historicalStockChanges,by,at,request.reason.trim());
+   // A net-zero movement is fine; otherwise a duplicate/failed write must not post money.
+   if(stockResult===result&&historicalStockChangePlan(result,plan.row,plan.historicalStockChanges).entries.length)return store;
+   result=stockResult;
+ }
  if(!plan.financial)return result;
  const firm=request.firmId,delta=plan.delta??0;
  return {...result,customers:(store.customers??[]).map(c=>c===plan.customer?{...c,...(c.sourceImport===true?{originalImportedBalance:c.originalImportedBalance??c.balance}:{}),balance:roundMoney(num(c.balance)+delta),history:[...(Array.isArray(c.history)?c.history:[]),{at,by,what:"Bill amount corrected",details:[`Bill ${text(plan.row!.no)}`,`Account balance: ${money(c.balance)} → ${money(roundMoney(num(c.balance)+delta))}`,`Reason: ${request.reason.trim()}`]}]}:c),

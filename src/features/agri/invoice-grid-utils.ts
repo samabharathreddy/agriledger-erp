@@ -31,7 +31,7 @@ export function receivedByMode(row: Row, receipts: Row[], mode: string, direct?:
     // The archived Cash label is routinely a placeholder. Count only verified
     // received amounts, never guess the method for an unallocated receipt.
     if(row.status==="Cancelled")return 0;
-    let available=Math.max(0,Math.min(ledgerBill(row).settled,num(row.paid))),received=0;
+    let available=Math.max(0,Math.min(ledgerBill(row).settled,num(row.paid)+num(row.historicalPaymentApplied))),received=0;
     const matches=(actual:string)=>mode==="Bank transfer"?["Bank transfer","Bank","Card","Cheque"].includes(actual):actual===mode;
     const take=(amount:number,actual:string)=>{const valid=Math.max(0,Math.min(available,amount));available-=valid;if(matches(actual))received+=valid;};
     if(direct?.billId===row.id&&(text(direct.firmId)||"main")===(text(row.firmId)||"main")&&num(direct.amount)>0){

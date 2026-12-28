@@ -30,7 +30,7 @@ export function receiptPostedDate(row:Row){
  return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(raw));
 }
 export type ReceiptPrintData={
- firmId:string;amount:number;mode:string;reference:string;time:string;recordedDate:string;reversed:boolean;documents:number;snapshot:boolean;loanNo?:string;
+ firmId:string;amount:number;mode:string;reference:string;time:string;recordedDate:string;reversed:boolean;documents:number;snapshot:boolean;loanNo?:string;historicalTest?:boolean;
  previous?:number;interestCharged?:number;totalPayable?:number;principalPaid?:number;interestPaid?:number;otherPaid?:number;advance?:number;remaining?:number;remainingInterest?:number;
  allocations:{no:string;principal:number|null;interest:number|null;total:number;kind?:"other"|"advance"}[];
 };
@@ -41,13 +41,13 @@ export function receiptPrintData(row:Row):ReceiptPrintData{
  const known=typeof row.balanceBefore==="number"&&typeof row.balanceAfter==="number";
  const exact=(key:string)=>typeof row[key]==="number"?num(row[key]):undefined;
  const indexed=new Map<string,ReceiptPrintData["allocations"][number]>();
- const add=(value:unknown,kind:"principal"|"interest")=>{if(!Array.isArray(value))return;for(const a of value){if(!a||!text(a.invoiceId)||num(a.amount)<=0)continue;const k=text(a.invoiceId),prior=indexed.get(k)??{no:text(a.no)||k,principal:0,interest:0,total:0};prior[kind]=round((prior[kind]??0)+num(a.amount));prior.total=round((prior.principal??0)+(prior.interest??0));indexed.set(k,prior);}};
+ const add=(value:unknown,kind:"principal"|"interest")=>{if(!Array.isArray(value))return;for(const a of value){if(!a||!text(a.invoiceId)||num(a.amount)<=0)continue;const k=text(a.invoiceId),prior=indexed.get(k)??{no:(text(a.no)||k)+(row.historicalTest===true&&text(a.sourceFirm)?" · "+text(a.sourceFirm):""),principal:0,interest:0,total:0};prior[kind]=round((prior[kind]??0)+num(a.amount));prior.total=round((prior.principal??0)+(prior.interest??0));indexed.set(k,prior);}};
  add(row.postedAllocations,"principal");add(row.postedInterestAllocations,"interest");
  const allocations=[...indexed.values()];
  if(!known&&!allocations.length&&Array.isArray(row.ledgerAllocation))for(const a of row.ledgerAllocation){if(a&&num(a.amount)>0)allocations.push({no:text(a.no)||"—",principal:null,interest:null,total:num(a.amount)});}
  if(known&&num(row.otherDuePaid)>0)allocations.push({no:"",kind:"other",principal:null,interest:null,total:num(row.otherDuePaid)});
  if(known&&num(row.unappliedAdvance)>0)allocations.push({no:"",kind:"advance",principal:null,interest:null,total:num(row.unappliedAdvance)});
- return {firmId:text(row.firmId)||"main",amount:num(row.amount),mode:text(row.mode),reference:text(row.reference),time:receiptPrintTime(row),recordedDate:receiptPostedDate(row),reversed:row.status==="Reversed",documents:Array.isArray(row.attachments)?row.attachments.length:0,snapshot:known,...(known?{previous:num(row.balanceBefore),interestCharged:exact("assessmentInterest"),totalPayable:exact("totalDueBefore"),principalPaid:exact("principalPaid"),interestPaid:exact("interestPaid"),otherPaid:exact("otherDuePaid"),advance:exact("unappliedAdvance"),remaining:num(row.balanceAfter),...(typeof row.interestDueAfter==="number"?{remainingInterest:num(row.interestDueAfter)}:{})}:{}),allocations};
+ return {historicalTest:row.historicalTest===true,firmId:text(row.firmId)||"main",amount:num(row.amount),mode:text(row.mode),reference:text(row.reference),time:receiptPrintTime(row),recordedDate:receiptPostedDate(row),reversed:row.status==="Reversed",documents:Array.isArray(row.attachments)?row.attachments.length:0,snapshot:known,...(known?{previous:num(row.balanceBefore),interestCharged:exact("assessmentInterest"),totalPayable:exact("totalDueBefore"),principalPaid:exact("principalPaid"),interestPaid:exact("interestPaid"),otherPaid:exact("otherDuePaid"),advance:exact("unappliedAdvance"),remaining:num(row.balanceAfter),...(typeof row.interestDueAfter==="number"?{remainingInterest:num(row.interestDueAfter)}:{})}:{}),allocations};
 }
 export function receiptSignedAmount(value:number|undefined,lang:ReceiptLanguage){return value===undefined?"—":value<0?money(-value)+" "+receiptLabel("credit",lang):money(value);}
 

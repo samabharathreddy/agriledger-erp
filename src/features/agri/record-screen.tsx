@@ -166,7 +166,7 @@ function ReturnForm({values,errors,onChange,api,isNew,onSave,onClose}:{
     onChange("invoiceNo",text(picked?.no));
     onChange("customer",text(picked?.customer));
     onChange("firmId",text(picked?.firmId));
-    onChange("lines",picked?returnDraftLines(api.store,picked):[]);if(picked?.sourceImport===true)onChange("restock",false);
+    onChange("lines",picked?returnDraftLines(api.store,picked):[]);if(picked?.sourceImport===true)onChange("restock",true);
   };
   const markAll=(all:boolean)=>onChange("lines",lines.map(l=>{const a=availability.find(x=>x.index===l.sourceLineIndex);return {...(a?returnLineAtQuantity(a.line,all?a.remaining:0,a.returned):{...l,qty:0}),sourceLineIndex:l.sourceLineIndex};}));
   const pickReason=(reason:string)=>{
@@ -250,7 +250,7 @@ function ReturnForm({values,errors,onChange,api,isNew,onSave,onClose}:{
         {refund>0&&settlement!=="Cash refund"&&<label className="ag-rq-note-label">Refund reference <input value={text(values.refundReference)} onChange={e=>onChange("refundReference",e.target.value)} disabled={historical} placeholder="UPI / bank transaction reference (optional)" /></label>}
         <div className="ag-return-restock"><span><b>Return to saleable stock</b><small>Increases product and original batch stock. Leave off for damaged, opened or expired items.</small></span>
           <button type="button" role="switch" aria-label="Return to saleable stock" aria-checked={Boolean(values.restock)} disabled={historical} className={values.restock?"ag-on":""} onClick={()=>onChange("restock",!values.restock)}><i/></button>
-        </div>{invoice?.sourceImport===true&&<p className="ag-rq-warning">Imported bill: credit adjusts the original pending amount. Saleable stock can be restored only when original firm, product and batch are verified. {historicalRestockProblem(api.store,invoice,lines.filter(l=>num(l.qty)>0))||""}</p>}{err("restock")}</section>
+        </div>{invoice?.sourceImport===true&&<p className="ag-rq-warning">Imported test bill: return credit updates pending dues. Saleable stock is tracked separately for its source firm; an unknown opening remains pending. {historicalRestockProblem(api.store,invoice,lines.filter(l=>num(l.qty)>0))||""}</p>}{err("restock")}</section>
         </div>
         <aside className="ag-return-card ag-rq-summary-panel" aria-label="Return summary">
           <div className="ag-rq-summary-heading"><span className="ag-rq-summary-icon"><Coins size={21}/></span><div><small>LIVE CALCULATION</small><h3>Return summary</h3></div><span className="ag-rq-reference">{text(values.no)||"New return"}</span></div>
@@ -362,7 +362,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     if(module.id==="receipts"){setReceiptCollectCustomer(text(given.customer));setReceiptCollectInvoice(text(given.againstInvoice));setEditing({values,isNew:true});onOpened?.();return;}
     if(module.id==="sales-returns"){
       const source=returnInvoice(api.store,values);
-      Object.assign(values,{lines:source?returnDraftLines(api.store,source):[], ...(source?{invoiceId:source.id,invoiceNo:source.no,customer:source.customer,firmId:source.firmId,...(source.sourceImport===true?{restock:false}:{} )}:{}),reason:"",status:"Pending"});
+      Object.assign(values,{lines:source?returnDraftLines(api.store,source):[], ...(source?{invoiceId:source.id,invoiceNo:source.no,customer:source.customer,firmId:source.firmId,...(source.sourceImport===true?{restock:true}:{} )}:{}),reason:"",status:"Pending"});
     }
     setEditing({ values, isNew: true });
     onOpened?.();

@@ -163,7 +163,7 @@ export const live = (rows: Row[]): Row[] => rows.filter((row) => row.status !== 
 
 /** What is still unpaid on a bill. Cancelled bills owe nothing. */
 export const dueOf = (row: Row): number =>
-  row.status === "Cancelled" ? 0 : row.sourceImport===true && typeof row.sourceDue==="number" ? Math.max(0,Math.round((row.sourceDue+num(row.historicalAmountDelta)-Math.max(0,num(row.historicalReturnDueReduction)))*100)/100) : Math.max(0, totalsOf(row).total - num(row.paid) - num(row.returnedAmount));
+  row.status === "Cancelled" ? 0 : row.sourceImport===true && typeof row.sourceDue==="number" ? Math.max(0,Math.round((row.sourceDue+num(row.historicalAmountDelta)-Math.max(0,num(row.historicalReturnDueReduction))-Math.max(0,num(row.historicalPaymentApplied)))*100)/100) : Math.max(0, totalsOf(row).total - num(row.paid) - num(row.returnedAmount));
 
 export const stamp = (): string => new Date().toISOString();
 

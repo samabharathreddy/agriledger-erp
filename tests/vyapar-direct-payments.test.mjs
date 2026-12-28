@@ -35,3 +35,12 @@ test("exclude cancelled, mismatching, duplicate, malformed, excess and ambiguous
  const other={...farmer,id:"other",firmId:"other"};
  assert.equal(historicalDirectPayments(refreshHistoricalDirectPayments(base,files()),other).total,0);
 });
+
+test("A working-copy cancellation preserves direct source receipt after archive refresh; genuine source cancellation still excludes it",()=>{
+ const changedBill={...bill,status:"Cancelled",historicalCancellation:{id:"cancel-test",originalStatus:"Paid",ledgerAmount:860}};
+ const refreshed=refreshHistoricalDirectPayments({...base,"sales-invoices":[changedBill]},files());
+ const d=historicalDirectPayments(refreshed,farmer);
+ assert.equal(d.total,860);assert.equal(d.byBill.get(bill.id).cash,860);
+ assert.equal(refreshed["sales-invoices"][0],changedBill);
+ assert.equal(historicalDirectPayments(refreshHistoricalDirectPayments({...base,"sales-invoices":[{...bill,status:"Cancelled"}]},files()),farmer).total,0);
+});

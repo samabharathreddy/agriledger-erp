@@ -1,3 +1,6 @@
+import {applyHistoricalStockMovement,historicalStockChangePlan,HISTORICAL_STOCK_OPENINGS,HISTORICAL_STOCK_MOVEMENTS,HISTORICAL_STOCK_ADJUSTMENT,applyHistoricalStockOpening,applyHistoricalStockAdjustment,type HistoricalStockChange} from "./historical-stock";
+import {postHistoricalPayment,reverseHistoricalReceipt} from "./historical-payment";
+import {applyHistoricalCancellation,type HistoricalCancelRequest} from "./historical-cancel";
 import {applyHistoricalBillEdit,type HistoricalBillEditRequest} from "./historical-bill-edit";
 import {AUDIT_ARCHIVE,preserveAuditDeletion,saleAuditDetails} from "./audit-history-model";
 import { postPurchaseBill, purchasePaymentProblem } from "./purchase-bill-model";
@@ -566,6 +569,14 @@ export const applyReturn = (input: Store, row: Row): Store => {
 
 /** Reconcile the net inventory change without temporarily reducing stock below zero. */
 const reconcileReturnStock = (input:Store, before:Row|undefined, after:Row|undefined):Store => {
+  if(after?.historicalStockVersion===1||before?.historicalStockVersion===1){
+    const reference=after??before,invoice=reference&&returnInvoice(input,reference);
+    if(!reference||!invoice||invoice.sourceImport!==true)return input;
+    const changes:HistoricalStockChange[]=[];
+    for(const [row,dir] of [[before,-1],[after,1]] as const)if(row?.restock)for(const line of linesOf(row))changes.push({line,delta:dir*num(line.qty)});
+    const operation=before&&after?"historical-return-edit:"+reference.id+":"+uid():before?"historical-return-reverse:"+reference.id:"historical-return:"+reference.id;
+    return applyHistoricalStockMovement(input,invoice,operation,before&&after?"Test return stock corrected":before?"Test return stock reversed":"Test returned stock",changes,personOf(input),stamp(),text(reference.reason)||"Sales return");
+  }
   const firm=returnFirmKey(after??before);
   const products=new Map<string,number>();
   const batches=new Map<string,{product:string;batch:string;delta:number}>();
@@ -608,7 +619,7 @@ const applyPreparedReturn = (input:Store,row:Row,includeStock=true):Store => {
       const returnedAmount=roundMoney(num(r.returnedAmount)+total);
       const updated={...r,returnedAmount,...(r.sourceImport===true?{historicalReturnDueReduction:roundMoney(num(r.historicalReturnDueReduction)+dueReduction)}:{})};
       const due=dueOf(updated);
-      const status=due<=0?"Paid":num(r.paid)>0?"Partial":"Credit";
+      const status=due<=0?"Paid":num(r.paid)+(r.sourceImport===true?num(r.historicalPaymentApplied):0)>0?"Partial":"Credit";
       return withHistory({...updated,status},`Return ${text(row.no)} received`,personOf(store),[
         `Returned qty: ${linesOf(row).reduce((a,l)=>a+num(l.qty),0)}`,
         `Return credit note: ${inr(total)}`,
@@ -623,7 +634,7 @@ const applyPreparedReturn = (input:Store,row:Row,includeStock=true):Store => {
 
 /** Reverse a saved credit note exactly; historic records without posting metadata are guarded. */
 export const reverseReturn = (input:Store,row:Row,includeStock=true):Store => {
-  if(row.ledgerAmount===undefined || (includeStock && returnStockErrors(input,{},row)))return input;
+  if(row.ledgerAmount===undefined || (row.historicalReturn===true&&returnInvoice(input,row)?.status==="Cancelled") || (includeStock && returnStockErrors(input,{},row)))return input;
   let store=includeStock?reconcileReturnStock(input,row,undefined):input;
   const total=totalsOf(row).total;
   const ledgerAmount=num(row.ledgerAmount);
@@ -635,7 +646,7 @@ export const reverseReturn = (input:Store,row:Row,includeStock=true):Store => {
       const returnedAmount=roundMoney(Math.max(0,num(r.returnedAmount)-total));
       const updated={...r,returnedAmount,...(r.sourceImport===true?{historicalReturnDueReduction:roundMoney(Math.max(0,num(r.historicalReturnDueReduction)-num(row.dueReduction)))}:{})};
       const due=dueOf(updated);
-      const status=due<=0?"Paid":num(r.paid)>0?"Partial":"Credit";
+      const status=due<=0?"Paid":num(r.paid)+(r.sourceImport===true?num(r.historicalPaymentApplied):0)>0?"Partial":"Credit";
       return withHistory({...updated,status},`Return ${text(row.no)} reversed`,personOf(store),[
         `Returned amount removed: ${inr(total)}`,`Balance due: ${inr(dueOf(r))} → ${inr(due)}`]);
     })};
@@ -650,7 +661,7 @@ export function replaceSalesReturn(input:Store,row:Row):Store{
   const plan=prepareSalesReturn(input,row);
   if(!plan.row || Object.keys(plan.errors).length)return input;
   let next=reverseReturn(input,before,false);
-  if(next===input && before.ledgerAmount===undefined)return input;
+  if(next===input && (before.ledgerAmount===undefined||before.historicalReturn===true))return input;
   next=reconcileReturnStock(next,before,plan.row);
   next={...next,"sales-returns":(next["sales-returns"]??[]).map(r=>r.id===row.id?plan.row!:r)};
   return applyPreparedReturn(next,plan.row,false);
@@ -806,7 +817,10 @@ export function useAgriStore(): AgriStore {
       ...(linesOf(input).length ? [`Items: ${linesOf(input).map((l) => `${l.product} × ${num(l.qty)}`).join(", ")}`, `Amount: ${inr(totalsOf(input).total)}`] : []),
     ]);
     setStore((current) => {
-      if(moduleId===AUDIT_ARCHIVE)return current;
+      if(moduleId===AUDIT_ARCHIVE||moduleId===HISTORICAL_STOCK_MOVEMENTS)return current;
+      if(moduleId===HISTORICAL_STOCK_OPENINGS)return savedBulk.current?applyHistoricalStockOpening(current,input as unknown as Parameters<typeof applyHistoricalStockOpening>[1],personOf(current),stamp()):current;
+      if(moduleId===HISTORICAL_STOCK_ADJUSTMENT)return savedBulk.current?applyHistoricalStockAdjustment(current,input as unknown as Parameters<typeof applyHistoricalStockAdjustment>[1],personOf(current),stamp()):current;
+      if(moduleId==="receipts"&&input.historicalTest===true)return savedBulk.current?postHistoricalPayment(current,input,personOf(current),stamp()):current;
       if(moduleId==="firms")return createLocalFirm(current,input);
       if(moduleId==="purchase-bills")return postPurchaseBill(current,row);
       if(moduleId==="supplier-payments"){
@@ -861,7 +875,7 @@ export function useAgriStore(): AgriStore {
 
   const update = useCallback((moduleId: string, row: Row, note = "Edited") => {
     setStore((current) => {
-      if(moduleId==="invoice-rate-corrections"||moduleId===AUDIT_ARCHIVE)return current;
+      if(moduleId==="invoice-rate-corrections"||moduleId===AUDIT_ARCHIVE||[HISTORICAL_STOCK_OPENINGS,HISTORICAL_STOCK_MOVEMENTS,HISTORICAL_STOCK_ADJUSTMENT].includes(moduleId))return current;
       const before = (current[moduleId] ?? []).find((existing) => existing.id === row.id);
       if (!before) return current;
       if(moduleId==="purchase-bills" || moduleId==="supplier-payments"&&before.purchaseBillId || moduleId==="goods-receipts"&&(current["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.grnNo===before.no&&returnFirmKey(b)===returnFirmKey(before)))return current;
@@ -874,6 +888,7 @@ export function useAgriStore(): AgriStore {
         return applyHistoricalBillEdit(current,request,personOf(current),stamp());
       }
       if (before.sourceImport===true) {
+        if(moduleId==="sales-invoices"&&note==="Historical bill cancelled"&&row.historicalCancelRequest&&returnFirmKey(before)===returnFirmKey(row)){const request=row.historicalCancelRequest as HistoricalCancelRequest;if(request.invoiceId!==before.id||request.firmId!==returnFirmKey(before)||!savedBulk.current)return current;return applyHistoricalCancellation(current,request,personOf(current),stamp());}
         // Only verified contact/agronomic metadata may be edited in the local
         // historical working copy. Keep the invoice linkage, original balance,
         // source identity, and financial postings untouched.
@@ -941,7 +956,7 @@ export function useAgriStore(): AgriStore {
         [moduleId]: (next[moduleId] ?? []).map((existing) =>
           existing.id === row.id ? withHistory(row, note, personOf(current), (moduleId==="sales-invoices"?[...diffDetails(before,row).filter(v=>!v.startsWith("Bill amount:")&&!v.startsWith("Paid amount:")),...saleAuditDetails(before,row)]:diffDetails(before,row))) : existing),
       };
-      if(moduleId==="receipts"&&isPaddyReceipt(row))return done;
+      if(moduleId==="receipts"&&(isPaddyReceipt(row)||row.historicalTest===true))return done;
       return queueWhatsApp(done, moduleId,
         moduleId === "sales-invoices" ? (row.status === "Cancelled" ? "Bill cancelled" : "Bill updated") : `${WA_EVENTS[moduleId] ?? "Update"} updated`, row);
     });
@@ -949,8 +964,9 @@ export function useAgriStore(): AgriStore {
 
   const remove = useCallback((moduleId: string, id: string) => {
     setStore((current) => {
-      if(moduleId==="invoice-rate-corrections"||moduleId===AUDIT_ARCHIVE)return current;
+      if(moduleId==="invoice-rate-corrections"||moduleId===AUDIT_ARCHIVE||[HISTORICAL_STOCK_OPENINGS,HISTORICAL_STOCK_MOVEMENTS,HISTORICAL_STOCK_ADJUSTMENT].includes(moduleId))return current;
       const target = (current[moduleId] ?? []).find((row) => row.id === id);
+      if(moduleId==="receipts"&&target?.historicalTest===true)return savedBulk.current?reverseHistoricalReceipt(current,target,personOf(current),stamp()):current;
       if(target?.sourceImport===true)return current;
       if(target&&(moduleId==="purchase-bills"||moduleId==="supplier-payments"&&target.purchaseBillId||moduleId==="goods-receipts"&&(current["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.grnNo===target.no&&returnFirmKey(b)===returnFirmKey(target))))return current;
       if(target&&moduleId===CROP_MASTERS)return current;

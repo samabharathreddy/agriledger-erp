@@ -3,6 +3,8 @@ import { receiptLinksBill } from "./payment-receipt";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { cashLentCorrectionProblem, farmerDeleteProblem, farmerPostingProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
 import { receiptReversalProblem } from "./farmer-ledger-model";
+import { historicalReceiptReversalProblem } from "./historical-payment";
+import { historicalCancellationOf } from "./historical-cancel";
 import {
   ArrowLeftRight,
   Ban,
@@ -44,6 +46,7 @@ interface Context extends ScreenProps {
   open?: () => void;
   previewInvoice?: () => void;
   whatsappInvoice?: () => void;
+  cancelHistoricalInvoice?: () => void;
 }
 
 /** Lines copied to a new document: batch and expiry are dropped so they are picked afresh. */
@@ -87,7 +90,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
   const hasReceiptLinks=moduleId==="sales-invoices"&&receiptLinksBill(api.store,row);
   const hasSettlementAdjustment=moduleId==="sales-invoices"&&num(row.settlementDiscount)+num(row.settlementWriteOff)>0;
   const hasReturns=moduleId==="sales-invoices"&&(num(row.returnedAmount)>0||linkedReturns(api.store,row).length>0);
-  const returnRemovalProblem=moduleId==="sales-returns"?(row.ledgerAmount===undefined?"Historical return must be reconciled before it can be deleted.":returnStockErrors(api.store,{},row)):undefined;
+  const returnRemovalProblem=moduleId==="sales-returns"?((api.store["sales-invoices"]??[]).some(b=>b.id===row.invoiceId&&historicalCancellationOf(b))?"This return belongs to a cancelled imported bill. Its original settlement is retained in Audit History.":row.ledgerAmount===undefined?"Historical return must be reconciled before it can be deleted.":returnStockErrors(api.store,{},row)):undefined;
 
   const farmerRemovalProblem=moduleId==="customers"?farmerDeleteProblem(api.store,row):moduleId==="cash-advances"?cashLentCorrectionProblem(api.store,row):null;
   const customerPostingIssue=moduleId==="customers"?farmerPostingProblem(api.store,row.name,text(row.firmId)||api.firmId||"main"):null;
@@ -106,7 +109,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
     danger: true,
     divider: true,
     onSelect: () =>
-      moduleId==="receipts"?(receiptReversalProblem(api.store,row)?notify(receiptReversalProblem(api.store,row)):ui.confirm({title:`Reverse receipt ${name}?`,body:"The receipt will be archived, its applied amounts reversed, and the farmer balance restored. No stock changes or cash refund is made.",action:"Reverse receipt",danger:true,onConfirm:()=>{api.remove(moduleId,row.id);notify(`${name} reversed`);}})):hasReceiptLinks?notify("Reverse linked payment receipts before deleting this invoice."):hasSettlementAdjustment?notify("Reverse the linked settlement before deleting this invoice."):hasReturns?notify("Invoice has linked returns — reverse the credit notes before deleting."):returnRemovalProblem?notify(returnRemovalProblem):farmerRemovalProblem?notify(farmerRemovalProblem):ui.confirm({
+      moduleId==="receipts"?((row.historicalTest===true?historicalReceiptReversalProblem(api.store,row):receiptReversalProblem(api.store,row))?notify(row.historicalTest===true?historicalReceiptReversalProblem(api.store,row):receiptReversalProblem(api.store,row)):ui.confirm({title:`Reverse receipt ${name}?`,body:"The receipt will be archived, its applied amounts reversed, and the farmer balance restored. No stock changes or cash refund is made.",action:"Reverse receipt",danger:true,onConfirm:()=>{api.remove(moduleId,row.id);notify(`${name} reversed`);}})):hasReceiptLinks?notify("Reverse linked payment receipts before deleting this invoice."):hasSettlementAdjustment?notify("Reverse the linked settlement before deleting this invoice."):hasReturns?notify("Invoice has linked returns — reverse the credit notes before deleting."):returnRemovalProblem?notify(returnRemovalProblem):farmerRemovalProblem?notify(farmerRemovalProblem):ui.confirm({
         title: `Delete ${module.singular} ${name}?`,
         body:
           moduleId === "sales-invoices" && !cancelled
@@ -132,8 +135,8 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
           {label:"Convert To Return",icon:Undo2,onSelect:()=>row.status==="Cancelled"?notify("Cancelled invoices cannot be returned."):!returnAvailability(api.store,row).some(l=>l.remaining>0)?notify("No recorded items remaining to return."):go("sales-returns",true,{customer:row.customer,invoiceNo:row.no,invoiceId:row.id,returnToSales:true,restock:false})},
           {label:"Preview Delivery Challan",icon:Truck,onSelect:()=>ui.print(historicalInvoiceDoc(row,api.store,"challan"))},
           {label:"Payment History",icon:HandCoins,onSelect:()=>ui.print(historicalInvoiceDoc(row,api.store,"payment"))},
-          {label:"Cancel Invoice",icon:Ban,danger:true,divider:true,onSelect:historical("Cancellation")},
-          {label:"Delete",icon:Trash2,danger:true,onSelect:historical("Deletion")},
+          {label:"Cancel Invoice",icon:Ban,danger:true,divider:true,onSelect:()=>cancelled?notify("This imported invoice is already cancelled."):ctx.cancelHistoricalInvoice?ctx.cancelHistoricalInvoice():go("sales-invoices",false,{historicalCancelInvoiceId:row.id})},
+          {label:"Delete",icon:Trash2,danger:true,onSelect:()=>notify("Imported invoices are retained for audit. Use Cancel Invoice to reverse the working balance.")},
           {label:"Duplicate",icon:Copy,onSelect:historical("Duplicate invoice")},
           {label:"Open PDF",icon:FileDown,onSelect:printSource},
           {label:"Preview",icon:Eye,onSelect:ctx.previewInvoice??printSource},

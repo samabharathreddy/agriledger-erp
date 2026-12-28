@@ -4,7 +4,7 @@ import { isHistoricalPaymentIn, sourceDate } from "./vyapar-test-data";
 import type { Row, Store } from "./types";
 
 export const DIRECT_PAYMENT_MODULE="vyapar-direct-payments";
-const VERSION=1;
+const VERSION=2;
 const SUMMARY_ID="vyapar-direct-payment-summary";
 const cents=(raw:unknown):number|null=>{
  const s=String(raw??"").trim().replace(/[₹,\s]/g,"");
@@ -55,7 +55,7 @@ export function refreshHistoricalDirectPayments(store:Store,files:ArchiveFile[])
    if(!bill||matches.length!==1||physical.get(r.row)!==1||!no||!date||
      bill.no!==no||bill.date!==date||partyKey(bill)!==normalizeParty(rawName)||bill.customer!==matches[0].name||
      paid===null||gross===null||direct+credit>paid||paid>gross||gross!==cents(bill.sourceTotal)||paid!==cents(bill.paid)||
-     bill.status==="Cancelled"){excludedCount++;continue}
+     bill.status==="Cancelled"&& !bill.historicalCancellation){excludedCount++;continue}
    const overlap=direct>0&&paymentKeys.has(JSON.stringify([matches[0].id,date,direct]));
    if(overlap)excludedCount++;
    const recognized=overlap?0:direct;

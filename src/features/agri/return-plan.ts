@@ -1,3 +1,4 @@
+import {historicalStockChangePlan,type HistoricalStockChange} from "./historical-stock";
 import { dueOf, hasActiveRateCorrections, linesOf, lineTaxable, lineTax, num, text, todayIso, totalsOf } from "./format";
 import type { Line, Row, Store } from "./types";
 
@@ -72,13 +73,8 @@ export function returnLineAtQuantity(line:Line,qty:number,prior=0):ReturnLine {
 /** Restock imported goods only into a verified source shop and exact product/batch. */
 export function historicalRestockProblem(store:Store,invoice:Row,lines:Line[]=linesOf(invoice)):string|undefined{
  if(invoice.sourceImport!==true)return;
- const source=text(invoice.sourceFirm).trim().toLowerCase(),firm=returnFirmKey(invoice);
- const matching=(store.shop??[]).filter(shop=>returnFirmKey(shop)===firm);
- const profile=matching[0],shopName=text(profile?.shopName).trim().toLowerCase();
- const mapped=matching.length===1&&!!source&&(text(profile.sourceFirm).trim().toLowerCase()===source||shopName===source||source==="sri venkateswara"&&shopName==="sri venkateswara agro"&&firm==="main");
- if(!mapped)return "Original shop stock is not mapped. Record the return without saleable restock until the source shop is linked.";
- if(lines.some(l=>!text(l.batch)||(store.batches??[]).filter(b=>returnFirmKey(b)===firm&&b.product===l.product&&text(b.batchNo)===text(l.batch)&&/^\d{4}-\d{2}-\d{2}$/.test(text(b.expiryDate))).length!==1))return "The exact returned batch and expiry must be verified before saleable restock.";
- return returnStockErrors(store,{firmId:firm,restock:true,lines});
+ const plan=historicalStockChangePlan(store,invoice,lines.map(line=>({line,delta:num(line.qty)})));
+ return plan.problem||undefined;
 }
 export function returnDraftLines(store: Store, invoice: Row, current?: ReturnDraft): ReturnLine[] {
   const availability=returnAvailability(store,invoice,text(current?.id)||undefined);
@@ -97,6 +93,15 @@ export const returnLedgerCredit = (row: Row) => row.ledgerAmount!==undefined ? n
 
 /** Returns changing stock must never silently clamp negative stock or invent a missing batch. */
 export function returnStockErrors(store:Store, draft:ReturnDraft, previous?:Row): string|undefined {
+  const historicalWorking=draft.historicalStockVersion===1||previous?.historicalStockVersion===1;
+  if(historicalWorking){
+    const invoice=returnInvoice(store,draft.invoiceId?draft:previous??draft);
+    if(!invoice||invoice.sourceImport!==true)return "Original imported bill is not available.";
+    if(invoice.status==="Cancelled")return "The linked bill is cancelled; reverse the cancellation before changing its return.";
+    const changes:HistoricalStockChange[]=[];
+    for(const [entry,sign] of [[previous,-1],[draft,1]] as const)if(entry?.restock)for(const line of linesOf(entry))changes.push({line,delta:sign*num(line.qty)});
+    return historicalStockChangePlan(store,invoice,changes).problem||undefined;
+  }
   const firm=returnFirmKey(draft.firmId?draft:previous??draft);
   const deltas=new Map<string, {product:string;batch:string;delta:number}>();
   const add=(row:ReturnDraft|undefined,sign:number)=>{
@@ -195,7 +200,7 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
   if(imported){
     const party=(store.customers??[]).filter(c=>c.name===invoice.customer&&returnFirmKey(c)===returnFirmKey(invoice)&&c.sourceImport===true);
     if(party.length!==1)errors.customer="The original imported farmer could not be identified uniquely.";
-    if(settlement.creditAmount+settlement.refundAmount>0&&(Math.abs(num(invoice.sourceTotal)-num(invoice.sourceDue)-num(invoice.paid))>.005||roundMoney(settlement.creditAmount+settlement.refundAmount)>roundMoney(num(invoice.paid))))errors.refundMode="A return above the original pending amount requires verified paid values. Review the source bill before refunding or carrying credit.";
+    if(settlement.creditAmount+settlement.refundAmount>0&&(Math.abs(num(invoice.sourceTotal)-num(invoice.sourceDue)-num(invoice.paid))>.005||roundMoney(settlement.creditAmount+settlement.refundAmount)>roundMoney(num(invoice.paid)+num(invoice.historicalPaymentApplied))))errors.refundMode="A return above the original pending amount requires verified paid values. Review the source bill before refunding or carrying credit.";
     if(validateStock&&draft.restock){
      const stockProblem=historicalRestockProblem(store,invoice,lines);
      if(stockProblem)errors.restock=stockProblem;
@@ -206,7 +211,7 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
   if(settlement.creditAmount>0 && text(invoice.customer).toLowerCase()==="walk-in customer")
     errors.refundMode="Walk-in bills cannot carry credit to a shared customer account. Choose a recorded refund mode.";
   const normalized:Row={...draft,sourceImport:false,historicalReturn:imported,id:text(draft.id),invoiceId:invoice.id,invoiceNo:text(invoice.no),customer:text(invoice.customer),
-    firmId:returnFirmKey(invoice),...(imported?{historicalReturn:true,sourceFirm:invoice.sourceFirm,sourceInvoiceTotal:invoice.sourceTotal,sourceInvoiceDue:invoice.sourceDue}:{}),gstEnabled:imported?num(invoice.sourceTax)>0:invoice.gstEnabled!==false,placeOfSupply:invoice.placeOfSupply,
+    firmId:returnFirmKey(invoice),...(imported?{historicalReturn:true,historicalStockVersion:previous?.restock&&previous.historicalStockVersion!==1?0:1,sourceFirm:invoice.sourceFirm,sourceInvoiceTotal:invoice.sourceTotal,sourceInvoiceDue:invoice.sourceDue}:{}),gstEnabled:imported?num(invoice.sourceTax)>0:invoice.gstEnabled!==false,placeOfSupply:invoice.placeOfSupply,
     no:text(draft.no).trim(),lines,discount,freight:0,interest:0,interestIncluded:true,roundOffOn:false,restock:Boolean(draft.restock),
     refundMode:mode,...settlement,status:settlement.refundAmount>0?"Refunded":"Adjusted"};
   if(lines.length && validateStock){const error=returnStockErrors(store,normalized,previous);if(error)errors.restock=error;}

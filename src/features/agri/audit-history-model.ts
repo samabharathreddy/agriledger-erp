@@ -3,7 +3,7 @@ import type {Row,Store} from "./types";
 
 export const AUDIT_ARCHIVE="audit-archived-records";
 export const AUDIT_MODULES:Record<string,string>={
- "sales-invoices":"Sale Bills","sales-returns":"Sales Returns",receipts:"Collections",customers:"Farmers","cash-advances":"Cash Lent",settlements:"Season Settlement","purchase-bills":"Purchase Bills","supplier-payments":"Supplier Payments","purchase-returns":"Purchase Returns","goods-receipts":"Goods Receipts","purchase-orders":"Purchase Orders",products:"Products",batches:"Batches","stock-adjustments":"Stock Adjustments","crop-intakes":"Crop Purchases","crop-shipments":"Crop Dispatch / Receiving",expenses:"Expenses",suppliers:"Suppliers",estimates:"Estimates","e-invoices":"G-Invoices",
+ "historical-test-stock-openings":"Imported Stock Openings","historical-test-stock-movements":"Imported Stock Movements","sales-invoices":"Sale Bills","sales-returns":"Sales Returns",receipts:"Collections",customers:"Farmers","cash-advances":"Cash Lent",settlements:"Season Settlement","purchase-bills":"Purchase Bills","supplier-payments":"Supplier Payments","purchase-returns":"Purchase Returns","goods-receipts":"Goods Receipts","purchase-orders":"Purchase Orders",products:"Products",batches:"Batches","stock-adjustments":"Stock Adjustments","crop-intakes":"Crop Purchases","crop-shipments":"Crop Dispatch / Receiving",expenses:"Expenses",suppliers:"Suppliers",estimates:"Estimates","e-invoices":"G-Invoices",
 };
 export type AuditChange={field:string;before:string;after:string;note:string};
 export type AuditEvent={id:string;at:string;by:string;module:string;ref:string;party:string;firm:string;action:string;changes:AuditChange[];deleted:boolean};
@@ -17,7 +17,7 @@ const eventsFor=(row:Row,module:string,deleted=false):AuditEvent[]=>{
  if(!Array.isArray(row.history))return [];
  return row.history.flatMap((h,i)=>{
   if(!h||typeof h!=="object"||!text(h.what))return [];
-  return [{id:module+":"+row.id+":"+i,at:text(h.at),by:text(h.by)||"Not recorded",module,ref:text(row.no||row.name||row.product)||row.id,party:text(row.customer||row.supplier||row.name),firm:text(row.sourceFirm)||firmKey(row),action:text(h.what),changes:(Array.isArray(h.details)?h.details:[]).map(change).filter(c=>c.field||c.note),deleted}];
+  return [{id:module+":"+row.id+":"+i,at:text(h.at),by:text(h.by)||"Not recorded",module,ref:text(row.no||row.name||row.product)||row.id,party:text(row.customer||row.supplier||row.name),firm:text(row.sourceFirm)||(row.historicalTest===true?(text(row.historicalSourceFirm)||"All source firms"):firmKey(row)),action:text(h.what),changes:(Array.isArray(h.details)?h.details:[]).map(change).filter(c=>c.field||c.note),deleted}];
  });
 };
 export function auditDate(at:string):string {
@@ -27,7 +27,7 @@ export function auditDate(at:string):string {
 export function auditEvents(store:Store,firm:string):AuditEvent[]{
  const events:AuditEvent[]=[];
  for(const module of Object.keys(AUDIT_MODULES)){
-  for(const row of store[module]??[])if(firmKey(row)===firm)events.push(...eventsFor(row,module));
+  for(const row of store[module]??[])if(firmKey(row)===firm&&(module!=="receipt-reversals"||row.historicalTest===true))events.push(...eventsFor(row,module));
  }
  for(const row of store[AUDIT_ARCHIVE]??[]){
   const module=text(row.auditModule);

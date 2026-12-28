@@ -21,6 +21,7 @@ import type { Row } from "./types";
 import {invoicePaymentStatus,importedPaymentLabel} from "./imported-invoice-status";
 import { Empty, FitAmount, Modal, Pill, RowMenu } from "./ui";
 import { actionsFor } from "./actions";
+import { HistoricalCancelModal } from "./historical-cancel-ui";
 import officialUpiLogo from "./upi-official.svg";
 import "./muse-counter.css";
 import { MuseSelect, MuseDatePicker } from "./muse-controls";
@@ -176,6 +177,7 @@ export function SalesInvoices(props: PageProps) {
   const [editId, setEditId] = useState("");
   const [previewId, setPreviewId] = useState(text(props.prefill?.previewInvoiceId));
   const [collectId, setCollectId] = useState("");
+  const [historicalCancelId,setHistoricalCancelId]=useState(text(props.prefill?.historicalCancelInvoiceId));
   const [artHeader, setArtHeader] = useState(()=>{try{return localStorage.getItem("agri-sales-art-header-v2")!=="false"}catch{return true}});
   const [query, setQuery] = useState(restore?.query??text(props.prefill?.query));
   const [columns, setColumns] = useState<InvoiceColumn[]>(() => {
@@ -385,7 +387,7 @@ export function SalesInvoices(props: PageProps) {
       const main=document.querySelector(".ag-content"),grid=document.querySelector(".ag-grid-scroll");
       go(id,startNew,{...values,invoiceGridReturn:{query,period,seasonKey,custom,payMode,saleType,status,villageFilter,ageBucket,sort,page:safePage,perPage,checked,selectedId:row.id,mainScroll:main?.scrollTop??0,gridScroll:grid?.scrollTop??0,gridScrollLeft:grid?.scrollLeft??0}});
     }else go(id,startNew,values);
-  },edit:()=>openEdit(row),previewInvoice:()=>setPreviewId(row.id),whatsappInvoice:()=>openWhatsapp(row)});
+  },edit:()=>openEdit(row),previewInvoice:()=>setPreviewId(row.id),whatsappInvoice:()=>openWhatsapp(row),cancelHistoricalInvoice:()=>setHistoricalCancelId(row.id)});
   const themeToggle = (
     <span className="ag-theme-dropdown ag-view-wrap">
       <button type="button" className="ag-view-btn" aria-haspopup="listbox" aria-expanded={viewOpen} aria-label="Sales invoice theme"
@@ -781,6 +783,8 @@ export function SalesInvoices(props: PageProps) {
   const previewRow = all.find(row=>row.id===previewId);
   const collectRow = all.find(row=>row.id===collectId);
   const collectCustomer=collectRow?customerOf(collectRow):undefined;
+  const historicalCancelRow=(api.store["sales-invoices"]??[]).find(r=>r.id===historicalCancelId&&r.sourceImport===true);
+  const historicalCancelModal=historicalCancelRow&&<HistoricalCancelModal key={historicalCancelRow.id} row={historicalCancelRow} api={api} notify={props.notify} onClose={()=>setHistoricalCancelId("")}/>;
   const collectModal=collectRow&&collectCustomer&&<CollectModal key={collectRow.id} {...props} customer={collectCustomer} balance={num(collectCustomer.balance)} invoice={collectRow} onClose={()=>setCollectId("")}/>;
   const invoicePreview=previewRow&&(()=>{const row=previewRow,customer=customerOf(row),totals=totalsOf(row),due=dueOf(row),prev=num(row.previousBalance),shop=(api.store.shop??[])[0]; const imported=row.sourceImport===true; const invoke=(name:string)=>{setPreviewId("");invoiceActions(row).find(action=>action.label===name)?.onSelect();};return <Modal title={`Preview · ${text(row.no)}`} onClose={()=>setPreviewId("")} footer={<div className="ag-muse-preview-foot"><button className="ag-btn ag-btn-outline" onClick={()=>invoke("Payment History")}><HandCoins size={16}/> Payment History</button><button className="ag-btn ag-btn-outline" onClick={()=>invoke("View History")}><History size={16}/> View History</button><button className="ag-btn ag-btn-outline" onClick={()=>invoke("Open PDF")}><Download size={16}/> Open PDF</button><button className="ag-btn ag-btn-outline" onClick={()=>{setPreviewId("");openWhatsapp(row)}}><WhatsAppIcon size={16}/> WhatsApp</button><button className="ag-btn ag-btn-outline" onClick={()=>{setPreviewId("");openEdit(row)}}><Pencil size={16}/> {imported?"Open Sale Bill":"Edit"}</button><button className="ag-btn ag-btn-primary" onClick={()=>invoke("Print")}><Printer size={16}/> Print</button></div>}><div className="ag-muse-preview"><div className="ag-muse-preview-head"><div><b>{imported?(text(row.sourceFirm)||"Source firm not recorded"):text(shop?.shopName)||text(shop?.name)||"Your shop"}</b><small>{imported?"Imported bill • historical reference":`Tax invoice · ${text(row.copies)||"Original"} copy`}</small></div><div><b>{text(row.no)}</b><small>{date(row.date)} {text(row.time)}</small></div></div><div className="ag-muse-preview-party"><span className="ag-avatar">{text(row.customer).split(" ").map(w=>w[0]).slice(0,2).join("")}</span><div><b>{text(row.customer)}</b><small>{[text(customer?.village),text(customer?.phone)].filter(Boolean).join(" · ")}</small><small>{[text(row.saleType),text(row.placeOfSupply)].filter(Boolean).join(" · ")}</small></div><Pill value={text(row.status)}/></div><div className="ag-muse-preview-cards"><div><small>BILL TOTAL</small><b>{money(totals.total)}</b></div><div><small>{imported?"RECORDED SETTLED":cropPaid(row)>0?"SETTLED · CROP + MONEY":`PAID · ${text(row.payMode).toUpperCase()}`}</small><b>{money(imported?ledgerBill(row).settled:invoiceCashReceived(row))}</b></div><div><small>BALANCE TO COLLECT</small><b>{row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil ✓"}</b></div></div><div className="ag-muse-preview-progress"><span style={{width:`${totals.total?Math.max(0,Math.min(100,(num(row.paid)/totals.total)*100)):0}%`}}/></div><table><thead><tr><th>#</th><th>ITEM</th><th>QTY</th><th>PRICE/UNIT</th><th>GST</th><th>AMOUNT</th></tr></thead><tbody>{linesOf(row).map((line,i)=><tr key={i}><td>{i+1}</td><td><b>{line.product}</b><small>{[text(line.company),line.batch?`Batch ${line.batch}`:"",line.expiry?`Exp ${date(line.expiry)}`:""].filter(Boolean).join(" · ")}</small></td><td>{num(line.qty)} {text(line.unit)}</td><td>{money(num(line.qty)?(lineTaxable(line)+lineTax(line))/num(line.qty):0)}</td><td>{imported?(line.sourceTax===undefined?"Not recorded":money(line.sourceTax)):`${num(line.gst)}%`}</td><td><b>{imported&&line.sourceAmount===undefined?"Not recorded":money(lineTaxable(line)+lineTax(line))}</b></td></tr>)}</tbody></table>{imported&&<p>Historical source copy only. Item details and amounts are shown as recorded; not a newly issued invoice.</p>}<dl className="ag-muse-preview-totals">{(imported?[["Source bill total",money(totals.total)],["Recorded paid / settled",money(ledgerBill(row).settled)],["Recorded balance",money(due)]]:[["Taxable value",money(totals.taxable)],["GST",money(totals.tax)],...(num(row.discount)?[["Discount",money(row.discount)]]:[]),["Current bill amount",money(totals.total)],["Previous amount",money(prev)],["Total amount",money(totals.total+prev)],...(cropPaid(row)>0?[["Money received",money(Math.max(0,invoiceCashReceived(row)-cropPaid(row)))],["Crop adjustment",money(cropPaid(row))]]:[[`Paid (${text(row.payMode)})`,money(invoiceCashReceived(row))]]),["Balance to collect",row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil ✓"]]).map(([label,value])=><div key={label} className={label==="Total amount"?"ag-muse-preview-total":""}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>{cropPaid(row)>0&&<section className="ag-crop-sale-links"><b><Wheat size={15}/> Crop purchase allocations</b>{cropLinks.get(row.id)?.vouchers.map(v=><button type="button" key={v.receiptId} onClick={()=>go("crop-purchases",false,{cropReceiptQuery:v.no})}>{v.no} · {v.crop} · {money(v.amount)} <ArrowUpRight size={13}/></button>)}</section>}{text(row.billImage).startsWith("data:image/")&&<div className="ag-muse-preview-attachment"><b>{text(row.billImageName)||"Bill attachment"}</b><img src={text(row.billImage)} alt="Invoice attachment"/></div>}</div></Modal>;})();
   const waRow = waBillId ? all.find(r=>r.id===waBillId) : selected;
@@ -909,7 +913,7 @@ export function SalesInvoices(props: PageProps) {
       );
     };
     return (<>
-      {pageHead}{waFormatModal}{collectModal}{invoicePreview}{above}{toolbarExtra}
+      {pageHead}{waFormatModal}{collectModal}{historicalCancelModal}{invoicePreview}{above}{toolbarExtra}
       {theme === "A" && salesGrid()}
       {theme === "B" && <section className="ag-bill-cards" aria-label="Farmer balance first">
         {balanceFirst.length === 0 ? <Empty title="No invoices">No bills match these filters.</Empty> : balanceFirst.map(billCard)}
@@ -959,7 +963,7 @@ export function SalesInvoices(props: PageProps) {
   // D lists bills as cards, A+D keeps the A table beside the D receipt.
   return (
     <>
-      {pageHead}{waFormatModal}{collectModal}{invoicePreview}
+      {pageHead}{waFormatModal}{collectModal}{historicalCancelModal}{invoicePreview}
       {above}
       {toolbarExtra}
       <div className={theme === "D" ? "ag-invoice-split" : "ag-invoice-combo"}>
@@ -1230,7 +1234,7 @@ export function Customers(props: PageProps) {
     if(bucket)bucket.value+=ledgerBill(invoice).due;
   }
   const ageing=ageBuckets.map(b=>({...b,value:Math.round(b.value*100)/100}));
-  const farmerActions = (c: Row) => c.sourceImport===true?<span className="ag-fl-actions"><button className="ag-fl-icon ag-fl-ledger" title="Ledger" onClick={()=>setOpenId(c.id)}><BookOpen size={14}/> Ledger</button><button className="ag-fl-icon ag-fl-edit" title="Edit farmer" onClick={()=>setFarmerForm(c.id)}><Pencil size={14}/></button></span>:(
+  const farmerActions = (c: Row) => c.sourceImport===true?<span className="ag-fl-actions"><button className="ag-fl-collect ag-collect-action" disabled={num(c.balance)<=0} title="Collect payment in imported working copy" onClick={()=>setCollectId(c.id)}><HandCoins size={14}/> Collect</button><button className="ag-fl-icon ag-fl-ledger" title="Ledger" onClick={()=>setOpenId(c.id)}><BookOpen size={14}/> Ledger</button><button className="ag-fl-icon ag-fl-edit" title="Edit farmer" onClick={()=>setFarmerForm(c.id)}><Pencil size={14}/></button></span>:(
     <span className="ag-fl-actions">
       <button className="ag-fl-collect ag-collect-action" disabled={num(c.balance)<=0} onClick={() => setCollectId(c.id)}><HandCoins size={14} /> Collect</button>
       {text(c.phone) && <a className="ag-fl-icon ag-fl-wa" title="WhatsApp" target="_blank" rel="noreferrer" href={whatsappLink(c.phone, `Namaste ${text(c.name)}, your balance due is ${money(c.balance)}. Please pay when possible.`)}><WhatsAppIcon size={16} /></a>}
@@ -1534,7 +1538,7 @@ export function Customers(props: PageProps) {
                 <span className="ag-fl-meter"><i style={{ width: `${usedPct}%` }} /></span><small className="ag-fl-credit-left">{num(c.creditLimit)>0 ? `${money(creditLeft)} credit left` : c.sourceImport===true ? "Credit limit not recorded" : "No credit limit set"}</small></div>
               {(cashMap.get(text(c.name)) ?? 0) > 0 && <small className="ag-fl-cashnote">Principal lent {money(cashMap.get(text(c.name)) ?? 0)} (not in Bought)</small>}<div className="ag-fl-premium-money"><span><small>Bought</small><FitAmount value={boughtAmt}/></span><span><small>Bill settled</small><FitAmount value={paidAmt}/></span><span><small>{num(c.balance)<0?"Advance Credit":"Balance Due"}</small><FitAmount className={num(c.balance)>0?"ag-fl-red":"ag-fl-green"} value={Math.abs(num(c.balance))}/></span></div>
               <div className="ag-fl-p-actions">
-                <button type="button" className="ag-fl-collect ag-collect-action" disabled={c.sourceImport===true||num(c.balance)<=0} title={c.sourceImport===true?"Imported historical data · reconcile before collecting":"Collect payment"} aria-label="Collect payment" onClick={()=>setCollectId(c.id)}><HandCoins size={ledgerView==="list"?22:16}/>{ledgerView!=="list"&&" Collect"}</button>
+                <button type="button" className="ag-fl-collect ag-collect-action" disabled={num(c.balance)<=0} title={c.sourceImport===true?"Collect payment in imported working copy":"Collect payment"} aria-label="Collect payment" onClick={()=>setCollectId(c.id)}><HandCoins size={ledgerView==="list"?22:16}/>{ledgerView!=="list"&&" Collect"}</button>
                 {c.sourceImport===true||!text(c.phone)?<button type="button" className="ag-fl-wa" disabled title={c.sourceImport===true?"WhatsApp disabled for imported data":"Phone not added"} aria-label="WhatsApp unavailable"><WhatsAppIcon size={ledgerView==="list"?23:19}/></button>:<a className="ag-fl-wa" title="WhatsApp" aria-label="WhatsApp" target="_blank" rel="noreferrer" href={whatsappLink(c.phone,`Namaste ${text(c.name)}, your balance due is ${money(c.balance)}. Please pay when possible.`)}><WhatsAppIcon size={ledgerView==="list"?23:19}/></a>}
                 {c.sourceImport===true||!text(c.phone)?<button type="button" className="ag-fl-call" disabled title={c.sourceImport===true?"Call disabled for imported data":"Phone not added"} aria-label="Call unavailable"><Phone size={ledgerView==="list"?21:15}/>{ledgerView!=="list"&&" Call"}</button>:<a className="ag-fl-call" title="Call" aria-label="Call" href={`tel:${text(c.phone).replace(/\s/g,"")}`}><Phone size={ledgerView==="list"?21:15}/>{ledgerView!=="list"&&" Call"}</a>}
                 <button type="button" className="ag-fl-ledger" title="Ledger" onClick={()=>setOpenId(c.id)}><BookOpen size={15}/> Ledger</button>

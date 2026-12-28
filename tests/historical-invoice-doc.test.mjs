@@ -32,3 +32,24 @@ test("Source print shows previous, paid and current account due, and bank only f
  const p=await invoiceBatchPreview([source],st,"A5",{showBank:true,showBankQr:true});const svg=p.pages.join(" ");
  assert.match(svg,/Current bill amount/);assert.match(svg,/Previous balance at billing/);assert.match(svg,/Farmer account/);assert.match(svg,/EXACT ACCOUNT/);assert.doesNotMatch(svg,/WRONG ACCOUNT/);
 });
+
+test("Cancelled imported bill prints original money, cancellation settlement and reason; no payment QR",async()=>{
+ const {historicalCancelInput,applyHistoricalCancellation}=await import("../src/features/agri/historical-cancel.ts");
+ const {invoicePdf,invoiceBatchPreview}=await import("../src/features/agri/invoice-pdf.ts");
+ const b={id:"cancelled-qa",firmId:"main",sourceFirm:"ODCMS",sourceImport:true,no:"OLD-CANC-1",customer:"QA",sourceTotal:1000,sourceDue:600,paid:400,sourceTaxable:1000,sourceTax:0,date:"2026-12-01",status:"Partial",sourceStatus:"Partial",lines:[{product:"QA Seed",batch:"A",qty:2,rate:500,gst:0,sourceTax:0,sourceAmount:1000}]};
+ const st={"sales-invoices":[b],shop:[{id:"odcms",shopName:"ODCMS",accountNo:"ODCMS ACCOUNT"}],customers:[{id:"f",sourceImport:true,name:"QA",balance:600}]};
+ const req={...historicalCancelInput(b,"2026-12-28"),reason:"Wrong farmer test invoice",mode:"UPI refund",refundReference:"TEST-REF"};
+ const cancelled=applyHistoricalCancellation(st,req,"QA","2026-12-28T11:00:00Z","2026-12-28"),row=cancelled["sales-invoices"][0];
+ const doc=historicalInvoiceDoc(row,cancelled),history=historicalInvoiceDoc(row,cancelled,"payment");
+ assert.match(doc.summary.find(([name])=>name==="Recorded paid / settled")[1],/400/);
+ assert.match(doc.summary.find(([name])=>name==="Test refund recorded")[1],/400/);
+ assert.match(doc.summary.find(([name])=>name==="Recorded pending")[1],/0/);
+ assert.match(doc.meta.find(([name])=>name==="Cancellation reason")[1],/Wrong farmer test invoice/);
+ assert.match(history.summary.find(([name])=>name==="Recorded paid / settled")[1],/400/);
+ const mark={width:1,height:1,hex:"FFD8FFD9"};
+ for(const paper of ["A4","A5"]){
+  const blob=invoicePdf(row,cancelled,undefined,paper,{qr:mark},{showBankQr:true});assert.ok(blob);
+  const pdf=await blob.text();assert.match(pdf,/CANCELLED/);assert.match(pdf,/Settled before cancel/);assert.match(pdf,/Test refund recorded/);assert.match(pdf,/Balance removed/);assert.match(pdf,/Wrong farmer test invoice/);assert.doesNotMatch(pdf,/\/QR Do/);
+  const preview=await invoiceBatchPreview([row],cancelled,paper,{showBankQr:true});assert.ok(preview);assert.match(preview.pages.join(" "),/Test refund recorded/);
+ }
+});

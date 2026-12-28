@@ -1,3 +1,4 @@
+import {historicalStockRows} from "./historical-stock";
 import { AuditHistory } from "./audit-history";
 import "./audit-history.css";
 import { CropLogistics } from "./crop-logistics";
@@ -145,6 +146,7 @@ export function AgriApp() {
   }, [activeId, allOpen, collapsed]);
 
   const go = useCallback<Go>((moduleId, startNew = false, values) => {
+    if(api.bulkTest&&["products","batches","stock-adjustments"].includes(moduleId)){moduleId="stock";startNew=false;values=undefined;}
     setActiveId(moduleId);
     try{window.history.replaceState(window.history.state,"",workspaceLocation(window.location.href,moduleId))}catch{}
     setOpenNew(startNew);
@@ -154,7 +156,8 @@ export function AgriApp() {
     setMenuOpen(false);
     setThemeOpen(false);
     mainRef.current?.scrollTo({ top: 0,behavior:"instant" });
-  }, []);
+  }, [api.bulkTest]);
+  useEffect(()=>{if(api.ready&&api.bulkTest&&["products","batches","stock-adjustments"].includes(activeId))go("stock");},[api.ready,api.bulkTest,activeId,go]);
 
   const notify=useCallback((message:string)=>{const value=message.trim();if(value){const notice={id:++noticeId.current,message:value,expiresAt:Date.now()+notificationDuration(value)};setNotices(items=>[...items,notice].slice(-6));}},[]);
   const dismissNotice=useCallback((id:number)=>setNotices(items=>items.filter(n=>n.id!==id)),[]);
@@ -364,6 +367,7 @@ export function AgriApp() {
   const [todayKey,setTodayKey]=useState(todayIso);
   useEffect(()=>{const id=window.setInterval(()=>setTodayKey(todayIso()),30000);return()=>window.clearInterval(id);},[]);
   const todaySales=useMemo(()=>dailySalesSummary(api.store["sales-invoices"]??[],todayKey,activeFirmId),[api.store["sales-invoices"], todayKey, activeFirmId]);
+  const importedWorkingStock=useMemo(()=>api.bulkTest?historicalStockRows(api.store).filter(r=>r.firmId===activeFirmId):[],[api.bulkTest,api.store["sales-invoices"],api.store["historical-test-stock-openings"],api.store["historical-test-stock-movements"],activeFirmId]);
   // Small counts beside menu items, so problems are visible from any screen.
   const badges = useMemo(() => {
     const mine=(r:Row)=>(text(r.firmId)||"main")===activeFirmId;
@@ -372,12 +376,12 @@ export function AgriApp() {
     const licences = (api.store.licences ?? []).filter(mine);
     return {
       "sales-invoices":todaySales.count,
-      batches: batches.filter((b) => num(b.qty) > 0 && daysUntil(b.expiryDate) <= 30).length,
-      stock: products.filter((p) => num(p.stock) <= num(p.reorder)).length,
+      batches: api.bulkTest?0:batches.filter((b) => num(b.qty) > 0 && daysUntil(b.expiryDate) <= 30).length,
+      stock: api.bulkTest?importedWorkingStock.filter(p=>p.balance!==null&&p.balance<=0).length:products.filter((p) => num(p.stock) <= num(p.reorder)).length,
       licences: licences.filter((l) => l.expiryDate && daysUntil(l.expiryDate) <= 60).length,
       estimates: (api.store.estimates ?? []).filter((e) => mine(e)&&e.status === "Open").length, dues:(api.store.customers??[]).filter(c=>mine(c)&&num(c.balance)>0).length, batches2:0,
     } as Record<string, number>;
-  }, [api.store,todayKey,activeFirmId,todaySales.count]);
+  }, [api.store,todayKey,activeFirmId,todaySales.count,api.bulkTest,importedWorkingStock]);
 
   const firmApi = useMemo(() => {
     const keep = new Set(["settings","users","firms"]);

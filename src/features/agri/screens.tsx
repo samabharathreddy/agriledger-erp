@@ -1,3 +1,6 @@
+import {historicalCancellationCashbookEntries} from "./historical-cancel";
+import {historicalStockRows,HISTORICAL_STOCK_OPENINGS,HISTORICAL_STOCK_MOVEMENTS} from "./historical-stock";
+import {HistoricalStockOverview} from "./historical-stock-screen";
 import { verifiedProductReceiptAmounts } from "./product-sales-metrics";
 import { loanPostingOf } from "./loan-repayment";
 import { FinancialReportSheet } from "./financial-report-sheet";
@@ -195,6 +198,12 @@ export function Dashboard({ api, go }: ScreenProps) {
   const invoices = useMemo(()=>postedSalesRows(store["sales-invoices"]??[]),[store["sales-invoices"]]);
   const products = store.products ?? [];
   const batches = store.batches ?? [];
+  const importedStock=useMemo(()=>api.bulkTest?historicalStockRows(store):[],[api.bulkTest,store["sales-invoices"],store[HISTORICAL_STOCK_OPENINGS],store[HISTORICAL_STOCK_MOVEMENTS]]);
+  const importedStockKnown=importedStock.filter(r=>r.balance!==null).length;
+  const importedStockMissing=importedStock.length-importedStockKnown;
+  const importedStockZero=importedStock.filter(r=>r.balance===0).length;
+  const importedStockPendingMovement=importedStock.filter(r=>r.balance===null&&r.movementCount>0).length;
+  const importedStockCoverage=importedStock.length?Math.round(importedStockKnown/importedStock.length*100):0;
   const bills = store["purchase-bills"] ?? [];
   const licences = store.licences ?? [];
   const customers = store.customers ?? [];
@@ -272,9 +281,9 @@ export function Dashboard({ api, go }: ScreenProps) {
   const seriesTotal = series.reduce((s, e) => s + e.total, 0);
   const seriesChange = change(seriesTotal, salesIn(span, span * 2 - 1));
 
-  const expired = batches.filter((b) => num(b.qty) > 0 && daysUntil(b.expiryDate) < 0);
-  const expiring = batches.filter((b) => num(b.qty) > 0 && daysUntil(b.expiryDate) >= 0 && daysUntil(b.expiryDate) <= 60).sort((a, b) => daysUntil(a.expiryDate) - daysUntil(b.expiryDate));
-  const low = products.filter((p) => num(p.stock) <= num(p.reorder)).sort((a, b) => num(a.stock) - num(b.stock));
+  const expired = (api.bulkTest?[]:batches).filter((b) => num(b.qty) > 0 && daysUntil(b.expiryDate) < 0);
+  const expiring = (api.bulkTest?[]:batches).filter((b) => num(b.qty) > 0 && daysUntil(b.expiryDate) >= 0 && daysUntil(b.expiryDate) <= 60).sort((a, b) => daysUntil(a.expiryDate) - daysUntil(b.expiryDate));
+  const low = (api.bulkTest?[]:products).filter((p) => num(p.stock) <= num(p.reorder)).sort((a, b) => num(a.stock) - num(b.stock));
   const overdueBills = bills.filter((b) => b.status !== "Paid" && daysUntil(b.dueDate) < 0);
   const licenceIssues = licences.filter((l) => l.expiryDate && daysUntil(l.expiryDate) <= 60).sort((a, b) => daysUntil(a.expiryDate) - daysUntil(b.expiryDate));
   const debtors = customers.filter((c) => invoiceDueOf(text(c.name)) > 0).sort((a, b) => invoiceDueOf(text(b.name)) - invoiceDueOf(text(a.name)));
@@ -335,6 +344,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   if (expired.length) alerts.push({ tone: "bad", label: `${expired.length} expired ${expired.length === 1 ? "batch is" : "batches are"} still in stock`, to: "batches" });
   if (overdueBills.length) alerts.push({ tone: "bad", label: `${overdueBills.length} supplier ${overdueBills.length === 1 ? "bill is" : "bills are"} past the pay-by date`, to: "purchase-bills" });
   if (low.length) alerts.push({ tone: "warn", label: `${low.length} products at or below reorder level`, to: "products" });
+  if(api.bulkTest&&importedStockPendingMovement)alerts.push({tone:"warn",label:`${importedStockPendingMovement} imported stock combinations with pending opening quantity`,to:"stock"});
   if (debtors.length) alerts.push({ tone: "warn", label: `${money(receivable)} due from ${debtors.length} customers`, to: "dues" });
 
   const shop=(store.shop??[])[0]??{};
@@ -352,7 +362,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const stockUnits=sum(products,p=>num(p.stock));
   const stockValue=sum(products,p=>num(p.stock)*num(p.purchasePrice));
   const healthy=products.length?Math.round(products.filter(p=>num(p.stock)>num(p.reorder)).length/products.length*100):0;
-  const expiring30=batches.filter(b=>num(b.qty)>0&&daysUntil(b.expiryDate)>=0&&daysUntil(b.expiryDate)<=30);
+  const expiring30=(api.bulkTest?[]:batches).filter(b=>num(b.qty)>0&&daysUntil(b.expiryDate)>=0&&daysUntil(b.expiryDate)<=30);
   const istHour=Number(new Intl.DateTimeFormat("en-GB",{hour:"numeric",hour12:false,timeZone:"Asia/Kolkata"}).format(new Date())); const greeting=istHour<5?"Good night":istHour<12?"Good morning":istHour<17?"Good afternoon":istHour<21?"Good evening":"Good night";
   /* Celebration D+E (Bharath approved, present UI unchanged):
      D = morning greeting card on the festival day first open
@@ -401,9 +411,10 @@ export function Dashboard({ api, go }: ScreenProps) {
   const cashBal=balBy(["Cash"]), upiBal=balBy(["UPI"]), bankBal=Math.max(0,sum(allReceipts,r=>num(r.amount))-cashBal-upiBal);
   const totalBal=cashBal+upiBal+bankBal;
   const postedReturnRefunds=(store["sales-returns"]??[]).filter(r=>r.status==="Refunded"&&num(r.refundAmount)>0);
+  const postedCancellationRefunds=api.bulkTest?historicalCancellationCashbookEntries(store):[];
   const recordedLoans=(store["cash-advances"]??[]).filter(r=>r.sourceImport!==true&&r.status!=="Cancelled"&&r.status!=="Reversed");
-  const moneyOutMonth=sum(bills.filter(inMonth),r=>num(r.paid))+sum(recordedLoans.filter(inMonth),r=>num(r.amount))+monthExpenses+sum(postedReturnRefunds.filter(inMonth),r=>num(r.refundAmount))+paddyPayouts.filter(r=>r.date>=monthStart&&r.date<=viewDate).reduce((n,r)=>n+r.moneyOut,0);
-  const moneyOutAll=sum(bills,r=>num(r.paid))+sum(recordedLoans,r=>num(r.amount))+sum(store.expenses??[],r=>num(r.amount))+sum(postedReturnRefunds,r=>num(r.refundAmount))+paddyPayouts.reduce((n,r)=>n+r.moneyOut,0);
+  const moneyOutMonth=sum(bills.filter(inMonth),r=>num(r.paid))+sum(recordedLoans.filter(inMonth),r=>num(r.amount))+monthExpenses+sum(postedReturnRefunds.filter(inMonth),r=>num(r.refundAmount))+postedCancellationRefunds.filter(r=>r.date>=monthStart&&r.date<=viewDate).reduce((n,r)=>n+r.moneyOut,0)+paddyPayouts.filter(r=>r.date>=monthStart&&r.date<=viewDate).reduce((n,r)=>n+r.moneyOut,0);
+  const moneyOutAll=sum(bills,r=>num(r.paid))+sum(recordedLoans,r=>num(r.amount))+sum(store.expenses??[],r=>num(r.amount))+sum(postedReturnRefunds,r=>num(r.refundAmount))+postedCancellationRefunds.reduce((n,r)=>n+r.moneyOut,0)+paddyPayouts.reduce((n,r)=>n+r.moneyOut,0);
   const netBal=Math.max(0,totalBal-moneyOutAll);
   const gstCollected=sum(monthInvoices,r=>totalsOf(r).tax);
   const gstPaid=sum(bills.filter(inMonth),r=>totalsOf(r).tax);
@@ -424,11 +435,11 @@ export function Dashboard({ api, go }: ScreenProps) {
   const daysLeft=Math.max(0,daysUntil(selSeason.end,viewDate));
   const seasonStages=selSeason.name.startsWith("Kharif")?[["Sowing","Jun"],["Vegetative","Jul-Aug"],["Flowering","Sep"],["Harvest","Sep-Oct"]]:selSeason.name.startsWith("Summer")?[["Sowing","Apr"],["Vegetative","Apr-May"],["Flowering","May"],["Harvest","May-Jun"]]:[["Sowing","Oct-Nov"],["Vegetative","Dec-Jan"],["Flowering","Feb"],["Harvest","Mar"]];
   const stageNow=viewDate<selSeason.start?-1:viewDate>selSeason.end?4:Math.min(3,Math.floor(seasonDone/25));
-  const expiryCards=[...expired,...expiring,...batches.filter(b=>num(b.qty)>0&&daysUntil(b.expiryDate)>60).sort((a,b)=>daysUntil(a.expiryDate)-daysUntil(b.expiryDate))].slice(0,12);
+  const expiryCards=[...expired,...expiring,...(api.bulkTest?[]:batches).filter(b=>num(b.qty)>0&&daysUntil(b.expiryDate)>60).sort((a,b)=>daysUntil(a.expiryDate)-daysUntil(b.expiryDate))].slice(0,12);
   const counterRows=(dayInvoices.length?dayInvoices:invoices).slice(0,10);
   const attentionItems=[
-    {label:`${low.length} low-stock products`,sub:low.length?`${text(low[0].name)} — ${num(low[0].stock)===0?"out of stock":`${num(low[0].stock)} left`}`:"Stock healthy",to:"products"},
-    expired.length?{label:`${expired.length} expired batch${expired.length===1?"":"es"} in stock`,sub:`${text(expired[0].product)} — remove from sale / quarantine now`,to:"batches"}:{label:`${expiring30.length} batch${expiring30.length===1?"":"es"} expiring in 30 days`,sub:"Discount or transfer to high-use farmers",to:"batches"},
+    api.bulkTest?{label:`${importedStockZero} zero-stock test items`,sub:`${importedStockKnown} item / batch openings entered`,to:"stock"}:{label:`${low.length} low-stock products`,sub:low.length?`${text(low[0].name)} — ${num(low[0].stock)===0?"out of stock":`${num(low[0].stock)} left`}`:"Stock healthy",to:"products"},
+    api.bulkTest?{label:`${importedStockMissing} openings not entered`,sub:`${importedStockPendingMovement} have pending test movements`,to:"stock"}:expired.length?{label:`${expired.length} expired batch${expired.length===1?"":"es"} in stock`,sub:`${text(expired[0].product)} — remove from sale / quarantine now`,to:"batches"}:{label:`${expiring30.length} batch${expiring30.length===1?"":"es"} expiring in 30 days`,sub:"Discount or transfer to high-use farmers",to:"batches"},
     {label:licenceIssues.some(l=>daysUntil(l.expiryDate)<0)?`${licenceIssues.filter(l=>daysUntil(l.expiryDate)<0).length} licence expired`:`${licenceIssues.length} licences due in 60 days`,sub:licenceIssues.length?licenceIssues.slice(0,2).map(l=>`${text(l.name)} · ${daysUntil(l.expiryDate)<0?"expired":"expires"} ${date(l.expiryDate)}`).join("  |  "):"All licences valid",to:"licences"},
     {label:`${money(ledgerBalance)} total dues`,sub:villages.length?`${villages[0][0]} highest at ${money(villages[0][1].due)}`:"No dues",to:"dues"},
   ];
@@ -510,7 +521,7 @@ export function Dashboard({ api, go }: ScreenProps) {
         <button className="ag-collect-action" onClick={()=>go("dues")}><HandCoins size={15}/>Collect Due</button>
         <button onClick={()=>go("purchase-bills")}><Truck size={15}/>Pay Supplier</button>
         <button onClick={()=>go("customers")}><Users size={15}/>Add Farmer</button>
-        <button onClick={()=>go("products",true)}><PackagePlus size={15}/>Add Product</button>
+        <button onClick={()=>api.bulkTest?go("stock"):go("products",true)}><PackagePlus size={15}/>{api.bulkTest?"Working Stock":"Add Product"}</button>
         <button onClick={()=>go("expenses",true)}><Wallet size={15}/>Add Expense</button>
         <button onClick={()=>go("reports")}><ChartColumn size={15}/>Day Report</button>
       </div>
@@ -556,9 +567,9 @@ export function Dashboard({ api, go }: ScreenProps) {
               </span>
             ))}
           </div>
-          <button className="ag-dashd-advisory" onClick={()=>go("batches")}>
+          <button className="ag-dashd-advisory" onClick={()=>go(api.bulkTest?"stock":"batches")}>
             <Sprout size={18} />
-            <span><b>Advisory:</b> {expired.length?`${expired.length} expired batch${expired.length===1?" is":"es are"} still in stock — remove from sale first.`:expiring30.length?`${expiring30.length} batch${expiring30.length===1?" expires":"es expire"} within 30 days — push to other farmers first.`:(weather.rainChance??0)>=50?"Rain likely today — delay spraying and fertilizer top-dress.":weather.soil!==undefined&&weather.soil<15?"Soil is dry — irrigate first, then top-dress Urea + DAP.":"Soil moisture is okay — continue regular crop care and watch the forecast."}</span>
+            <span><b>Advisory:</b> {api.bulkTest&&importedStockPendingMovement?`${importedStockPendingMovement} imported stock items have test movements waiting for an opening quantity.`:expired.length?`${expired.length} expired batch${expired.length===1?" is":"es are"} still in stock — remove from sale first.`:expiring30.length?`${expiring30.length} batch${expiring30.length===1?" expires":"es expire"} within 30 days — push to other farmers first.`:(weather.rainChance??0)>=50?"Rain likely today — delay spraying and fertilizer top-dress.":weather.soil!==undefined&&weather.soil<15?"Soil is dry — irrigate first, then top-dress Urea + DAP.":"Soil moisture is okay — continue regular crop care and watch the forecast."}</span>
             <ArrowRight size={17} />
           </button>
         </div>
@@ -581,9 +592,9 @@ export function Dashboard({ api, go }: ScreenProps) {
           <em>at the counter today</em>
         </button>
         <button onClick={()=>go("stock")}>
-          <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Layers size={18} /></span><small>STOCK VALUE (READY)</small></span><b>{moneyShort(stockValue)}</b>
-          <span className="ag-dashd-kpi-foot"><span>{stockUnits} units · {products.length} products{expired.length?` · ${expired.length} expired batch${expired.length===1?"":"es"}`:""}</span></span>
-          <span className="ag-dashd-health"><span className="ag-dashd-health-track"><i style={{width:`${healthy}%`}} /></span><small>{healthy}% healthy stock</small></span>
+          <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Layers size={18} /></span><small>{api.bulkTest?"IMPORTED TEST STOCK":"STOCK VALUE (READY)"}</small></span><b>{api.bulkTest?importedStockKnown:moneyShort(stockValue)}</b>
+          <span className="ag-dashd-kpi-foot"><span>{api.bulkTest?`${importedStockKnown} openings entered · ${importedStockMissing} not entered`:`${stockUnits} units · ${products.length} products${expired.length?` · ${expired.length} expired batch${expired.length===1?"":"es"}`:""}`}</span></span>
+          <span className="ag-dashd-health"><span className="ag-dashd-health-track"><i style={{width:`${api.bulkTest?importedStockCoverage:healthy}%`}} /></span><small>{api.bulkTest?`${importedStockCoverage}% openings entered · cost not imported`:`${healthy}% healthy stock`}</small></span>
         </button>
       </div>
 
@@ -643,7 +654,8 @@ export function Dashboard({ api, go }: ScreenProps) {
       </section>
 
       <section className="ag-muse-card ag-widget-full" data-widget="expiry" style={{display:widgetOn("expiry")?undefined:"none",order:orderOf("expiry")}}>
-          <div className="ag-muse-head"><div><h2>Stock Expiry Timeline</h2><p>Batches expiring · Act before it blocks</p></div><button className="ag-muse-link" onClick={()=>go("batches")}>Manage Stock <ArrowRight size={15}/></button></div>
+          <div className="ag-muse-head"><div><h2>Stock Expiry Timeline</h2><p>Batches expiring · Act before it blocks</p></div><button className="ag-muse-link" onClick={()=>go(api.bulkTest?"stock":"batches")}>Manage Stock <ArrowRight size={15}/></button></div>
+          {api.bulkTest&&<div className="ag-muse-note">Historical on-hand quantities and expiry status are not verified. Open the imported working stock to review test movements and enter opening quantities.</div>}
           <div className="ag-muse-expirygrid">{expiryCards.map(b=>{const d=daysUntil(b.expiryDate);return <div key={text(b.id)} className="ag-muse-expirycard"><small>{date(b.expiryDate).slice(3).toUpperCase()}</small><b>{text(b.product)}</b><p>Batch {text(b.batchNo)} · {num(b.qty)} in stock</p><span className={d<0?"bad":d<=30?"warn":"safe"}>{d<0?`Expired ${-d} days ago`:d<=30?`Expires in ${d} days`:`Safe · ${d} days`}</span></div>})}</div>
         </section>
         <section className="ag-muse-card ag-widget-full" data-widget="counter" style={{display:widgetOn("counter")?undefined:"none",order:orderOf("counter")}}>
@@ -713,7 +725,8 @@ export function Dashboard({ api, go }: ScreenProps) {
 /* Stock overview                                                      */
 /* ================================================================== */
 
-export function StockOverview({ api, go }: ScreenProps) {
+export function StockOverview(props:ScreenProps){return props.api.bulkTest?<HistoricalStockOverview {...props}/>:<NormalStockOverview {...props}/>;}
+function NormalStockOverview({ api, go }: ScreenProps) {
   const { store } = api;
   const products = store.products ?? [];
   const [tab, setTab] = useState("All");
@@ -940,18 +953,19 @@ export function Cashbook({ api, go }: ScreenProps) {
   const entries = useMemo(
     () =>
       [
-        ...(store.receipts ?? []).filter(r=>!isHistoricalPaymentIn(r)&&r.sourceImport!==true&&!isPaddyReceipt(r)&&r.status!=="Cancelled"&&r.status!=="Reversed").map((r) => ({ id: r.id, date: text(r.date), what: loanPostingOf(r)?`Loan repayment from ${text(r.customer)} · principal ${money(loanPostingOf(r)!.principalPaid)}, interest ${money(loanPostingOf(r)!.interestPaid)}`:`Received from ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: num(r.amount), moneyOut: 0 })),
-        ...paddyCashbookEntries(store.receipts??[]),
-        ...cropIntakeCashbook(store),
-        ...cropMillCashbook(store),
-        ...(store["supplier-payments"] ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `Paid to ${text(r.supplier)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
-        ...(store["sales-returns"]??[]).filter(r=>r.status==="Refunded"&&num(r.refundAmount)>0).map(r=>({id:`refund-${r.id}`,date:text(r.date),what:`Recorded return refund to ${text(r.customer)}`,ref:`${text(r.no)} · ${text(r.invoiceNo)}`,mode:r.refundMode==="Cash refund"?"Cash":r.refundMode==="UPI refund"?"UPI":"Bank transfer",moneyIn:0,moneyOut:num(r.refundAmount)})),
-        ...(store["cash-advances"] ?? []).filter(r=>r.sourceImport!==true&&r.status!=="Cancelled"&&r.status!=="Reversed").map((r) => ({ id: r.id, date: text(r.date), what: `Cash lent to ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
-        ...(store.expenses ?? []).map((r) => ({ id: r.id, date: text(r.date), what: `${text(r.category)}${r.paidTo ? `, ${text(r.paidTo)}` : ""}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
+        ...(store.receipts ?? []).filter(r=>!isHistoricalPaymentIn(r)&&r.sourceImport!==true&&(!api.bulkTest||r.historicalTest===true)&&!isPaddyReceipt(r)&&r.status!=="Cancelled"&&r.status!=="Reversed").map((r) => ({ id: r.id, date: text(r.date), what: loanPostingOf(r)?`Loan repayment from ${text(r.customer)} · principal ${money(loanPostingOf(r)!.principalPaid)}, interest ${money(loanPostingOf(r)!.interestPaid)}`:r.historicalTest===true?`Test payment received from ${text(r.customer)}`:`Received from ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: num(r.amount), moneyOut: 0 })),
+        ...(api.bulkTest?[]:paddyCashbookEntries(store.receipts??[])),
+        ...(api.bulkTest?[]:cropIntakeCashbook(store)),
+        ...(api.bulkTest?[]:cropMillCashbook(store)),
+        ...(api.bulkTest?historicalCancellationCashbookEntries(store):[]),
+        ...(api.bulkTest?[]:store["supplier-payments"]??[]).map((r) => ({ id: r.id, date: text(r.date), what: `Paid to ${text(r.supplier)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
+        ...(store["sales-returns"]??[]).filter(r=>r.status==="Refunded"&&num(r.refundAmount)>0&&(!api.bulkTest||r.historicalReturn===true)).map(r=>({id:`refund-${r.id}`,date:text(r.date),what:`Recorded return refund to ${text(r.customer)}`,ref:`${text(r.no)} · ${text(r.invoiceNo)}`,mode:r.refundMode==="Cash refund"?"Cash":r.refundMode==="UPI refund"?"UPI":"Bank transfer",moneyIn:0,moneyOut:num(r.refundAmount)})),
+        ...(api.bulkTest?[]:store["cash-advances"]??[]).filter(r=>r.sourceImport!==true&&r.status!=="Cancelled"&&r.status!=="Reversed").map((r) => ({ id: r.id, date: text(r.date), what: `Cash lent to ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
+        ...(api.bulkTest?[]:store.expenses??[]).map((r) => ({ id: r.id, date: text(r.date), what: `${text(r.category)}${r.paidTo ? `, ${text(r.paidTo)}` : ""}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
       ]
         .filter((e) => tab === "All" || (tab === "Cash" ? e.mode === "Cash" : e.mode !== "Cash"))
         .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)),
-    [store, tab],
+    [store, tab, api.bulkTest],
   );
   const totalIn = entries.reduce((s, e) => s + e.moneyIn, 0);
   const totalOut = entries.reduce((s, e) => s + e.moneyOut, 0);
@@ -965,9 +979,9 @@ export function Cashbook({ api, go }: ScreenProps) {
         </div>
         <div className="ag-actions ag-noprint">
           <PrintPageButton />
-          <button className="ag-btn ag-btn-primary" onClick={() => go("expenses", true)}>
+          {!api.bulkTest&&<button className="ag-btn ag-btn-primary" onClick={() => go("expenses", true)}>
             <Plus size={17} /> New expense
-          </button>
+          </button>}
         </div>
       </header>
       <Stats

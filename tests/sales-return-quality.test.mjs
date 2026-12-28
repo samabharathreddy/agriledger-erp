@@ -140,11 +140,11 @@ test("Imported partial return uses source item amount by quantity, reduces recor
  assert.equal(ret.lines[0].sourceAmount,2000);assert.match(bill.history.at(-1).details.join(" "),/7,000.*5,000/);
  const reversed=reverseReturn(next,ret);assert.equal(dueOf(reversed["sales-invoices"][0]),7000);assert.equal(reversed.customers[0].balance,7000);
 });
-test("Imported return cannot exceed recorded quantity, source shop restock must be mapped, repeated cents tally",()=>{
+test("Imported return cannot exceed recorded quantity, working-copy restock is allowed, repeated cents tally",()=>{
  const source={id:"old-sale",sourceFirm:"ODCMS",sourceImport:true,sourceTotal:100,sourceTaxable:100,sourceTax:0,sourceDue:100,paid:0,no:"OLD-02",date,customer:"QA Farmer",status:"Credit",lines:[{product:"QA Seed",batch:"QA-B01",qty:3,rate:33.33,gst:0,sourceAmount:100,sourceTax:0}]};
  let st={...seed(source),shop:[{id:"shop",shopName:"Different shop"}],customers:[{id:"old-farmer",name:source.customer,sourceImport:true,balance:100}],"sales-invoices":[source],"sales-returns":[]};
  const make=(state,i,qty,restock=false)=>({id:"old-return-"+i,no:"OLD-R"+i,date,invoiceId:source.id,invoiceNo:source.no,customer:source.customer,reason:"Bought extra",refundMode:"Adjust in ledger",restock,lines:returnDraftLines(state,state["sales-invoices"][0]).map(l=>({...l,qty}))});
- assert.ok(prepareSalesReturn(st,make(st,0,1,true),{isNew:true}).errors.restock);
+ assert.deepEqual(prepareSalesReturn(st,make(st,0,1,true),{isNew:true}).errors,{});
  assert.ok(prepareSalesReturn(st,make(st,0,4),{isNew:true}).errors.lines);
  const values=[];
  for(let i=1;i<=3;i++){const draft=make(st,i,1);const q=prepareSalesReturn(st,draft,{isNew:true});assert.deepEqual(q.errors,{});values.push(q.total);st=post(st,draft)}
@@ -152,12 +152,12 @@ test("Imported return cannot exceed recorded quantity, source shop restock must 
  assert.ok(prepareSalesReturn(st,make(st,4,1),{isNew:true}).errors.lines);
 });
 
-test("Mapped source firm returns to its own verified product and batch; surplus refund only when original paid tallies",()=>{
+test("Mapped source firm returns to its separate working stock; surplus refund only when original paid tallies",()=>{
  const source={id:"old-stock",firmId:"main",sourceFirm:"Sri Venkateswara",sourceImport:true,sourceTotal:300,sourceTaxable:300,sourceTax:0,sourceDue:100,paid:200,no:"OLD-3",date,customer:"QA Farmer",status:"Partial",lines:[{product:"QA Seed",batch:"QA-B01",qty:3,rate:100,gst:0,sourceAmount:300,sourceTax:0}]};
  const st={...seed(source),shop:[{id:"shop",shopName:"Sri Venkateswara Agro"}],customers:[{id:"old-farmer",sourceImport:true,name:source.customer,balance:100}],"sales-invoices":[source],"sales-returns":[]};
  const draft={id:"src-r",no:"SRC-R",date,invoiceId:source.id,invoiceNo:source.no,customer:source.customer,reason:"Bought extra",refundMode:"Cash refund",restock:true,lines:returnDraftLines(st,source).map(l=>({...l,qty:2}))};
  const q=prepareSalesReturn(st,draft,{isNew:true});assert.deepEqual(q.errors,{});assert.equal(q.dueReduction,100);assert.equal(q.refundAmount,100);const next=post(st,draft);
- assert.equal(next.products[0].stock,22);assert.equal(next.batches[0].qty,22);assert.equal(next.customers[0].balance,0);assert.equal(dueOf(next["sales-invoices"][0]),0);assert.equal(next["sales-invoices"][0].paid,200);
+ assert.equal(next.products[0].stock,st.products[0].stock);assert.equal(next.batches[0].qty,st.batches[0].qty);assert.equal(next["historical-test-stock-movements"][0].delta,2);assert.equal(next["historical-test-stock-movements"][0].sourceFirm,"Sri Venkateswara");assert.equal(next.customers[0].balance,0);assert.equal(dueOf(next["sales-invoices"][0]),0);assert.equal(next["sales-invoices"][0].paid,200);
  const wrong={...st,"sales-invoices":[{...source,paid:190}]};
  assert.ok(prepareSalesReturn(wrong,draft,{isNew:true}).errors.refundMode);
 });
