@@ -1,3 +1,6 @@
+import {FarmerAllBillsDialog} from "./farmer-all-bills-dialog";
+import {historicalReceiptReversalProblem} from "./historical-payment";
+import {CollectModal} from "./inside-ledger";
 import { isPaddyReceipt } from "./paddy-settlement";
 import {seasonLoanAllocationProblem} from "./loan-repayment";
 import { firmInterestPolicy, isInterestPolicy, firmCategoryTerms, readCategoryTerms, type InterestPolicy, type CategoryInterestTerms } from "./interest-policy";
@@ -42,12 +45,15 @@ interface Form {
  * decide, in writing, what happens to the rest: carried forward to the next
  * season with a promised date, reduced by a discount, or written off.
  */
-export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
+export function SeasonSettlement(props:ScreenProps) {
+  const {api,notify,ui,prefill}=props;
+  const [historicalPick,setHistoricalPick]=useState<Row|null>(null);
+  const [historicalStatement,setHistoricalStatement]=useState<Row|null>(null);
   const { store } = api;
   const today = todayIso();
-  const customers = (store.customers ?? []).filter((c) => c.name !== "Walk-in customer");
-  const invoices = live(store["sales-invoices"] ?? []);
-  const settlements = store.settlements ?? [];
+  const customers = (store.customers ?? []).filter((c) => c.name !== "Walk-in customer"&&(api.bulkTest?c.sourceImport===true:c.sourceImport!==true));
+  const invoices = live(store["sales-invoices"] ?? []).filter(r=>api.bulkTest?r.sourceImport===true:r.sourceImport!==true);
+  const settlements = (store.settlements ?? []).filter(r=>api.bulkTest?r.historicalSeasonClosure===true:r.historicalTest!==true);
 
   // The current season and the three before it.
   const seasons = useMemo(() => [...new Set([...Array.from({ length: 12 }, (_, i) => seasonOf(addDays(today, -i * 45))),...invoices.map(r=>seasonOf(text(r.date))),...(prefill?.season&&typeof prefill.season==="string"?[prefill.season]:[])])], [today,store["sales-invoices"],prefill?.season]);
@@ -56,6 +62,7 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
 
   const [pending,setPending]=useState<{no:string;thenPrint:boolean}|null>(null);
   const open=(name:string)=>{
+    if(api.bulkTest){const c=customers.filter(c=>c.name===name);if(c.length===1)setHistoricalPick(c[0]);else notify("Select a unique farmer.");return;}
     const issue=farmerPostingProblem(store,name,api.firmId||"main");
     if(issue){notify(issue);return;}
     setForm({customer:name,rate:name===prefill?.customer?num(prefill?.interestRate):0,interestStart:name===prefill?.customer?text(prefill?.interestStart):"",interestPeriod:prefill?.interestPeriod==="Annual"?"Annual":"Monthly",interestScope:prefill?.interestScope==="carry"||prefill?.interestScope==="season"?prefill.interestScope:"all",interestPolicy:name===prefill?.customer&&isInterestPolicy(prefill.interestPolicy)?prefill.interestPolicy:firmInterestPolicy(store,api.firmId||"main"),interestSelectedIds:name===prefill?.customer&&Array.isArray(prefill.interestSelectedIds)?prefill.interestSelectedIds.filter((x):x is string=>typeof x==="string"):[],interestCategoryTerms:name===prefill?.customer&&prefill?.interestCategoryTerms?readCategoryTerms(prefill.interestCategoryTerms):firmCategoryTerms(store,api.firmId||"main"),interestEnabled:name===prefill?.customer&&!!prefill?.interestCategoryTerms,received:name===prefill?.customer&&typeof prefill?.collectionAmount==="number"&&prefill.collectionAmount>=0?prefill.collectionAmount:null,mode:name===prefill?.customer&&typeof prefill?.collectionMode==="string"&&PAY_MODES.includes(prefill.collectionMode)?prefill.collectionMode:"Cash",discount:0,writeOff:false,promiseDate:addDays(today,30),notes:""});
@@ -137,12 +144,14 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
         </div>
       </header>
 
+      {historicalStatement&&<FarmerAllBillsDialog {...props} customer={historicalStatement} bills={(store["sales-invoices"]??[]).filter(b=>b.sourceImport===true&&b.customer===historicalStatement.name)} receipts={(store.receipts??[]).filter(r=>r.historicalCustomerId===historicalStatement.id||r.sourcePartyId===historicalStatement.id)} initialStatement onClose={()=>setHistoricalStatement(null)}/>}
+      {historicalPick&&<CollectModal {...props} key={historicalPick.id} customer={historicalPick} balance={num(historicalPick.balance)} seasonSettlement onClose={()=>setHistoricalPick(null)}/>}
       <Stats
         stats={[
           { label: "Still to collect", value: moneyShort(sum(customers, (c) => Math.max(0,num(c.balance)))), note: `${rows.length} customers`, tone: "warn" },
-          { label: `Money collected in settlements, ${season}`, value: moneyShort(sum(settlements.filter((s) => s.season === season&&!isPaddyReceipt(s)), (s) => num(s.received))), note: `Crop value adjusted separately ${moneyShort(sum(settlements.filter(s=>s.season===season&&isPaddyReceipt(s)),s=>num(s.received)))}`, tone: "good" },
+          { label: `Money collected in settlements, ${season}`, value: moneyShort(sum(settlements.filter((s) => s.status!=="Reversed"&&s.season === season&&!isPaddyReceipt(s)), (s) => num(s.received))), note: `Crop value adjusted separately ${moneyShort(sum(settlements.filter(s=>s.season===season&&isPaddyReceipt(s)),s=>num(s.received)))}`, tone: "good" },
           { label: "Carried forward with a promise date", value: moneyShort(sum(promised, (c) => num(c.balance))), note: `${promised.filter((c) => daysUntil(c.promiseDate) < 0).length} promises are overdue` },
-          { label: "Discount and written off", value: moneyShort(sum(settlements, (s) => num(s.discount) + num(s.writtenOff))), tone: "bad" },
+          { label: "Discount and written off", value: moneyShort(sum(settlements.filter(s=>s.status!=="Reversed"), (s) => num(s.discount) + num(s.writtenOff))), tone: "bad" },
         ]}
       />
 
@@ -205,12 +214,12 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
                         aria-label={`Print statement for ${text(customer.name)}`}
                         onClick={(event) => {
                           event.stopPropagation();
-                          ui.print(statementDoc(store, "customer", text(customer.name)));
+                          if(api.bulkTest)setHistoricalStatement(customer);else ui.print(statementDoc(store, "customer", text(customer.name)));
                         }}
                       >
                         <Printer size={16} />
                       </button>
-                      <button className="ag-btn ag-btn-outline" disabled={!!farmerPostingProblem(store,customer.name,api.firmId||"main")} title={farmerPostingProblem(store,customer.name,api.firmId||"main")??"Settle balance"} onClick={(event) => { event.stopPropagation(); open(text(customer.name)); }}>
+                      <button className="ag-btn ag-btn-outline" disabled={!api.bulkTest&&!!farmerPostingProblem(store,customer.name,api.firmId||"main")} title="Settle balance" onClick={(event) => { event.stopPropagation(); open(text(customer.name)); }}>
                         <Sprout size={15} /> Settle
                       </button>
                     </td>
@@ -264,10 +273,10 @@ export function SeasonSettlement({ api, notify, ui, prefill }: ScreenProps) {
                       <td className="ag-r ag-num">{money(num(row.discount) + num(row.writtenOff))}</td>
                       <td className="ag-r ag-num ag-strong">{money(row.carried)}</td>
                       <td>
-                        <Pill value={num(row.carried) > 0 ? "Carried forward" : num(row.writtenOff) > 0 ? "Written off" : "Settled in full"} tone={num(row.carried) > 0 ? "warn" : num(row.writtenOff) > 0 ? "bad" : "good"} />
+                        <Pill value={row.status==="Reversed"?"Reversed":num(row.carried) > 0 ? "Carried forward" : num(row.writtenOff) > 0 ? "Written off" : "Settled in full"} tone={num(row.carried) > 0 ? "warn" : num(row.writtenOff) > 0 ? "bad" : "good"} />
                       </td>
                       <td className="ag-row-action">
-                        <button className="ag-icon-btn ag-icon-btn-quiet" title="Reverse settlement" aria-label={`Reverse settlement ${text(row.no)}`} onClick={e=>{e.stopPropagation();const error=settlementReversalProblem(store,row);if(error){notify(error);return;}ui.confirm({title:`Reverse settlement ${text(row.no)}?`,body:"The settlement and linked receipt will be archived, charges and bill adjustments reversed, and outstanding restored. This does not issue a cash refund.",action:"Reverse settlement",danger:true,onConfirm:()=>{api.remove("settlements",row.id);notify("Settlement reversed");}});}}><Undo2 size={16}/></button>
+                        <button disabled={row.status==="Reversed"} className="ag-icon-btn ag-icon-btn-quiet" title="Reverse settlement" aria-label={`Reverse settlement ${text(row.no)}`} onClick={e=>{e.stopPropagation();const receipt=store.receipts?.find(r=>r.id===row.receiptId);const error=row.historicalSeasonClosure===true?(receipt?historicalReceiptReversalProblem(store,receipt):"Linked receipt not found."):settlementReversalProblem(store,row);if(error){notify(error);return;}ui.confirm({title:`Reverse settlement ${text(row.no)}?`,body:"The settlement and linked receipt will be archived, charges and bill adjustments reversed, and outstanding restored. This does not issue a cash refund.",action:"Reverse settlement",danger:true,onConfirm:()=>{api.remove("settlements",row.id);notify("Settlement reversed");}});}}><Undo2 size={16}/></button>
                         <button className="ag-icon-btn ag-icon-btn-quiet" aria-label={`Print settlement ${text(row.no)}`}>
                           <Printer size={16} />
                         </button>

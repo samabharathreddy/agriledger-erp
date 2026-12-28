@@ -208,6 +208,7 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
     const party=(store.customers??[]).filter(c=>c.name===invoice.customer&&returnFirmKey(c)===returnFirmKey(invoice)&&c.sourceImport===true);
     if(party.length!==1)errors.customer="The original imported farmer could not be identified uniquely.";
     if(settlement.creditAmount+settlement.refundAmount>0&&(Math.abs(num(invoice.sourceTotal)-num(invoice.sourceDue)-num(invoice.paid))>.005||roundMoney(settlement.creditAmount+settlement.refundAmount)>roundMoney(num(invoice.paid)+num(invoice.historicalPaymentApplied))))errors.refundMode="A return above the original pending amount requires verified paid values. Review the source bill before refunding or carrying credit.";
+    if(total>dueBefore+.005&&num(invoice.settlementDiscount)+num(invoice.settlementWriteOff)>0)errors.refundMode="Reverse the linked season discount or write-off before settling a return above the unpaid amount.";
     if(settlement.refundAmount>0&&recordedCropAllocation(store,invoice)>0)errors.refundMode="This bill includes a non-cash crop adjustment. Carry the refund as account credit, or reverse the linked crop adjustment first.";
     const refundReference=text(draft.refundReference).trim();
     if(requireDetails&&settlement.refundAmount>0&&mode!=="Cash refund"&&!refundReference)errors.refundReference="Enter the refund transaction reference.";

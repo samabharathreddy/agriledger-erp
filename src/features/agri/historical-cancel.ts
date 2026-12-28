@@ -64,6 +64,7 @@ export function historicalCancellationPlan(store:Store,request:HistoricalCancelR
  if(!validDate(request.date)||request.date>now||validDate(text(row.date))&&request.date<text(row.date).slice(0,10))return resultError("Cancellation date must be between the bill date and today.");
  const linkedInterest=(store.settlements??[]).some(s=>s.historicalTest===true&&active(s)&&returnFirmKey(s)===request.firmId&&s.customer===row.customer&&Array.isArray(s.interestBillBreakdown)&&s.interestBillBreakdown.some(b=>b&&(text(b.id)||text(b.invoiceId))===row.id&&num(b.interest)>0));
  if(linkedInterest)return resultError("This bill has active test interest. Reverse its linked test interest receipt before cancellation.");
+ if(num(row.settlementDiscount)+num(row.settlementWriteOff)>0)return resultError("Reverse the linked season discount or write-off before cancelling this bill.");
  const a=historicalCancelAmounts(store,row);
  if(a.problem)return resultError(a.problem);
  if(!close(request.expectedTotal,a.total!)||!close(request.expectedDue,a.due!)||!close(request.expectedReturned,a.returned!)||!close(request.expectedPaid,num(row.historicalPaymentApplied))||request.expectedVersion!==num(row.historicalDetailsVersion))return resultError("The bill changed. Reopen cancellation to check the latest amounts.");

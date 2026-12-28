@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {registerHooks} from "node:module";
+registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return n(s+".ts",c);throw e}}});
+const {historicalSeasonPlan,postHistoricalSeasonPayment}=await import("../src/features/agri/historical-season.ts");
+const {reverseHistoricalReceipt}=await import("../src/features/agri/historical-payment.ts");
+const {dueOf,todayIso,addDays}=await import("../src/features/agri/format.ts");
+const {invoiceCashReceived}=await import("../src/features/agri/farmer-ledger-model.ts");
+const {receiptPrintData}=await import("../src/features/agri/receipt-print-model.ts");
+const t=todayIso(),farmer={id:"f",name:"QA",firmId:"main",sourceImport:true,balance:1000,promiseDate:""};
+const bill={id:"b",no:"P1",sourceImport:true,sourceFirm:"Sri",sourceTotal:1000,sourceDue:1000,paid:0,firmId:"main",customer:"QA",date:t,status:"Credit",lines:[{product:"test",qty:1,rate:1000,gst:0,sourceAmount:1000,sourceTax:0}]};
+const s={customers:[farmer],"sales-invoices":[bill],receipts:[],settlements:[],"cash-advances":[]};
+const input={id:"r",no:"RC-1",historicalTest:true,historicalCustomerId:"f",historicalSourceFirm:"Sri",customer:"QA",firmId:"main",date:t,amount:400,mode:"Cash",scopedBillIds:["b"],seasonClose:{label:"Last season",promiseDate:addDays(t,30),discount:100,writeOff:false}};
+test("season part payment plus separately allocated discount carries exact outstanding and promise; reverse restores everything",()=>{
+ const q=historicalSeasonPlan(s,input);assert.equal(q.problem,"");assert.equal(q.after,500);
+ const n=postHistoricalSeasonPayment(s,input,"QA",t);assert.equal(n.customers[0].balance,500);assert.equal(n.customers[0].promiseDate,addDays(t,30));assert.equal(n.receipts[0].amount,400);assert.equal(dueOf(n["sales-invoices"][0]),500);assert.equal(invoiceCashReceived(n["sales-invoices"][0]),400);assert.equal(n.settlements[0].discount,100);assert.equal(receiptPrintData(n.receipts[0]).seasonDiscount,100);
+ const rev=reverseHistoricalReceipt(n,n.receipts[0],"QA",t);assert.equal(rev.customers[0].balance,1000);assert.equal(rev.customers[0].promiseDate,"");assert.equal(dueOf(rev["sales-invoices"][0]),1000);assert.equal(rev.settlements[0].status,"Reversed");
+});
+test("discount is limited to bill principal; scoped interest paid first and no write-off without reason",()=>{
+ const bad={...input,seasonClose:{...input.seasonClose,discount:601}};assert.ok(historicalSeasonPlan(s,bad).problem);assert.equal(postHistoricalSeasonPayment(s,bad,"QA",t),s);
+ assert.ok(historicalSeasonPlan(s,{...input,seasonClose:{...input.seasonClose,writeOff:true}}).problem);
+ const quote={...input,collectionInterestEntries:[{invoiceId:"b",mode:"fixed",value:"50",due:1000,amount:50}]};
+ const n=postHistoricalSeasonPayment(s,quote,"QA",t);assert.equal(n.receipts[0].interestPaid,50);assert.equal(n.receipts[0].principalPaid,350);assert.equal(n.customers[0].balance,550);assert.equal(n.settlements.length,1);assert.equal(reverseHistoricalReceipt(n,n.receipts[0],"QA",t).customers[0].balance,1000);
+});

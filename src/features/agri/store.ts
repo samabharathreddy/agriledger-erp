@@ -1,3 +1,4 @@
+import {postHistoricalSeasonPayment} from "./historical-season";
 import {postHistoricalLoan,reverseHistoricalLoan,editHistoricalLoan} from "./historical-loan";
 import {postHistoricalWorkingSale,type HistoricalWorkingSaleRequest} from "./historical-working-sale";
 import {applyHistoricalStockMovement,historicalStockChangePlan,HISTORICAL_STOCK_OPENINGS,HISTORICAL_STOCK_MOVEMENTS,HISTORICAL_STOCK_ADJUSTMENT,applyHistoricalStockOpening,applyHistoricalStockAdjustment,type HistoricalStockChange} from "./historical-stock";
@@ -833,7 +834,7 @@ export function useAgriStore(): AgriStore {
           const detail={at,by:personOf(current),what:"Cash lent repayment recorded",details:[p.loanNo+" · Receipt "+text(receipt.no)+" · "+text(receipt.historicalSourceFirm), "Interest paid "+money(p.interestPaid),"Principal paid "+money(p.principalPaid),"Loan due "+money(p.loanBalanceAfter),"Account balance "+money(receipt.balanceBefore)+" → "+money(receipt.balanceAfter)]};
           return {...next,receipts:next.receipts.map(r=>r.id===input.id?{...r,history:[detail]}:r),customers:next.customers.map(c=>c.id===input.historicalCustomerId?{...c,history:[...(Array.isArray(c.history)?c.history:[]),detail]}:c)};
         }
-        return postHistoricalPayment(current,input,personOf(current),stamp());
+        return input.seasonClose?postHistoricalSeasonPayment(current,input,personOf(current),stamp()):postHistoricalPayment(current,input,personOf(current),stamp());
       }
       if(moduleId==="firms")return createLocalFirm(current,input);
       if(moduleId==="purchase-bills")return postPurchaseBill(current,row);
@@ -985,6 +986,7 @@ export function useAgriStore(): AgriStore {
       if(moduleId==="invoice-rate-corrections"||moduleId===AUDIT_ARCHIVE||[HISTORICAL_STOCK_OPENINGS,HISTORICAL_STOCK_MOVEMENTS,HISTORICAL_STOCK_ADJUSTMENT].includes(moduleId))return current;
       const target = (current[moduleId] ?? []).find((row) => row.id === id);
       if(moduleId==="receipts"&&target?.historicalTest===true)return savedBulk.current?reverseHistoricalReceipt(current,target,personOf(current),stamp()):current;
+      if(moduleId==="settlements"&&target?.historicalSeasonClosure===true&&savedBulk.current){const r=(current.receipts??[]).find(r=>r.id===target.receiptId&&r.historicalTest===true);return r?reverseHistoricalReceipt(current,r,personOf(current),stamp()):current;}
       if(moduleId==="cash-advances"&&target?.historicalTest===true)return savedBulk.current?reverseHistoricalLoan(current,target,personOf(current),stamp()):current;
       if(target?.sourceImport===true)return current;
       if(target&&(moduleId==="purchase-bills"||moduleId==="supplier-payments"&&target.purchaseBillId||moduleId==="goods-receipts"&&(current["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.grnNo===target.no&&returnFirmKey(b)===returnFirmKey(target))))return current;
