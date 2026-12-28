@@ -13,6 +13,7 @@ import { NewFarmerEntry, RangeCalendar } from "./new-farmer";
 import { ledgerBill, ledgerBillTotals, invoiceCashReceived, invoiceAccountAfter, invoiceNonCashSettled } from "./farmer-ledger-model";
 import "./farmer-ledger-reference.css";
 import { InsideLedger, CollectModal } from "./inside-ledger";
+import {ledgerBillClass,ledgerLineClass} from "./inside-ledger-ui";
 import { PAY_MODES, moduleById } from "./modules";
 import { buildDoc, statementDoc, statementEntries } from "./print";
 import { RecordsScreen } from "./record-screen";
@@ -347,6 +348,11 @@ export function SalesInvoices(props: PageProps) {
     return map;
   }, [api.store.products]);
   const invoiceCategories = (row: Row): InvoiceCategory[] => {
+    if(row.sourceImport===true){
+      const kind=ledgerBillClass(row,api.store.products??[]);
+      if(kind==="Mixed")return Array.from(new Set(linesOf(row).map(line=>normalizeCategory(ledgerLineClass(line,api.store.products??[],row)))));
+      return [normalizeCategory(kind)];
+    }
     const codes = linesOf(row).map(line => {
       const captured = normalizeCategory((line as typeof line & {category?: unknown}).category);
       return captured !== "Unknown" ? captured : productCategoryByName.get(text(line.product).trim().toLowerCase()) ?? "Unknown";

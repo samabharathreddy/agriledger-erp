@@ -2,7 +2,7 @@ import {hasActiveRateCorrections,invoiceRateSummary} from "./format";
 import {privateRasterImage} from "./private-media";
 import {groupedReceiptInterest} from "./ledger-interest";
 import {PaymentReceiptSheet} from "./receipt-print-sheet";
-import {receiptPrintData,receiptLabel,receiptBankFields,receiptPrintQr,RECEIPT_LANGUAGES,type ReceiptLanguage,type ReceiptPrintData} from "./receipt-print-model";
+import {historicalReceiptSourceLabel,receiptPrintData,receiptLabel,receiptBankFields,receiptPrintQr,RECEIPT_LANGUAGES,type ReceiptLanguage,type ReceiptPrintData} from "./receipt-print-model";
 import {receiptAcknowledgementOf,type ReceiptAcknowledgement} from "./receipt-acknowledgement";
 import {cropIntakeOf,INTAKES} from "./crop-intake-model";
 import { paddyOf, cropName, cropAllocationIndex, isPaddyReceipt } from "./paddy-settlement";
@@ -181,6 +181,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
       return {
         title: (row.historicalTest===true?"Payment receipt — TEST ONLY":row.loanPosting?"Cash loan repayment receipt":"Payment receipt")+(row.status==="Reversed"?" (REVERSED)":""),
         paymentReceipt:receiptPrintData(row),
+        sourceReferenceFirm:historicalReceiptSourceLabel(row),
         number: text(row.no),
         date: text(row.date),
         partyLabel: "Received from",
@@ -370,10 +371,10 @@ const SIZES = ["A4", "A5", "Thermal 3 inch"];
 
 /** One printed page: an invoice, voucher, statement or list. */
 function SheetPage({ doc, store, size, design, options, comparisonPreview=false }: { doc: PrintDoc; store: Store; size: string; design?: string; options?: PrintOptions; comparisonPreview?:boolean }) {
-  const originalShop=shopOf(store); const shop:Row|undefined=(doc.documentKind==="historical-source"||doc.sourceInvoice?.historicalReturn===true)?{id:"historical-source",shopName:doc.sourceReferenceFirm||text(doc.sourceInvoice?.sourceFirm)||"Source firm not recorded"}:options?.demoBank?{...(originalShop??{id:"demo-print-shop"}),...DEMO_BANK,bankQr:DEMO_QR_DATA}:originalShop;
+  const originalShop=shopOf(store); const historicalSourcePrint=doc.documentKind==="historical-source"||doc.sourceInvoice?.historicalReturn===true||doc.paymentReceipt?.historicalTest===true; const shop:Row|undefined=historicalSourcePrint?{id:"historical-source",shopName:doc.sourceReferenceFirm||text(doc.sourceInvoice?.sourceFirm)||"Source firm not recorded"}:options?.demoBank?{...(originalShop??{id:"demo-print-shop"}),...DEMO_BANK,bankQr:DEMO_QR_DATA}:originalShop;
   const printAddress=text(shop?.gstAddress||shop?.registeredAddress)||[shop?.address,shop?.town,shop?.district,shop?.state,shop?.pin].map(text).filter(Boolean).join(", ");
   const licence = (word: string) => text((store.licences ?? []).find((row) => text(row.name).includes(word))?.number);
-  const licences = doc.documentKind==="historical-source"||doc.sourceInvoice?.historicalReturn===true?[]:[
+  const licences = historicalSourcePrint?[]:[
     ["Fertilizer licence", text(shop?.fertilizerLicence) || licence("Fertilizer")],
     ["Insecticide licence", text(shop?.insecticideLicence) || licence("Insecticide")],
     ["Seed licence", text(shop?.seedLicence) || licence("Seed")],

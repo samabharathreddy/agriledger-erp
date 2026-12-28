@@ -69,3 +69,8 @@ test("active reviewed test interest must be settled or reversed with linked rece
  const s=fixture(b,{settlements:[interest]});assert.match(historicalCancellationPlan(s,draft(b),date).problem,/Reverse its linked test interest/);assert.equal(apply(s,draft(b)),s);
  const reversed={...s,settlements:[{...interest,status:"Reversed"}]};assert.equal(apply(reversed,draft(b))["sales-invoices"][0].status,"Cancelled");
 });
+
+test("unpaid credit cancellation rejects all refund modes and never records a refund reference",()=>{
+ const b=row(),st=fixture(b);for(const mode of ["Cash refund","UPI refund","Bank refund","Adjust in ledger"])assert.match(historicalCancellationPlan(st,draft(b,{mode}),date).problem,/no amount to refund/);
+ const out=apply(st,draft(b,{refundReference:"irrelevant"}));const c=historicalCancellationOf(out["sales-invoices"][0]);assert.equal(c.mode,"No refund");assert.equal(c.refundReference,"");assert.equal(c.refundAmount,0);assert.deepEqual(historicalCancellationCashbookEntries(out),[]);
+});

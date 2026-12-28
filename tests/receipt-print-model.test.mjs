@@ -43,3 +43,12 @@ test("optional QR is non-payable in demo and real QR is restricted to the correc
  assert.equal(receiptPrintQr(shop,"a",{...options,show:false}),"");
  assert.equal(receiptPrintQr(shop,"a",{...options,demo:true,allowReal:false,outstanding:0}),"TEST ONLY");
 });
+
+test("imported payment receipt header follows the source firm and never assumes the active shop",async()=>{
+ const {historicalReceiptSourceLabel}=await import("../src/features/agri/receipt-print-model.ts");
+ assert.equal(historicalReceiptSourceLabel({id:"r",historicalTest:true,historicalSourceFirm:"ODCMS",firmId:"main"}),"ODCMS");
+ assert.equal(historicalReceiptSourceLabel({id:"r",historicalTest:true,postedAllocations:[{sourceFirm:"ODCMS"},{sourceFirm:"ODCMS"}]}),"ODCMS");
+ assert.equal(historicalReceiptSourceLabel({id:"r",historicalTest:true,postedAllocations:[{sourceFirm:"ODCMS"},{sourceFirm:"Sri Venkateswara"}]}),"Multiple source firms");
+ assert.equal(historicalReceiptSourceLabel({id:"r",historicalTest:true}),"Imported working copy");
+ assert.equal(historicalReceiptSourceLabel({id:"r",firmId:"main"}),undefined);
+});
