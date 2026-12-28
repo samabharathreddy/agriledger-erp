@@ -717,7 +717,7 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
   const receiptPrint=Boolean(docs[0]?.paymentReceipt);
   const wideGrid=!!docs[0]?.table&&docs[0].table.head.length>9;
   const regularSize=text(cfg.printPaperSize)||text(shop?.invoiceSize)||"A4"; const thermalDefault=cfg.printDefaultPrinter==="thermal"||regularSize.startsWith("Thermal"); const [size, setSize] = useState(collectionList&&regularSize==="A5"?"A5":wideGrid?"A4":thermalDefault?"Thermal 3 inch":regularSize==="A5"?"A5":"A4"); const thermalMm=text(cfg.printThermalWidth)==="2 inch"?58:text(cfg.printThermalWidth)==="4 inch"?104:80;
-  const [design, setDesign] = useState(collectionList?collectionPrintDesign(shop?.printDesign):PRINT_DESIGNS[invoiceDesignNumber(shop?.printDesign)-1]);
+  const [design, setDesign] = useState<string>(collectionList?collectionPrintDesign(shop?.printDesign):PRINT_DESIGNS[invoiceDesignNumber(shop?.printDesign)-1]);
   const designChoices=collectionList?COLLECTION_PRINT_DESIGNS:PRINT_DESIGNS;
   const designLabels=collectionList?COLLECTION_PRINT_LABELS:PRINT_DESIGN_LABELS;
   const [showAll, setShowAll] = useState(false);

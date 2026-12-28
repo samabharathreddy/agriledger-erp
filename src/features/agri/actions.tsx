@@ -143,11 +143,10 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
   switch (moduleId) {
     case "sales-invoices": {
       if(row.sourceImport===true){
-        const historical=(label:string)=>()=>notify(label+" is not posted from imported history. Reconcile or use a New Data test bill.");
         const printSource=()=>ui.print(historicalInvoiceDoc(row,api.store));
         return [
           {label:"View/Edit",icon:Pencil,onSelect:ctx.edit},
-          {label:"G-Invoice",icon:FileText,onSelect:historical("G-Invoice")},
+          {label:"G-Invoice",icon:FileText,onSelect:()=>go("e-invoices",false,{sourceInvoiceId:row.id})},
           {label:"Convert To Return",icon:Undo2,onSelect:()=>row.status==="Cancelled"?notify("Cancelled invoices cannot be returned."):!returnAvailability(api.store,row).some(l=>l.remaining>0)?notify("No recorded items remaining to return."):go("sales-returns",true,{customer:row.customer,invoiceNo:row.no,invoiceId:row.id,returnToSales:true,restock:false})},
           {label:"Preview Delivery Challan",icon:Truck,onSelect:()=>ui.print(historicalInvoiceDoc(row,api.store,"challan"))},
           {label:"Payment History",icon:HandCoins,onSelect:()=>ui.print(historicalInvoiceDoc(row,api.store,"payment"))},
@@ -158,7 +157,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
           {label:"Preview",icon:Eye,onSelect:ctx.previewInvoice??printSource},
           {label:"Print",icon:Printer,onSelect:printSource},
           {label:"View History",icon:History,onSelect:()=>ui.history(row,`Imported invoice ${name}`)},
-          ...(ctx.whatsappInvoice?[{label:"WhatsApp bill (photo / PDF)",icon:Phone,onSelect:historical("WhatsApp")}]:[]),
+          ...(ctx.whatsappInvoice?[{label:"WhatsApp bill (photo / PDF)",icon:Phone,onSelect:ctx.whatsappInvoice}]:[]),
         ];
       }
       const due = dueOf(row);

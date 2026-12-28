@@ -1,5 +1,5 @@
 import { cropAllocationIndex } from "./paddy-settlement";
-import { invoiceCashReceived, invoiceAccountAfter } from "./farmer-ledger-model";
+import { invoiceCashReceived, invoiceAccountAfter, ledgerBill } from "./farmer-ledger-model";
 import {hasActiveRateCorrections,invoiceRateSummary,date,dueOf,lineTax,lineTaxable,linesOf,money,num,text,totalsOf} from "./format";
 import type {Row,Store} from "./types";
 
@@ -24,7 +24,7 @@ export function normalizeWaPhone(value:unknown):string{
 export function waRecipient(row:Row,store:Store){
   // Prefer the saved invoice's phone, then the uniquely matching party. Never
   // guess a recipient from the currently selected/filtered invoice grid.
-  const parties=(store.customers??[]).filter(c=>row.customerId?c.id===row.customerId:c.name===row.customer);
+  const parties=(store.customers??[]).filter(c=>(!row.sourceImport||c.sourceImport===true)&&(text(c.firmId)||"main")===(text(row.firmId)||"main")&&(row.customerId?c.id===row.customerId:c.name===row.customer));
   const party=parties.length===1?parties[0]:undefined;
   return {party,phone:normalizeWaPhone(row.phone)||normalizeWaPhone(party?.phone)};
 }
@@ -33,16 +33,17 @@ const parts=(values:unknown[])=>values.map(text).map(s=>s.trim()).filter(Boolean
 const dataImage=(value:unknown)=>/^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=\s]+$/.test(text(value))?text(value):"";
 
 export function buildWaBill(row:Row,store:Store){
-  const {party,phone}=waRecipient(row,store);
-  const shop=(store.shop??[])[0]??{} as Row;
+  const historical=row.sourceImport===true;
+  const recipient=waRecipient(row,store),party=recipient.party,phone=historical?"":recipient.phone;
+  const shop=historical?{id:"source",shopName:text(row.sourceFirm)||"Source firm not recorded"}:(store.shop??[])[0]??{} as Row;
   const config=(store.settings??[])[0]??{} as Row;
   const t=totalsOf(row);
-  const cropAdjusted=cropAllocationIndex([row],store.receipts??[]).get(row.id)?.amount??0;
-  const cancelled=row.status==="Cancelled",paid=invoiceCashReceived(row),returns=Math.max(0,num(row.returnedAmount)),due=dueOf(row);
+  const cropAdjusted=historical?0:(cropAllocationIndex([row],store.receipts??[]).get(row.id)?.amount??0);
+  const cancelled=row.status==="Cancelled",paid=historical?ledgerBill(row).settled:invoiceCashReceived(row),returns=Math.max(0,num(row.returnedAmount)),due=dueOf(row);
   // Previous balance is an invoice-time snapshot, not today's sum of other
   // invoices. For legacy records without that snapshot, report it as unknown.
   const previous=row.previousBalance==null||text(row.previousBalance).trim()===""?null:num(row.previousBalance);
-  const gst=t.tax!==0||row.gstEnabled!==false&&linesOf(row).some(l=>num(l.gst)>0);
+  const gst=!historical&&(t.tax!==0||row.gstEnabled!==false&&linesOf(row).some(l=>num(l.gst)>0));
   const discount=num(row.discount),freight=num(row.freight),interest=row.interestIncluded===true?num(row.interest):0;
   const rounding=round(t.total-(t.taxable+t.tax-discount+freight+interest));
   const details=linesOf(row).map((l,i)=>({
@@ -50,7 +51,7 @@ export function buildWaBill(row:Row,store:Store){
     company:text(l.company),hsn:config.printShowHsn!==false&&gst?text((l as typeof l & {hsn?:unknown}).hsn):"",taxRate:num(l.gst),rate:round(num(l.qty)>0?(lineTaxable(l)+lineTax(l))/num(l.qty):num(l.rate)),
     amount:round(lineTaxable(l)+lineTax(l)),
   }));
-  const breakdown=[
+  const breakdown=historical?[{label:"Recorded taxable value",amount:t.taxable},{label:"Recorded GST",amount:t.tax}]:[
     {label:gst?"Taxable value":"Subtotal",amount:t.taxable},
     ...(gst?[{label:"GST",amount:t.tax}]:[]),
     ...(discount?[{label:"Discount",amount:-discount}]:[]),...(freight?[{label:"Delivery / freight",amount:freight}]:[]),
@@ -58,14 +59,14 @@ export function buildWaBill(row:Row,store:Store){
   ];
   const bank=cancelled||due<=0?[]:parts([[shop.bankName,shop.bankBranch].filter(Boolean).join(" · "),shop.accountName&&"A/c name "+text(shop.accountName),shop.accountNo&&"A/c "+text(shop.accountNo),shop.ifsc&&"IFSC "+text(shop.ifsc),shop.upiId&&"UPI "+text(shop.upiId)]);
   return {
-    id:row.id,number:text(row.no)||"invoice",date:date(row.date),time:text(row.time),type:row.billKind==="g-invoice"?"G-Invoice":gst?"Tax invoice":hasActiveRateCorrections(row)?"Corrected bill of supply":"Bill of supply",
+    id:row.id,number:text(row.no)||"invoice",date:date(row.date),time:text(row.time),type:historical?"Imported bill - TEST PREVIEW":row.billKind==="g-invoice"?"G-Invoice":gst?"Tax invoice":hasActiveRateCorrections(row)?"Corrected bill of supply":"Bill of supply",
     customer:text(row.billTo||row.customer)||"Walk-in customer",customerName:text(row.customer)||"Walk-in customer",phone,
     address:parts([row.village||party?.village,row.taluka||party?.taluka,row.district||party?.district]).join(" · "),
     shop:text(shop.shopName||shop.name)||"Your shop",shopPhone:config.printShowPhone!==false?text(shop.phone):"",shopGstin:gst&&config.printShowGstin!==false?text(shop.gstin):"",shopAddress:config.printShowAddress===false?"":text(shop.gstAddress||shop.address)||parts([shop.town,shop.district,shop.state,shop.pin]).join(", "),
     logo:config.printShowLogo===false?"":dataImage(shop.logo),bank,bankQr:cancelled||due<=0?"":dataImage(shop.bankQr),showHsn:config.printShowHsn!==false,
     status:cancelled?"CANCELLED":due>0?(paid>0||returns>0?"PARTIAL":"DUE"):"SETTLED",
-    cancelled,gst,details,breakdown,total:t.total,paid,cropAdjusted,moneyReceived:Math.max(0,round(paid-cropAdjusted)),returns,due,previous,previousPlusBill:previous===null?null:round(previous+t.total),advanceApplied:num(row.advanceApplied),settlementDiscount:num(row.settlementDiscount),settlementWriteOff:num(row.settlementWriteOff),totalDue:cancelled?null:invoiceAccountAfter(row),
-    paymentMode:text(row.payMode),correctionNotice:invoiceRateSummary(row),note:[invoiceRateSummary(row),text(row.notes)].filter(Boolean).join(" "),terms:config.printShowTerms!==false?text(shop.terms):"",
+    historical,cancelled,gst,details,breakdown,total:t.total,paid,cropAdjusted,moneyReceived:Math.max(0,round(paid-cropAdjusted)),returns,due,previous,previousPlusBill:previous===null?null:round(previous+t.total),advanceApplied:historical?0:num(row.advanceApplied),settlementDiscount:historical?0:num(row.settlementDiscount),settlementWriteOff:historical?0:num(row.settlementWriteOff),totalDue:cancelled?null:invoiceAccountAfter(row),
+    paymentMode:historical?"":text(row.payMode),correctionNotice:invoiceRateSummary(row),note:[historical?"TEST PREVIEW - recorded settlement may include non-cash adjustments. Not sent.":"",invoiceRateSummary(row),text(row.notes)].filter(Boolean).join(" "),terms:config.printShowTerms!==false?text(shop.terms):"",
   };
 }
 export type WaBill=ReturnType<typeof buildWaBill>;
@@ -81,7 +82,7 @@ export function waMessage(b:WaBill,_format:WaFormat="Message Only"){
     ...b.breakdown.filter(x=>x.label!=="Subtotal"&&x.label!=="Taxable value").map(({label,amount})=>`${label}: ${money(amount)}`),
     `Current bill amount: *${money(b.total)}*`,
     ...(!b.cancelled?[b.previous!==null?`Previous balance at billing: ${money(b.previous)}`:"Previous balance: Not recorded"]:[]),
-    `Received: ${money(b.moneyReceived)}${b.paymentMode&&!b.cropAdjusted?` (${b.paymentMode})`:""}`,...(b.cropAdjusted?[`Crop purchase adjustment: ${money(b.cropAdjusted)}`]:[]),
+    `${b.historical?"Recorded settled":"Received"}: ${money(b.moneyReceived)}${b.paymentMode&&!b.cropAdjusted?` (${b.paymentMode})`:""}`,...(b.cropAdjusted?[`Crop purchase adjustment: ${money(b.cropAdjusted)}`]:[]),
     b.advanceApplied?`Advance applied: ${money(b.advanceApplied)}`:"",
     b.settlementDiscount?`Settlement discount: ${money(b.settlementDiscount)}`:"",
     b.settlementWriteOff?`Written off: ${money(b.settlementWriteOff)}`:"",
@@ -92,7 +93,7 @@ export function waMessage(b:WaBill,_format:WaFormat="Message Only"){
   return lines.filter(Boolean).join("\n");
 }
 export function waCaption(b:WaBill,format:WaFormat){
-  return [`*${b.shop}*`,`Namaste ${b.customerName},`,`${format} · ${b.number} · ${b.date}`,`Current bill amount: ${money(b.total)}`,...(b.cancelled?["CANCELLED — DO NOT PAY"]:[`Previous balance at billing: ${b.previous===null?"Not recorded":money(b.previous)}`,`Received: ${money(b.moneyReceived)}`,...(b.cropAdjusted?[`Crop purchase adjustment: ${money(b.cropAdjusted)}`]:[]),...(b.advanceApplied?[`Advance applied: ${money(b.advanceApplied)}`]:[]),...(b.settlementDiscount?[`Settlement discount: ${money(b.settlementDiscount)}`]:[]),...(b.settlementWriteOff?[`Written off: ${money(b.settlementWriteOff)}`]:[]),...(b.returns?[`Returns / credit notes: ${money(b.returns)}`]:[]),`Current bill due: ${money(b.due)}`,`*Total due: ${b.totalDue===null?"Not available":money(Math.abs(b.totalDue))}* (includes previous balance at billing)`]),"Please find your bill attached. Thank you!"].join("\n");
+  return [`*${b.shop}*`,...(b.historical?["TEST PREVIEW - not sent"]:[]),`Namaste ${b.customerName},`,`${format} · ${b.number} · ${b.date}`,`Current bill amount: ${money(b.total)}`,...(b.cancelled?["CANCELLED — DO NOT PAY"]:[`Previous balance at billing: ${b.previous===null?"Not recorded":money(b.previous)}`,`${b.historical?"Recorded settled":"Received"}: ${money(b.moneyReceived)}`,...(b.cropAdjusted?[`Crop purchase adjustment: ${money(b.cropAdjusted)}`]:[]),...(b.advanceApplied?[`Advance applied: ${money(b.advanceApplied)}`]:[]),...(b.settlementDiscount?[`Settlement discount: ${money(b.settlementDiscount)}`]:[]),...(b.settlementWriteOff?[`Written off: ${money(b.settlementWriteOff)}`]:[]),...(b.returns?[`Returns / credit notes: ${money(b.returns)}`]:[]),`Current bill due: ${money(b.due)}`,`*Total due: ${b.totalDue===null?"Not available":money(Math.abs(b.totalDue))}* (includes previous balance at billing)`]),"Please find your bill attached. Thank you!"].join("\n");
 }
 const escape=(s:unknown)=>text(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]??c));
 const WIDE=/[\u0900-\u0dff\u2e80-\u9fff\uff00-\uffef]/u;
@@ -193,7 +194,7 @@ export function waArtwork(b:WaBill,format:WaImageFormat):WaArtworkPage[]{
     for(const row of b.breakdown)moneyRow(row.label,money(row.amount));
     moneyRow("Current bill amount",money(b.total),true);
     if(!b.cancelled)moneyRow("Previous balance at billing",b.previous===null?"Not recorded":money(b.previous));
-    moneyRow("Received",money(b.moneyReceived));if(b.cropAdjusted)moneyRow("Crop purchase adjustment",money(b.cropAdjusted));
+    moneyRow(b.historical?"Recorded settled":"Received",money(b.moneyReceived));if(b.cropAdjusted)moneyRow("Crop purchase adjustment",money(b.cropAdjusted));
     if(b.advanceApplied)moneyRow("Advance applied",money(b.advanceApplied));
     if(b.settlementDiscount)moneyRow("Settlement discount",money(b.settlementDiscount));
     if(b.settlementWriteOff)moneyRow("Written off",money(b.settlementWriteOff));

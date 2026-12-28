@@ -79,3 +79,10 @@ test("old fake IRN and invalid acknowledgement dates cannot be recorded as exter
  assert.equal(gReferenceSyntax({id:"x",irn:"a".repeat(64),ackNo:"1",ackDate:"2026-02-30"}),false);
  assert.equal(gReferenceSyntax({id:"x",irn:"a".repeat(64),ackNo:"12345",ackDate:"2026-12-25"}),true);
 });
+
+test("imported G-Invoice source review stays local, uses exact firm and recorded totals without fake GST details",async()=>{
+ const {importedGInvoiceReviewData}=await import("../src/features/agri/imported-ginvoice-model.ts");
+ const src={id:"imported",no:"VY-1",sourceImport:true,sourceFirm:"ODCMS",firmId:"main",customer:"QA",date:"2026-10-01",sourceTotal:1000,sourceTaxable:950,sourceTax:0,sourceDue:700,paid:300,status:"Partial",lines:[{product:"UREA",qty:2,rate:500,gst:0,sourceAmount:1000,sourceTax:0}]};
+ const s={"sales-invoices":[src,{...src,id:"other",firmId:"other"}],shop:[{shopName:"Other shop",gstin:"SAMPLE_GSTIN"}]};
+ const r=importedGInvoiceReviewData(s,"main","imported");assert.equal(r.sourceFirm,"ODCMS");assert.equal(r.recordedTotal,1000);assert.equal(r.recordedGst,0);assert.equal(r.recordedTaxDifference,50);assert.equal(r.due,700);assert.equal(r.settled,300);assert.equal(r.notSubmitted,true);assert.equal(r.notPortalVerified,true);assert.equal(r.sellerGstin,undefined);assert.equal(importedGInvoiceReviewData(s,"main","other"),null);assert.ok(!JSON.stringify(r).includes("SAMPLE_GSTIN"));
+});

@@ -83,3 +83,10 @@ test("WhatsApp PDF includes the same known or unknown prior balance and total du
  assert.ok(!cancelled.pages.join("").includes("Total due (snapshot)"));
  }
 });
+
+test("imported WhatsApp local review uses exact source firm, source amounts and settlement label, with no recipient or bank disclosure",()=>{
+ const source={...row,sourceImport:true,sourceFirm:"ODCMS",sourceTotal:1000,sourceTaxable:990,sourceTax:0,sourceDue:300,paid:700,returnedAmount:0,payMode:"Cash",previousBalance:undefined,lines:[{product:"UREA",qty:2,rate:500,gst:0,sourceAmount:1000,sourceTax:0}]};
+ const b=buildWaBill(source,store);assert.equal(b.shop,"ODCMS");assert.equal(b.phone,"");assert.equal(b.bankQr,"");assert.deepEqual(b.bank,[]);assert.equal(b.total,1000);assert.equal(b.due,300);assert.equal(b.moneyReceived,700);assert.equal(b.paymentMode,"");assert.equal(b.totalDue,null);assert.equal(b.type,"Imported bill - TEST PREVIEW");
+ assert.ok(waMessage(b).includes("Recorded settled"));assert.ok(waCaption(b,"Photo Bill").includes("TEST PREVIEW"));assert.ok(!waMessage(b).includes("Round-off"));
+ for(const layout of ["Photo Bill","Ledger Bill","Compact Receipt"]){const art=waArtwork(b,layout)[0].svg;assert.ok(art.includes("ODCMS"));assert.ok(art.includes("TEST PREVIEW"));assert.ok(art.includes("Recorded settled"));}
+});

@@ -17,7 +17,7 @@ const eventsFor=(row:Row,module:string,deleted=false):AuditEvent[]=>{
  if(!Array.isArray(row.history))return [];
  return row.history.flatMap((h,i)=>{
   if(!h||typeof h!=="object"||!text(h.what))return [];
-  return [{id:module+":"+row.id+":"+i,at:text(h.at),by:text(h.by)||"Not recorded",module,ref:text(row.no||row.name||row.product)||row.id,party:text(row.customer||row.supplier||row.name),firm:text(row.sourceFirm)||(row.historicalTest===true?(text(row.historicalSourceFirm)||"All source firms"):firmKey(row)),action:text(h.what),changes:(Array.isArray(h.details)?h.details:[]).map(change).filter(c=>c.field||c.note),deleted}];
+  return [{id:module+":"+row.id+":"+i,at:text(h.at),by:text(h.by)||"Not recorded",module,ref:text(row.no||row.name||row.product)||row.id,party:text(row.customer||row.supplier||row.name),firm:text(row.sourceFirm)||(row.historicalTest===true?(text(row.historicalSourceFirm)||"All source firms"):firmKey(row)),action:text(h.what),changes:(Array.isArray(h.details)?h.details:[]).map(change).filter((c:AuditChange)=>c.field||c.note),deleted}];
  });
 };
 export function auditDate(at:string):string {

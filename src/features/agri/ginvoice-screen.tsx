@@ -1,3 +1,4 @@
+import {ImportedGInvoiceReview} from "./imported-ginvoice-review";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, BadgeCheck, CheckCircle2, ClipboardCheck, Clock3, Download, FileCheck, FileText, Info, Printer, ReceiptText, RefreshCw, Search, ShieldCheck, Truck, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
@@ -22,7 +23,8 @@ function Block({title,subtitle,icon,children}:{title:string;subtitle?:string;ico
 function Tag({record}: {record:Row}){return <span className={`ag-gi-tag ${gIsArchived(record)?"ag-gi-muted":gHasReference(record)?"ag-gi-ref":record.status===G_STATUS.review?"ag-gi-ready":"ag-gi-draft"}`}>{statusLabel(record)}</span>}
 function MoneyCell({label,value}:{label:string;value:unknown}){return <div><span>{label}</span><strong>{money(value)}</strong></div>}
 
-export function GInvoiceScreen({api,go,notify,ui,prefill,openNew,onOpened}:Props){
+export function GInvoiceScreen(props:Props){return props.api.bulkTest?<ImportedGInvoiceReview {...props}/>:<NativeGInvoiceScreen {...props}/>;}
+function NativeGInvoiceScreen({api,go,notify,ui,prefill,openNew,onOpened}:Props){
   const savedRows=api.store[G_MODULE]??[];
   const sourceRows=api.store["sales-invoices"]??[];
   const sales=useMemo(()=>eligibleGSales(api.store),[api.store]);
