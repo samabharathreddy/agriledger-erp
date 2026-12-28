@@ -868,11 +868,16 @@ export function useAgriStore(): AgriStore {
       if(moduleId===SHIPMENTS){if(shipmentUpdateProblem(current,before,row))return current;return {...current,[SHIPMENTS]:(current[SHIPMENTS]??[]).map(v=>v.id===row.id?withHistory(row,note||"Crop shipment updated",personOf(current)):v)};}
       if(moduleId===CROP_MASTERS)return current;
       if(moduleId===INTAKES){const editing=note==="Crop purchase edited";if(editing?cropIntakeEditProblem(current,before,row):cropPayoutUpdateProblem(current,before,row))return current;const saved=editing?{...before,date:row.date,cropIntake:row.cropIntake,attachments:receiptAttachments(row.attachments)}:row;return {...current,[INTAKES]:(current[INTAKES]??[]).map(v=>v.id===row.id?withHistory(saved,editing?"Crop purchase edited":"Crop payout recorded",personOf(current)):v)};}
+      if(moduleId==="sales-invoices"&&note==="Posted bill details edited"&&before.sourceImport!==true&&row.historicalEditRequest&&returnFirmKey(before)===returnFirmKey(row)){
+        const request=row.historicalEditRequest as HistoricalBillEditRequest;
+        if(request.invoiceId!==before.id||request.sourceImported!==false||request.firmId!==returnFirmKey(before))return current;
+        return applyHistoricalBillEdit(current,request,personOf(current),stamp());
+      }
       if (before.sourceImport===true) {
         // Only verified contact/agronomic metadata may be edited in the local
         // historical working copy. Keep the invoice linkage, original balance,
         // source identity, and financial postings untouched.
-        if(moduleId==="sales-invoices"&&note==="Historical bill details edited"&&row.historicalEditRequest&&returnFirmKey(before)===returnFirmKey(row))return applyHistoricalBillEdit(current,row.historicalEditRequest as HistoricalBillEditRequest,personOf(current),stamp());
+        if(moduleId==="sales-invoices"&&note==="Historical bill details edited"&&row.historicalEditRequest&&returnFirmKey(before)===returnFirmKey(row)){const request=row.historicalEditRequest as HistoricalBillEditRequest;if(request.invoiceId!==before.id||request.sourceImported===false||request.firmId!==returnFirmKey(before))return current;return applyHistoricalBillEdit(current,request,personOf(current),stamp());}
         if(moduleId!=="customers" || note!=="Historical farmer profile edited" || returnFirmKey(before)!==returnFirmKey(row))return current;
         return editHistoricalFarmerProfile(current,row);
       }

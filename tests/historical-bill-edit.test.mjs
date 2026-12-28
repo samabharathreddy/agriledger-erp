@@ -20,3 +20,12 @@ test("Linked return locks batch identity but allows notes; reject bad date, no r
  req=historicalEditInput(row,"qa3");req.notes="New";assert.ok(historicalEditPlan(store,req).problem);req.reason="QA";req.firmId="other";assert.ok(historicalEditPlan(store,req).problem);
  req.firmId="main";req.items[0].mfg="bad";assert.ok(historicalEditPlan(store,req).problem);
 });
+test("Posted New Data invoice details can be corrected without reallocating receipts, inventory or totals",()=>{
+ const posted={...row,id:"posted",sourceImport:false,sourceFirm:undefined,firmId:"main",history:[],notes:"Old"};
+ const s={...store,"sales-invoices":[posted],receipts:[{id:"receipt",againstInvoiceId:posted.id,amount:200}],products:[{id:"p",stock:10}]};
+ const req=historicalEditInput(posted,"posted-qa");req.reason="Correct note";req.notes="New note";
+ const updated=applyHistoricalBillEdit(s,req,"QA","2026-12-28T18:00:00Z");
+ assert.equal(updated["sales-invoices"][0].notes,"New note");assert.equal(updated.receipts,s.receipts);assert.equal(updated.products,s.products);assert.equal(dueOf(updated["sales-invoices"][0]),dueOf(posted));assert.equal(updated["sales-invoices"][0].history[0].what,"Posted bill details edited");
+ req.items[0].batch="B";assert.match(historicalEditPlan(s,req).problem,/locked/);
+ req.items[0].batch="A";req.sourceImported=true;assert.ok(historicalEditPlan(s,req).problem);
+});
