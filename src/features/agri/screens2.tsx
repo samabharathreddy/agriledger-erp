@@ -30,7 +30,7 @@ import { MuseSelect, MuseDatePicker } from "./muse-controls";
 import { WhatsAppBill } from "./whatsapp-bill";
 import { readWaFormat, waRecipient, type WaFormat } from "./whatsapp-bill-model";
 import { hasInvoiceReturn, invoiceReturnAmount, matchesInvoiceStatus, countInvoiceStatus } from "./invoice-return-status";
-import { matchesInvoiceMode, isSplitPayment, summarizeSelection, receivedByMode, invoiceModeReceiptIndex, scopedPrintRows, printableGridColumns, readInvoiceGridReturn, invoiceCalendarPlacement } from "./invoice-grid-utils";
+import { matchesInvoiceMode, isSplitPayment, summarizeSelection, receivedByMode, importedVerifiedModeLabel, invoiceModeReceiptIndex, scopedPrintRows, printableGridColumns, readInvoiceGridReturn, invoiceCalendarPlacement } from "./invoice-grid-utils";
 
 interface PageProps extends ScreenProps {
   openNew?: boolean;
@@ -477,7 +477,7 @@ export function SalesInvoices(props: PageProps) {
   const pct = (v:number) => received ? `${((v/received)*100).toFixed(1)}% of received` : "—";
   const allKpis = [
     {label:"NET SALES",value:total,icon:ReceiptText,tone:"deep",note:`${rows.length} invoice${rows.length===1?"":"s"}`,sub:"After returns"},
-    {label:cropTotal>0?"TOTAL SETTLED":"TOTAL RECEIVED",value:received,icon:Wallet,tone:"teal",note:`${rows.length} invoice${rows.length===1?"":"s"}`,sub:change!==null?`${change>=0?"↑":"↓"} ${Math.abs(change)}% vs period before`:""},
+    {label:"TOTAL RECEIVED",value:received,icon:Wallet,tone:"teal",note:`${rows.length} invoice${rows.length===1?"":"s"}`,sub:cropTotal>0?"Crop adjusted separately "+money(cropTotal):change!==null?`${change>=0?"↑":"↓"} ${Math.abs(change)}% vs period before`:""},
     {label:"BALANCE DUE",value:balance,icon:HandCoins,tone:"orange",note:`${pendingFarmers} farmer${pendingFarmers===1?"":"s"} pending`,sub:`${pendingCount} bills due`},
     {label:"CASH COLLECTED",value:modeReceived("Cash"),icon:Banknote,tone:"green",note:pct(modeReceived("Cash")),sub:""},
     {label:"UPI COLLECTED",value:modeReceived("UPI"),icon:null,tone:"violet",note:pct(modeReceived("UPI")),sub:""},
@@ -496,13 +496,12 @@ export function SalesInvoices(props: PageProps) {
   // Design 4: only 4 cards in the same row/place — Cash/UPI/Bank live
   // inside one Payment Split card instead of three separate cards.
   const paymentSplit = {
-    label:"PAYMENT SPLIT",value:received,icon:Wallet,tone:"split",note:"",sub:"",
+    label:"PAYMENT SPLIT",value:received,icon:Wallet,tone:"split",note:"",sub:cropTotal>0?"Crop adjusted separately "+money(cropTotal):"",
     split:[
       {label:"Cash",value:modeReceived("Cash"),tone:"green"},
       {label:"UPI",value:modeReceived("UPI"),tone:"violet"},
       {label:"Bank",value:modeReceived("Bank transfer"),tone:"blue"},
-      {label:"Crop",value:cropTotal,tone:"crop"},
-      {label:"Other",value:Math.max(0,received-modeReceived("Cash")-modeReceived("UPI")-modeReceived("Bank transfer")-cropTotal),tone:"amber"},
+      {label:"Other",value:Math.max(0,received-modeReceived("Cash")-modeReceived("UPI")-modeReceived("Bank transfer")),tone:"amber"},
     ],
   };
   // Whole theme changes: top cards change with the selected view too.
@@ -524,7 +523,7 @@ export function SalesInvoices(props: PageProps) {
       </article>
       <article className="ag-ref-kpi ag-ref-kpi-received">
         <span className="ag-ref-kpi-icon ag-ref-icon-blue">₹</span>
-        <span className="ag-ref-kpi-text"><small>{cropTotal>0?"TOTAL SETTLED":"TOTAL RECEIVED"}</small><FitAmount value={received}/><em>{rows.length} invoice{rows.length===1?"":"s"} · {dateScopeLabel}</em></span>
+        <span className="ag-ref-kpi-text"><small>TOTAL RECEIVED</small><FitAmount value={received}/><em>{cropTotal>0?"Crop adjusted "+money(cropTotal)+" separately":`${rows.length} invoice${rows.length===1?"":"s"} · ${dateScopeLabel}`}</em></span>
         <span className="ag-ref-kpi-foot"><span className="ag-ref-pill-green">{change !== null ? `${change >= 0 ? "↗" : "↘"} ${Math.abs(change)}% vs before` : "— vs before"}</span><span className="ag-ref-dots">·······</span></span>
       </article>
       <article className="ag-ref-kpi">
@@ -533,7 +532,7 @@ export function SalesInvoices(props: PageProps) {
         <span className="ag-ref-kpi-foot"><span className="ag-ref-pill-peach">{overdueCount ? `${overdueCount} overdue` : "Nothing overdue"}</span></span>
       </article>
       <article className="ag-ref-kpi ag-ref-kpi-split">
-        <span className="ag-ref-split-head"><small>PAYMENT SPLIT</small><em>{cropTotal>0?"of settled":"of received"}</em></span>
+        <span className="ag-ref-split-head"><small>PAYMENT SPLIT</small><em>of received</em></span>
         <span className="ag-ref-split-cols" data-parts={splitParts.length}>
           {splitParts.map(part => (
             <span key={part.label} className="ag-ref-split-col">
@@ -609,9 +608,9 @@ export function SalesInvoices(props: PageProps) {
       case "village": return <span className="ag-village"><span className="ag-village-pin"><MapPin size={16} strokeWidth={2.6} fill="currentColor"/></span><span className="ag-village-name" title={text(customer?.village)||"—"}>{text(customer?.village)||"—"}</span></span>;
       case "phone": return <span className="ag-masked-phone" title={maskedPhone(customer?.phone)||"—"}>{maskedPhone(customer?.phone)||"—"}</span>;
       case "date": return <span>{date(row.date)}</span>;
-      case "payment": if(row.sourceImport===true){const label=importedPaymentLabel(row),status=invoicePaymentStatus(row);const direct=directByInvoice.get(row.id),cash=receivedByMode(row,modeReceiptIndex(row),"Cash",direct),upi=receivedByMode(row,modeReceiptIndex(row),"UPI",direct);return <span className="ag-two"><span className={`ag-status-pill ag-status-${status.toLowerCase()}`} title={`Source payment type: ${text(row.sourcePaymentType||row.payMode)||"Not recorded"}. State derived from actual paid and due amounts.`}>{label}</span>{cash>0||upi>0?<small>{[cash>0?"Cash":"",upi>0?"UPI":""].filter(Boolean).join(" + ")} · verified</small>:null}</span>;}if(cropPaid(row)>0&&row.status!=="Cancelled")return <span className="ag-two"><span className="ag-crop-chip"><Wheat size={12}/> Crop adjusted</span><small>Original: {text(row.payMode)||"—"}</small></span>; return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : /^split(?:\s|\(|$)/i.test(text(row.payMode)) ? <span title={text(row.payMode)} className="ag-pay-pill ag-pay-split"><Split size={16}/>Split</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><img className="ag-upi-official-logo" src={officialUpiLogo} alt="UPI" /></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)==="Cash"?<CashIcon size={20}/>:text(row.payMode)==="Card"?<CreditCard size={16}/>:text(row.payMode)==="Bank transfer"?<BankIcon size={18}/>:text(row.payMode)==="Credit"?<HandCoins size={16}/>:null}{text(row.payMode)==="Bank transfer"?"Bank":text(row.payMode)||"—"}</span>;
+      case "payment": if(row.sourceImport===true){const label=importedPaymentLabel(row),status=invoicePaymentStatus(row);const direct=directByInvoice.get(row.id),details=importedVerifiedModeLabel(row,modeReceiptIndex(row),direct);return <span className="ag-two"><span className={`ag-status-pill ag-status-${status.toLowerCase()}`} title={`Source payment type: ${text(row.sourcePaymentType||row.payMode)||"Not recorded"}. State derived from actual paid and due amounts.`}>{label}</span>{details?<small>{details}</small>:null}</span>;}if(cropPaid(row)>0&&row.status!=="Cancelled")return <span className="ag-two"><span className="ag-crop-chip"><Wheat size={12}/> Crop adjusted</span><small>Original: {text(row.payMode)||"—"}</small></span>; return row.status==="Cancelled" ? <span className="ag-pay-pill ag-pay-cancelled">⦸ Cancelled</span> : /^split(?:\s|\(|$)/i.test(text(row.payMode)) ? <span title={text(row.payMode)} className="ag-pay-pill ag-pay-split"><Split size={16}/>Split</span> : text(row.payMode)==="UPI" ? <span className="ag-pay-pill ag-pay-upi"><img className="ag-upi-official-logo" src={officialUpiLogo} alt="UPI" /></span> : <span className={`ag-pay-pill ag-pay-${text(row.payMode).toLowerCase().replace(/\s+/g,"-")||"none"}`}>{text(row.payMode)==="Cash"?<CashIcon size={20}/>:text(row.payMode)==="Card"?<CreditCard size={16}/>:text(row.payMode)==="Bank transfer"?<BankIcon size={18}/>:text(row.payMode)==="Credit"?<HandCoins size={16}/>:null}{text(row.payMode)==="Bank transfer"?"Bank":text(row.payMode)||"—"}</span>;
       case "amount": return <span className="ag-grid-money-slot">{row.status==="Cancelled"?<FitAmount as="s" className="ag-num ag-amount-cancelled" value={totals.total}/>:<FitAmount className="ag-num" value={totals.total}/>}</span>;
-      case "paid": if(cropPaid(row)>0)return <span className="ag-two ag-num" title={`Crop adjustment ${money(cropPaid(row))} · monetary receipts ${money(Math.max(0,invoiceCashReceived(row)-cropPaid(row)))}`}><b>{money(invoiceCashReceived(row))}</b><small className="ag-crop-green">Crop {money(cropPaid(row))}</small></span>;return <span title={invoiceNonCashSettled(row)>0?`Received ${money(invoiceCashReceived(row))}; non-cash settled ${money(invoiceNonCashSettled(row))}`:"Actual money received"} className="ag-num">{money(invoiceCashReceived(row))}{invoiceNonCashSettled(row)>0&&<small> + {money(invoiceNonCashSettled(row))} adj.</small>}</span>;
+      case "paid": if(cropPaid(row)>0)return <span className="ag-two ag-num" title={`Crop adjustment ${money(cropPaid(row))} · monetary receipts ${money(invoiceCashReceived(row))}`}><b>{money(invoiceCashReceived(row))}</b><small className="ag-crop-green">Crop {money(cropPaid(row))}</small></span>;return <span title={invoiceNonCashSettled(row)>0?`Received ${money(invoiceCashReceived(row))}; non-cash settled ${money(invoiceNonCashSettled(row))}`:"Actual money received"} className="ag-num">{money(invoiceCashReceived(row))}{invoiceNonCashSettled(row)>0&&<small> + {money(invoiceNonCashSettled(row))} adj.</small>}</span>;
       case "balance": return row.status==="Cancelled" ? row.sourceImport===true?<span className="ag-two ag-cancelled-balance"><b>{money(0)}</b><small>{historicalCancellationOf(row)?money(historicalCancellationOf(row)?.dueBefore)+" removed":"Cancelled"}</small></span>:<span className="ag-two ag-cancelled-balance"><s>{money(totals.total - num(row.paid))}</s><small>not due</small></span> : <span className="ag-grid-money-slot"><FitAmount as="span" className={`ag-num ${due>0?"ag-tone-bad":""}`} value={due}/></span>;
       case "status": return invoicePaymentStatus(row)==="Cancelled" ? <span className="ag-status-pill ag-status-cancelled ag-cancelled-stamp">⦸ Cancelled</span> : <span className={`ag-status-pill ag-status-${invoicePaymentStatus(row).toLowerCase()}`}>{invoicePaymentStatus(row)}</span>;
       case "saleType": return text(row.saleType)||"—";
@@ -884,7 +883,7 @@ export function SalesInvoices(props: PageProps) {
                 onClick={()=>{setPayMode(mode);setModesOpen(false);}}>
                 <span className="ag-mode-icon">{mode==="UPI"?<UpiIcon size={13}/>:mode==="Cash"?<Banknote size={16}/>:mode==="Card"?<CreditCard size={16}/>:mode==="Bank transfer"?<Landmark size={16}/>:mode==="Cheque"?<ReceiptText size={16}/>:mode==="Credit"?<HandCoins size={16}/>:mode==="Split"?<Split size={16}/>:<LayoutGrid size={16}/>}</span>
                 <span className="ag-mode-main"><b>{mode==="All"?"All Modes":mode}</b><small>{mode==="All"?"Everything together":mode==="Credit"?"Given on credit":mode===CROP_MODE?"Automatically linked crop purchases":`Paid by ${mode.toLowerCase()}`}</small></span>
-                <span className="ag-mode-count"><b>{live(modeBase).filter(r=>matchesMode(r,mode)).length}</b><small>bills · {money(mode==="All"?ledgerBillTotals(modeBase).billed:mode==="Credit"?sum(live(modeBase),dueOf):mode===CROP_MODE?sum(live(modeBase),cropPaid):sum(live(modeBase).filter(r=>matchesMode(r,mode)),r=>r.sourceImport===true?(mode==="Split"?receivedByMode(r,modeReceiptIndex(r),"Cash",directByInvoice.get(r.id))+receivedByMode(r,modeReceiptIndex(r),"UPI",directByInvoice.get(r.id)):receivedByMode(r,modeReceiptIndex(r),mode,directByInvoice.get(r.id))):Math.min(invoiceCashReceived(r),totalsOf(r).total)))}</small></span>{payMode===mode?" ✓":""}
+                <span className="ag-mode-count"><b>{live(modeBase).filter(r=>matchesMode(r,mode)).length}</b><small>bills · {money(mode==="All"?ledgerBillTotals(modeBase).billed:mode==="Credit"?sum(live(modeBase),dueOf):mode===CROP_MODE?sum(live(modeBase),cropPaid):sum(live(modeBase).filter(r=>matchesMode(r,mode)),r=>r.sourceImport===true?receivedByMode(r,modeReceiptIndex(r),mode,directByInvoice.get(r.id)):Math.min(invoiceCashReceived(r),totalsOf(r).total)))}</small></span>{payMode===mode?" ✓":""}
               </button>))}
           </span>}
         </span>

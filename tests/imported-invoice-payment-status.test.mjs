@@ -24,3 +24,12 @@ test("Cash source label doesn't determine payment status; source records stay un
  const normal={...base,sourceImport:false,status:"Partial",paid:4000,lines:[{qty:1,rate:10000,gst:0}]};
  assert.equal(matchesInvoiceMode(normal,"Cash"),true);assert.equal(receivedByMode(normal,[],"Cash"),4000);
 });
+
+test("actual bank + cash on imported bills displays both, and split excludes noncash crop",async()=>{
+ const {importedVerifiedModes,importedVerifiedModeLabel}=await import("../src/features/agri/invoice-grid-utils.ts");
+ const paid={...base,sourceDue:10000,paid:0,historicalPaymentApplied:10000,sourceFirm:"ODCMS"};
+ const r=(id,mode,amount)=>({id,no:id,date:"2026-12-01",customer:"QA",firmId:"main",mode,amount,postedAllocations:[{invoiceId:paid.id,sourceFirm:"ODCMS",amount}]});
+ const entries=[r("a","Cash",230),r("b","Bank transfer",100),r("c","Card",20),r("d","Crop settlement",50)];
+ const amounts=importedVerifiedModes(paid,entries);assert.equal(amounts.get("Cash"),230);assert.equal(amounts.get("Bank transfer"),100);assert.equal(amounts.get("Card"),20);assert.equal(receivedByMode(paid,entries,"Split"),350);assert.equal(receivedByMode(paid,entries,"Bank transfer"),100);
+ assert.match(importedVerifiedModeLabel(paid,entries),/Cash \+ Bank transfer \+ Card/);assert.match(importedVerifiedModeLabel(paid,entries),/Crop adjusted/);assert.equal(matchesInvoiceMode(paid,"Cash",[]),false);
+});

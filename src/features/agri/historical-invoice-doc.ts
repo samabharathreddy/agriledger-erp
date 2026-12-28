@@ -1,11 +1,40 @@
 import {date, linesOf, money, text, num, totalsOf} from "./format";
-import {ledgerBill,postedPaymentsForBill} from "./farmer-ledger-model";
+import {ledgerBill} from "./farmer-ledger-model";
 import type {Row,Store} from "./types";
 import {invoicePaymentStatus} from "./imported-invoice-status";
 import type {PrintDoc} from "./print";
 import {historicalCancellationOf} from "./historical-cancel";
 
 const value=(raw:unknown)=>raw===undefined||raw===null||text(raw).trim()===""?"Not recorded":money(raw);
+type HistoryRow={date:string;receipt:string;mode:string;principal:number;interest:number;reversed:boolean;nonCash:boolean};
+export function historicalInvoicePaymentHistory(bill:Row,store:Store){
+ const result:HistoryRow[]=[];
+ const firm=text(bill.firmId)||"main";
+ const direct=(store["vyapar-direct-payments"]??[]).find(r=>r.billId===bill.id&&(text(r.firmId)||"main")===firm&&(!text(r.sourceFirm)||r.sourceFirm===bill.sourceFirm)&&num(r.amount)>0);
+ if(direct){
+  let left=Math.min(num(direct.amount),num(bill.paid));
+  for(const [mode,value] of [["Cash",num(direct.cash)],["UPI",num(direct.upi)]] as const){
+   const amount=Math.max(0,Math.min(left,value));left-=amount;
+   if(amount>0)result.push({date:text(direct.date)||text(bill.date),receipt:"Direct bill payment (source)",mode,principal:amount,interest:0,reversed:false,nonCash:false});
+  }
+ }
+ const seen=new Set<string>();
+ for(const r of [...(store.receipts??[]),...(store["receipt-reversals"]??[])]){
+  if(seen.has(r.id)||r.customer!==bill.customer||(text(r.firmId)||"main")!==firm||r.status==="Cancelled")continue;
+  seen.add(r.id);
+  const exact=(a:{invoiceId?:unknown;sourceFirm?:unknown})=>a.invoiceId===bill.id&&(!text(a.sourceFirm)||text(a.sourceFirm)===text(bill.sourceFirm));
+  const sumAmount=(source:unknown)=>Array.isArray(source)?source.filter(exact).reduce((n,a)=>n+num(a.amount),0):0;
+  const principal=sumAmount(r.postedAllocations),interest=sumAmount(r.postedInterestAllocations),reversed=r.status==="Reversed";
+  const crop=["Crop settlement","Paddy settlement"].includes(text(r.mode));
+  if(principal>0||interest>0)result.push({date:text(r.date),receipt:text(r.no),mode:crop?"Crop adjustment (non-cash)":text(r.mode)||"Not recorded",principal,interest,reversed,nonCash:crop});
+  const adjustments=Array.isArray(r.seasonDiscountAllocations)?r.seasonDiscountAllocations.filter(exact):[];
+  for(const a of adjustments){
+   if(num(a.discount)>0)result.push({date:text(r.date),receipt:text(r.no),mode:"Discount (non-cash)",principal:num(a.discount),interest:0,reversed,nonCash:true});
+   if(num(a.amount)>num(a.discount))result.push({date:text(r.date),receipt:text(r.no),mode:"Write-off (non-cash)",principal:num(a.amount)-num(a.discount),interest:0,reversed,nonCash:true});
+  }
+ }
+ return result.sort((a,b)=>a.date.localeCompare(b.date)||a.receipt.localeCompare(b.receipt)||Number(a.nonCash)-Number(b.nonCash));
+}
 export function historicalInvoiceDoc(row:Row,store:Store,mode:"bill"|"payment"|"challan"="bill"):PrintDoc{
  const bill=ledgerBill(row),totals=totalsOf(row),items=linesOf(row),cancel=historicalCancellationOf(row);
  const cancellationSummary:[string,string][]=cancel?[["Balance removed",money(cancel.dueBefore)],["Credit carried to account",money(cancel.creditAmount)],["Test refund recorded",money(cancel.refundAmount)],["Farmer balance after cancellation",money(cancel.balanceAfter)]]:[];
@@ -14,8 +43,9 @@ export function historicalInvoiceDoc(row:Row,store:Store,mode:"bill"|"payment"|"
  const common:PrintDoc={documentKind:"historical-source",sourceReferenceFirm:source,title:working?"Sale invoice — TEST ONLY":"Imported invoice — source copy",number:text(row.no),date:text(row.date),partyLabel:"Farmer",partyName:text(row.customer||row.sourceName),meta:[["Source firm",source],["Payment status",invoicePaymentStatus(row)],["Source status",text(row.sourceStatus||row.status)],["Source bill date",date(row.date)||text(row.sourceDate)],...(cancel?[["Cancelled on",date(cancel.date)],["Cancellation reason",cancel.reason],["Settlement mode",cancel.mode],...(cancel.refundReference?[["Test refund reference",cancel.refundReference]]:[])] as [string,string][]:[])],note:working?(cancel?"Cancelled working-copy test invoice. No actual funds or goods were transferred.":"Working-copy test sale. Not a legally issued invoice or payment request."):cancel?"Cancelled in the imported working copy. Payments and original source values are retained. This is not a payment request or an issued tax invoice.":"Historical reference only. This is not an issued tax invoice, payment request, or new stock transaction."};
  if(mode==="challan")return {...common,title:"Delivery challan — historical preview",table:{head:["Item","Quantity","Batch"],rows:items.map(l=>[text(l.product)||"Not recorded",l.qty>0?`${l.qty} ${text(l.unit)}`.trim():"Not recorded",text(l.batch)||"Not recorded"]),right:[1]},note:"Historical goods list only. Not a valid dispatch authorization."};
  if(mode==="payment"){
-  const links=postedPaymentsForBill(row,store.receipts??[]);
-  return {...common,title:"Payment History — historical reference",summary:[["Recorded bill total",money(cancel?.netBefore??bill.billed)],["Recorded paid / settled",money(cancel?.settledBefore??bill.settled)],["Recorded pending",money(bill.due)],...cancellationSummary],table:{head:["Date","Receipt","Mode","Verified allocation"],rows:links.map(p=>[date(p.date),p.no,p.mode,money(p.amount)]),right:[3]},note:"Only verified invoice-ID allocations are listed. Imported account payments without an invoice allocation are not assigned to this bill."};
+  const history=historicalInvoicePaymentHistory(row,store),active=history.filter(p=>!p.reversed);
+  const monetary=active.filter(p=>!p.nonCash).reduce((n,p)=>n+p.principal,0),interest=active.reduce((n,p)=>n+p.interest,0),nonCash=active.filter(p=>p.nonCash).reduce((n,p)=>n+p.principal,0);
+  return {...common,title:working?"Payment History — TEST ONLY":"Payment History — historical reference",summary:[["Recorded bill total",money(cancel?.netBefore??bill.billed)],["Recorded paid / settled",money(cancel?.settledBefore??bill.settled)],["Recorded pending",money(bill.due)],["Verified money allocated to principal",money(monetary)],...(interest>0?[["Interest paid / adjusted",money(interest)] as [string,string]]:[]),...(nonCash>0?[["Verified non-cash principal adjustment",money(nonCash)] as [string,string]]:[]),...cancellationSummary],table:{head:["Date","Receipt / status","Mode","Principal / adj.","Interest"],rows:history.map(p=>[date(p.date),p.receipt+(p.reversed?" · REVERSED":""),p.mode,money(p.principal),money(p.interest)]),right:[3,4]},note:"Verified invoice-ID allocations and direct bill payments only. Reversed receipts are shown for history and excluded from totals. Older money without a recorded bill link is not guessed."};
  }
  return {...common,title:working?"Sale Bill — TEST ONLY":"Sale Bill",sourceInvoice:row,table:{head:["Item","Qty","Unit rate","Tax","Amount"],rows:items.map(l=>[text(l.product)||"Item not recorded",l.qty>0?`${l.qty} ${text(l.unit)}`.trim():"Not recorded",value(l.rate),value(l.sourceTax),value(l.sourceAmount)]),right:[1,2,3,4]},summary:[["Source taxable",items.length?value(totals.taxable):"Not recorded"],["Source tax",items.length?value(totals.tax):"Not recorded"],["Original Bill Amount",money(row.sourceTotal??totals.total)],...(num(row.historicalAmountDelta)?[["Amount Changed",money(row.historicalAmountDelta)] as [string,string],["Edited Bill Amount",money(totals.total)] as [string,string]]:[]),...((cancel?.returnedBefore??bill.returned)>0?[["Return Amount",money(cancel?.returnedBefore??bill.returned)] as [string,string]]:[]),["Recorded paid / settled",money(cancel?.settledBefore??bill.settled)],["Recorded pending",money(bill.due)],...cancellationSummary]};
 }

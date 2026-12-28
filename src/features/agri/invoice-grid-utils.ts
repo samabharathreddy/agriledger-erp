@@ -6,7 +6,7 @@ export const isSplitPayment = (value: unknown) => /^split(?:\s|\(|$)/i.test(text
 export function matchesInvoiceMode(row:Row,mode:string,receipts:Row[]=[],direct?:Row):boolean{
  if(mode==="All")return true;
  if(mode==="Credit")return row.status!=="Cancelled"&&dueOf(row)>0;
- if(row.sourceImport===true)return mode==="Split"?receivedByMode(row,receipts,"Cash",direct)>0&&receivedByMode(row,receipts,"UPI",direct)>0:receivedByMode(row,receipts,mode,direct)>0;
+ if(row.sourceImport===true)return receivedByMode(row,receipts,mode,direct)>0;
  return mode==="Split"?isSplitPayment(row.payMode):row.payMode===mode;
 }
 
@@ -26,24 +26,40 @@ export function chronologicalReceipts(receipts: Row[]) {
 }
 
 /** Split billing receipts consume the recorded cash/UPI parts rather than being counted as Other. */
+/** Exact imported receipt modes are evidence, not the archived payment type.
+ * Noncash crop values remain separate from the monetary totals. */
+export function importedVerifiedModes(row:Row,receipts:Row[],direct?:Row){
+ const amounts=new Map<string,number>();
+ if(row.sourceImport!==true||row.status==="Cancelled")return amounts;
+ let available=Math.max(0,Math.min(ledgerBill(row).settled,num(row.paid)+num(row.historicalPaymentApplied)));
+ const take=(amount:number,actual:string)=>{
+  const valid=Math.max(0,Math.min(available,amount));available-=valid;
+  const mode=actual==="Bank"?"Bank transfer":actual==="Paddy settlement"?"Crop settlement":actual;
+  if(valid>0&&mode)amounts.set(mode,Math.round(((amounts.get(mode)??0)+valid)*100)/100);
+ };
+ if(direct?.billId===row.id&&(text(direct.firmId)||"main")===(text(row.firmId)||"main")&&(!text(direct.sourceFirm)||text(direct.sourceFirm)===text(row.sourceFirm))&&num(direct.amount)>0){
+  let recognized=Math.min(available,num(direct.amount));
+  const cash=Math.min(recognized,Math.max(0,num(direct.cash)));recognized-=cash;take(cash,"Cash");
+  take(Math.min(recognized,Math.max(0,num(direct.upi))),"UPI");
+ }
+ for(const r of chronologicalReceipts(receipts.filter(r=>r.customer===row.customer&&(text(r.firmId)||"main")===(text(row.firmId)||"main")&&r.status!=="Reversed"&&r.status!=="Cancelled"&&Array.isArray(r.postedAllocations)))){
+  const allocation=(r.postedAllocations as {invoiceId:string;sourceFirm?:string;amount:number}[]).filter(a=>a.invoiceId===row.id&&(!a.sourceFirm||a.sourceFirm===text(row.sourceFirm))).reduce((n,a)=>n+num(a.amount),0);
+  if(allocation>0)take(allocation,text(r.mode));
+ }
+ return amounts;
+}
+export function importedVerifiedModeLabel(row:Row,receipts:Row[],direct?:Row){
+ if(row.status==="Cancelled")return "";
+ const modes=importedVerifiedModes(row,receipts,direct);
+ const labels=["Cash","UPI","Bank transfer","Card","Cheque"].filter(m=>num(modes.get(m))>0);
+ const pieces=[labels.length?labels.join(" + ")+" · verified":"",num(modes.get("Crop settlement"))>0?"Crop adjusted (non-cash)":"",num(row.settlementDiscount)+num(row.settlementWriteOff)>0?"Discount / write-off":"",num(row.advanceApplied)>0?"Advance adjusted":""].filter(Boolean);
+ return pieces.join(" · ");
+}
 export function receivedByMode(row: Row, receipts: Row[], mode: string, direct?:Row): number {
   if(row.sourceImport===true){
-    // The archived Cash label is routinely a placeholder. Count only verified
-    // received amounts, never guess the method for an unallocated receipt.
-    if(row.status==="Cancelled")return 0;
-    let available=Math.max(0,Math.min(ledgerBill(row).settled,num(row.paid)+num(row.historicalPaymentApplied))),received=0;
-    const matches=(actual:string)=>mode==="Bank transfer"?["Bank transfer","Bank","Card","Cheque"].includes(actual):actual===mode;
-    const take=(amount:number,actual:string)=>{const valid=Math.max(0,Math.min(available,amount));available-=valid;if(matches(actual))received+=valid;};
-    if(direct?.billId===row.id&&(text(direct.firmId)||"main")===(text(row.firmId)||"main")&&num(direct.amount)>0){
-      let recognized=Math.min(available,num(direct.amount));
-      const cash=Math.min(recognized,Math.max(0,num(direct.cash)));recognized-=cash;take(cash,"Cash");
-      take(Math.min(recognized,Math.max(0,num(direct.upi))),"UPI");
-    }
-    for(const receipt of chronologicalReceipts(receipts.filter(r=>r.customer===row.customer&&(text(r.firmId)||"main")===(text(row.firmId)||"main")&&r.status!=="Reversed"&&r.status!=="Cancelled"&&Array.isArray(r.postedAllocations)))){
-      const allocation=(receipt.postedAllocations as {invoiceId:string;amount:number}[]).find(a=>a.invoiceId===row.id);
-      if(allocation)take(num(allocation.amount),text(receipt.mode));
-    }
-    return received;
+    const modes=importedVerifiedModes(row,receipts,direct);
+    if(mode==="Split"){const moneyModes=["Cash","UPI","Bank transfer","Card","Cheque"].map(m=>modes.get(m)??0).filter(v=>v>0);return moneyModes.length>1?Math.round(moneyModes.reduce((n,v)=>n+v,0)*100)/100:0;}
+    return modes.get(mode)??0;
   }
   let available=Math.max(0,Math.min(invoiceCashReceived(row),totalsOf(row).total)), received=0;
   const parts=row.payments&&typeof row.payments==="object"?row.payments as Record<string,unknown>:null;

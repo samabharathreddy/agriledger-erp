@@ -53,3 +53,13 @@ test("Cancelled imported bill prints original money, cancellation settlement and
   const preview=await invoiceBatchPreview([row],cancelled,paper,{showBankQr:true});assert.ok(preview);assert.match(preview.pages.join(" "),/Test refund recorded/);
  }
 });
+
+test("payment history distinguishes direct source payment, actual bank/cash, interest, noncash adjustment and reversed receipts",async()=>{
+ const {historicalInvoicePaymentHistory}=await import("../src/features/agri/historical-invoice-doc.ts");
+ const b={id:"b",no:"P1",sourceFirm:"Sri",firmId:"main",customer:"QA",sourceImport:true,sourceTotal:1000,sourceDue:900,paid:100,historicalPaymentApplied:200,date:"2026-11-01"};
+ const r=(id,mode,amount,extra={})=>({id,no:id,date:"2026-12-01",customer:"QA",firmId:"main",mode,postedAllocations:[{invoiceId:b.id,sourceFirm:"Sri",amount}],...extra});
+ const st={"vyapar-direct-payments":[{billId:"b",sourceFirm:"Sri",firmId:"main",date:b.date,amount:100,cash:100}],receipts:[r("bank","Bank transfer",100),r("cash","Cash",50,{postedInterestAllocations:[{invoiceId:"b",amount:10}]}),r("crop","Crop settlement",20),r("discount","Cash",0,{seasonDiscountAllocations:[{invoiceId:"b",sourceFirm:"Sri",amount:30,discount:30}]})],"receipt-reversals":[r("reversed","Cash",300,{status:"Reversed"})]};
+ const history=historicalInvoicePaymentHistory(b,st),doc=historicalInvoiceDoc(b,st,"payment");
+ assert.equal(history.find(r=>r.receipt==="Direct bill payment (source)").principal,100);
+ assert.ok(doc.table.rows.some(r=>r[1].includes("REVERSED")));assert.match(doc.summary.find(([k])=>k==="Verified money allocated to principal")[1],/250/);assert.match(doc.summary.find(([k])=>k==="Interest paid / adjusted")[1],/10/);assert.match(doc.summary.find(([k])=>k==="Verified non-cash principal adjustment")[1],/50/);
+});
