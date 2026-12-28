@@ -113,3 +113,14 @@ test("Bulk print interest selection only affects the selected period and manual 
  assert.deepEqual(bulkPrintInterestSelection(["old-selection"],ids,true),["old-selection","F1"]);
  assert.deepEqual(bulkPrintInterestSelection(["old-selection","F1"],ids,false),["old-selection"]);
 });
+
+test("Print interest defaults to each original bill date through today, not a shared three-month period",()=>{
+ const today="2026-12-28";
+ const options=defaultAllBillsOptions(today);
+ assert.deepEqual([options.method,options.dateBasis,options.tillDate],["date","bill",today]);
+ const rows=[bill("older",500,0,{date:"2026-10-29"}),bill("newer",500,0,{date:"2026-11-28"}),bill("today",500,0,{date:today}),bill("paid",500,1000,{date:"2026-10-29"})];
+ const result=buildFarmerBillsPrintModel(person({balance:3000}),rows,[],{...options,season:"All seasons",interestOn:true},today);
+ assert.equal(result.problem,"");
+ assert.deepEqual(Object.fromEntries(result.blocks.map(b=>[b.bill.id,b.interest])),{older:40,paid:0,newer:20,today:0});
+ assert.equal(result.interest,60);assert.equal(result.payable,3060);
+});

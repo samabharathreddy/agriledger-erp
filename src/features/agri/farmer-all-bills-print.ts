@@ -30,7 +30,7 @@ export function printSeasonLabel(selected:string,current:string){
 }
 export const defaultAllBillsOptions=(today:string):AllBillsOptions=>({
   season:seasonOf(today),scope:"all",showCancelled:false,itemWise:true,payments:true,interestOn:false,
-  method:"months",rate:"2",customRate:"",months:"3",customMonths:"",tillDate:today,dateBasis:"due",perBag:"20",
+  method:"date",rate:"2",customRate:"",months:"3",customMonths:"",tillDate:today,dateBasis:"bill",perBag:"20",
 });
 export type PrintBillAllocation={bill:Row;total:number;allocated:number;pending:number;dueDate:string};
 type PaymentAllocation={label:string;amount:number;invoiceId?:string;no?:string};
@@ -183,7 +183,7 @@ export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:
   const itemCount=ordered.reduce((s,r)=>s+linesOf(r).length,0);
   const pageEstimate=Math.max(1,Math.ceil((9+blocks.length*4+(opts.itemWise?itemCount:0)+(opts.payments?paymentRows.length+2:0))/40));
   const rate=opts.rate==="custom"?opts.customRate:opts.rate,months=opts.months==="custom"?opts.customMonths:opts.months;
-  const explanation=!opts.interestOn?"No interest added.":opts.categoryTerms?`Independent category rates · ${opts.method==="date"?"verified reducing principal through "+date(opts.tillDate):opts.method==="bag"?"verified pending bags × "+months+" months":"pending principal × "+months+" months (prospective estimate)"}.`:opts.method==="bag"?`₹${opts.perBag} per verified pending bag/month × ${months} months.`:opts.method==="date"?`₹${rate} per ₹100/month from recorded ${opts.dateBasis} date to ${date(opts.tillDate)} (30-day months, verified reducing principal).`:`₹${rate} per ₹100/month × ${months} months, prospective estimate assuming no further repayment.`;
+  const explanation=!opts.interestOn?"No interest added.":opts.categoryTerms?`Independent category rates · ${opts.method==="date"?"each bill’s "+opts.dateBasis+" date through "+date(opts.tillDate)+" (30-day months; verified reducing principal; agreed start overrides if entered)":opts.method==="bag"?"verified pending bags × "+months+" months":"pending principal × "+months+" months (prospective estimate)"}.`:opts.method==="bag"?`₹${opts.perBag} per verified pending bag/month × ${months} months.`:opts.method==="date"?`₹${rate} per ₹100/month from recorded ${opts.dateBasis} date to ${date(opts.tillDate)} (30-day months, verified reducing principal).`:`₹${rate} per ₹100/month × ${months} months, prospective estimate assuming no further repayment.`;
   return {options:opts,blocks,payments:paymentRows,totalBilled:totals.billed,settled:totals.settled,pending,accountAdjustment,amountDue,interest,payable,paidCount,partialCount,pendingCount,cancelledCount,billCount:ordered.length,itemCount,pendingBags,unlinkedPayments,excludedCancelled:seasonCancelled.length-cancelledCount,explanation:explanation+(opts.interestOn&&opts.interestPolicy?" Only eligible category/selected bills included.":""),problem,historical:customer.sourceImport===true,reportDate:today,scopeLabel:opts.scope==="all"?"All bills":opts.scope==="pending"?"Pending & partial bills":"Paid bills",pageEstimate};
 }
 export function printLineValue(line:Line){
