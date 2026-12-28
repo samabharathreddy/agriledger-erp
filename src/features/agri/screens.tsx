@@ -214,7 +214,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const productReceiptAmounts=useMemo(()=>verifiedProductReceiptAmounts(invoices,receipts,api.firmId||"main"),[invoices,receipts,api.firmId]);
   const productReceiptAmount=(r:Row)=>productReceiptAmounts.get(r.id)??0;
   const paddyReceipts=allPaymentRecords.filter(isPaddyReceipt);
-  const paddyPayouts=[...paddyCashbookEntries(paddyReceipts),...cropIntakeCashbook(store)];
+  const paddyPayouts=[...paddyCashbookEntries(paddyReceipts),...cropIntakeCashbook(store,api.bulkTest)];
   const index=useMemo(()=>buildSalesIndex(invoices,customers),[invoices,customers]);
 
   const inRange = (row: Row, from: number, to: number) => {
@@ -260,7 +260,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const accountReceivable=sum(customers,c=>Math.max(0,num(c.balance)));
   const nonInvoiceDue=sum(customers,c=>Math.max(0,num(c.balance)-invoiceDueOf(text(c.name))));
   const payable = sum(store.suppliers ?? [], (s) => num(s.balance));
-  const paddyPayable=paddyPendingPayable(paddyReceipts)+(store[INTAKES]??[]).reduce((n,r)=>n+Math.max(0,cropIntakeBalance(store,r).available),0);
+  const paddyPayable=paddyPendingPayable(paddyReceipts)+(store[INTAKES]??[]).filter(r=>api.bulkTest?r.historicalTest===true:r.historicalTest!==true).reduce((n,r)=>n+Math.max(0,cropIntakeBalance(store,r).available),0);
   /* Amount to Get/Pay calendar filters: due date = promise/due date on the
      bill, else bill date + farmer credit days. Filters really filter. */
   const invDueDate=(r:Row)=>index.dueDates.get(r.id)||text(r.date);
@@ -956,7 +956,7 @@ export function Cashbook({ api, go }: ScreenProps) {
       [
         ...(store.receipts ?? []).filter(r=>!isHistoricalPaymentIn(r)&&r.sourceImport!==true&&(!api.bulkTest||r.historicalTest===true)&&!isPaddyReceipt(r)&&r.status!=="Cancelled"&&r.status!=="Reversed").map((r) => ({ id: r.id, date: text(r.date), what: loanPostingOf(r)?`Loan repayment from ${text(r.customer)} · principal ${money(loanPostingOf(r)!.principalPaid)}, interest ${money(loanPostingOf(r)!.interestPaid)}${r.historicalTest===true?" · "+historicalReceiptSourceLabel(r):""}`:r.historicalTest===true?`Test payment received from ${text(r.customer)} · ${historicalReceiptSourceLabel(r)}`:`Received from ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: num(r.amount), moneyOut: 0 })),
         ...(api.bulkTest?[]:paddyCashbookEntries(store.receipts??[])),
-        ...(api.bulkTest?[]:cropIntakeCashbook(store)),
+        ...cropIntakeCashbook(store,api.bulkTest),
         ...(api.bulkTest?[]:cropMillCashbook(store)),
         ...(api.bulkTest?historicalCancellationCashbookEntries(store):[]),
         ...(api.bulkTest?[]:store["supplier-payments"]??[]).map((r) => ({ id: r.id, date: text(r.date), what: `Paid to ${text(r.supplier)}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),

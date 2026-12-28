@@ -26,7 +26,7 @@ import {
   cropIntakeNumber,
   cropIntakeProblem,
   cropIntakeEditProblem,
-  cropIntakeOf,
+  cropIntakeOf, historicalCropSourceFirms,
   INTAKES,
   type CropLotDraft,
 } from "./crop-intake-model";
@@ -63,6 +63,7 @@ export function CropPurchaseEntry({
       text((api.store.firms ?? []).find((r) => r.id === firm)?.shopName) ||
       "Main shop";
   const prior = editRow ? cropIntakeOf(editRow) : undefined;
+  const [sourceFirm,setSourceFirm]=useState(text(editRow?.sourceFirm));
   const [farmerId, setFarmerId] = useState(editRow ? text(editRow.customerId) : initialFarmerId),
     [when, setWhen] = useState(editRow ? text(editRow.date) : todayIso()),
     [valuationDate, setValuationDate] = useState(
@@ -105,7 +106,7 @@ export function CropPurchaseEntry({
     (f) =>
       (text(f.firmId) || "main") === firm &&
       text(f.name).toLowerCase() !== "walk-in customer" &&
-      text(f.status) !== "Inactive",
+      text(f.status) !== "Inactive" && (!api.bulkTest||f.sourceImport===true),
   );
   const farmer = farmers.find((f) => f.id === farmerId);
   const plan = cropIntakePlan(lots, deductions, {
@@ -130,11 +131,14 @@ export function CropPurchaseEntry({
       valuationDate,
     }).purchase;
   const historical = farmer?.sourceImport === true;
+  const sourceFirms=historical&&farmer?historicalCropSourceFirms(api.store,farmer):[];
+  const actualSource=sourceFirms.includes(sourceFirm)?sourceFirm:sourceFirms.length===1?sourceFirms[0]:"";
+  const workingFields=historical&&farmer?{historicalTest:true,historicalCustomerId:farmer.id,sourceFirm:actualSource}:{};
   const preview = cropPurchasePreview(
     api.store,
     farmer,
     firm,
-    quote?.valuationPending ? undefined : quote?.net,
+    quote?.valuationPending ? undefined : quote?.net,actualSource,
   );
   const display = (value: number | null | undefined) => (value == null ? "—" : money(value));
   const voucherNo = editRow ? text(editRow.no) : cropIntakeNumber(api.store, firm);
@@ -148,6 +152,7 @@ export function CropPurchaseEntry({
           firmId: firm,
           customerId: farmer.id,
           customer: farmer.name,
+          ...workingFields,
           date: when,
           status: "Active",
           cropIntake: p,
@@ -228,10 +233,6 @@ export function CropPurchaseEntry({
       setError(plan.problem || "Select a farmer.");
       return;
     }
-    if (historical) {
-      notify("Old Data is preview only. No purchase posted.");
-      return;
-    }
     const row: Row = {
       ...editRow,
       id: editRow?.id || uid(),
@@ -239,6 +240,7 @@ export function CropPurchaseEntry({
       firmId: firm,
       customerId: farmer.id,
       customer: farmer.name,
+      ...workingFields,
       date: when,
       status: "Active",
       cropIntake: p,
@@ -284,7 +286,7 @@ export function CropPurchaseEntry({
             <div className="ag-cr-fields ag-cr-headfields">
               <label>
                 <span>Billing firm</span>
-                <input readOnly value={firmName} />
+                {api.bulkTest?<MuseSelect label="Billing firm" value={actualSource} options={["",...sourceFirms]} onChange={setSourceFirm} disabled={!!editRow}/>:<input readOnly value={firmName} />}
               </label>
               <label>
                 <span>
@@ -374,7 +376,7 @@ export function CropPurchaseEntry({
             </div>
             {historical && (
               <p className="ag-crop-notice">
-                Historical snapshot — preview only, not a live purchase.
+                Imported working account — purchase does not change debt until settlement.
               </p>
             )}
           </section>
@@ -804,14 +806,14 @@ export function CropPurchaseEntry({
         </button>
         <button
           className="ag-btn ag-btn-outline"
-          disabled={!p || !farmer || historical || busy || !!pending || !!draftIssue}
+          disabled={!p || !farmer || busy || !!pending || !!draftIssue}
           onClick={() => save(true)}
         >
           Save &amp; print
         </button>
         <button
           className="ag-btn ag-crop-new"
-          disabled={!p || !farmer || historical || busy || !!pending || !!draftIssue}
+          disabled={!p || !farmer || busy || !!pending || !!draftIssue}
           onClick={() => save(false)}
         >
           {quote?.valuationPending ? "Save intake · rate pending" : "Save purchase only"}

@@ -87,7 +87,7 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
   const rows = useMemo(
     () =>
       (api.store[INTAKES] ?? [])
-        .filter((r) => (text(r.firmId) || "main") === firm && cropIntakeOf(r))
+        .filter((r) => (text(r.firmId) || "main") === firm && cropIntakeOf(r)&&(api.bulkTest?r.historicalTest===true:r.historicalTest!==true))
         .map((r) => {
           const p = cropIntakeOf(r)!,
             b = cropIntakeBalance(api.store, r);
@@ -168,8 +168,8 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
     farmer = collectRow
       ? (api.store.customers ?? []).find((f) => f.id === collectRow.r.customerId)
       : undefined;
-  const legacy = cropPurchaseRows(api.store, firm, true);
-  const stock = cropIntakeStock(api.store, firm);
+  const legacy = cropPurchaseRows(api.store, firm, true).filter(v=>api.bulkTest?v.receipt.historicalTest===true:v.receipt.historicalTest!==true);
+  const stock = cropIntakeStock({...api.store,[INTAKES]:(api.store[INTAKES]??[]).filter(r=>api.bulkTest?r.historicalTest===true:r.historicalTest!==true)}, firm);
   useEffect(() => {
     if (props.openNew) {
       setEntry(true);
@@ -530,7 +530,7 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
                     <small>{date(v.r.date)}</small>
                   </td>
                   <td>
-                    <b>{text(v.r.customer)}</b>
+                    <b>{text(v.r.customer)}</b>{api.bulkTest&&<small>{text(v.r.sourceFirm)}</small>}
                   </td>
                   <td>
                     <b>{[...new Set(v.p.lots.map((l) => l.crop))].join(", ")}</b>

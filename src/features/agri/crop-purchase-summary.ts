@@ -2,7 +2,7 @@ import { loanState } from "./loan-repayment";
 import { openInterestCharges } from "./interest-payments";
 import { dueOf, num, text } from "./format";
 import {
-  cropIntakeBalance,
+  cropIntakeBalance,historicalCropFirmDues,
   cropPayouts,
   linkedCropReceipts,
   roundCrop,
@@ -34,10 +34,16 @@ export function cropPurchasePreview(
   store: Store,
   farmer: Row | undefined,
   firm: string,
-  net: number | undefined,
+  net: number | undefined,sourceFirm="",
 ) {
   if (!farmer || firmOf(farmer) !== firm) return null;
   if (farmer.sourceImport !== true && farmerPostingProblem(store, farmer.name, firm)) return null;
+  if(farmer.sourceImport===true&&sourceFirm){
+    const d=historicalCropFirmDues(store,farmer,sourceFirm);
+    const collectible=roundCrop(d.billDue+d.interest),due=roundCrop(collectible+d.loanDue+Math.max(0,d.unallocated));
+    const offset=net==null?null:roundCrop(Math.min(collectible,net));
+    return {balance:due,due,bills:d.billDue,other:roundCrop(due-d.billDue),offset,remainingDue:offset==null?null:roundCrop(due-offset),payable:net==null?null:roundCrop(Math.max(0,net-due)),...(d.loanDue>0?{separateLoan:true as const}:{})};
+  }
   const balance = roundCrop(num(farmer.balance));
   const bills = roundCrop(
     (store["sales-invoices"] ?? [])
@@ -102,12 +108,13 @@ export function cropPurchaseHistory(store: Store, voucher: Row) {
       f.id === voucher.customerId && f.name === voucher.customer && firmOf(f) === firmOf(voucher),
   );
   const accountReceipts =
-    farmer && !farmerPostingProblem(store, farmer.name, firmOf(voucher))
+    farmer && (farmer.sourceImport===true?voucher.historicalTest===true&&voucher.historicalCustomerId===farmer.id:!farmerPostingProblem(store, farmer.name, firmOf(voucher)))
       ? (store.receipts ?? [])
           .filter(
             (r) =>
               live(r) &&
               r.sourceImport !== true &&
+              (farmer.sourceImport===true?r.historicalTest===true&&r.historicalCustomerId===farmer.id&&r.historicalSourceFirm===voucher.sourceFirm:r.historicalTest!==true)&&
               firmOf(r) === firmOf(voucher) &&
               r.customer === farmer.name &&
               text(r.date) >= text(voucher.date) &&

@@ -1,3 +1,5 @@
+import {historicalLoanMatches,historicalLoanStates} from "./historical-loan";
+import {loanState} from "./loan-repayment";
 import { openInterestCharges } from "./interest-payments";
 /** Crop procurement is independent of receipts. A voucher's available value is
  * derived from active linked receipts and actual payouts, never a mutable counter. */
@@ -183,11 +185,24 @@ export function cropIntakeBalance(s: Store, r: Row, excludeId?: string) {
     paid = roundCrop(cropPayouts(r).reduce((n, p) => n + p.amount, 0));
   return { net, adjusted, paid, available: active(r) ? roundCrop(net - adjusted - paid) : 0 };
 }
+export function historicalCropSourceFirms(s:Store,farmer:Row){return [...new Set((s["sales-invoices"]??[]).filter(b=>b.sourceImport===true&&b.customer===farmer.name&&firmOf(b)===firmOf(farmer)).map(b=>text(b.sourceFirm)).filter(Boolean))].sort();}
+export function historicalCropFirmDues(s:Store,farmer:Row,source:string){
+ const bills=(s["sales-invoices"]??[]).filter(b=>b.sourceImport===true&&b.customer===farmer.name&&firmOf(b)===firmOf(farmer)&&active(b));
+ const scoped=bills.filter(r=>text(r.sourceFirm)===source),ids=new Set(scoped.map(r=>r.id));
+ const charges=openInterestCharges((s.settlements??[]).filter(r=>r.historicalTest===true&&r.historicalCustomerId===farmer.id),(s.receipts??[]).filter(r=>r.historicalTest===true&&r.historicalCustomerId===farmer.id),farmer.name,firmOf(farmer));
+ const totalBills=roundCrop(bills.reduce((n,b)=>n+dueOf(b),0)),allInterest=roundCrop(charges.reduce((n,c)=>n+c.due,0));
+ const states=historicalLoanStates(s,farmer),loanDue=roundCrop(states.reduce((n,l)=>n+l.due,0));
+ const scopedLoans=(s["cash-advances"]??[]).filter(r=>historicalLoanMatches(r,farmer)&&r.sourceFirm===source).map(r=>loanState(s,r));
+ const billDue=roundCrop(scoped.reduce((n,b)=>n+dueOf(b),0)),interest=roundCrop(charges.filter(c=>ids.has(c.invoiceId)).reduce((n,c)=>n+c.due,0));
+ const unallocated=roundCrop(num(farmer.balance)-totalBills-allInterest-loanDue);
+ return {billDue,interest,loanDue:roundCrop(scopedLoans.reduce((n,l)=>n+l.due,0)),unallocated,problem:states.some(l=>l.problem)||unallocated<-.005?"Account dues need review before releasing crop value.":""};
+}
 export function availableCropIntakes(s: Store, farmer: Row, firm: string, date = todayIso()) {
   return (s[INTAKES] ?? []).filter(
     (r) =>
       active(r) &&
       r.customerId === farmer.id &&
+      (farmer.sourceImport===true?r.historicalTest===true:r.historicalTest!==true) &&
       r.customer === farmer.name &&
       firmOf(r) === firm &&
       text(r.date) <= date &&
@@ -219,8 +234,9 @@ export function cropIntakeProblem(s: Store, r: Row, today = todayIso(), editingI
     text(farmer.name).trim().toLowerCase() === "walk-in customer"
   )
     return "Select a named active farmer in this firm.";
-  const partyIssue = farmerPostingProblem(s, r.customer, firm);
-  if (partyIssue) return partyIssue;
+  if(farmer.sourceImport===true){
+    if(r.historicalTest!==true||r.historicalCustomerId!==farmer.id||!historicalCropSourceFirms(s,farmer).includes(text(r.sourceFirm)))return "Select the source firm for this imported farmer.";
+  }else {if(r.historicalTest===true)return "Choose an imported farmer for the working copy.";const partyIssue=farmerPostingProblem(s,r.customer,firm);if(partyIssue)return partyIssue;}
   let expected;
   try {
     expected = cropIntakePlan(
@@ -290,8 +306,9 @@ export function cropLinkedReceiptProblem(s: Store, r: Row, today = todayIso()) {
   const farmer = (s.customers ?? []).find(
     (c) => c.id === v.customerId && c.name === r.customer && firmOf(c) === firmOf(r),
   );
-  if (!farmer || farmerPostingProblem(s, r.customer, firmOf(r)))
-    return "Farmer account cannot be verified.";
+  if(!farmer)return "Farmer account cannot be verified.";
+  const history=farmer.sourceImport===true;
+  if(history?!(r.historicalTest===true&&v.historicalTest===true&&r.historicalCustomerId===farmer.id&&r.historicalSourceFirm===v.sourceFirm):!!farmerPostingProblem(s,r.customer,firmOf(r))||r.historicalTest===true||v.historicalTest===true)return "Select the matching farmer and source firm.";
   if (
     r.mode !== "Crop settlement" ||
     r.againstInvoice ||
@@ -306,11 +323,11 @@ export function cropLinkedReceiptProblem(s: Store, r: Row, today = todayIso()) {
   const bills = roundCrop(
     (s["sales-invoices"] ?? [])
       .filter(
-        (b) => active(b) && !b.sourceImport && firmOf(b) === firmOf(r) && b.customer === r.customer,
+        (b) => active(b) && (history?b.sourceImport===true:b.sourceImport!==true) && firmOf(b) === firmOf(r) && b.customer === r.customer,
       )
       .reduce((n, b) => n + dueOf(b), 0),
   );
-  const interestDue = roundCrop(openInterestCharges(s.settlements??[],s.receipts??[],r.customer,firmOf(r)).reduce((n,c)=>n+c.due,0));
+  const interestDue = roundCrop(openInterestCharges((s.settlements??[]).filter(x=>!history||x.historicalTest===true&&x.historicalCustomerId===farmer.id),(s.receipts??[]).filter(x=>!history||x.historicalTest===true&&x.historicalCustomerId===farmer.id),r.customer,firmOf(r)).reduce((n,c)=>n+c.due,0));
   if (roundCrop(bills+interestDue) > Math.max(0, balance) + 0.005)
     return "Invoice and interest dues exceed account balance; reconcile first.";
   if (
@@ -330,7 +347,14 @@ export function cropPayoutAvailable(s: Store, r: Row) {
   const farmer = (s.customers ?? []).find(
     (c) => c.id === r.customerId && c.name === r.customer && firmOf(c) === firmOf(r),
   );
-  if (!farmer || farmerPostingProblem(s, r.customer, firmOf(r))) return 0;
+  if(!farmer)return 0;
+  if(farmer.sourceImport===true){
+    if(r.historicalTest!==true||r.historicalCustomerId!==farmer.id)return 0;
+    const d=historicalCropFirmDues(s,farmer,text(r.sourceFirm));
+    if(d.problem)return 0;
+    return roundCrop(Math.max(0,cropIntakeBalance(s,r).available-d.billDue-d.interest-d.loanDue-Math.max(0,d.unallocated)));
+  }
+  if(farmerPostingProblem(s,r.customer,firmOf(r)))return 0;
   return roundCrop(
     Math.max(0, cropIntakeBalance(s, r).available - Math.max(0, num(farmer.balance))),
   );
@@ -405,12 +429,12 @@ export function cropIntakeCancelProblem(s: Store, r: Row) {
         ? "Reverse linked receipt allocations and reconcile actual payouts before cancelling."
         : "";
 }
-export function cropIntakeCashbook(s: Store) {
-  return (s[INTAKES] ?? []).filter(active).flatMap((r) =>
+export function cropIntakeCashbook(s: Store, historicalOnly?:boolean) {
+  return (s[INTAKES] ?? []).filter(r=>active(r)&&(historicalOnly===undefined||(r.historicalTest===true)===historicalOnly)).flatMap((r) =>
     cropPayouts(r).map((p) => ({
       id: p.id,
       date: p.date,
-      what: "Crop purchase payout to " + text(r.customer),
+      what: "Crop purchase payout to " + text(r.customer)+(r.historicalTest===true?" · "+text(r.sourceFirm):""),
       ref: text(r.no) + " · " + p.reference,
       mode: p.mode,
       moneyIn: 0,
@@ -454,7 +478,7 @@ export function cropIntakeEditProblem(s: Store, prior: Row, next: Row, today = t
   )
     return "Purchase has settlement or payout history; preserve original details and reconcile before corrections.";
   if (
-    ["id", "no", "firmId", "customerId", "customer", "status"].some(
+    ["id", "no", "firmId", "customerId", "customer", "status", "sourceFirm", "historicalTest", "historicalCustomerId"].some(
       (k) => text(prior[k]) !== text(next[k]),
     )
   )

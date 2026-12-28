@@ -1,3 +1,4 @@
+import {cropIntakeOf,cropLinkedReceiptProblem,INTAKES} from "./crop-intake-model";
 import {historicalLoanStates} from "./historical-loan";
 import {loanPostingOf,loanReceiptReversalProblem} from "./loan-repayment";
 import {dueOf,money,num,text,todayIso,totalsOf} from "./format";
@@ -37,8 +38,9 @@ export function historicalPaymentPlan(store:Store,row:Row,now=todayIso()):Plan{
  if(!cents(amount)||num(amount)<=0)return fail("Enter a positive payment amount (up to two decimal places).");
  const date=text(row.date);
  if(!isValidLedgerDate(date)||date>now)return fail("Select a valid payment date, not in the future.");
- if(!paymentModes.includes(text(row.mode)))return fail("Select Cash, UPI, Card, Bank transfer or Cheque.");
- if(historicalPossibleRepeat(store,row)&&row.historicalRepeatConfirmed!==true)return fail("Similar payment already recorded today. Confirm this is another genuine payment.");
+ const crop=row.mode==="Crop settlement";
+ if(!crop&&!paymentModes.includes(text(row.mode)))return fail("Select Cash, UPI, Card, Bank transfer or Cheque.");
+ if(!crop&&historicalPossibleRepeat(store,row)&&row.historicalRepeatConfirmed!==true)return fail("Similar payment already recorded today. Confirm this is another genuine payment.");
  if(typeof row.no!=="string"||!row.no.trim()||[...(store.receipts??[]),...(store["receipt-reversals"]??[])].some(r=>r.id===row.id||firmEq(r,row)&&r.sourceImport!==true&&text(r.no).trim().toUpperCase()===text(row.no).trim().toUpperCase()))return fail("This receipt number is already recorded. Reopen Collect payment for a new number.");
  if(duplicatePaymentReference(store,row))return fail("This payment reference is already recorded.");
  const all=billRows(store,customer);
@@ -49,6 +51,7 @@ export function historicalPaymentPlan(store:Store,row:Row,now=todayIso()):Plan{
  const relevant=all.filter(b=>!requested||requested.includes(b.id));
  if(requested&&(relevant.length!==requested.length||relevant.some(b=>!active(b)||!dueKnown(b)||!isValidLedgerDate(b.date)||text(b.date)>date||source&&text(b.sourceFirm)!==source)))return fail("A selected bill is missing, cancelled, outside the firm/date, or needs amount review.");
  const target=relevant.filter(b=>active(b)&&dueKnown(b)&&isValidLedgerDate(b.date)&&text(b.date)<=date&&(!source||text(b.sourceFirm)===source));
+ if(crop&&!source)return fail("Select the source firm for the crop purchase.");
  const targetIds=new Set(target.map(b=>b.id));
  const assessments=Array.isArray(row.collectionInterestEntries)?row.collectionInterestEntries as CollectionInterestAssessmentInput[]:[];
  if(assessments.length&&date!==now)return fail("Use today's payment date to save the interest reviewed for today.");
@@ -73,6 +76,13 @@ export function historicalPaymentPlan(store:Store,row:Row,now=todayIso()):Plan{
  if(loans.some(s=>s.problem))return fail("Review the exact cash lent balance before collecting.");
  const loanDue=round(loans.reduce((n,s)=>n+s.due,0));
  const totalDue=round(before+interest),billAccountDue=Math.max(0,round(totalDue-loanDue));
+ if(crop){
+   const v=(store[INTAKES]??[]).find(v=>v.id===row.cropIntakeId);
+   if(!v||v.historicalTest!==true||v.historicalCustomerId!==customer.id||text(v.sourceFirm)!==source||!cropIntakeOf(v))return fail("Select a saved crop purchase for the same firm and farmer.");
+   const expanded:Store={...store,customers:store.customers.map(c=>c.id===customer.id?{...c,balance:totalDue}:c),settlements:assessment?[assessment,...(store.settlements??[])]:store.settlements??[]};
+   const cropIssue=cropLinkedReceiptProblem(expanded,row,now);
+   if(cropIssue)return fail(cropIssue);
+ }
  const maxPay=hasScope?Math.min(billAccountDue,scopedDue):billAccountDue;
  if(num(amount)>maxPay+.005&&(hasScope||loanDue>0||row.historicalAllowAdvance!==true))return fail(hasScope?"Amount exceeds the selected unpaid bills or account balance.":"Amount exceeds the account balance. Confirm an advance credit first.");
  const interestPlan=interestFirstPlan(scopedCharges,num(amount),target);
@@ -94,7 +104,7 @@ export function postHistoricalPayment(store:Store,row:Row,by:string,at:string,no
  const p=historicalPaymentPlan(store,row,now);if(p.problem||!p.customer||!p.principal||!p.interestLinks)return store;
  const map=new Map(p.principal.map(a=>[a.invoiceId,a]));
  const customer=p.customer;
- const receipt=history({id:row.id,no:row.no,firmId:receiptFirm(row),historicalTest:true,historicalCustomerId:customer.id,historicalSourceFirm:text(row.historicalSourceFirm),historicalRepeatConfirmed:row.historicalRepeatConfirmed===true,sourceImport:false,customer:customer.name,date:row.date,amount:num(row.amount),mode:text(row.mode),reference:text(row.reference),notes:text(row.notes),attachments:receiptAttachments(row.attachments),postedAt:at,status:"Paid",againstInvoice:text(row.againstInvoice),againstInvoiceId:text(row.againstInvoiceId),scopedBillIds:Array.isArray(row.scopedBillIds)?row.scopedBillIds:undefined,postedAllocations:p.principal,postedInterestAllocations:p.interestLinks,assessmentInterest:p.interest??0,principalPaid:p.principalPaid??0,interestPaid:round(p.interestLinks.reduce((n,l)=>n+l.amount,0)),otherDuePaid:p.other??0,unappliedAdvance:p.advance??0,balanceBefore:p.before,balanceAfter:p.after,totalDueBefore:round((p.before??0)+(p.interest??0)),interestDueAfter:p.remainingInterest,ledgerAllocation:[...p.principal.map(a=>({no:a.sourceFirm?a.no+" · "+a.sourceFirm:a.no,amount:a.amount})),...p.interestLinks.map(a=>({no:a.no+" · Interest",amount:a.amount})),...(num(p.other)>0?[{no:"Other source account due",amount:p.other}]:[]),...(num(p.advance)>0?[{no:"Advance (Cr)",amount:p.advance}]:[])]},"Test receipt saved",by,at,[`Received: ${money(row.amount)}`,`Account balance: ${money(p.before)} → ${money(p.after)}`,...p.principal.map(a=>`${a.no} (${a.sourceFirm||"source firm not recorded"}): ${money(a.dueBefore)} → ${money(a.dueAfter)}`),...(p.assessment?[`Interest assessment: ${money(p.interest)}`]:[]),...(row.historicalRepeatConfirmed===true?["Similar payment confirmed as a separate payment"]:[])]);
+ const receipt=history({...((row.mode==="Crop settlement")?{cropIntakeId:row.cropIntakeId,paddySettlement:row.paddySettlement}:{}),id:row.id,no:row.no,firmId:receiptFirm(row),historicalTest:true,historicalCustomerId:customer.id,historicalSourceFirm:text(row.historicalSourceFirm),historicalRepeatConfirmed:row.historicalRepeatConfirmed===true,sourceImport:false,customer:customer.name,date:row.date,amount:num(row.amount),mode:text(row.mode),reference:text(row.reference),notes:text(row.notes),attachments:receiptAttachments(row.attachments),postedAt:at,status:"Paid",againstInvoice:text(row.againstInvoice),againstInvoiceId:text(row.againstInvoiceId),scopedBillIds:Array.isArray(row.scopedBillIds)?row.scopedBillIds:undefined,postedAllocations:p.principal,postedInterestAllocations:p.interestLinks,assessmentInterest:p.interest??0,principalPaid:p.principalPaid??0,interestPaid:round(p.interestLinks.reduce((n,l)=>n+l.amount,0)),otherDuePaid:p.other??0,unappliedAdvance:p.advance??0,balanceBefore:p.before,balanceAfter:p.after,totalDueBefore:round((p.before??0)+(p.interest??0)),interestDueAfter:p.remainingInterest,ledgerAllocation:[...p.principal.map(a=>({no:a.sourceFirm?a.no+" · "+a.sourceFirm:a.no,amount:a.amount})),...p.interestLinks.map(a=>({no:a.no+" · Interest",amount:a.amount})),...(num(p.other)>0?[{no:"Other source account due",amount:p.other}]:[]),...(num(p.advance)>0?[{no:"Advance (Cr)",amount:p.advance}]:[])]},row.mode==="Crop settlement"?"Crop settlement recorded":"Test receipt saved",by,at,[`${row.mode==="Crop settlement"?"Non-cash adjusted":"Received"}: ${money(row.amount)}`,`Account balance: ${money(p.before)} → ${money(p.after)}`,...p.principal.map(a=>`${a.no} (${a.sourceFirm||"source firm not recorded"}): ${money(a.dueBefore)} → ${money(a.dueAfter)}`),...(p.assessment?[`Interest assessment: ${money(p.interest)}`]:[]),...(row.historicalRepeatConfirmed===true?["Similar payment confirmed as a separate payment"]:[])]);
  return {...store,receipts:[receipt,...(store.receipts??[])],customers:(store.customers??[]).map(c=>c===customer?history({...c,balance:p.after,originalImportedBalance:c.originalImportedBalance??c.balance},"Test collection posted",by,at,[`Receipt ${text(row.no)}`,`Account balance: ${money(p.before)} → ${money(p.after)}`]):c),"sales-invoices":(store["sales-invoices"]??[]).map(b=>{const a=map.get(b.id);if(!a)return b;const updated={...b,historicalPaymentApplied:round(num(b.historicalPaymentApplied)+a.amount)};return history({...updated,status:statusOf(updated)},"Test payment applied",by,at,[`Receipt ${text(row.no)} · ${money(a.amount)}`,`Invoice due: ${money(a.dueBefore)} → ${money(a.dueAfter)}`]);}),...(p.assessment?{settlements:[history(p.assessment,"Test interest assessed",by,at,[`Interest ${money(p.interest)}`]),...(store.settlements??[])]}:{})};
 }
 export function historicalReceiptReversalProblem(store:Store,receipt:Row):string{
@@ -102,6 +112,7 @@ export function historicalReceiptReversalProblem(store:Store,receipt:Row):string
  const customer=account(store,receipt);
  if(!customer)return "The original imported farmer account could not be matched.";
  if(loanPostingOf(receipt))return loanReceiptReversalProblem(store,receipt);
+ if(receipt.cropIntakeId){const v=(store[INTAKES]??[]).find(r=>r.id===receipt.cropIntakeId);if(!v||v.status==="Reversed"||v.status==="Cancelled"||v.historicalCustomerId!==customer.id||v.sourceFirm!==receipt.historicalSourceFirm)return "Linked crop purchase needs review."; }
  if(!Array.isArray(receipt.postedAllocations)||!Array.isArray(receipt.postedInterestAllocations)||!cents(receipt.amount))return "The test receipt does not have an exact posting record.";
  const principal=receipt.postedAllocations as HistoricalAllocation[],links=receipt.postedInterestAllocations as InterestPaymentLink[];
  const total=round(principal.reduce((n,a)=>n+num(a.amount),0)+links.reduce((n,a)=>n+num(a.amount),0)+num(receipt.otherDuePaid)+num(receipt.unappliedAdvance));

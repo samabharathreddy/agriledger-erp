@@ -13,8 +13,9 @@ export function cropIntakePrint(r: Row, s: Store): PrintDoc {
     b = cropIntakeBalance(s, r);
   if (p.valuationPending)
     return {
+      sourceReferenceFirm:r.historicalTest===true?text(r.sourceFirm):undefined,
       title:
-        "Crop intake acknowledgement · Valuation pending" +
+        "Crop intake acknowledgement · Valuation pending" + (r.historicalTest===true?" — TEST ONLY":"") +
         (r.status === "Reversed" ? " (REVERSED)" : ""),
       number: text(r.no),
       date: text(r.date),
@@ -40,7 +41,8 @@ export function cropIntakePrint(r: Row, s: Store): PrintDoc {
       receiver: "Farmer's signature",
     };
   return {
-    title: "Crop purchase voucher" + (r.status === "Reversed" ? " (REVERSED)" : ""),
+    sourceReferenceFirm:r.historicalTest===true?text(r.sourceFirm):undefined,
+    title: "Crop purchase voucher" + (r.historicalTest===true?" — TEST ONLY":"") + (r.status === "Reversed" ? " (REVERSED)" : ""),
     number: text(r.no),
     date: text(r.date),
     partyLabel: "Farmer",

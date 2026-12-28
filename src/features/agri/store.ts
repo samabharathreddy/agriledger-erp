@@ -850,7 +850,7 @@ export function useAgriStore(): AgriStore {
       if(moduleId==="sales-invoices"&&row.rateCorrections!==undefined)return current;
       if(moduleId===CROP_MASTERS){if(cropMasterProblem(current,row))return current;return {...current,[CROP_MASTERS]:[row,...(current[CROP_MASTERS]??[])]};}
       if(moduleId===SHIPMENTS){if(shipmentProblem(current,row))return current;return {...current,[SHIPMENTS]:[{...row,no:shipmentNumber(current,returnFirmKey(row))},...(current[SHIPMENTS]??[])]};}
-      if(moduleId===INTAKES){if(cropIntakeProblem(current,row))return current;return {...current,[INTAKES]:[{...row,no:cropIntakeNumber(current,returnFirmKey(row)),attachments:receiptAttachments(row.attachments),cropPayouts:[]},...(current[INTAKES]??[])]};}
+      if(moduleId===INTAKES){if((row.historicalTest===true)!==!!savedBulk.current||cropIntakeProblem(current,row))return current;return {...current,[INTAKES]:[withHistory({...row,no:cropIntakeNumber(current,returnFirmKey(row)),attachments:receiptAttachments(row.attachments),cropPayouts:[],postedAt:stamp()},"Crop purchase recorded",personOf(current)),...(current[INTAKES]??[])]};}
       if(moduleId==="customers"&&((current.customers??[]).some(c=>c.id===row.id)||farmerProfileProblem(current,row)))return current;
       if(moduleId==="cash-advances"&&((current["cash-advances"]??[]).some(r=>r.id===row.id)||cashAdvanceProblem(current,row)))return current;
       if(moduleId==="sales-invoices"&&saleFarmerPostingProblem(current,row.customer,returnFirmKey(row)))return current;
@@ -895,7 +895,7 @@ export function useAgriStore(): AgriStore {
       if(moduleId==="purchase-bills" || moduleId==="supplier-payments"&&before.purchaseBillId || moduleId==="goods-receipts"&&(current["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.grnNo===before.no&&returnFirmKey(b)===returnFirmKey(before)))return current;
       if(moduleId===SHIPMENTS){if(shipmentUpdateProblem(current,before,row))return current;return {...current,[SHIPMENTS]:(current[SHIPMENTS]??[]).map(v=>v.id===row.id?withHistory(row,note||"Crop shipment updated",personOf(current)):v)};}
       if(moduleId===CROP_MASTERS)return current;
-      if(moduleId===INTAKES){const editing=note==="Crop purchase edited";if(editing?cropIntakeEditProblem(current,before,row):cropPayoutUpdateProblem(current,before,row))return current;const saved=editing?{...before,date:row.date,cropIntake:row.cropIntake,attachments:receiptAttachments(row.attachments)}:row;return {...current,[INTAKES]:(current[INTAKES]??[]).map(v=>v.id===row.id?withHistory(saved,editing?"Crop purchase edited":"Crop payout recorded",personOf(current)):v)};}
+      if(moduleId===INTAKES){if((before.historicalTest===true)!==!!savedBulk.current)return current;const editing=note==="Crop purchase edited";if(editing?cropIntakeEditProblem(current,before,row):cropPayoutUpdateProblem(current,before,row))return current;const saved=editing?{...before,date:row.date,cropIntake:row.cropIntake,attachments:receiptAttachments(row.attachments)}:row;return {...current,[INTAKES]:(current[INTAKES]??[]).map(v=>v.id===row.id?withHistory(saved,editing?"Crop purchase edited":"Crop payout recorded",personOf(current)):v)};}
       if(moduleId==="sales-invoices"&&note==="Posted bill details edited"&&before.sourceImport!==true&&row.historicalEditRequest&&returnFirmKey(before)===returnFirmKey(row)){
         const request=row.historicalEditRequest as HistoricalBillEditRequest;
         if(request.invoiceId!==before.id||request.sourceImported!==false||request.firmId!==returnFirmKey(before))return current;
@@ -986,7 +986,7 @@ export function useAgriStore(): AgriStore {
       if(target&&(moduleId==="purchase-bills"||moduleId==="supplier-payments"&&target.purchaseBillId||moduleId==="goods-receipts"&&(current["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.grnNo===target.no&&returnFirmKey(b)===returnFirmKey(target))))return current;
       if(target&&moduleId===CROP_MASTERS)return current;
       if(target&&moduleId===SHIPMENTS){if(shipmentCancelProblem(target))return current;return {...current,[SHIPMENTS]:(current[SHIPMENTS]??[]).map(v=>v.id===id?withHistory({...v,status:"Reversed"},"Dispatch reversed",personOf(current)):v)};}
-      if(target&&moduleId===INTAKES){if(cropIntakeCancelProblem(current,target))return current;return {...current,[INTAKES]:(current[INTAKES]??[]).map(v=>v.id===id?withHistory({...v,status:"Reversed"},"Crop purchase reversed",personOf(current)):v)};}
+      if(target&&moduleId===INTAKES){if((target.historicalTest===true)!==!!savedBulk.current||cropIntakeCancelProblem(current,target))return current;return {...current,[INTAKES]:(current[INTAKES]??[]).map(v=>v.id===id?withHistory({...v,status:"Reversed"},"Crop purchase reversed",personOf(current)):v)};}
       if(target&&moduleId==="customers"&&farmerDeleteProblem(current,target))return current;
       if(target&&moduleId==="cash-advances"&&cashLentCorrectionProblem(current,target))return current;
       let next = current;
