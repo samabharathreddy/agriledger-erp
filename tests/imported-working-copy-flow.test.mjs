@@ -62,3 +62,9 @@ test("Historical bill edits have a separate ledger event at the real edit time, 
  const x=historicalLedgerCorrections(invoice);assert.equal(x.originalDebit,29600);assert.equal(x.events[0].delta,1800);assert.equal(x.events[0].date,"2026-12-29");assert.equal(x.events[0].reason,"QA quantity correction");
  const incomplete=historicalLedgerCorrections({...invoice,history:[]});assert.equal(incomplete.events.length,0);assert.equal(incomplete.originalDebit,31400);
 });
+
+test("linked season payment posts before the same transaction write-off in the running balance",async()=>{
+ const {ledgerChronologicalCompare}=await import("../src/features/agri/farmer-ledger-model.ts");
+ const date="2026-12-29",postedAt="2026-12-28T21:33:00Z",payment={id:"pay-r1",date,row:{id:"r1",postedAt},debit:0},discount={id:"dis-s1",date,row:{id:"s1",receiptId:"r1",postedAt},debit:0};
+ assert.deepEqual([discount,payment].sort(ledgerChronologicalCompare).map(v=>v.id),["pay-r1","dis-s1"]);
+});

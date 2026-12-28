@@ -241,14 +241,16 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
         table: {
           head: ["Particulars", "Amount"],
           rows: [
-            ["Amount due before settlement", money(row.dueBefore)],
+            [row.historicalSeasonClosure===true?"Amount due before settlement (account)":"Amount due before settlement", money(row.dueBefore)],
+            ...(typeof row.selectedDueBefore==="number"?[["Selected bills including interest",money(row.selectedDueBefore)]]:[]),
             ...(num(row.interest) ? [["Add: interest for late payment", money(row.interest)]] : []),
             [isPaddyReceipt(row)?"Less: crop value adjusted (non-cash)":"Less: amount received now", money(row.received)],
             ...(num(row.discount) ? [["Less: discount allowed", money(row.discount)]] : []),
             ...(num(row.writtenOff) ? [["Less: written off", money(row.writtenOff)]] : []),
+            ...(typeof row.selectedRemainingAfter==="number"?[["Selected balance remaining",money(row.selectedRemainingAfter)]]:[]),
           ],
           right: [1],
-          foot: [num(row.carried) > 0 ? "Balance carried forward to next season" : "Balance", money(row.carried)],
+          foot: [row.historicalSeasonClosure===true?"Total farmer balance after settlement":num(row.carried) > 0 ? "Balance carried forward to next season" : "Balance", money(row.carried)],
         },
         note: [num(row.carried) > 0 && row.promiseDate ? `The customer has agreed to pay the balance by ${date(row.promiseDate)}.` : "", text(row.notes)].filter(Boolean).join(" "),
         receiver: "Customer's signature",
@@ -332,7 +334,7 @@ export const statementEntries = (store: Store, side: "customer" | "supplier", na
           ...rows("cash-advances").filter((r) => r.customer === name).map((r) => ({ row:r,date: text(r.date), what: `Cash lent ${text(r.no)}${r.reason ? `, ${text(r.reason).toLowerCase()}` : ""}`, added: num(r.amount), settled: 0 })),
           // A settlement's cash is already listed as its receipt; only interest, discount and write-off are extra.
           ...rows("settlements").filter((r) => r.customer === name && num(r.interest) > 0&&!linked?.grouped.has(r.id)&&r.status!=="Cancelled"&&r.status!=="Reversed").map((r) => ({ row:r,date: text(r.date), what: `Interest, settlement ${text(r.no)}`, added: num(r.interest), settled: 0 })),
-          ...rows("settlements").filter((r) => r.customer === name && num(r.discount) + num(r.writtenOff) > 0).map((r) => ({ row:r,date: text(r.date), what: `${num(r.writtenOff) > 0 ? "Written off" : "Discount"}, settlement ${text(r.no)}`, added: 0, settled: num(r.discount) + num(r.writtenOff) })),
+          ...rows("settlements").filter((r) => r.customer === name && r.status!=="Cancelled"&&r.status!=="Reversed"&&num(r.discount) + num(r.writtenOff) > 0).map((r) => ({ row:r,date: text(r.date), what: `${num(r.writtenOff) > 0 ? "Written off" : "Discount"}, settlement ${text(r.no)}`, added: 0, settled: num(r.discount) + num(r.writtenOff) })),
         ]
       : [
           ...rows("purchase-bills").filter((r) => r.supplier === name).map((r) => ({ row:r,date: text(r.date), what: `Bill ${text(r.billNo)}`, added: totalsOf(r).total, settled: 0 })),

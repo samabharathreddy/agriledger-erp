@@ -191,6 +191,9 @@ export function ledgerPostingTime(r?:Row):number|null{
 }
 export function ledgerChronologicalCompare(a:{date:string;row?:Row;debit:number;id?:string},b:{date:string;row?:Row;debit:number;id?:string}){
   if(a.date!==b.date)return a.date.localeCompare(b.date);
+  // A same-transaction settlement discount is posted after its payment.
+  if(a.id?.startsWith("dis-")&&b.id?.startsWith("pay-")&&a.row?.receiptId===b.row?.id)return 1;
+  if(b.id?.startsWith("dis-")&&a.id?.startsWith("pay-")&&b.row?.receiptId===a.row?.id)return -1;
   const at=ledgerPostingTime(a.row),bt=ledgerPostingTime(b.row);
   if(at!==null&&bt!==null&&at!==bt)return at-bt;
   // Unknown legacy timestamps cannot be mixed as if exact. Keep them first.

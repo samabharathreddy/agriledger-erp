@@ -28,3 +28,17 @@ test("import settlement register counts actual receipt date, not bill scope; cro
  const r=historicalSettlementActivity(rows,"Rabi 2026-27");assert.equal(r.moneyCollected,500);assert.equal(r.cropAdjusted,200);assert.equal(r.discount,100);assert.equal(r.history.length,3);
  assert.equal(historicalSettlementActivity(rows,"All seasons").moneyCollected,800);assert.equal(historicalSettlementActivity(rows,"Kharif 2026").moneyCollected,300);
 });
+
+test("closure tracks selected firm scope independently of entire farmer account, and preserves existing promise",()=>{
+ const other={...bill,id:"b2",no:"P2",sourceFirm:"ODCMS",sourceDue:500,sourceTotal:500,lines:[{...bill.lines[0],rate:500,sourceAmount:500}]};
+ const store={...s,customers:[{...farmer,balance:1500,promiseDate:addDays(t,20)}],"sales-invoices":[bill,other]};
+ const req={...input,amount:100,scopedBillIds:["b2"],historicalSourceFirm:"ODCMS",notes:"QA reason",seasonClose:{...input.seasonClose,discount:0,writeOff:true,promiseDate:""}};
+ const n=postHistoricalSeasonPayment(store,req,"QA",t);assert.equal(n.customers[0].balance,1000);assert.equal(n.customers[0].promiseDate,addDays(t,20));assert.equal(n.settlements[0].selectedDueBefore,500);assert.equal(n.settlements[0].selectedRemainingAfter,0);assert.equal(n.settlements[0].writtenOff,400);assert.equal(n.settlements[0].carried,1000);assert.equal(n.settlements[0].notes,"QA reason");assert.equal(receiptPrintData(n.receipts[0]).seasonSelectedRemainingAfter,0);assert.equal(reverseHistoricalReceipt(n,n.receipts[0],"QA",t).customers[0].balance,1500);
+});
+
+test("writing off one firm does not get blocked by unpaid interest on unrelated selected-excluded bill",()=>{
+ const other={...bill,id:"b2",no:"P2",sourceFirm:"ODCMS",sourceDue:500,sourceTotal:500,lines:[{...bill.lines[0],rate:500,sourceAmount:500}]};
+ const store={...s,customers:[{...farmer,balance:1600}],"sales-invoices":[bill,other],settlements:[{id:"charge",customer:"QA",firmId:"main",historicalTest:true,historicalCustomerId:"f",date:t,interest:100,status:"Posted",interestBillBreakdown:[{id:"b",no:"P1",interest:100}]}]};
+ const req={...input,amount:100,scopedBillIds:["b2"],historicalSourceFirm:"ODCMS",notes:"QA",seasonClose:{...input.seasonClose,discount:0,writeOff:true,promiseDate:""}};
+ const q=historicalSeasonPlan(store,req);assert.equal(q.problem,"");assert.equal(q.after,1100);assert.equal(q.selectedRemainingAfter,0);
+});

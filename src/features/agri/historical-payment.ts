@@ -19,7 +19,7 @@ const dueKnown=(b:Row)=>cents(b.sourceDue)&&Number.isFinite(num(b.historicalAmou
 const statusOf=(b:Row)=>dueOf(b)<=.005?"Paid":ledgerBill(b).settled>.005?"Partial":"Credit";
 const history=(row:Row,what:string,by:string,at:string,details:string[]):Row=>({...row,history:[...(Array.isArray(row.history)?row.history:[]),{at,by,what,details}]});
 export type HistoricalAllocation={invoiceId:string;no:string;sourceFirm:string;amount:number;dueBefore:number;dueAfter:number};
-type Plan={problem:string;customer?:Row;principal?:HistoricalAllocation[];interestLinks?:InterestPaymentLink[];assessment?:Row;interest?:number;principalPaid?:number;other?:number;advance?:number;before?:number;after?:number;remainingInterest?:number};
+type Plan={problem:string;customer?:Row;principal?:HistoricalAllocation[];interestLinks?:InterestPaymentLink[];assessment?:Row;interest?:number;principalPaid?:number;other?:number;advance?:number;before?:number;after?:number;remainingInterest?:number;scopedInterestBefore?:number;scopedInterestAfter?:number};
 
 /** A missing external reference is allowed. Warn, rather than reject, when
  * the same day's digital payment may duplicate a previous receipt. */
@@ -105,7 +105,7 @@ export function historicalPaymentPlan(store:Store,row:Row,now=todayIso()):Plan{
    if((other>0||advance>0)&&later.length)return fail("This backdated amount includes an unallocated balance or advance used by later account activity. Select the original bill or reconcile the account first.");
  }
  const after=round(totalDue-num(amount));
- return {problem:"",customer,principal,interestLinks:interestPlan.links,assessment,interest,principalPaid,other,advance,before,after,remainingInterest:round(charges.reduce((n,c)=>n+c.due,0)-interestPlan.interestPaid)};
+ return {problem:"",customer,principal,interestLinks:interestPlan.links,assessment,interest,principalPaid,other,advance,before,after,remainingInterest:round(charges.reduce((n,c)=>n+c.due,0)-interestPlan.interestPaid),scopedInterestBefore:round(scopedCharges.reduce((n,c)=>n+c.due,0)),scopedInterestAfter:round(scopedCharges.reduce((n,c)=>n+c.due,0)-interestPlan.interestPaid)};
 }
 export function historicalPaymentProblem(store:Store,row:Row,now=todayIso()){return historicalPaymentPlan(store,row,now).problem;}
 export function postHistoricalPayment(store:Store,row:Row,by:string,at:string,now=todayIso()):Store{

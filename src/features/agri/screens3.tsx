@@ -248,10 +248,10 @@ export function SeasonSettlement(props:ScreenProps) {
                   <th>Settlement</th>
                   <th>Customer</th>
                   <th>Date</th>
-                  <th className="ag-r">Was due</th>
+                  <th className="ag-r">{api.bulkTest?"Selected due before":"Was due"}</th>
                   <th className="ag-r">Amount settled</th>
                   <th className="ag-r">Discount or write-off</th>
-                  <th className="ag-r">Carried forward</th>
+                  <th className="ag-r">{api.bulkTest?"Selected remaining":"Carried forward"}</th>{api.bulkTest&&<th className="ag-r">Account due after</th>}
                   <th>Result</th>
                   <th aria-label="Print" />
                 </tr>
@@ -259,6 +259,9 @@ export function SeasonSettlement(props:ScreenProps) {
               <tbody>
                 {displayedSettlements.map((row: Row) => {
                   const base = num(row.dueBefore) + num(row.interest);
+                  const selectedKnown=api.bulkTest&&typeof row.selectedDueBefore==="number"&&typeof row.selectedRemainingAfter==="number";
+                  const shownDue=selectedKnown?num(row.selectedDueBefore):base;
+                  const remaining=selectedKnown?num(row.selectedRemainingAfter):num(row.carried);
                   return (
                     <tr key={row.id} onClick={() => ui.print(buildDoc("settlements", row, store)!)}>
                       <td>
@@ -269,14 +272,14 @@ export function SeasonSettlement(props:ScreenProps) {
                       </td>
                       <td className="ag-strong">{text(row.customer)}</td>
                       <td>{date(row.date)}</td>
-                      <td className="ag-r ag-num">{money(base)}</td>
+                      <td className="ag-r ag-num">{money(shownDue)}{api.bulkTest&&!selectedKnown&&<small> · Account</small>}</td>
                       <td className="ag-r ag-num ag-tone-good">
-                        {money(row.received)} <small>{isPaddyReceipt(row)?"Crop adjustment · non-cash":base ? (num(row.received) / base * 100).toLocaleString("en-IN",{maximumFractionDigits:2}) + "%" : "0%"}</small>
+                        {money(row.received)} <small>{isPaddyReceipt(row)?"Crop adjustment · non-cash":shownDue ? (num(row.received) / shownDue * 100).toLocaleString("en-IN",{maximumFractionDigits:2}) + "%" : "0%"}</small>
                       </td>
                       <td className="ag-r ag-num">{money(num(row.discount) + num(row.writtenOff))}</td>
-                      <td className="ag-r ag-num ag-strong">{money(row.carried)}</td>
+                      <td className="ag-r ag-num ag-strong">{api.bulkTest&&!selectedKnown?"—":money(remaining)}</td>{api.bulkTest&&<td className="ag-r ag-num">{money(row.carried)}</td>}
                       <td>
-                        <Pill value={row.status==="Reversed"?"Reversed":num(row.carried) > 0 ? "Carried forward" : num(row.writtenOff) > 0 ? "Written off" : "Settled in full"} tone={num(row.carried) > 0 ? "warn" : num(row.writtenOff) > 0 ? "bad" : "good"} />
+                        <Pill value={row.status==="Reversed"?"Reversed":remaining > 0 ? "Carried forward" : num(row.writtenOff) > 0 ? "Written off" : "Settled in full"} tone={remaining > 0 ? "warn" : num(row.writtenOff) > 0 ? "bad" : "good"} />
                       </td>
                       <td className="ag-row-action">
                         <button disabled={row.status==="Reversed"} className="ag-icon-btn ag-icon-btn-quiet" title="Reverse settlement" aria-label={`Reverse settlement ${text(row.no)}`} onClick={e=>{e.stopPropagation();const receipt=store.receipts?.find(r=>r.id===row.receiptId);const error=row.historicalSeasonClosure===true?(receipt?historicalReceiptReversalProblem(store,receipt):"Linked receipt not found."):settlementReversalProblem(store,row);if(error){notify(error);return;}ui.confirm({title:`Reverse settlement ${text(row.no)}?`,body:"The settlement and linked receipt will be archived, charges and bill adjustments reversed, and outstanding restored. This does not issue a cash refund.",action:"Reverse settlement",danger:true,onConfirm:()=>{api.remove("settlements",row.id);notify("Settlement reversed");}});}}><Undo2 size={16}/></button>
