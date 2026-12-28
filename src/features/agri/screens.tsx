@@ -1,3 +1,4 @@
+import {historicalSalesReport} from "./historical-sales-report";
 import {historicalReceiptSourceLabel} from "./receipt-print-model";
 import {historicalCancellationCashbookEntries} from "./historical-cancel";
 import {historicalStockRows,HISTORICAL_STOCK_OPENINGS,HISTORICAL_STOCK_MOVEMENTS} from "./historical-stock";
@@ -1138,12 +1139,14 @@ export function GstSummary({ api }: ScreenProps) {
 export function Reports({ api }: ScreenProps) {
   const { store } = api;
   const [reportTab,setReportTab]=useState<"sales"|"finance">("sales");
-  const invoices = postedSalesRows(store["sales-invoices"] ?? []);
+  const [reportSource,setReportSource]=useState("");
+  const oldReport=api.bulkTest?historicalSalesReport(store,api.firmId||"main",reportSource):null;
+  const invoices = oldReport?.invoices??postedSalesRows(store["sales-invoices"] ?? []);
   const products = store.products ?? [];
   const find = (name: string) => products.find((p) => p.name === name);
 
-  const sold = new Map<string, { qty: number; value: number; cost: number }>();
-  invoices.forEach((row) =>
+  const sold = oldReport?.sold??new Map<string, { qty: number; value: number; cost: number }>();
+  if(!oldReport)invoices.forEach((row) =>
     linesOf(row).forEach((line) => {
       const entry = sold.get(line.product) ?? { qty: 0, value: 0, cost: 0 };
       entry.qty += num(line.qty);
@@ -1152,25 +1155,26 @@ export function Reports({ api }: ScreenProps) {
       sold.set(line.product, entry);
     }),
   );
-  const salesValue = [...sold.values()].reduce((s, v) => s + v.value, 0);
+  const salesValue = oldReport?.salesValue??[...sold.values()].reduce((s, v) => s + v.value, 0);
   const cost = [...sold.values()].reduce((s, v) => s + v.cost, 0);
   const discounts = sum(invoices, (r) => num(r.discount));
   const expenses = sum(store.expenses ?? [], (r) => num(r.amount));
   const gross = salesValue - discounts - cost;
   const netProfit = gross - expenses;
 
-  const categories = CATEGORIES.slice(0, 3).map((category) => ({
+  const categories = oldReport?.categories??CATEGORIES.slice(0, 3).map((category) => ({
     category,
     value: [...sold.entries()].filter(([name]) => find(name)?.category === category).reduce((s, [, v]) => s + v.value, 0),
   }));
   const top = [...sold.entries()].sort((a, b) => b[1].value - a[1].value).slice(0, 6);
-  const modes = new Map<string, number>();
-  invoices.forEach((row) => modes.set(text(row.payMode), (modes.get(text(row.payMode)) ?? 0) + totalsOf(row).total));
+  const modes = oldReport?.modes??new Map<string, number>();
+  if(!oldReport)invoices.forEach((row) => modes.set(text(row.payMode), (modes.get(text(row.payMode)) ?? 0) + totalsOf(row).total));
   const modeTotal = Math.max(1, [...modes.values()].reduce((s, v) => s + v, 0));
-  const repTotal = sum(invoices, productInvoiceAmount);
-  const originalBills = sum(invoices, (r) => totalsOf(r).total);
-  const repCollected = sum(invoices, (r) => Math.min(num(r.paid), totalsOf(r).total));
-  const repDue = sum(invoices,dueOf);
+  const repTotal = oldReport?.totals.billed??sum(invoices, productInvoiceAmount);
+  const originalBills = oldReport?.totals.billed??sum(invoices, (r) => totalsOf(r).total);
+  const repCollected = oldReport?.totals.settled??sum(invoices, (r) => Math.min(num(r.paid), totalsOf(r).total));
+  const repDue = oldReport?.totals.due??sum(invoices,dueOf);
+  const categoryTotal=oldReport?.lineValue??salesValue;
   const embedded = sum(invoices,invoiceEmbeddedInterest);
 
   return (
@@ -1187,12 +1191,12 @@ export function Reports({ api }: ScreenProps) {
         <button type="button" aria-pressed={reportTab==="finance"} className={reportTab==="finance"?"ag-on":""} onClick={()=>setReportTab("finance")}><Landmark size={15}/> Cash loans &amp; interest</button>
       </nav>
       {reportTab==="finance"?<FinancialReportSheet key={api.firmId||"main"} store={store} firm={api.firmId||"main"} shop={text((store.shop??[])[0]?.shopName)} history={!!api.bulkTest}/>:<>
-      <section className="ag-rep-hero"><h2>Product sales reports</h2><p>Only product bills, costs and shop expenses. Loan principal and separately collected interest are reported in Cash loans &amp; interest.</p></section>
+      <section className="ag-rep-hero"><h2>Product sales reports</h2><p>Only product bills, costs and shop expenses. Loan principal and separately collected interest are reported in Cash loans &amp; interest.</p>{oldReport&&<label>Source firm <select aria-label="Report source firm" value={reportSource} onChange={e=>setReportSource(e.target.value)}><option value="">All source firms</option>{oldReport.sourceFirms.map(f=><option key={f} value={f}>{f}</option>)}</select></label>}</section>
       <div className="ag-rep-kpis">
-        <div className="ag-rep-kpi ag-rep-kpi-0"><small>Product Sales</small><b>{money(repTotal)}</b><span>{invoices.length} invoices · interest excluded</span></div>
-        <div className="ag-rep-kpi ag-rep-kpi-1"><small>Original Bills Settled</small><b>{money(repCollected)}</b><span>{originalBills ? Math.round((repCollected / originalBills) * 100) : 0}% of original bills · includes non-cash settlement</span></div>
-        <div className="ag-rep-kpi ag-rep-kpi-2"><small>Original Bill Due</small><b>{money(repDue)}</b><span>Includes invoice charges · excludes separate loans</span></div>
-        <div className="ag-rep-kpi ag-rep-kpi-3"><small>{netProfit < 0 ? "Net Loss" : "Net Profit"}</small><b>{money(Math.abs(Math.round(netProfit)))}</b><span>after cost and expenses</span></div>
+        <div className="ag-rep-kpi ag-rep-kpi-0"><small>Product Sales</small><b>{money(repTotal)}</b><span>{invoices.length} invoices · {oldReport?"returns and cancellations excluded":"interest excluded"}</span></div>
+        <div className="ag-rep-kpi ag-rep-kpi-1"><small>{oldReport?"Net Bills Settled":"Original Bills Settled"}</small><b>{money(repCollected)}</b><span>{originalBills ? Math.round((repCollected / originalBills) * 100) : 0}% of {oldReport?"net":"original"} bills · includes non-cash settlement</span></div>
+        <div className="ag-rep-kpi ag-rep-kpi-2"><small>{oldReport?"Net Bill Due":"Original Bill Due"}</small><b>{money(repDue)}</b><span>Includes invoice charges · excludes separate loans</span></div>
+        <div className="ag-rep-kpi ag-rep-kpi-3"><small>{oldReport?"Net Profit":netProfit < 0 ? "Net Loss" : "Net Profit"}</small><b>{oldReport?"Not verified":money(Math.abs(Math.round(netProfit)))}</b><span>{oldReport?"Purchase costs not verified":"after cost and expenses"}</span></div>
       </div>
       <div className="ag-two-col">
         <section className="ag-card">
@@ -1202,30 +1206,30 @@ export function Reports({ api }: ScreenProps) {
           <dl className="ag-ledger">
             <div>
               <dt>Sales before GST</dt>
-              <dd>{money(Math.round(salesValue))}</dd>
+              <dd>{oldReport&&oldReport.unverifiedReturns?"Not verified":money(Math.round(salesValue))}</dd>
             </div>
             <div>
               <dt>Less discounts given</dt>
-              <dd>{money(discounts)}</dd>
+              <dd>{oldReport?"Already in recorded sales":money(discounts)}</dd>
             </div>
             <div>
               <dt>Less cost of goods sold</dt>
-              <dd>{money(Math.round(cost))}</dd>
+              <dd>{oldReport?"Not verified":money(Math.round(cost))}</dd>
             </div>
             <div className="ag-ledger-sub">
               <dt>Gross profit</dt>
-              <dd>{money(Math.round(gross))}</dd>
+              <dd>{oldReport?"Not verified":money(Math.round(gross))}</dd>
             </div>
             <div>
               <dt>Less shop expenses</dt>
-              <dd>{money(expenses)}</dd>
+              <dd>{oldReport?"Not verified":money(expenses)}</dd>
             </div>
             <div className={`ag-ledger-total ${netProfit < 0 ? "ag-tone-bad" : "ag-tone-good"}`}>
               <dt>{netProfit < 0 ? "Net loss" : "Net profit"}</dt>
-              <dd>{money(Math.abs(Math.round(netProfit)))}</dd>
+              <dd>{oldReport?"Not verified":money(Math.abs(Math.round(netProfit)))}</dd>
             </div>
           </dl>
-          <p className="ag-footnote">Cost of goods uses each product's current purchase price. Original invoice interest excluded from sales: {money(embedded)}. Loan/interest receipts and income are not product profit.</p>
+          <p className="ag-footnote">{oldReport?"Imported purchase costs and source-firm expenses are not verified. A missing cost is not zero; profit and margins will appear only after cost history is reconciled. Item breakdown uses recorded source items minus linked returns.":"Cost of goods uses each product's current purchase price."} Original invoice interest excluded from sales: {money(embedded)}. Loan/interest receipts and income are not product profit.</p>
         </section>
         <div className="ag-dash-side">
           <section className="ag-card">
@@ -1237,10 +1241,10 @@ export function Reports({ api }: ScreenProps) {
                 <li key={entry.category}>
                   <span>
                     <b>{entry.category}</b>
-                    <small>{salesValue ? Math.round((entry.value / salesValue) * 100) : 0}% of sales</small>
+                    <small>{categoryTotal ? Math.round((entry.value / categoryTotal) * 100) : 0}% of {oldReport?"recorded item sales":"sales"}</small>
                   </span>
                   <span className={`ag-meter ag-meter-${entry.category.toLowerCase()}`}>
-                    <i style={{ width: `${salesValue ? (entry.value / salesValue) * 100 : 0}%` }} />
+                    <i style={{ width: `${categoryTotal ? (entry.value / categoryTotal) * 100 : 0}%` }} />
                   </span>
                   <b className="ag-num">{moneyShort(entry.value)}</b>
                 </li>
@@ -1249,7 +1253,7 @@ export function Reports({ api }: ScreenProps) {
           </section>
           <section className="ag-card">
             <header className="ag-card-head">
-              <h2>Original invoice modes</h2>
+              <h2>{oldReport?"Invoice payment status":"Original invoice modes"}</h2>
             </header>
             <ul className="ag-split">
               {[...modes.entries()].sort((a, b) => b[1] - a[1]).map(([mode, value]) => (
@@ -1293,7 +1297,7 @@ export function Reports({ api }: ScreenProps) {
                   </td>
                   <td className="ag-r ag-num">{entry.qty}</td>
                   <td className="ag-r ag-num">{money(Math.round(entry.value))}</td>
-                  <td className="ag-r ag-num">{entry.value ? `${Math.round(((entry.value - entry.cost) / entry.value) * 100)}%` : "—"}</td>
+                  <td className="ag-r ag-num">{oldReport?"Not verified":entry.value ? `${Math.round(((entry.value - entry.cost) / entry.value) * 100)}%` : "—"}</td>
                 </tr>
               ))}
             </tbody>

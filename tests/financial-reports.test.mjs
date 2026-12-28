@@ -58,3 +58,20 @@ test("verified product receipt metric excludes loan, bill interest, crop settlem
  const got=verifiedProductReceiptAmounts([bill,b2],[r("actual"),r("loan",{loanPosting:{loanId:"loan"}}),r("paddy",{mode:"Crop settlement"}),r("unverified",{postedAllocations:undefined,interestPaid:0}),r("embedded",{postedAllocations:[{invoiceId:"b2",amount:500}],interestPaid:0}),r("other",{firmId:"other"}),r("legacy",{postedAllocations:undefined,againstInvoice:"F-001",interestPaid:0}),r("reversed",{status:"Reversed"}),r("bad",{postedAllocations:[{invoiceId:"b",amount:600}]})],"main");
  assert.deepEqual([...got.entries()],[["actual",400],["legacy",500]]);
 });
+
+test("imported product report matches net invoice balances, preserves source firms, uses real return quantities and ignores source default Cash",async()=>{
+ const {historicalSalesReport}=await import("../src/features/agri/historical-sales-report.ts");
+ const source=(id,no,sourceFirm,total,due,paid,extra={})=>({id,no,sourceFirm,sourceImport:true,firmId:"main",customer:"QA",date:prior,sourceTotal:total,sourceDue:due,sourceTaxable:total,sourceTax:0,paid,sourceStatus:"Sale",payMode:"Cash",status:"Credit",...extra});
+ const line={product:"QA",batch:"B",unit:"Bag",qty:10,rate:100,gst:0,sourceAmount:1000,sourceTax:0};
+ const a=source("a","123","Sri Venkateswara",1000,900,100,{historicalPaymentApplied:200,returnedAmount:100,historicalReturnDueReduction:100,lines:[line]});
+ const b=source("b","ODCMS123","ODCMS",500,0,500,{lines:[{...line,product:"UREA",qty:5,sourceAmount:500}]});
+ const c=source("c","124","Sri Venkateswara",200,200,0,{status:"Cancelled"}),other={...b,id:"other",firmId:"other"},demo={...b,id:"demo",sourceImport:false};
+ const ret={id:"ret",invoiceId:"a",invoiceNo:"123",sourceFirm:"Sri Venkateswara",firmId:"main",status:"Adjusted",lines:[{...line,qty:1,sourceAmount:100,sourceLineIndex:0}],roundOffOn:false,interestIncluded:true};
+ const s={"sales-invoices":[a,b,c,other,demo],"sales-returns":[ret],products:[{name:"QA",purchasePrice:0,category:"Seed"}]};
+ const r=historicalSalesReport(s,"main");
+ assert.equal(r.totals.billed,1400);assert.equal(r.totals.billed,r.totals.settled+r.totals.due);
+ assert.equal(r.invoices.length,2);assert.equal(r.sold.get("QA").qty,9);assert.equal(r.sold.get("QA").value,900);assert.equal(r.salesValue,1400);assert.equal(r.unverifiedReturns,0);
+ assert.equal(r.categories.find(x=>x.category==="Pesticide").value,900);
+ assert.equal(r.modes.get("Partial"),900);assert.equal(r.modes.get("Paid"),500);
+ assert.equal(historicalSalesReport(s,"main","ODCMS").totals.billed,500);
+});
