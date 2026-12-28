@@ -35,6 +35,19 @@ export const defaultAllBillsOptions=(today:string):AllBillsOptions=>({
 export type PrintBillAllocation={bill:Row;total:number;allocated:number;pending:number;dueDate:string};
 type PaymentAllocation={label:string;amount:number;invoiceId?:string;no?:string};
 export type FarmerBillPrintBlock={bill:Row;category:LedgerProductClass|"Mixed";netBilled:number;settled:number;pending:number;interest:number;status:"Paid"|"Partial"|"Pending"|"Cancelled";dueDate:string|null;knownBags:number|null;lines:Line[];};
+/** Selection applies only to eligible unpaid invoice rows with the manual category rule. */
+export function selectablePrintInterestBills(blocks:FarmerBillPrintBlock[],products:Row[],policy:InterestPolicy|undefined){
+ if(!policy)return [];
+ return blocks.flatMap(block=>{
+  if(block.pending<=0||block.status==="Cancelled")return [];
+  const rule=interestEligibility(block.bill,products,policy,[]);
+  return policy[rule.category as keyof InterestPolicy]==="select"?[{block,category:rule.category}]:[];
+ });
+}
+export function bulkPrintInterestSelection(selected:readonly string[],eligible:readonly string[],checked:boolean){
+ const ids=new Set(eligible);
+ return checked?[...new Set([...selected,...eligible])]:selected.filter(id=>!ids.has(id));
+}
 export type FarmerPaymentPrintRow={receipt:Row;allocation:PaymentAllocation[];scopedAmount:number|null;received:number};
 export type FarmerBillsPrintModel={
   options:AllBillsOptions;blocks:FarmerBillPrintBlock[];payments:FarmerPaymentPrintRow[];

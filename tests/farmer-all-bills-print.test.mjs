@@ -98,3 +98,18 @@ test("Older period covers every bill strictly before previous season without dup
  const all=buildFarmerBillsPrintModel(farmer,rows,[],opts({season:"All seasons"}),today);
  assert.equal(all.billCount,5);assert.equal(all.payable,3000);
 });
+
+test("Bulk print interest selection only affects the selected period and manual category rules",async()=>{
+ const {selectablePrintInterestBills,bulkPrintInterestSelection}=await import("../src/features/agri/farmer-all-bills-print.ts");
+ const products=[{id:"p",name:"Fertilizer",category:"Fertilizer"},{id:"s",name:"QA Seed",category:"Seed"}];
+ const one=bill("F1",500,0);
+ const paid=bill("F2",500,1000);
+ const seed=bill("S1",500,0,{lines:[{product:"QA Seed",qty:2,rate:500,gst:0}]});
+ const old=bill("F3",500,0,{date:"2026-04-01"});
+ const r=buildFarmerBillsPrintModel(person(),[one,paid,seed,old],[],opts(),today,[],products);
+ const policy={Fertilizer:"select",Seed:"none",Pesticide:"all"};
+ const ids=selectablePrintInterestBills(r.blocks,products,policy).map(r=>r.block.bill.id);
+ assert.deepEqual(ids,["F1"]);
+ assert.deepEqual(bulkPrintInterestSelection(["old-selection"],ids,true),["old-selection","F1"]);
+ assert.deepEqual(bulkPrintInterestSelection(["old-selection","F1"],ids,false),["old-selection"]);
+});
