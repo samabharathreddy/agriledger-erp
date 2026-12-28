@@ -1,3 +1,4 @@
+import {historicalSettlementActivity} from "./historical-season";
 import {FarmerAllBillsDialog} from "./farmer-all-bills-dialog";
 import {historicalReceiptReversalProblem} from "./historical-payment";
 import {CollectModal} from "./inside-ledger";
@@ -127,6 +128,8 @@ export function SeasonSettlement(props:ScreenProps) {
     setForm(null);
   },[pending,store]);
   const promised = customers.filter((c) => c.promiseDate && num(c.balance) > 0);
+  const importedActivity=api.bulkTest?historicalSettlementActivity(settlements,season):null;
+  const displayedSettlements=importedActivity?.history??settlements;
 
   return (
     <>
@@ -137,7 +140,7 @@ export function SeasonSettlement(props:ScreenProps) {
         </div>
         <div className="ag-actions ag-noprint">
           <select aria-label="Season" className="ag-filter" value={season} onChange={(event) => setSeason(event.target.value)}>
-            {seasons.map((option) => (
+            {(api.bulkTest?[...seasons,"All seasons"]:seasons).map((option) => (
               <option key={option}>{option}</option>
             ))}
           </select>
@@ -149,9 +152,9 @@ export function SeasonSettlement(props:ScreenProps) {
       <Stats
         stats={[
           { label: "Still to collect", value: moneyShort(sum(customers, (c) => Math.max(0,num(c.balance)))), note: `${rows.length} customers`, tone: "warn" },
-          { label: `Money collected in settlements, ${season}`, value: moneyShort(sum(settlements.filter((s) => s.status!=="Reversed"&&s.season === season&&!isPaddyReceipt(s)), (s) => num(s.received))), note: `Crop value adjusted separately ${moneyShort(sum(settlements.filter(s=>s.season===season&&isPaddyReceipt(s)),s=>num(s.received)))}`, tone: "good" },
+          { label: `Money collected in settlements, ${season}`, value: moneyShort(importedActivity?.moneyCollected??sum(settlements.filter((s) => s.status!=="Reversed"&&s.season === season&&!isPaddyReceipt(s)), (s) => num(s.received))), note: `Crop value adjusted separately ${moneyShort(importedActivity?.cropAdjusted??sum(settlements.filter(s=>s.status!=="Reversed"&&s.season===season&&isPaddyReceipt(s)),s=>num(s.received)))}`, tone: "good" },
           { label: "Carried forward with a promise date", value: moneyShort(sum(promised, (c) => num(c.balance))), note: `${promised.filter((c) => daysUntil(c.promiseDate) < 0).length} promises are overdue` },
-          { label: "Discount and written off", value: moneyShort(sum(settlements.filter(s=>s.status!=="Reversed"), (s) => num(s.discount) + num(s.writtenOff))), tone: "bad" },
+          { label: "Discount and written off", value: moneyShort(importedActivity?.discount??sum(settlements.filter(s=>s.status!=="Reversed"), (s) => num(s.discount) + num(s.writtenOff))), tone: "bad" },
         ]}
       />
 
@@ -235,7 +238,7 @@ export function SeasonSettlement(props:ScreenProps) {
         <header className="ag-card-head ag-card-head-pad">
           <h2>Settlements done</h2>
         </header>
-        {settlements.length === 0 ? (
+        {displayedSettlements.length === 0 ? (
           <Empty title="No settlements yet">Each settlement you save is listed here with a slip you can print.</Empty>
         ) : (
           <div className="ag-table-scroll">
@@ -254,7 +257,7 @@ export function SeasonSettlement(props:ScreenProps) {
                 </tr>
               </thead>
               <tbody>
-                {settlements.map((row: Row) => {
+                {displayedSettlements.map((row: Row) => {
                   const base = num(row.dueBefore) + num(row.interest);
                   return (
                     <tr key={row.id} onClick={() => ui.print(buildDoc("settlements", row, store)!)}>
@@ -268,7 +271,7 @@ export function SeasonSettlement(props:ScreenProps) {
                       <td>{date(row.date)}</td>
                       <td className="ag-r ag-num">{money(base)}</td>
                       <td className="ag-r ag-num ag-tone-good">
-                        {money(row.received)} <small>{isPaddyReceipt(row)?"Crop adjustment · non-cash":base ? Math.round((num(row.received) / base) * 100) + "%" : "0%"}</small>
+                        {money(row.received)} <small>{isPaddyReceipt(row)?"Crop adjustment · non-cash":base ? (num(row.received) / base * 100).toLocaleString("en-IN",{maximumFractionDigits:2}) + "%" : "0%"}</small>
                       </td>
                       <td className="ag-r ag-num">{money(num(row.discount) + num(row.writtenOff))}</td>
                       <td className="ag-r ag-num ag-strong">{money(row.carried)}</td>

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
 registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return n(s+".ts",c);throw e}}});
-const {historicalSeasonPlan,postHistoricalSeasonPayment}=await import("../src/features/agri/historical-season.ts");
+const {historicalSeasonPlan,postHistoricalSeasonPayment,historicalSettlementActivity}=await import("../src/features/agri/historical-season.ts");
 const {reverseHistoricalReceipt}=await import("../src/features/agri/historical-payment.ts");
 const {dueOf,todayIso,addDays}=await import("../src/features/agri/format.ts");
 const {invoiceCashReceived}=await import("../src/features/agri/farmer-ledger-model.ts");
@@ -21,4 +21,10 @@ test("discount is limited to bill principal; scoped interest paid first and no w
  assert.ok(historicalSeasonPlan(s,{...input,seasonClose:{...input.seasonClose,writeOff:true}}).problem);
  const quote={...input,collectionInterestEntries:[{invoiceId:"b",mode:"fixed",value:"50",due:1000,amount:50}]};
  const n=postHistoricalSeasonPayment(s,quote,"QA",t);assert.equal(n.receipts[0].interestPaid,50);assert.equal(n.receipts[0].principalPaid,350);assert.equal(n.customers[0].balance,550);assert.equal(n.settlements.length,1);assert.equal(reverseHistoricalReceipt(n,n.receipts[0],"QA",t).customers[0].balance,1000);
+});
+
+test("import settlement register counts actual receipt date, not bill scope; crop and reversal remain separate",()=>{
+ const rows=[{id:"s1",date:"2026-12-29",season:"All bills · All seasons",status:"Posted",mode:"Cash",received:500,discount:100},{id:"s2",date:"2026-12-29",season:"Before last season",status:"Posted",mode:"Crop settlement",received:200},{id:"s3",date:"2026-12-29",season:"All bills",status:"Reversed",mode:"Crop settlement",received:900,discount:400},{id:"s4",date:"2026-10-10",season:"All bills",status:"Posted",mode:"Cash",received:300}];
+ const r=historicalSettlementActivity(rows,"Rabi 2026-27");assert.equal(r.moneyCollected,500);assert.equal(r.cropAdjusted,200);assert.equal(r.discount,100);assert.equal(r.history.length,3);
+ assert.equal(historicalSettlementActivity(rows,"All seasons").moneyCollected,800);assert.equal(historicalSettlementActivity(rows,"Kharif 2026").moneyCollected,300);
 });

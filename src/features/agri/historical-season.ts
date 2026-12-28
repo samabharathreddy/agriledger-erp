@@ -1,5 +1,6 @@
 import {historicalPaymentPlan,postHistoricalPayment,type HistoricalAllocation} from "./historical-payment";
-import {dueOf,money,num,text,todayIso,nextNumber} from "./format";
+import {dueOf,money,num,text,todayIso,nextNumber,seasonOf} from "./format";
+import {isPaddyReceipt} from "./paddy-settlement";
 import {ledgerBill} from "./farmer-ledger-model";
 import {isValidLedgerDate} from "./farmer-ledger-analytics";
 import type {Row,Store} from "./types";
@@ -47,4 +48,11 @@ export function postHistoricalSeasonPayment(store:Store,row:Row,by:string,at:str
  const existing=next.settlements?.find(v=>v.receiptId===receipt.id&&v.historicalTest===true);
  const summary:Row={...(existing??{id:"historical-season:"+receipt.id,interest:0,interestBillBreakdown:[],date:receipt.date,firmId:receipt.firmId,customer:c.name,historicalTest:true,historicalCustomerId:c.id,receiptId:receipt.id,status:"Posted"}),no,season:close.label,historicalSeasonClosure:true,historicalSourceFirm:s.sourceFirm||text(row.historicalSourceFirm)||text(existing?.historicalSourceFirm),dueBefore:c.balance,received:receipt.amount,mode:receipt.mode,discount:s.discount,writtenOff:s.writtenOff,carried:s.after,promiseDate:promise,priorPromiseDate:text(c.promiseDate),priorLastSettled:text(c.lastSettled),postedAllocations:s.allocations.map(a=>({invoiceId:a.invoiceId,cash:0,discount:a.discount,writeOff:round(a.amount-a.discount)})),history:[...(Array.isArray(existing?.history)?existing.history:[]),audit]};
  return {...next,receipts:next.receipts.map(r=>r.id===receipt.id?{...r,historicalSourceFirm:s.sourceFirm||r.historicalSourceFirm,seasonSettlement:snapshot,seasonDiscountAllocations:s.allocations,balanceAfter:s.after,history:[...(Array.isArray(r.history)?r.history:[]),audit]}:r),customers:next.customers.map(r=>r.id===c.id?{...r,balance:s.after,promiseDate:promise,lastSettled:row.date,history:[...(Array.isArray(r.history)?r.history:[]),audit]}:r),"sales-invoices":next["sales-invoices"].map(b=>{const a=allocationMap.get(b.id);if(!a)return b;const updated={...b,historicalPaymentApplied:round(num(b.historicalPaymentApplied)+a.amount),settlementDiscount:round(num(b.settlementDiscount)+a.discount),settlementWriteOff:round(num(b.settlementWriteOff)+a.amount-a.discount),history:[...(Array.isArray(b.history)?b.history:[]),{...audit,details:[no,a.no+" · "+a.sourceFirm,"Principal due "+money(a.dueBefore)+" → "+money(a.dueAfter)]}]};return {...updated,status:dueOf(updated)<=.005?"Paid":ledgerBill(updated).settled>0?"Partial":"Credit"};}),settlements:[summary,...(next.settlements??[]).filter(v=>v.id!==existing?.id)]};
+}
+
+/** Settlement activity is dated by the payment, not by the older bills it settles. */
+export function historicalSettlementActivity(rows:Row[],season:string){
+ const history=rows.filter(r=>isValidLedgerDate(r.date)&&(season==="All seasons"||seasonOf(text(r.date))===season));
+ const active=history.filter(r=>r.status!=="Reversed"&&r.status!=="Cancelled");
+ return {history,moneyCollected:round(active.filter(r=>!isPaddyReceipt(r)).reduce((n,r)=>n+num(r.received),0)),cropAdjusted:round(active.filter(isPaddyReceipt).reduce((n,r)=>n+num(r.received),0)),discount:round(active.reduce((n,r)=>n+num(r.discount)+num(r.writtenOff),0))};
 }
