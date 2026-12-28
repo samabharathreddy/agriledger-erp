@@ -1,6 +1,7 @@
 import {linesOf,lineTax,lineTaxable,money,nextNumber,num,text,totalsOf,todayIso} from "./format";
 import {historicalStockChangePlan,applyHistoricalStockMovement,historicalStockId,historicalStockKey,historicalStockRows} from "./historical-stock";
 import {isValidLedgerDate} from "./farmer-ledger-analytics";
+import {ledgerLineClass,ledgerProductClassIndex} from "./inside-ledger-ui";
 import {receiptFirm,paymentModes} from "./payment-receipt";
 import type {Row,Store} from "./types";
 const round=(n:number)=>Math.round((n+1e-9)*100)/100;
@@ -81,7 +82,7 @@ export function postHistoricalWorkingSale(store:Store,request:HistoricalWorkingS
  for(const invoice of p.rows){const prior=stock;stock=applyHistoricalStockMovement(stock,invoice,"working-sale:"+invoice.id,"Sale bill",linesOf(invoice).map(line=>({line,delta:-line.qty})),by,at,"Sale entered in working account");if(stock===prior)return store;}
  const customer=p.customer,posted=p.rows.map(r=>audit({...r,postedAt:at},"Sale bill saved",by,at,["Bill "+text(r.no),"Amount "+money(r.sourceTotal),"Amount received "+money(r.cashAtBilling),"Firm "+request.sourceFirm]));
  return {...stock,"sales-invoices":[...posted,...(store["sales-invoices"]??[])],receipts:[...p.receipts.map(r=>audit({...r,postedAt:at},"Payment received at billing",by,at,["Receipt "+text(r.no)+" · "+money(r.amount)])),...(store.receipts??[])],
- customers:(store.customers??[]).map(c=>c.id===customer.id?audit({...c,originalImportedBalance:c.originalImportedBalance??c.balance,balance:p.balance},"Sale bill posted",by,at,["Balance "+money(c.balance)+" → "+money(p.balance),"Billing firm "+request.sourceFirm]):c)};
+ customers:(store.customers??[]).map(c=>c.id===customer.id?audit({...c,originalImportedBalance:c.originalImportedBalance??c.balance,balance:p.balance},"Sale bill posted",by,at,["Balance "+money(c.balance)+" → "+money(p.balance),"Billing firm "+request.sourceFirm,"Invoices: "+posted.map(r=>text(r.no)).join(", ")]):c)};
 }
 
 /** Catalogues are built from the selected firm's imported item evidence and the
@@ -89,11 +90,13 @@ export function postHistoricalWorkingSale(store:Store,request:HistoricalWorkingS
 export function historicalWorkingSaleCatalog(store:Store,firmId:string,sourceFirm:string,now=todayIso()){
  const stock=historicalStockRows(store).filter(r=>r.firmId===firmId&&r.sourceFirm===sourceFirm);
  const evidence=new Map<string,{line:ReturnType<typeof linesOf>[number];date:string;category:string}>();
- for(const invoice of (store["sales-invoices"]??[]).filter(r=>r.sourceImport===true&&receiptFirm(r)===firmId&&text(r.sourceFirm)===sourceFirm)){
+ const scoped=(store["sales-invoices"]??[]).filter(r=>r.sourceImport===true&&receiptFirm(r)===firmId&&text(r.sourceFirm)===sourceFirm);
+ const classes=ledgerProductClassIndex([],scoped);
+ for(const invoice of scoped){
   for(const line of linesOf(invoice)){
    const key=historicalStockKey(invoice,line);if(!key)continue;
    const id=historicalStockId(key),date=text(invoice.date);
-   if(!evidence.has(id)||evidence.get(id)!.date<date)evidence.set(id,{line,date,category:text(line.category)||text(invoice.billCategory)||text(invoice.billType)});
+   if(!evidence.has(id)||evidence.get(id)!.date<date)evidence.set(id,{line,date,category:ledgerLineClass(line,classes,invoice)});
   }
  }
  const products=new Map<string,Row>(),batches:Row[]=[];
