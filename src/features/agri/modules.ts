@@ -1187,6 +1187,7 @@ export const MODULES: ModuleDef[] = [
 
   /* ---------------- Reports ---------------- */
   { id: "vyapar-archive", title: "Vyapar History", singular: "", description: "Read-only local history import for reconciliation.", icon: FileSpreadsheet, kind: "custom" },
+  { id: "audit-history", title: "Audit History", singular: "Audit Event", description: "Recorded changes, prior and revised values, and deleted records.", icon: ClipboardList, kind: "custom" },
   { id: "reports", title: "Reports", singular: "", description: "Profit, sales by category and best sellers.", icon: ChartColumn, kind: "custom" },
 
   {

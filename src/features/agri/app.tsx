@@ -1,3 +1,5 @@
+import { AuditHistory } from "./audit-history";
+import "./audit-history.css";
 import { CropLogistics } from "./crop-logistics";
 import { CropPurchases } from "./crop-purchases";
 import { preferredFirm, workspaceFirmKey, workspaceLocation, type WorkspaceMode } from "./workspace-mode";
@@ -47,6 +49,7 @@ const CUSTOM: Partial<Record<string, (props: PageProps) => React.ReactNode>> = {
   "tax-settings": TaxSettings,
   settings: Settings,
   reports: Reports,
+  "audit-history": AuditHistory,
   "vyapar-archive": VyaparArchive,
 };
 
@@ -71,7 +74,7 @@ const THEME_KEY="agriledger-side-theme-v1";
 const SIDE_GROUPS=[
  {label:"MAIN",modules:["dashboard","sales-invoices","customers","dues"]},
  {label:"STOCK & PURCHASE",modules:["stock","purchase-bills","crop-purchases","crop-logistics","batches"]},
- {label:"MORE",modules:["reports","vyapar-archive","shop"]},
+ {label:"MORE",modules:["reports","audit-history","vyapar-archive","shop"]},
  {label:"SETUP",modules:["settings"]},
 ];
 const ALL_MODULE_GROUPS=[
@@ -117,7 +120,7 @@ export function AgriApp() {
   const isOwner = !currentUser || currentUser.role === "Owner";
   const can = (id: string) => {
     if (isOwner) return true;
-    if(id==="vyapar-archive")return false;
+    if(id==="vyapar-archive"||id==="audit-history")return false;
     if(id==="crop-purchases"||id==="crop-logistics")return Boolean(currentUser?.canPurchase)&&Boolean(currentUser?.canBill);
     if (["new-sale", "sales-invoices", "customers", "dues", "receipts", "sales-returns", "estimates", "e-invoices"].includes(id)) return Boolean(currentUser?.canBill);
     if (["purchase-bills", "purchase-orders", "goods-receipts", "suppliers", "supplier-payments", "purchase-returns"].includes(id)) return Boolean(currentUser?.canPurchase);

@@ -1,4 +1,4 @@
-import { dueOf, hasActiveRateCorrections, invoiceRateCorrections, linesOf, num, originalLinesOf, text, todayIso, totalsOf, type InvoiceRateCorrection } from "./format";
+import { money,dueOf, hasActiveRateCorrections, invoiceRateCorrections, linesOf, num, originalLinesOf, text, todayIso, totalsOf, type InvoiceRateCorrection } from "./format";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import { receiptLinksBill } from "./payment-receipt";
 import { linkedReturns, returnFirmKey, roundMoney } from "./return-plan";
@@ -69,7 +69,7 @@ export function rateCorrectionQuote(store:Store,input:RateCorrectionRequest,now=
 export function applyRateCorrection(store:Store,input:RateCorrectionRequest,by:string,at:string,now=todayIso()):Store{
  const q=rateCorrectionQuote(store,input,now);if(q.problem||!q.bill||!q.line||q.limit===undefined||q.before===undefined||q.after===undefined||q.delta===undefined)return store;
  const note:InvoiceRateCorrection={id:input.id,date:now,at,by,reason:text(input.reason).trim(),lineIndex:input.lineIndex,product:q.line.product,batch:text(q.line.batch),quantity:num(q.line.qty),priorRate:q.line.rate,revisedRate:input.revisedRate,mrpLimit:q.limit,priorTotal:q.before,revisedTotal:q.after,delta:q.delta};
- const amended={...q.bill,rateCorrections:[...invoiceRateCorrections(q.bill),note],history:[...(Array.isArray(q.bill.history)?q.bill.history:[]),{at,by,what:"Item rate correction",details:[`Item: ${note.product} · ${note.batch||"No batch"}`,`Rate: ${note.priorRate} → ${note.revisedRate}`,`Difference: ${note.delta}`,`Correction ${note.id}: ${note.reason}`]}]};
+ const amended={...q.bill,rateCorrections:[...invoiceRateCorrections(q.bill),note],history:[...(Array.isArray(q.bill.history)?q.bill.history:[]),{at,by,what:"Item rate correction",details:[`Item: ${note.product} · ${note.batch||"No batch"}`,`Rate: ${note.priorRate} → ${note.revisedRate}`,`Bill amount: ${money(note.priorTotal)} → ${money(note.revisedTotal)}`,`Balance due: ${money(note.priorTotal)} → ${money(note.revisedTotal)}`,`Difference: ${money(note.delta)}`,`Correction ${note.id}: ${note.reason}`]}]};
  const checked=totalsOf(amended).total;if(checked!==q.after)return store;
  return {...store,"sales-invoices":(store["sales-invoices"]??[]).map(r=>r===q.bill?amended:r),customers:(store.customers??[]).map(r=>inFirm(r,input.firmId)&&r.name===q.bill!.customer?{...r,balance:roundMoney(num(r.balance)+note.delta)}:r),"invoice-rate-corrections":[{...note,firmId:input.firmId,invoiceId:q.bill.id,invoiceNo:q.bill.no,customer:q.bill.customer,status:"Posted"},...(store["invoice-rate-corrections"]??[])]};
 }
@@ -78,7 +78,7 @@ export function reverseRateCorrection(store:Store,input:ReversalRequest,by:strin
  const notes=invoiceRateCorrections(invoice),n=notes.filter(x=>!x.reversedAt).at(-1);
  if(!n||noteKey(n)!==input.correctionId||notes.length!==input.expectedHistory||totalsOf(invoice).total!==input.expectedTotal||(store["invoice-rate-corrections"]??[]).some(r=>r.id===input.id))return store;
  const saved=(store["invoice-rate-corrections"]??[]).find(r=>r.id===n.id&&r.invoiceId===invoice.id&&inFirm(r,input.firmId)&&r.status==="Posted");if(!saved)return store;
- const reversed={...n,reversedAt:at,reversedBy:by,reversalReason:text(input.reason).trim()},amended={...invoice,rateCorrections:notes.map(x=>x.id===n.id?reversed:x),history:[...(Array.isArray(invoice.history)?invoice.history:[]),{at,by,what:"Item rate correction reversed",details:[`Correction ${n.id}`,reversed.reversalReason]}]};
+ const reversed={...n,reversedAt:at,reversedBy:by,reversalReason:text(input.reason).trim()},amended={...invoice,rateCorrections:notes.map(x=>x.id===n.id?reversed:x),history:[...(Array.isArray(invoice.history)?invoice.history:[]),{at,by,what:"Item rate correction reversed",details:[`Correction ${n.id}`,`Bill amount: ${money(n.revisedTotal)} → ${money(n.priorTotal)}`,`Balance due: ${money(n.revisedTotal)} → ${money(n.priorTotal)}`,reversed.reversalReason]}]};
  const after=totalsOf(amended).total,delta=roundMoney(after-input.expectedTotal);
  if(after!==n.priorTotal||delta!==-n.delta)return store;
  return {...store,"sales-invoices":(store["sales-invoices"]??[]).map(r=>r===invoice?amended:r),customers:(store.customers??[]).map(r=>inFirm(r,input.firmId)&&r.name===invoice.customer?{...r,balance:roundMoney(num(r.balance)+delta)}:r),"invoice-rate-corrections":[{id:input.id,firmId:input.firmId,invoiceId:invoice.id,invoiceNo:invoice.no,customer:invoice.customer,date:now,at,by,reason:reversed.reversalReason,reverses:n.id,status:"Reversal",delta},...(store["invoice-rate-corrections"]??[]).map(r=>r===saved?{...saved,status:"Reversed",reversedAt:at,reversedBy:by,reversalReason:reversed.reversalReason}:r)]};

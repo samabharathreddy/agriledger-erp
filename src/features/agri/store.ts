@@ -1,3 +1,4 @@
+import {AUDIT_ARCHIVE,preserveAuditDeletion,saleAuditDetails} from "./audit-history-model";
 import { postPurchaseBill, purchasePaymentProblem } from "./purchase-bill-model";
 import {applyRateCorrection,reverseRateCorrection,type RateCorrectionRequest} from "./invoice-rate-correction";
 import {invoiceRateCorrections,hasActiveRateCorrections} from "./format";
@@ -135,7 +136,7 @@ const diffDetails = (before: Row, after: Row): string[] => {
   const details: string[] = [];
   const fields: [string, string][] = [
     ["customer", "Farmer"], ["supplier", "Supplier"], ["name", "Name"], ["date", "Date"],
-    ["status", "Status"], ["payMode", "Payment"], ["saleType", "Sale type"], ["notes", "Notes"],
+    ["status", "Status"], ["payMode", "Payment"], ["saleType", "Sale type"], ["notes", "Notes"], ["biller","Sales person"], ["phone","Mobile"], ["altPhone","Alternate mobile"], ["email","Email"], ["village","Village"], ["mandal","Mandal"], ["district","District"], ["state","State"], ["pin","PIN"], ["address","Address"], ["crops","Crops"], ["no","Bill number"],
   ];
   fields.forEach(([key, label]) => {
     if (text(before[key]) !== text(after[key])) details.push(`${label}: ${text(before[key]) || "—"} → ${text(after[key]) || "—"}`);
@@ -798,6 +799,7 @@ export function useAgriStore(): AgriStore {
       ...(linesOf(input).length ? [`Items: ${linesOf(input).map((l) => `${l.product} × ${num(l.qty)}`).join(", ")}`, `Amount: ${inr(totalsOf(input).total)}`] : []),
     ]);
     setStore((current) => {
+      if(moduleId===AUDIT_ARCHIVE)return current;
       if(moduleId==="firms")return createLocalFirm(current,input);
       if(moduleId==="purchase-bills")return postPurchaseBill(current,row);
       if(moduleId==="supplier-payments"){
@@ -851,7 +853,7 @@ export function useAgriStore(): AgriStore {
 
   const update = useCallback((moduleId: string, row: Row, note = "Edited") => {
     setStore((current) => {
-      if(moduleId==="invoice-rate-corrections")return current;
+      if(moduleId==="invoice-rate-corrections"||moduleId===AUDIT_ARCHIVE)return current;
       const before = (current[moduleId] ?? []).find((existing) => existing.id === row.id);
       if (!before) return current;
       if(moduleId==="purchase-bills" || moduleId==="supplier-payments"&&before.purchaseBillId || moduleId==="goods-receipts"&&(current["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.grnNo===before.no&&returnFirmKey(b)===returnFirmKey(before)))return current;
@@ -923,7 +925,7 @@ export function useAgriStore(): AgriStore {
       const done = {
         ...next,
         [moduleId]: (next[moduleId] ?? []).map((existing) =>
-          existing.id === row.id ? withHistory(row, note, personOf(current), diffDetails(before, row)) : existing),
+          existing.id === row.id ? withHistory(row, note, personOf(current), (moduleId==="sales-invoices"?[...diffDetails(before,row).filter(v=>!v.startsWith("Bill amount:")&&!v.startsWith("Paid amount:")),...saleAuditDetails(before,row)]:diffDetails(before,row))) : existing),
       };
       if(moduleId==="receipts"&&isPaddyReceipt(row))return done;
       return queueWhatsApp(done, moduleId,
@@ -933,7 +935,7 @@ export function useAgriStore(): AgriStore {
 
   const remove = useCallback((moduleId: string, id: string) => {
     setStore((current) => {
-      if(moduleId==="invoice-rate-corrections")return current;
+      if(moduleId==="invoice-rate-corrections"||moduleId===AUDIT_ARCHIVE)return current;
       const target = (current[moduleId] ?? []).find((row) => row.id === id);
       if(target?.sourceImport===true)return current;
       if(target&&(moduleId==="purchase-bills"||moduleId==="supplier-payments"&&target.purchaseBillId||moduleId==="goods-receipts"&&(current["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.grnNo===target.no&&returnFirmKey(b)===returnFirmKey(target))))return current;
@@ -945,8 +947,8 @@ export function useAgriStore(): AgriStore {
       let next = current;
       // Deleting a live invoice must not leave its stock and due behind.
       if(target && moduleId==="sales-invoices" && (invoiceRateCorrections(target).length||hasLinkedReturns(current,target)||receiptLinksBill(current,target)||num(target.settlementDiscount)+num(target.settlementWriteOff)>0))return current;
-      if(target&&moduleId==="receipts")return reversePostedReceipt(current,id);
-      if(target&&moduleId==="settlements")return reversePostedSettlement(current,id);
+      if(target&&moduleId==="receipts"){const reversed=reversePostedReceipt(current,id);return reversed!==current&&!(reversed.receipts??[]).some(r=>r.id===id)?preserveAuditDeletion(reversed,moduleId,target,stamp(),personOf(current)):reversed;}
+      if(target&&moduleId==="settlements"){const reversed=reversePostedSettlement(current,id);return reversed!==current&&!(reversed.settlements??[]).some(r=>r.id===id)?preserveAuditDeletion(reversed,moduleId,target,stamp(),personOf(current)):reversed;}
       if(target&&moduleId==="cash-advances")next=adjustBalance(next,"customers",text(target.customer),-num(target.amount),returnFirmKey(target));
       if (target && moduleId === "sales-invoices" && target.status !== "Cancelled") next = reverseSale(next, target,true);
       if(target && moduleId==="sales-returns"){
@@ -959,7 +961,7 @@ export function useAgriStore(): AgriStore {
       if (target && moduleId === "sales-invoices") {
         done["sale-number-history"] = [...(next["sale-number-history"] ?? []), { id: target.id, no: target.no, date: target.date, firmId: target.firmId }];
       }
-      return target ? queueWhatsApp(done, moduleId, `${WA_EVENTS[moduleId] ?? "Record"} deleted`, target) : done;
+      return target ? queueWhatsApp(preserveAuditDeletion(done,moduleId,target,stamp(),personOf(current)), moduleId, `${WA_EVENTS[moduleId] ?? "Record"} deleted`, target) : done;
     });
   }, []);
 
@@ -983,7 +985,7 @@ export function useAgriStore(): AgriStore {
 
   const replace = useCallback((moduleId: string, rows: Row[], firmId?:string) => {
     setStore((current) => {
-      if(moduleId==="invoice-rate-corrections"||moduleId==="sales-invoices"&&((current[moduleId]??[]).some(r=>(!firmId||returnFirmKey(r)===firmId)&&invoiceRateCorrections(r).length)||rows.some(r=>r.rateCorrections!==undefined)))return current;
+      if(moduleId===AUDIT_ARCHIVE||moduleId==="invoice-rate-corrections"||moduleId==="sales-invoices"&&((current[moduleId]??[]).some(r=>(!firmId||returnFirmKey(r)===firmId)&&invoiceRateCorrections(r).length)||rows.some(r=>r.rateCorrections!==undefined)))return current;
       return { ...current, [moduleId]: firmId?replaceFirmRows(current[moduleId]??[],rows,firmId):rows };
     });
   }, []);
