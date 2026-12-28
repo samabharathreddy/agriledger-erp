@@ -1,3 +1,5 @@
+import {historicalLoanStates} from "./historical-loan";
+import {loanPostingOf,loanReceiptReversalProblem} from "./loan-repayment";
 import {dueOf,money,num,text,todayIso,totalsOf} from "./format";
 import {ledgerBill,ledgerBillTotals} from "./farmer-ledger-model";
 import {isValidLedgerDate} from "./farmer-ledger-analytics";
@@ -67,20 +69,23 @@ export function historicalPaymentPlan(store:Store,row:Row,now=todayIso()):Plan{
  const charges=openInterestCharges(assessment?[...priorSettlements,assessment]:priorSettlements,priorReceipts,customer.name,receiptFirm(row));
  const scopedCharges=charges.filter(c=>targetIds.has(c.invoiceId));
  const scopedDue=round(target.reduce((n,b)=>n+dueOf(b),0)+scopedCharges.reduce((n,c)=>n+c.due,0));
- const totalDue=round(before+interest);
- const maxPay=hasScope?Math.min(Math.max(0,totalDue),scopedDue):Math.max(0,totalDue);
- if(num(amount)>maxPay+.005&&(hasScope||row.historicalAllowAdvance!==true))return fail(hasScope?"Amount exceeds the selected unpaid bills or account balance.":"Amount exceeds the account balance. Confirm an advance credit first.");
+ const loans=historicalLoanStates(store,customer);
+ if(loans.some(s=>s.problem))return fail("Review the exact cash lent balance before collecting.");
+ const loanDue=round(loans.reduce((n,s)=>n+s.due,0));
+ const totalDue=round(before+interest),billAccountDue=Math.max(0,round(totalDue-loanDue));
+ const maxPay=hasScope?Math.min(billAccountDue,scopedDue):billAccountDue;
+ if(num(amount)>maxPay+.005&&(hasScope||loanDue>0||row.historicalAllowAdvance!==true))return fail(hasScope?"Amount exceeds the selected unpaid bills or account balance.":"Amount exceeds the account balance. Confirm an advance credit first.");
  const interestPlan=interestFirstPlan(scopedCharges,num(amount),target);
- let residual=round(Math.min(interestPlan.principalTender,Math.max(0,totalDue-interestPlan.interestPaid)));
+ let residual=round(Math.min(interestPlan.principalTender,Math.max(0,billAccountDue-interestPlan.interestPaid)));
  const principal:HistoricalAllocation[]=[];
  const ordered=target.slice().sort((a,b)=>text(a.date).localeCompare(text(b.date))||text(a.no).localeCompare(text(b.no))||a.id.localeCompare(b.id));
  for(const b of ordered){const due=round(dueOf(b)),take=round(Math.min(due,residual));if(take>0){principal.push({invoiceId:b.id,no:text(b.no),sourceFirm:text(b.sourceFirm),amount:take,dueBefore:due,dueAfter:round(due-take)});residual=round(residual-take);}if(residual<=0)break;}
  const principalPaid=round(principal.reduce((n,p)=>n+p.amount,0));
  // Explicit whole-account collection may clear a positive difference separately.
  // It must not invent an invoice allocation for missing original source data.
- const other=hasScope?0:round(Math.min(residual,Math.max(0,totalDue-interestPlan.interestPaid-principalPaid)));
+ const other=hasScope?0:round(Math.min(residual,Math.max(0,billAccountDue-interestPlan.interestPaid-principalPaid)));
  const advance=round(num(amount)-interestPlan.interestPaid-principalPaid-other);
- if(advance>.005&&(hasScope||row.historicalAllowAdvance!==true))return fail("The remainder cannot be allocated to the selected bills. Use whole account or confirm an advance.");
+ if(advance>.005&&(hasScope||loanDue>0||row.historicalAllowAdvance!==true))return fail("The remainder cannot be allocated to the selected bills. Use whole account or confirm an advance.");
  const after=round(totalDue-num(amount));
  return {problem:"",customer,principal,interestLinks:interestPlan.links,assessment,interest,principalPaid,other,advance,before,after,remainingInterest:round(charges.reduce((n,c)=>n+c.due,0)-interestPlan.interestPaid)};
 }
@@ -96,6 +101,7 @@ export function historicalReceiptReversalProblem(store:Store,receipt:Row):string
  if(receipt.historicalTest!==true||receipt.sourceImport===true||!active(receipt)||!(store.receipts??[]).some(r=>r.id===receipt.id&&r.historicalTest===true))return "Only a saved Old Data test receipt can be reversed.";
  const customer=account(store,receipt);
  if(!customer)return "The original imported farmer account could not be matched.";
+ if(loanPostingOf(receipt))return loanReceiptReversalProblem(store,receipt);
  if(!Array.isArray(receipt.postedAllocations)||!Array.isArray(receipt.postedInterestAllocations)||!cents(receipt.amount))return "The test receipt does not have an exact posting record.";
  const principal=receipt.postedAllocations as HistoricalAllocation[],links=receipt.postedInterestAllocations as InterestPaymentLink[];
  const total=round(principal.reduce((n,a)=>n+num(a.amount),0)+links.reduce((n,a)=>n+num(a.amount),0)+num(receipt.otherDuePaid)+num(receipt.unappliedAdvance));

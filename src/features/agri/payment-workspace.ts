@@ -83,7 +83,7 @@ export function collectionAccountBreakdown(preview:ReturnType<typeof receiptAllo
 
 /** Original loan vouchers are source evidence, not sales or allocated balances. */
 export function collectionCashLentVouchers(rows:Row[],customer:Row,firm:string,asOf?:string,sourceFirm=""){
- return rows.filter(r=>r.customer===customer.name&&(text(r.firmId)||"main")===firm&&r.status!=="Cancelled"&&r.status!=="Reversed"&&num(r.amount)>0&&(customer.sourceImport===true?r.sourceImport===true&&r.sourcePartyId===customer.id:r.sourceImport!==true)&&(!sourceFirm||text(r.sourceFirm)===sourceFirm))
+ return rows.filter(r=>r.customer===customer.name&&(text(r.firmId)||"main")===firm&&r.status!=="Cancelled"&&r.status!=="Reversed"&&num(r.amount)>0&&(customer.sourceImport===true?(r.sourceImport===true&&r.sourcePartyId===customer.id||r.historicalTest===true&&r.historicalCustomerId===customer.id):r.sourceImport!==true&&r.historicalTest!==true)&&(!sourceFirm||text(r.sourceFirm)===sourceFirm))
  .map(r=>({id:r.id,no:text(r.no)||"Unnumbered voucher",date:text(r.date),amount:num(r.amount),reason:text(r.reason),mode:text(r.mode),interestRate:num(r.interestRate),interestPeriod:text(r.interestPeriod),estimate:asOf&&num(r.interestRate)>0?cashLentInterestEstimate(r,asOf):null}))
  .sort((a,b)=>b.date.localeCompare(a.date)||a.no.localeCompare(b.no));
 }

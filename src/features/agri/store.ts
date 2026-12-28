@@ -1,3 +1,4 @@
+import {postHistoricalLoan} from "./historical-loan";
 import {postHistoricalWorkingSale,type HistoricalWorkingSaleRequest} from "./historical-working-sale";
 import {applyHistoricalStockMovement,historicalStockChangePlan,HISTORICAL_STOCK_OPENINGS,HISTORICAL_STOCK_MOVEMENTS,HISTORICAL_STOCK_ADJUSTMENT,applyHistoricalStockOpening,applyHistoricalStockAdjustment,type HistoricalStockChange} from "./historical-stock";
 import {postHistoricalPayment,reverseHistoricalReceipt} from "./historical-payment";
@@ -25,7 +26,7 @@ import { readArchive } from "./vyapar-archive-storage";
 import { hasCurrentHistoricalDirectPayments,refreshHistoricalDirectPayments } from "./vyapar-direct-payments";
 import { buildBulkTestData, overlayBulkTestData,hasCurrentHistoricalPaymentProjection,refreshHistoricalPaymentProjection,markPaymentSourceUnavailable,isHistoricalPaymentIn } from "./vyapar-test-data";
 import { BULK_WORKSPACE_POINTER,readBulkStore, writeBulkStore,writeBulkChanges } from "./vyapar-bulk-store";
-import { dueOf, linesOf, nextNumber, num, seasonOf, stamp, text, todayIso, totalsOf, uid, whatsappBillText, whatsappEventText, whatsappLink } from "./format";
+import { dueOf, linesOf, money, nextNumber, num, seasonOf, stamp, text, todayIso, totalsOf, uid, whatsappBillText, whatsappEventText, whatsappLink } from "./format";
 import { MODULES } from "./modules";
 import {installInterestDemoPack} from "./interest-demo-pack";
 import { DEMO_COUNTER_OPENINGS } from "./sale-search";
@@ -822,7 +823,17 @@ export function useAgriStore(): AgriStore {
       if(moduleId==="historical-working-sale")return savedBulk.current?postHistoricalWorkingSale(current,input as unknown as HistoricalWorkingSaleRequest,personOf(current),stamp()):current;
       if(moduleId===HISTORICAL_STOCK_OPENINGS)return savedBulk.current?applyHistoricalStockOpening(current,input as unknown as Parameters<typeof applyHistoricalStockOpening>[1],personOf(current),stamp()):current;
       if(moduleId===HISTORICAL_STOCK_ADJUSTMENT)return savedBulk.current?applyHistoricalStockAdjustment(current,input as unknown as Parameters<typeof applyHistoricalStockAdjustment>[1],personOf(current),stamp()):current;
-      if(moduleId==="receipts"&&input.historicalTest===true)return savedBulk.current?postHistoricalPayment(current,input,personOf(current),stamp()):current;
+      if(moduleId==="cash-advances"&&input.historicalTest===true)return savedBulk.current?postHistoricalLoan(current,input,personOf(current),stamp()):current;
+      if(moduleId==="receipts"&&input.historicalTest===true){
+        if(!savedBulk.current)return current;
+        if(input.loanId!==undefined){
+          const at=stamp(),next=postLoanReceipt(current,{...input,postedAt:at});
+          if(next===current)return current;
+          const detail={at,by:personOf(current),what:"Cash lent repayment recorded",details:[text(input.loanId),money(input.amount),"Interest first, then principal"]};
+          return {...next,receipts:next.receipts.map(r=>r.id===input.id?{...r,history:[detail]}:r),customers:next.customers.map(c=>c.id===input.historicalCustomerId?{...c,history:[...(Array.isArray(c.history)?c.history:[]),detail]}:c)};
+        }
+        return postHistoricalPayment(current,input,personOf(current),stamp());
+      }
       if(moduleId==="firms")return createLocalFirm(current,input);
       if(moduleId==="purchase-bills")return postPurchaseBill(current,row);
       if(moduleId==="supplier-payments"){

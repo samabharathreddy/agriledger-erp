@@ -1,3 +1,4 @@
+import {historicalLoanMatches,historicalLoanProblem,historicalLoanStates} from "./historical-loan";
 import {importedPaymentLabel} from "./imported-invoice-status";
 import {historicalPaymentProblem,historicalPossibleRepeat,historicalReceiptReversalProblem} from "./historical-payment";
 import {historicalCancellationOf} from "./historical-cancel";
@@ -120,7 +121,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const receipts = useMemo(() => (store.receipts ?? []).filter((r) => isHistoricalPaymentIn(r)?r.sourcePartyId===customer.id:r.historicalTest===true?r.historicalCustomerId===customer.id:r.customer===name&&customer.sourceImport!==true), [store, name,customer.id]);
   const reversedReceipts=useMemo(()=>(store["receipt-reversals"]??[]).filter(r=>r.historicalTest===true?r.historicalCustomerId===customer.id:r.customer===name&&customer.sourceImport!==true),[store,name,customer.id]);
   const returns = useMemo(() => (store["sales-returns"] ?? []).filter((r) => r.customer === name), [store, name]);
-  const lent = useMemo(() => (store["cash-advances"] ?? []).filter((r) => r.customer === name), [store, name]);
+  const lent = useMemo(() => (store["cash-advances"] ?? []).filter(r=>r.customer===name&&r.status!=="Cancelled"&&r.status!=="Reversed"&&(customer.sourceImport===true?historicalLoanMatches(r,customer)||r.sourceImport===true&&r.sourcePartyId===customer.id:r.sourceImport!==true&&r.historicalTest!==true)), [store, name,customer]);
   const settlements = useMemo(() => (store.settlements ?? []).filter((r) => r.customer === name), [store, name]);
 
   const billInterestById=useMemo(()=>billInterestBalanceIndex(settlements,receipts,name,text(customer.firmId)||api.firmId||"main"),[settlements,receipts,name,customer.firmId,api.firmId]);
@@ -168,7 +169,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       });
     });
     receipts.forEach((r) => list.push({
-      id: `pay-${r.id}`, date: text(r.date), kind: "payment", title: isHistoricalPaymentIn(r)?"Payment-In":r.historicalTest===true?"Test payment received":r.loanPosting?"Cash loan repayment":isPaddyReceipt(r)?cropName(paddyOf(r))+" purchase / settlement":"Payment received",
+      id: `pay-${r.id}`, date: text(r.date), kind: "payment", title: isHistoricalPaymentIn(r)?"Payment-In":r.loanPosting?"Cash loan repayment":r.historicalTest===true?"Test payment received":isPaddyReceipt(r)?cropName(paddyOf(r))+" purchase / settlement":"Payment received",
       sub: isHistoricalPaymentIn(r)?`Ref ${text(r.sourceReferenceNo)||"Not recorded"} · ${text(r.mode)}`:`Receipt ${text(r.no)} · ${text(r.mode)}${linkedReceiptInterest.byReceipt.has(r.id)?" · Bill interest added "+money(linkedReceiptInterest.byReceipt.get(r.id)!.amount):""}${r.reference ? ` · ${text(r.reference)}` : ""}${paddyOf(r)?` · ${cropName(paddyOf(r))} net ${money(paddyOf(r)!.net)} · Payout ${money(paddyOf(r)!.payout)} (${paddyOf(r)!.payoutStatus})`:""}`,
       category: r.loanPosting?"Cash loan":"Payment", item: r.loanPosting?text(loanPostingOf(r)?.loanNo):[...new Set([...(receiptSplit.get(r.id) ?? []).map(s=>s.no),...(linkedReceiptInterest.byReceipt.get(r.id)?.bills??[]).map(a=>a.no)])].filter(Boolean).join(", ") || "On account",
       qty: "—", rate: 0, credit: num(r.amount), debit: (loanPostingOf(r)?.newInterest??0)+(linkedReceiptInterest.byReceipt.get(r.id)?.amount??0), status: "Paid", statusTone: "paid",
@@ -186,7 +187,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     }));
     lent.forEach((r) => list.push({
       id: `cash-${r.id}`, date: text(r.date), kind: "cash", title: "Cash lent",
-      sub: `${text(r.no)} · ${text(r.mode)||"Cash"}${num(r.interestRate)>0?` · ${num(r.interestRate)}% ${text(r.interestPeriod).toLowerCase()}`:""}`, category: "Cash lent", item: text(r.reason)||"Principal",
+      sub: `${text(r.no)} · ${text(r.sourceFirm)?text(r.sourceFirm)+" · ":""}${text(r.mode)||"Cash"}${num(r.interestRate)>0?` · ${num(r.interestRate)}% ${text(r.interestPeriod).toLowerCase()}`:""}`, category: "Cash lent", item: text(r.reason)||"Principal",
       qty: "—", rate: 0, credit: 0, debit: num(r.amount), status: "Recorded", statusTone: "pending",
       row: r, season: ledgerSeason(r.date),
     }));
@@ -660,7 +661,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
           initialStatement={historicalStatement} onClose={() => {setPrintOpen(false);setHistoricalStatement(false);}} />
       )}
 
-      {historicalAction&&<HistoricalLedgerActionModal action={historicalAction} customer={customer} balance={balance} season={comparisonSeason} notify={notify} onClose={()=>setHistoricalAction("")}/>}
+      {historicalAction&&<HistoricalLedgerActionModal api={api} sourceFirms={[...new Set(invoices.map(r=>text(r.sourceFirm)).filter(Boolean))].sort()} action={historicalAction} customer={customer} balance={balance} season={comparisonSeason} notify={notify} onClose={()=>setHistoricalAction("")}/>}
       <p className="ag-il-foot-note"><MapPin size={12} /> {text(customer.village) || "—"} · Last updated {date(today)} · Sample data on the public URL is browser-local and not synced.</p>
     </section>
   );
@@ -704,12 +705,13 @@ function LedgerCategoryDetailModal({category,items,onClose,onOpenInvoice}:{categ
    </div>
  </Modal>;
 }
-function HistoricalLedgerActionModal({action,customer,balance,season,notify,onClose}:{action:HistoricalAction;customer:Row;balance:number;season:string;notify:(message:string)=>void;onClose:()=>void}){
+function HistoricalLedgerActionModal({api,sourceFirms,action,customer,balance,season,notify,onClose}:{api:ScreenProps["api"];sourceFirms:string[];action:HistoricalAction;customer:Row;balance:number;season:string;notify:(message:string)=>void;onClose:()=>void}){
   const [amount,setAmount]=useState(action==="collect"?String(Math.max(0,balance)||""):"");
   const [interest,setInterest]=useState("0"),[discount,setDiscount]=useState("0");
   const [loanRate,setLoanRate]=useState(""),[loanPeriod,setLoanPeriod]=useState("Monthly"),[loanReturn,setLoanReturn]=useState("");
   const [mode,setMode]=useState("Cash"),[when,setWhen]=useState(todayIso()),[reference,setReference]=useState(""),[notes,setNotes]=useState("");
   const [result,setResult]=useState(false);
+  const [sourceFirm,setSourceFirm]=useState(sourceFirms.length===1?sourceFirms[0]:""),[pending,setPending]=useState("");const loanLock=useRef(false);
   const name=text(customer.name),number=text(customer.phone).trim(),digits=number.replace(/\D/g,"");
   const phoneValid=/^(?:91)?[6-9]\d{9}$/.test(digits);
   const remote=action==="whatsapp"||action==="call";
@@ -717,26 +719,29 @@ function HistoricalLedgerActionModal({action,customer,balance,season,notify,onCl
   const message=`TEST PREVIEW — historical account. Namaste ${name}, the imported balance as recorded is ${money(Math.max(0,balance))}. Please verify your current statement before making a payment.`;
   const trial=remote?{valid:false,after:balance}:historicalTrial(action, balance,Number(amount||0),Number(interest||0),Number(discount||0));
   const loanEstimate=action==="lend"?cashLentInterestEstimate({amount,interestRate:loanRate,interestPeriod:loanPeriod,date:when,returnBy:loanReturn}):null;
-  const valid=trial.valid&&isValidLedgerDate(when)&&when<=todayIso()&&(action!=="lend"||(!loanRate||Number(loanRate)>=0&&Number(loanRate)<=100)&&(!loanReturn||isValidLedgerDate(loanReturn)&&loanReturn>=when));
+  const loanInput:Row={id:"loan-preview",customer:customer.name,firmId:text(customer.firmId)||"main",historicalCustomerId:customer.id,historicalTest:true,sourceFirm,date:when,amount:Number(amount),interestRate:Number(loanRate||0),interestPeriod:loanPeriod,returnBy:loanReturn,mode,reference,reason:notes};
+  const loanProblem=action==="lend"?historicalLoanProblem(api.store,loanInput):"";
+  useEffect(()=>{if(!pending)return;const loan=(api.store["cash-advances"]??[]).find(r=>r.id===pending);setPending("");loanLock.current=false;if(loan){notify("Cash lent "+text(loan.no)+" saved · "+money(loan.amount));onClose();}else notify("Cash lent was not saved. Recheck the details.");},[pending,api.store]);
+  const valid=!loanProblem&&!pending&&trial.valid&&isValidLedgerDate(when)&&when<=todayIso()&&(action!=="lend"||(!loanRate||Number(loanRate)>=0&&Number(loanRate)<=100)&&(!loanReturn||isValidLedgerDate(loanReturn)&&loanReturn>=when));
   const copy=async(value:string)=>{try{await navigator.clipboard.writeText(value);notify("Copied to clipboard");}catch{notify("Clipboard unavailable. Select and copy the displayed text.");}};
   const label=(v:number)=>`${money(Math.abs(v))} ${v<0?"Cr":"Dr"}`;
   const moneyField=(label:string,value:string,set:(v:string)=>void)=><label><span>{label}</span><input inputMode="decimal" value={value} onChange={e=>{set(e.target.value.replace(/[^0-9.]/g,""));setResult(false);}}/></label>;
   return <Modal title={`${title} — ${name}`} onClose={onClose}>
     <div className="ag-il-form ag-fl-collectform ag-il-history-form">
-      <div className="ag-il-history-banner"><b>OLD DATA · TEST PREVIEW</b><p>{remote?"Imported contacts may be real. Nothing will be sent or dialled from this test workspace.":"Imported balances and bill allocations have not been checked. This is an account-level simulation only; no receipt, cash advance, interest or settlement will be posted."}</p></div>
+      <div className="ag-il-history-banner"><b>{action==="lend"?"CASH LENT · WORKING COPY":"OLD DATA · TEST PREVIEW"}</b><p>{action==="lend"?"This records the loan in the working ledger and cashbook. No sales, stock or GST changes.":remote?"Imported contacts may be real. Nothing will be sent or dialled from this test workspace.":"Imported balances and bill allocations have not been checked. This is an account-level simulation only; no receipt, cash advance, interest or settlement will be posted."}</p></div>
       <div className="ag-fl-receipt-kpis"><span><small>Farmer</small><b>{name}</b></span><span><small>Imported account balance</small><b>{label(balance)}</b></span></div>
       {remote?<><label><span>Recorded mobile number</span><input value={number||"Not recorded"} readOnly/></label>{action==="whatsapp"&&<label><span>Message preview</span><textarea rows={5} value={message} readOnly/></label>}
       {!phoneValid&&<p className="ag-il-details-note">No valid Indian mobile number was recorded. Edit the farmer's contact details to correct it.</p>}
       <footer className="ag-il-formfoot"><button type="button" className="ag-btn" onClick={onClose}>Close</button><button type="button" className="ag-btn ag-il-newentry" disabled={!phoneValid} onClick={()=>copy(action==="whatsapp"?message:number)}><Copy size={15}/> {action==="whatsapp"?"Copy test draft":"Copy number"}</button></footer></>:<>
         {action==="settle"&&<label><span>Season</span><input readOnly value={season}/></label>}
         {moneyField(action==="collect"?"Amount received (₹) *":action==="lend"?"Cash to lend (₹) *":"Payment in settlement (₹)",amount,setAmount)}
-        {action==="lend"&&<><div className="ag-il-formgrid"><label><span>Agreed rate (%) · optional</span><input inputMode="decimal" value={loanRate} onChange={e=>{setLoanRate(e.target.value);setResult(false);}}/></label><label><span>Rate period</span><MuseSelect label="Interest rate period" value={loanPeriod} options={["Monthly","Annual"]} onChange={value=>{setLoanPeriod(value);setResult(false);}}/></label></div><label><span>Return by (optional)</span><MuseDatePicker label="Return by" value={loanReturn} onChange={value=>{setLoanReturn(value);setResult(false);}}/></label><p className="ag-il-details-note">Principal only · no products, sales or GST.{loanEstimate&&Number(loanRate)>0?` Illustrative simple interest without repayments: ${money(loanEstimate.interest)}.`:""} Actual interest not posted.</p></>}
+        {action==="lend"&&<><label><span>Firm giving money *</span><MuseSelect label="Firm giving money" value={sourceFirm} options={["",...sourceFirms]} onChange={setSourceFirm}/></label><div className="ag-il-formgrid"><label><span>Agreed rate (%) · optional</span><input inputMode="decimal" value={loanRate} onChange={e=>{setLoanRate(e.target.value);setResult(false);}}/></label><label><span>Rate period</span><MuseSelect label="Interest rate period" value={loanPeriod} options={["Monthly","Annual"]} onChange={value=>{setLoanPeriod(value);setResult(false);}}/></label></div><label><span>Return by (optional)</span><MuseDatePicker label="Return by" value={loanReturn} onChange={value=>{setLoanReturn(value);setResult(false);}}/></label><p className="ag-il-details-note">Principal only · no products, sales or GST.{loanEstimate&&Number(loanRate)>0?` Illustrative simple interest without repayments: ${money(loanEstimate.interest)}.`:""} Actual interest not posted.</p></>}
         {action==="settle"&&<div className="ag-il-formgrid">{moneyField("Interest (₹)",interest,setInterest)}{moneyField("Discount / write-off (₹)",discount,setDiscount)}</div>}
         <div className="ag-il-formgrid"><label><span>Transaction date *</span><MuseDatePicker label="Transaction date" value={when} onChange={value=>{setWhen(value);setResult(false);}}/></label><label><span>Payment mode *</span><MuseSelect label="Payment mode" value={mode} options={["Cash","UPI","Card","Bank transfer","Cheque"]} onChange={value=>{setMode(value);setResult(false);}}/></label></div>
         <label><span>Reference / transaction ID</span><input value={reference} onChange={e=>setReference(e.target.value)}/></label><label><span>{action==="lend"?"Purpose / reason":"Notes"}</span><input value={notes} onChange={e=>setNotes(e.target.value)}/></label>
-        <div className="ag-il-preview"><b>Simulated account impact</b><ul><li><span>Before</span><b>{label(balance)}</b></li><li><span>After {title.toLowerCase()}</span><b>{trial.valid?label(trial.after):"Enter valid amounts"}</b></li></ul><p className="ag-il-details-note">No bill-wise allocation is inferred from historical records.</p></div>
-        {result&&<div className="ag-il-history-result" role="status"><Check size={16}/> Test result: {label(trial.after)}. Original balance is unchanged.</div>}
-        <footer className="ag-il-formfoot"><button type="button" className="ag-btn" onClick={onClose}>Close</button><button type="button" className="ag-btn ag-il-newentry" disabled={!valid} onClick={()=>{setResult(true);notify("Test preview completed; no transaction posted.");}}><Check size={15}/> Run test</button></footer>
+        <div className="ag-il-preview"><b>{action==="lend"?"Account balance after loan":"Simulated account impact"}</b><ul><li><span>Before</span><b>{label(balance)}</b></li><li><span>After {title.toLowerCase()}</span><b>{trial.valid?label(trial.after):"Enter valid amounts"}</b></li></ul><p className="ag-il-details-note">No bill-wise allocation is inferred from historical records.</p></div>
+        {loanProblem&&action==="lend"&&amount&&<p role="alert">{loanProblem}</p>}{result&&<div className="ag-il-history-result" role="status"><Check size={16}/> Test result: {label(trial.after)}. Original balance is unchanged.</div>}
+        <footer className="ag-il-formfoot"><button type="button" className="ag-btn" onClick={onClose}>Close</button><button type="button" className="ag-btn ag-il-newentry" disabled={!valid} onClick={()=>{if(action==="lend"){if(loanLock.current)return;loanLock.current=true;const id=uid();setPending(id);api.create("cash-advances",{...loanInput,id});}else {setResult(true);notify("Test preview completed; no transaction posted.");}}}><Check size={15}/> {action==="lend"?"Save cash lent":"Run test"}</button></footer>
       </>}
     </div>
   </Modal>;
@@ -752,8 +757,8 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const recordedInterest=interestDueByInvoice(interestCharges);
   const totalRecordedInterest=roundMoney(interestCharges.reduce((n,c)=>n+c.due,0));
   const targetDue=invoice?roundMoney(dueOf(invoice)+(recordedInterest.get(invoice.id)??0)):Math.max(0,balance);
-  const hasOpenLoan=!historical&&!invoice&&(api.store["cash-advances"]??[]).some(r=>r.customer===customer.name&&(text(r.firmId)||"main")===firm&&r.sourceImport!==true&&r.status!=="Cancelled"&&r.status!=="Reversed"&&loanState(api.store,r).due>0);
-  const initialBillTarget=hasOpenLoan?Math.max(0,Math.min(balance,roundMoney((api.store["sales-invoices"]??[]).filter(b=>b.customer===customer.name&&(text(b.firmId)||"main")===firm&&b.sourceImport!==true&&b.status!=="Cancelled"&&b.status!=="Reversed").reduce((n,b)=>n+dueOf(b)+(recordedInterest.get(b.id)??0),0)))):targetDue;
+  const hasOpenLoan=!invoice&&(api.store["cash-advances"]??[]).some(r=>r.customer===customer.name&&(text(r.firmId)||"main")===firm&&(historical?historicalLoanMatches(r,customer):r.sourceImport!==true&&r.historicalTest!==true)&&r.status!=="Cancelled"&&r.status!=="Reversed"&&loanState(api.store,r).due>0);
+  const initialBillTarget=hasOpenLoan?Math.max(0,Math.min(balance,roundMoney((api.store["sales-invoices"]??[]).filter(b=>b.customer===customer.name&&(text(b.firmId)||"main")===firm&&(b.sourceImport===true)===historical&&b.status!=="Cancelled"&&b.status!=="Reversed").reduce((n,b)=>n+dueOf(b)+(recordedInterest.get(b.id)??0),0)))):targetDue;
   const no=receiptNumber(api.store,firm);
   const [amount,setAmount]=useState(String(initialBillTarget||""));
   const [mode,setMode]=useState(props.cropPurchase||props.initialCropIntakeId?CROP_MODE:"Cash");
@@ -804,7 +809,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const historicalBillDue=roundMoney(bills.reduce((n,r)=>n+ledgerBill(r).due,0));
   const allocatableBills=historical?bills.filter(r=>isValidLedgerDate(r.date)&&typeof r.sourceDue==="number"&&Number.isFinite(r.sourceDue)&&r.sourceDue>=0&&Math.abs(dueOf(r)-ledgerBill(r).due)<0.005):bills;
   const canPreviewBills=true;
-  const historicalVariance=historical?roundMoney(balance-historicalBillDue-totalRecordedInterest):0;
+  const historicalVariance=historical?roundMoney(balance-historicalBillDue-totalRecordedInterest-historicalLoanStates(api.store,customer).reduce((n,s)=>n+s.due,0)):0;
   const currentSeason=presentSeason();
   const sourceFirms=historical?[...new Set(bills.map(b=>text(b.sourceFirm)).filter(Boolean))].sort():[];
   const scopeSelection=collectionScopeSelection(allocatableBills,billScope,currentSeason,sourceFirm,balance,receiptDate,scopeInterest);
@@ -868,9 +873,9 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const interestApplied=roundMoney(previewInterestAllocation.reduce((n,a)=>n+a.amount,0));
   const cashLentVouchers=collectionCashLentVouchers(api.store["cash-advances"]??[],customer,firm,todayIso());
   const visibleLoanVouchers=sourceFirm?collectionCashLentVouchers(api.store["cash-advances"]??[],customer,firm,todayIso(),sourceFirm):cashLentVouchers;
-  const loanStates=historical?[]:visibleLoanVouchers.map(v=>loanState(api.store,(api.store["cash-advances"]??[]).find(r=>r.id===v.id)!));
-  const loanReview=loanStates.some(s=>s.problem);
-  const loanCardAmount=historical?visibleLoanVouchers.reduce((n,v)=>n+v.amount,0):loanStates.reduce((n,v)=>n+v.due,0);
+  const loanStates=visibleLoanVouchers.map(v=>(api.store["cash-advances"]??[]).find(r=>r.id===v.id)!).filter(r=>r.sourceImport!==true).map(r=>loanState(api.store,r));
+  const loanReview=loanStates.some(s=>s.problem)||loanStates.length!==visibleLoanVouchers.length;
+  const loanCardAmount=loanStates.reduce((n,v)=>n+v.due,0);
   const accountBreakdown=collectionAccountBreakdown(preview,effectiveBalance,roundMoney(interestCharges.reduce((n,a)=>n+a.due,0)+addedInterest),interestApplied);
   const ackPreview:Row={id:"ack-preview",firmId:firm,customer:customer.name,no,date:receiptDate,mode,reference,amount:projected,balanceBefore:balance,assessmentInterest:addedInterest,totalDueBefore:effectiveBalance,balanceAfter:plan.after,principalPaid:roundMoney(principalPreview.plan.split.reduce((n,a)=>n+a.amount,0)),interestPaid:interestApplied,otherDuePaid:roundMoney(plan.other-interestApplied),unappliedAdvance:plan.advance,postedAllocations:principalPreview.plan.split.map(a=>({invoiceId:a.id,amount:a.amount})),postedInterestAllocations:previewInterestAllocation};
   const ackKey=receiptAcknowledgementKey(ackPreview,customer.id);
@@ -993,7 +998,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
     notify(isPaddyReceipt(receipt)?`Crop settlement ${text(receipt.no)} saved · ${money(receipt.amount)} adjusted · ${money(Math.abs(actual))} remaining due`:`Receipt ${text(receipt.no)} saved · ${money(receipt.amount)} collected · ${money(Math.abs(actual))} ${actual<0?"credit":"due"}`);
     if(pending.whatsapp)setShare(true);else {const doc=buildDoc("receipts",receipt,api.store);onClose();if(doc)props.ui.print(doc);}
   },[pending,api.store]);
-  const scopeCards=<div className="ag-cp-scopes ag-cp-scope-cards" role="group" aria-label="Bill period and cash lent">{(["all","current","earlier","older"] as const).map(key=>{const Icon={all:Layers,current:CalendarDays,earlier:Clock3,older:CalendarClock}[key];return <button type="button" key={key} className={`ag-cp-season-card ag-cp-season-${key}`} disabled={loanPending} title={collectionPeriodDescription(key,currentSeason)+" · unpaid count and due"} aria-pressed={!showLoanCards&&billScope===key} onClick={()=>selectScope(key)}><span className="ag-cp-season-icon"><Icon size={18}/></span><span className="ag-cp-tab-label">{collectionPeriodLabel(key)}</span><b className="ag-cp-season-count" title="Unpaid bills">{scopeCount(key)}</b><small className="ag-cp-tab-period">{collectionPeriodDescription(key,currentSeason)}</small><span className="ag-cp-tab-due">{money(scopeDue(key))}</span></button>;})}<button type="button" className="ag-cp-season-card ag-cp-season-loan" aria-pressed={showLoanCards} disabled={loanPending} title="Collect this farmer’s cash loan separately from sales bills" onClick={()=>setShowLoanCards(true)}><span className="ag-cp-season-icon"><Banknote size={18}/></span><span className="ag-cp-tab-label">Cash lent</span><b className="ag-cp-season-count" title="Loan records">{visibleLoanVouchers.length}</b><small className="ag-cp-tab-period">{historical?"Total given":"Loan due"}</small><span className="ag-cp-tab-due">{loanReview?"Review":money(loanCardAmount)}</span></button>
+  const scopeCards=<div className="ag-cp-scopes ag-cp-scope-cards" role="group" aria-label="Bill period and cash lent">{(["all","current","earlier","older"] as const).map(key=>{const Icon={all:Layers,current:CalendarDays,earlier:Clock3,older:CalendarClock}[key];return <button type="button" key={key} className={`ag-cp-season-card ag-cp-season-${key}`} disabled={loanPending} title={collectionPeriodDescription(key,currentSeason)+" · unpaid count and due"} aria-pressed={!showLoanCards&&billScope===key} onClick={()=>selectScope(key)}><span className="ag-cp-season-icon"><Icon size={18}/></span><span className="ag-cp-tab-label">{collectionPeriodLabel(key)}</span><b className="ag-cp-season-count" title="Unpaid bills">{scopeCount(key)}</b><small className="ag-cp-tab-period">{collectionPeriodDescription(key,currentSeason)}</small><span className="ag-cp-tab-due">{money(scopeDue(key))}</span></button>;})}<button type="button" className="ag-cp-season-card ag-cp-season-loan" aria-pressed={showLoanCards} disabled={loanPending} title="Collect this farmer’s cash loan separately from sales bills" onClick={()=>setShowLoanCards(true)}><span className="ag-cp-season-icon"><Banknote size={18}/></span><span className="ag-cp-tab-label">Cash lent</span><b className="ag-cp-season-count" title="Loan records">{visibleLoanVouchers.length}</b><small className="ag-cp-tab-period">Loan due</small><span className="ag-cp-tab-due">{loanReview?"Review":money(loanCardAmount)}</span></button>
           </div>;
   const loanSaved=(r:Row,whatsapp:boolean)=>{if(whatsapp){setMode(text(r.mode));setShareSummary({amount:num(r.amount),after:loanPostingOf(r)?.loanBalanceAfter??0,id:r.id});setShowLoanCards(false);setShare(true);}else{const doc=buildDoc("receipts",r,api.store);onClose();if(doc)props.ui.print(doc);}};
   return <Modal title={`${props.cropPurchase?"Crop purchase":"Collect payment"} — ${invoice?text(invoice.no):text(customer.name)}`} onClose={onClose} headerActions={<div className="ag-cp-footer">{share?<button className="ag-btn ag-il-newentry" onClick={onClose}>Done</button>:showLoanCards?<><button className="ag-btn ag-btn-cancel" disabled={loanPending} onClick={onClose}>Cancel</button>{!historical&&<button className="ag-btn ag-collect-wa" disabled={!loanReady||loanPending||phone.length<10} onClick={()=>loanSaveRef.current?.(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button>}<button className="ag-btn ag-il-newentry ag-collect-save" disabled={!loanReady||loanPending} onClick={()=>loanSaveRef.current?.(false)}><Check size={15}/> Save receipt</button></>:<><button className="ag-btn ag-btn-cancel" disabled={!!pending} onClick={onClose}>Cancel</button>{!historical&&!paddyMode&&<button className="ag-btn ag-collect-wa" disabled={!ackReady||!!expandedInterestEditor||interestPanel||!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)||phone.length<10} onClick={()=>save(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button>}<button className="ag-btn ag-il-newentry ag-collect-save" disabled={!ackReady||!!expandedInterestEditor||interestPanel||!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)} title={saveBlockedReason||"Save payment and open receipt"} onClick={()=>save(false)}><Check size={15}/>{paddyMode?"Apply crop settlement":"Save receipt"}</button></>}</div>}>
