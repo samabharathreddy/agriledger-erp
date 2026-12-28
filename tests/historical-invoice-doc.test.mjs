@@ -27,10 +27,10 @@ test("Historical and new invoices use the same five real paper designs without l
 });
 test("Source print shows previous, paid and current account due, and bank only for the exact source firm",async()=>{
  const {invoiceBatchPreview}=await import("../src/features/agri/invoice-pdf.ts");
- const source={id:"old-qa",no:"OLD-QA",customer:"QA",sourceImport:true,sourceFirm:"ODCMS",sourceTotal:800,sourceDue:600,paid:200,sourceTax:0,sourceTaxable:800,date:"2026-12-25",previousBalance:100,lines:[{product:"QA Seed",qty:2,rate:400,gst:0,sourceTax:0,sourceAmount:800}]};
- const st={shop:[{id:"wrong",shopName:"Wrong firm",accountNo:"WRONG ACCOUNT"},{id:"correct",shopName:"ODCMS",bankName:"Test Bank",accountNo:"EXACT ACCOUNT"}],customers:[{id:"f",sourceImport:true,name:"QA",balance:700}]};
+ const source={id:"old-qa",no:"OLD-QA",customer:"QA",sourceImport:true,sourceFirm:"ODCMS",sourceTotal:800,sourceDue:600,paid:200,sourceTax:0,sourceTaxable:800,date:"2026-12-25",previousBalance:723456,sourcePreviousBillDue:100,lines:[{product:"QA Seed",qty:2,rate:400,gst:0,sourceTax:0,sourceAmount:800}]};
+ const st={shop:[{id:"wrong",shopName:"Wrong firm",accountNo:"WRONG ACCOUNT"},{id:"correct",shopName:"ODCMS",bankName:"Test Bank",accountNo:"EXACT ACCOUNT"}],customers:[{id:"f",sourceImport:true,name:"QA",balance:723456}],"sales-invoices":[source,{...source,id:"sri",sourceFirm:"Sri",sourceTotal:722856,sourceDue:722856}]};
  const p=await invoiceBatchPreview([source],st,"A5",{showBank:true,showBankQr:true});const svg=p.pages.join(" ");
- assert.match(svg,/Original Bill Amount/);assert.match(svg,/Previous balance at billing/);assert.match(svg,/Farmer account/);assert.match(svg,/EXACT ACCOUNT/);assert.doesNotMatch(svg,/WRONG ACCOUNT/);
+ assert.match(svg,/Original Bill Amount/);assert.match(svg,/Previous balance at billing/);assert.match(svg,/Recorded unpaid bills/);assert.doesNotMatch(svg,/7,23,456|Farmer account/);assert.match(svg,/EXACT ACCOUNT/);assert.doesNotMatch(svg,/WRONG ACCOUNT/);
 });
 
 test("Cancelled imported bill prints original money, cancellation settlement and reason; no payment QR",async()=>{

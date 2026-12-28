@@ -1,3 +1,4 @@
+import {historicalReturnDetail} from "./historical-return-detail";
 import {historicalSeasonPlan} from "./historical-season";
 import {historicalLoanMatches,historicalLoanProblem,historicalLoanStates,historicalLoanReversalProblem} from "./historical-loan";
 import {importedPaymentLabel} from "./imported-invoice-status";
@@ -38,7 +39,7 @@ import type { Row } from "./types";
 import { Empty, FitAmount, Modal, RowMenu, type Action } from "./ui";
 import { collectionPlan,receiptAllocationPreview,postedPaymentsForBill,receiptPostingProblem, ledgerBill, historicalLedgerCorrections, ledgerChronologicalCompare, ledgerPostingTime, receiptReversalProblem, settlementReversalProblem, linkedReceiptSettlement } from "./farmer-ledger-model";
 import { MuseDatePicker, MuseSelect } from "./muse-controls";
-import { returnLedgerCredit, roundMoney } from "./return-plan";
+import { returnLedgerCredit, roundMoney, historicalReturnReversalProblem } from "./return-plan";
 
 /* Inside one farmer's ledger — KhetBook reference structure.
    Money rule (Bharath): payments settle the OLDEST bills first; the pending
@@ -179,7 +180,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     reversedReceipts.forEach(r=>list.push({id:`reversed-${r.id}`,date:text(r.date),kind:"payment",title:"Receipt reversed",sub:`${text(r.no)} · ${money(r.amount)} originally ${isPaddyReceipt(r)?"adjusted":"received"} · reversed ${stampText(r.reversedAt)}`,category:"Reversal",item:"Archived, not counted",qty:"—",rate:0,credit:0,debit:0,status:"Reversed",statusTone:"pending",row:r,season:ledgerSeason(r.date),cancelled:true}));
     returns.forEach((r) => list.push({
       id: `ret-${r.id}`, date: text(r.date), kind: "return", title: r.status==="Reversed"?"Return reversed":"Sales return",
-      sub: `${r.status==="Reversed"?"Archived, not counted · ":""}Return ${text(r.no)} · against ${text(r.invoiceNo)}${num(r.refundAmount)>0?` · refund ${money(r.refundAmount)} (${text(r.refundMode)})`:""}${num(r.creditAmount)>0?` · credit ${money(r.creditAmount)}`:""}`, category: "Return",
+      sub: `${r.status==="Reversed"?"Archived, not counted · ":""}Return ${text(r.no)} · against ${text(r.invoiceNo)}${r.status==="Reversed"&&r.reversedAt?" · reversed "+stampText(r.reversedAt):""}${num(r.refundAmount)>0?` · refund ${money(r.refundAmount)} (${text(r.refundMode)})`:""}${num(r.creditAmount)>0?` · credit ${money(r.creditAmount)}`:""}`, category: "Return",
       item: linesOf(r).map((l) => l.product).join(", ") || "—",
       qty: `${linesOf(r).reduce((s, l) => s + num(l.qty), 0)}`, rate: 0,
       credit:returnLedgerCredit(r),debit:0,
@@ -366,7 +367,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       const c=historicalCancellationOf(e.row);if(c)return <div className="ag-il-expand ag-il-invoice-detail"><div className="ag-il-expanded-header"><b>Cancellation details · {text(e.row.no)}</b><span>{c.sourceFirm} · {date(c.date)}</span><button type="button" className="ag-btn ag-btn-outline" onClick={()=>printBill(e.row!)}><Printer size={15}/> Print cancelled bill</button></div><ul className="ag-il-split">{[["Reason",c.reason],["Amount received before cancellation",money(c.settledBefore)],["Pending amount removed",money(c.dueBefore)],["Test refund",money(c.refundAmount)],["Credit to farmer",money(c.creditAmount)],["Farmer balance before",money(c.balanceBefore)],["Farmer balance after",money(c.balanceAfter)],["Stock restored",String(c.stockQuantity)+(c.stockPending?" · opening pending":"")]].map(([label,value])=><li key={label}><span>{label}</span><b>{value}</b></li>)}</ul></div>;
     }
     if(e.kind==="return"&&e.row?.historicalReturn===true){
-      const r=e.row;return <div className="ag-il-expand ag-il-invoice-detail"><div className="ag-il-expanded-header"><b>Sales return · {text(r.no)}</b><span>{text(r.sourceFirm)} · {text(r.invoiceNo)}</span><button type="button" className="ag-btn ag-btn-outline" onClick={()=>{const doc=buildDoc("sales-returns",r,store);if(doc)ui.print(doc);}}><Printer size={15}/> Print return</button></div><ul className="ag-il-split">{[["Reason",text(r.reason)],["Credit note",money(totalsOf(r).total)],["Due reduced",money(r.dueReduction)],["Account credit",money(r.creditAmount)],["Test refund",money(r.refundAmount)],["Stock restored",r.restock?"Yes":"No"],["Balance after return",money(r.dueAfter)]].map(([label,value])=><li key={label}><span>{label}</span><b>{value}</b></li>)}</ul></div>;
+      const r=e.row,d=historicalReturnDetail(r);return <div className="ag-il-expand ag-il-invoice-detail"><div className="ag-il-expanded-header"><b>{d.title}</b><span>{text(r.sourceFirm)} · {text(r.invoiceNo)}</span><button type="button" className="ag-btn ag-btn-outline" onClick={()=>{const doc=buildDoc("sales-returns",r,store);if(doc)ui.print(doc);}}><Printer size={15}/> {d.reversed?"Print archived return":"Print return"}</button></div>{d.reversed&&<p className="ag-il-history-detail-note">Reversed. Original values retained for history only. No active credit, refund or stock movement remains.</p>}<ul className="ag-il-split">{d.values.map(([label,value])=><li key={label}><span>{label}</span><b>{value}</b></li>)}</ul></div>;
     }
     if (e.kind === "bill" && e.row) {
       const lines = linesOf(e.row); const a = allocById.get(e.row.id);
@@ -408,7 +409,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       if(p)return <div className="ag-il-expand"><b>Loan repayment · {p.loanNo}</b><span> · {text(e.row.historicalSourceFirm)}</span><div className="ag-il-expand-totals"><span><small>Interest charged</small><b>{money(p.newInterest)}</b></span><span><small>Interest paid</small><b>{money(p.interestPaid)}</b></span><span><small>Principal paid</small><b>{money(p.principalPaid)}</b></span><span><small>Loan balance after payment</small><b>{money(p.loanBalanceAfter)}</b></span></div>{e.cancelled&&<p>Reversed · original receipt retained.</p>}<button className="ag-btn ag-btn-outline" onClick={ev=>{ev.stopPropagation();printReceipt(e.row!);}}>Print receipt</button></div>;
       if(isHistoricalPaymentIn(e.row))return <div className="ag-il-expand ag-il-invoice-detail"><div className="ag-il-expanded-header"><span className="ag-il-exp-icon"><HandCoins size={17}/></span><b>Historical Payment-In · recorded source</b><span>{text(e.row.sourceWorkbook)} · row {text(e.row.sourceRow)}</span><button type="button" className="ag-il-exp-close" aria-label="Collapse payment details" onClick={ev=>{ev.stopPropagation();setExpanded("");}}><X size={15}/></button></div><div className="ag-il-expand-totals"><span><small>Reference</small><b>{text(e.row.sourceReferenceNo)||"Not recorded"}</b></span><span><small>Payment date</small><b>{date(e.date)}</b></span><span className="ag-il-exp-settled"><small>Amount received</small><b>{money(e.credit)}</b></span><span><small>Mode / source status</small><b>{text(e.row.sourcePaymentType)||text(e.row.mode)} · {text(e.row.sourceStatus)||"Recorded"}</b></span></div>{text(e.row.sourceDescription)&&<p className="ag-il-history-detail-note"><b>Source description: </b>{text(e.row.sourceDescription)}</p>}<p className="ag-il-history-detail-note">No invoice allocation was recorded. This is an imported Payment-In event, not a newly posted receipt.</p></div>;
       return (
-        <div className="ag-il-expand"><div className="ag-il-receipt-printhead"><p className="ag-il-expand-head">Payment In {text(e.row.no)} · recorded receipt allocation:</p><button type="button" className="ag-btn ag-btn-outline ag-il-receipt-print" onClick={ev=>{ev.stopPropagation();printReceipt(e.row!);}}><Printer size={15}/> Print receipt</button></div>
+        <div className="ag-il-expand"><div className="ag-il-receipt-printhead"><p className="ag-il-expand-head">{e.cancelled?"Reversed receipt":"Payment In"} {text(e.row.no)} · {e.cancelled?"history only; no active payment":"recorded receipt allocation"}:</p><button type="button" className="ag-btn ag-btn-outline ag-il-receipt-print" onClick={ev=>{ev.stopPropagation();printReceipt(e.row!);}}><Printer size={15}/> Print receipt</button></div>
           {linkedReceiptInterest.byReceipt.has(e.row.id)&&<div className="ag-il-linked-interest"><b>Bill interest assessed with this receipt</b>{linkedReceiptInterest.byReceipt.get(e.row.id)!.bills.map((a,i)=><span key={i}>{a.no}<strong>{money(a.interest)}</strong></span>)}</div>}
           <ul className="ag-il-split">{split.map((s, i) => <li key={i}><span>{s.no}</span><b>{money(s.amount)}</b></li>)}
             {split.length === 0 && <li><span>On account · historical allocation not recorded</span><b>{money(e.credit)}</b></li>}</ul>
@@ -423,6 +424,13 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const printReceipt=(row:Row)=>{const doc=buildDoc("receipts",row,store);if(doc)ui.print(doc);else notify("Receipt print details are unavailable.");};
   const entryActions=(e:(typeof pageRows)[number]):Action[]=>{
     const actions:Action[]=[{label:e.kind==="bill"?`View ${e.row&&linesOf(e.row).length?linesOf(e.row).length+" items":"items"}`:e.kind==="payment"?(e.row&&isHistoricalPaymentIn(e.row)?"View Payment-In record":e.row?.loanPosting?"View loan repayment":"View bill-wise split"):"View details",icon:FileText,onSelect:()=>setExpanded(e.id)}];
+    if(e.kind==="return"&&e.row?.historicalReturn===true){
+      const r=e.row,archived=r.status==="Reversed";
+      actions.push({label:archived?"Print archived return":"Print return",icon:Printer,onSelect:()=>{const doc=buildDoc("sales-returns",r,store);if(doc)ui.print(doc);}});
+      if(!archived)actions.push({label:"Reverse return",icon:Undo2,danger:true,onSelect:()=>{const issue=historicalReturnReversalProblem(store,r);if(issue){notify(issue);return;}ui.confirm({title:"Reverse return "+text(r.no)+"?",body:"Correct an incorrect return. Restore original invoice due and affected stock; keep the original return in history. No physical cash refund is sent.",action:"Reverse return",danger:true,onConfirm:()=>{api.remove("sales-returns",r.id);setExpanded("");}});}});
+      return actions;
+    }
+    if(e.row?.historicalCancellationEvent===true){actions.push({label:"Print cancelled bill",icon:Printer,onSelect:()=>printBill(e.row!)});return actions;}
     if(e.kind==="bill"&&e.row){
       if(e.row.sourceImport!==true)actions.push({label:"Print bill",icon:Printer,onSelect:()=>printBill(e.row!)});
       else actions.push({label:"Print all bills (historical)",icon:Printer,onSelect:()=>setPrintOpen(true)});
@@ -433,6 +441,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       const r=e.row,error=historicalLoanReversalProblem(store,r);
       actions.push({label:"Reverse cash lent",icon:Undo2,danger:true,onSelect:()=>{if(error){notify(error);return;}ui.confirm({title:"Reverse cash lent "+text(r.no)+"?",body:"Use this only to correct an incorrect loan entry. The principal is removed from the farmer balance and cashbook; the original record remains in history. If the farmer paid money back, use Collect payment instead.",action:"Reverse cash lent",danger:true,onConfirm:()=>{api.remove("cash-advances",r.id);setExpanded("");}});}});
     }
+    if(e.cancelled&&customer.sourceImport===true)return actions;
     if(postingIssue&&customer.sourceImport!==true)actions.push({label:"Collection unavailable",icon:CircleHelp,onSelect:()=>notify(postingIssue)});
     else if(e.kind==="bill"&&e.row?.sourceImport===true){if(!e.cancelled&&ledgerBill(e.row).due+billInterestDue(e.row.id)>0)actions.push({label:"Collect payment",icon:HandCoins,onSelect:()=>{setSettlementMode(false);setCollectInvoice(e.row);setCollectOpen(true);}});}
     else actions.push({label:"Collect payment",icon:HandCoins,onSelect:openCollect});
