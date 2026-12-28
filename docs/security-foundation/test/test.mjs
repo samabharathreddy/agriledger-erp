@@ -20,7 +20,7 @@ create table agri_sales_invoices(id uuid primary key,shop_id uuid not null,branc
 create table agri_document_sequences(id uuid primary key,shop_id uuid,branch_id uuid,document_type text,prefix text,next_number bigint,padding smallint,unique(shop_id,branch_id,document_type));
 create table agri_payments(id uuid primary key default gen_random_uuid(),shop_id uuid not null,branch_id uuid not null,
  payment_number text not null,payment_date timestamptz,party_type text,customer_id uuid,direction text,method text,amount numeric,reference_no text,status text,unique(shop_id,id),unique(shop_id,payment_number));
-create table agri_payment_allocations(id uuid primary key default gen_random_uuid(),shop_id uuid,payment_id uuid,sales_invoice_id uuid,allocated_amount numeric);
+create table agri_payment_allocations(id uuid primary key default gen_random_uuid(),shop_id uuid,payment_id uuid,sales_invoice_id uuid,purchase_order_id uuid,allocated_amount numeric);
 create table agri_journal_entries(id uuid primary key default gen_random_uuid(),shop_id uuid,branch_id uuid,journal_number text unique,journal_date date,source_type text,source_id uuid,narration text,status text);
 create table agri_journal_lines(id uuid primary key default gen_random_uuid(),shop_id uuid,journal_entry_id uuid,account_id uuid,debit numeric,credit numeric,description text);
 create table agri_audit_logs(id bigint generated always as identity primary key,shop_id uuid,actor_user_id uuid,action text,entity_table text,entity_id uuid,old_data jsonb,new_data jsonb,request_id text,created_at timestamptz default now(),foreign key(shop_id,actor_user_id) references agri_users(shop_id,id));
@@ -28,6 +28,7 @@ create function private.agri_write_audit_log() returns trigger language plpgsql 
 `);
 await db.exec(await readFile(new URL('../01-payment-security-candidate.sql',import.meta.url),'utf8'));
 await db.exec(await readFile(new URL('../02-receipt-audit-candidate.sql',import.meta.url),'utf8'));
+await db.exec(await readFile(new URL('../03-principal-reversal-candidate.sql',import.meta.url),'utf8'));
 const id=(n)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const [shop,other,branch,otherBranch,customer,otherCustomer,owner,otherOwner,staff,limited,employee,limitedEmployee,role,permission,receivable,cash,invoice,invoice2,otherInvoice,seq] = Array.from({length:20},(_,i)=>id(i+1));
 await db.exec(`
@@ -53,6 +54,12 @@ async function call({actor=owner,req=id(100),amt=4000,method='CASH',ref=null,all
  try {await db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor]); return (await db.query(sql,[shopId,branchId,customerId,req,'2020-02-01',amt,method,ref,JSON.stringify(alloc),confirm])).rows[0].result;}
  finally {await db.exec('reset role');}
 }
+async function reverse({actor=owner,payment,req=id(201),day='2020-02-02',reason='QA entry correction',shopId=shop}={}){
+ await db.exec('set role authenticated');
+ try{await db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor]);return (await db.query('select public.agri_reverse_principal_v1($1,$2,$3,$4,$5) r',[shopId,payment,req,day,reason])).rows[0].r;}
+ finally{await db.exec('reset role');}
+}
+async function payment(number){return (await db.query('select id from agri_payments where payment_number=$1',[number])).rows[0].id}
 async function count(t){return Number((await db.query('select count(*) n from '+t)).rows[0].n)}
 async function due(i=invoice){return Number((await db.query('select balance_due from agri_sales_invoices where id=$1',[i])).rows[0].balance_due)}
 let pass=0;
@@ -95,5 +102,14 @@ try {
     await assert.rejects(db.query("delete from agri_audit_logs"),/permission denied/);
    }finally{await db.exec('reset role')}
  });
+ const first=await payment('RC-000001'),multi=await payment('RC-000005');
+ await test('reversal permission separate from payment posting and cross-shop access',async()=>{await assert.rejects(reverse({actor:staff,payment:first}),/Not authorized/);await assert.rejects(reverse({actor:otherOwner,payment:first}),/Not authorized/);await assert.rejects(reverse({actor:otherOwner,shopId:other,payment:first}),/not found/);assert.equal(await due(),0);});
+ await test('reason required and reversal date cannot precede payment',async()=>{await assert.rejects(reverse({payment:first,reason:' '}),/reason required/);await assert.rejects(reverse({payment:first,day:'2020-01-01'}),/predates/);assert.equal(await due(),0);});
+ await test('reversal restores exact principal; original receipt void but retained and journals net zero per account',async()=>{const before=await count('agri_payments');const x=await reverse({payment:first});assert.equal(x.status,'VOID');assert.equal(x.cash_refund,false);assert.equal(await due(),4000);assert.equal(await count('agri_payments'),before);assert.equal((await db.query('select status from agri_payments where id=$1',[first])).rows[0].status,'VOID');const result=await db.query("select account_id,sum(debit-credit) n from agri_journal_lines where journal_entry_id in ($1,$2) group by account_id",[x.original_journal_id,x.journal_id]);assert.equal(result.rows.length,2);assert(result.rows.every(r=>Number(r.n)===0));});
+ await test('same request replay is exact; new reversal request cannot reverse twice',async()=>{const journals=await count('agri_journal_entries');const replay=await reverse({payment:first});assert.equal(replay.status,'VOID');await assert.rejects(reverse({payment:first,req:id(202)}),/already recorded/);await assert.rejects(reverse({payment:first,reason:'Changed reason'}),/Request already used/);assert.equal(await count('agri_journal_entries'),journals);assert.equal(await due(),4000);});
+ await test('journal failure rolls back multi-invoice reversal with no audit or balance changes',async()=>{const audits=await count('agri_audit_logs');await db.exec("create trigger inject_failure before insert on agri_journal_lines for each row execute function private.inject_failure()");await assert.rejects(reverse({payment:multi,req:id(203)}),/Injected audit outage/);assert.equal(await due(),4000);assert.equal(await due(invoice2),4900);assert.equal(await count('agri_audit_logs'),audits);assert.equal((await db.query('select status from agri_payments where id=$1',[multi])).rows[0].status,'POSTED');await db.exec('drop trigger inject_failure on agri_journal_lines');});
+ await test('multi-invoice reversal restores every allocation and audit identifies original and resulting rows',async()=>{const x=await reverse({payment:multi,req:id(203)});assert.equal(x.amount,5000);assert.equal(await due(),8900);assert.equal(await due(invoice2),5000);const audit=(await db.query("select entity_table,old_data,new_data,auth_actor_id,change_reason from agri_audit_logs where request_id=$1",['REVERSAL:'+id(203)])).rows;assert(audit.some(r=>r.entity_table==='agri_payments'&&r.old_data.status==='POSTED'&&r.new_data.status==='VOID'&&r.auth_actor_id===owner&&r.change_reason==='QA entry correction'));assert.equal(audit.filter(r=>r.entity_table==='agri_sales_invoices').length,2);});
+ await test('anonymous cannot reverse and direct reversal history mutation denied',async()=>{await db.exec('set role anon');try{await assert.rejects(db.query('select public.agri_reverse_principal_v1($1,$2,$3,$4,$5)',[shop,multi,id(204),'2020-02-02','QA']),/permission denied/)}finally{await db.exec('reset role')};await db.exec('set role authenticated');try{await assert.rejects(db.query('delete from private.agri_receipt_reversals'),/permission denied/)}finally{await db.exec('reset role')}});
+ await test('authorized audit reader sees reversal history, original receipt remains readable as VOID, staff cannot read reversal audit',async()=>{await db.exec('set role authenticated');try{await db.query("select set_config('request.jwt.claim.sub',$1,false)",[owner]);const audit=(await db.query('select public.agri_read_reversal_audit_v1($1,$2) r',[shop,id(203)])).rows[0].r;assert(audit.some(x=>x.table==='agri_payments'&&x.after.status==='VOID'));const receipt=(await db.query('select public.agri_read_receipt_v1($1,$2) r',[shop,multi])).rows[0].r;assert.equal(receipt.status,'VOID');assert.equal(receipt.amount,5000);assert.equal(receipt.allocations.length,2);await db.query("select set_config('request.jwt.claim.sub',$1,false)",[staff]);await assert.rejects(db.query('select public.agri_read_reversal_audit_v1($1,$2)',[shop,id(203)]),/Not authorized/)}finally{await db.exec('reset role')}});
  console.log('TOTAL',pass);
 }finally{await db.close()}
