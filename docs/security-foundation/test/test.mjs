@@ -29,6 +29,8 @@ create function private.agri_write_audit_log() returns trigger language plpgsql 
 await db.exec(await readFile(new URL('../01-payment-security-candidate.sql',import.meta.url),'utf8'));
 await db.exec(await readFile(new URL('../02-receipt-audit-candidate.sql',import.meta.url),'utf8'));
 await db.exec(await readFile(new URL('../03-principal-reversal-candidate.sql',import.meta.url),'utf8'));
+await db.exec(await readFile(new URL('../04-interest-collection-candidate.sql',import.meta.url),'utf8'));
+await db.exec(await readFile(new URL('../05-interest-reversal-candidate.sql',import.meta.url),'utf8'));
 const id=(n)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const [shop,other,branch,otherBranch,customer,otherCustomer,owner,otherOwner,staff,limited,employee,limitedEmployee,role,permission,receivable,cash,invoice,invoice2,otherInvoice,seq] = Array.from({length:20},(_,i)=>id(i+1));
 await db.exec(`
@@ -111,5 +113,93 @@ try {
  await test('multi-invoice reversal restores every allocation and audit identifies original and resulting rows',async()=>{const x=await reverse({payment:multi,req:id(203)});assert.equal(x.amount,5000);assert.equal(await due(),8900);assert.equal(await due(invoice2),5000);const audit=(await db.query("select entity_table,old_data,new_data,auth_actor_id,change_reason from agri_audit_logs where request_id=$1",['REVERSAL:'+id(203)])).rows;assert(audit.some(r=>r.entity_table==='agri_payments'&&r.old_data.status==='POSTED'&&r.new_data.status==='VOID'&&r.auth_actor_id===owner&&r.change_reason==='QA entry correction'));assert.equal(audit.filter(r=>r.entity_table==='agri_sales_invoices').length,2);});
  await test('anonymous cannot reverse and direct reversal history mutation denied',async()=>{await db.exec('set role anon');try{await assert.rejects(db.query('select public.agri_reverse_principal_v1($1,$2,$3,$4,$5)',[shop,multi,id(204),'2020-02-02','QA']),/permission denied/)}finally{await db.exec('reset role')};await db.exec('set role authenticated');try{await assert.rejects(db.query('delete from private.agri_receipt_reversals'),/permission denied/)}finally{await db.exec('reset role')}});
  await test('authorized audit reader sees reversal history, original receipt remains readable as VOID, staff cannot read reversal audit',async()=>{await db.exec('set role authenticated');try{await db.query("select set_config('request.jwt.claim.sub',$1,false)",[owner]);const audit=(await db.query('select public.agri_read_reversal_audit_v1($1,$2) r',[shop,id(203)])).rows[0].r;assert(audit.some(x=>x.table==='agri_payments'&&x.after.status==='VOID'));const receipt=(await db.query('select public.agri_read_receipt_v1($1,$2) r',[shop,multi])).rows[0].r;assert.equal(receipt.status,'VOID');assert.equal(receipt.amount,5000);assert.equal(receipt.allocations.length,2);await db.query("select set_config('request.jwt.claim.sub',$1,false)",[staff]);await assert.rejects(db.query('select public.agri_read_reversal_audit_v1($1,$2)',[shop,id(203)]),/Not authorized/)}finally{await db.exec('reset role')}});
+
+ const income=id(51);
+ await db.query("insert into agri_accounts values($1,$2,true,'INCOME')",[income,shop]);
+ await db.query("insert into private.agri_interest_account_map values($1,$2)",[shop,income]);
+ const assess=[{invoice_id:invoice,amount:150,reason:'QA agreed charge'},{invoice_id:invoice2,amount:100,reason:'QA agreed charge'}];
+ async function interest({actor=owner,request=id(300),amt=100,bills=[invoice,invoice2],assessments=assess,day='2020-03-01',method='CASH',ref=null,shopId=shop,branchId=branch,customerId=customer}={}){
+  await db.exec('set role authenticated');
+  try{await db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor]);return (await db.query('select public.agri_collect_interest_v2($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,false) r',[shopId,branchId,customerId,request,day,amt,method,ref,bills,JSON.stringify(assessments)])).rows[0].r}
+  finally{await db.exec('reset role')}
+ }
+ await test('interest assessment permission is separate; cross-shop, duplicate bill selection and invalid amounts are rejected',async()=>{
+  await assert.rejects(interest({actor:staff}),/Not authorized to assess interest/);
+  await assert.rejects(interest({actor:otherOwner}),/Not authorized/);
+  await assert.rejects(interest({bills:[invoice,invoice]}),/Select unique bills/);
+  await assert.rejects(interest({amt:100.001}),/Invalid payment amount/);
+  await assert.rejects(interest({bills:[invoice,otherInvoice],assessments:[]}),/Invoice no longer eligible/);
+  assert.equal(await count('private.agri_bill_interest_charges'),0);
+ });
+ let interestFirst,interestSecond;
+ await test('partial interest-only receipt does not reduce any product principal or post sales income',async()=>{
+  const x=interestFirst=await interest();assert.equal(x.interest_paid,100);assert.equal(x.principal_paid,0);assert.equal(x.interest_remaining,150);assert.equal(await due(),8900);assert.equal(await due(invoice2),5000);
+  const j=(await db.query('select account_id,debit,credit from agri_journal_lines where journal_entry_id=$1',[x.journal_id])).rows;
+  assert.equal(j.length,2);assert.equal(Number(j.find(r=>r.account_id===income).credit),100);assert.equal(Number(j.find(r=>r.account_id===cash).debit),100);
+ });
+ await test('interest request replay is canonical and same-year repeat assessment fails without consuming receipt numbers',async()=>{
+  const n=await count('agri_payments');assert.deepEqual(await interest({bills:[invoice2,invoice],assessments:[...assess].reverse()}),interestFirst);
+  await assert.rejects(interest({amt:101}),/Request already used/);
+  await assert.rejects(interest({request:id(301)}),/Interest already assessed/);
+  assert.equal(await count('agri_payments'),n);
+ });
+ await test('principal-only operation cannot bypass interest on the bill; exact partial interest persists',async()=>{
+  await assert.rejects(call({req:id(302),amt:10,alloc:[{invoice_id:invoice2,amount:10}]}),/Outstanding bill interest/);
+  assert.equal(await due(),8900);assert.equal(await due(invoice2),5000);
+ });
+ await test('all selected interest paid before any principal, oldest selected bill gets excess',async()=>{
+  const x=interestSecond=await interest({actor:staff,request:id(303),amt:200,assessments:[]});
+  assert.equal(x.interest_paid,150);assert.equal(x.principal_paid,50);assert.equal(x.interest_remaining,0);assert.equal(await due(),8850);assert.equal(await due(invoice2),5000);
+  const j=(await db.query('select account_id,debit,credit from agri_journal_lines where journal_entry_id=$1',[x.journal_id])).rows;
+  assert.equal(j.length,3);assert.equal(Number(j.find(r=>r.account_id===income).credit),150);assert.equal(Number(j.find(r=>r.account_id===receivable).credit),50);
+ });
+ await test('interest overpayment and later-linked backdate leave original receipts, invoices and assessments untouched',async()=>{
+  await assert.rejects(interest({request:id(304),amt:50000,day:'2021-01-01'}),/Payment exceeds/);
+  await assert.rejects(interest({request:id(305),day:'2020-02-15',assessments:[]}),/Later transaction/);
+  assert.equal(await count('private.agri_bill_interest_charges'),2);assert.equal(await due(),8850);
+ });
+ await test('interest posting rolls back assessments, sequence, journal, invoice and audit when journal fails',async()=>{
+  const counts=await Promise.all(['agri_payments','agri_journal_entries','agri_audit_logs','private.agri_bill_interest_charges'].map(count));
+  await db.exec("create trigger inject_failure before insert on agri_journal_lines for each row execute function private.inject_failure()");
+  await assert.rejects(interest({request:id(306),amt:300,day:'2021-01-01'}),/Injected audit outage/);
+  await db.exec('drop trigger inject_failure on agri_journal_lines');
+  assert.deepEqual(await Promise.all(['agri_payments','agri_journal_entries','agri_audit_logs','private.agri_bill_interest_charges'].map(count)),counts);assert.equal(await due(),8850);
+ });
+ await test('interest allocations and assessments cannot be mutated by authenticated or anonymous roles; audit actor preserved',async()=>{
+  const a=(await db.query("select * from agri_audit_logs where request_id=$1 and entity_table='agri_bill_interest_charges'",[id(300)])).rows;assert(a.some(x=>x.auth_actor_id===owner&&x.new_data.assessed===150));
+  await db.exec('set role authenticated');try{await assert.rejects(db.query('update private.agri_bill_interest_charges set paid=0'),/permission denied/);await assert.rejects(db.query('delete from private.agri_interest_receipt_links'),/permission denied/)}finally{await db.exec('reset role')}
+  await db.exec('set role anon');try{await assert.rejects(db.query('select public.agri_collect_interest_v2($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,false)',[shop,branch,customer,id(399),'2020-03-01',100,'CASH',null,[invoice],JSON.stringify([])]),/permission denied/)}finally{await db.exec('reset role')}
+ });
+
+ async function reverseInterest({actor=owner,payment=interestSecond.payment_id,request=id(401),day='2020-03-02',reason='QA interest receipt correction',shopId=shop}={}){
+  await db.exec('set role authenticated');try{await db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor]);return (await db.query('select public.agri_reverse_interest_v2($1,$2,$3,$4,$5) r',[shopId,payment,request,day,reason])).rows[0].r}finally{await db.exec('reset role')}
+ }
+ await test('interest receipt read reconciles total, principal and interest allocations and respects tenant scope',async()=>{
+  await db.exec('set role authenticated');try{await db.query("select set_config('request.jwt.claim.sub',$1,false)",[owner]);const r=(await db.query('select public.agri_read_receipt_v1($1,$2) r',[shop,interestSecond.payment_id])).rows[0].r;assert.equal(r.amount,200);assert.equal(r.principal_paid,50);assert.equal(r.interest_paid,150);assert.equal(r.interest_allocations.reduce((n,a)=>n+a.amount,0),150);
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)",[otherOwner]);await assert.rejects(db.query('select public.agri_read_receipt_v1($1,$2) r',[shop,interestSecond.payment_id]),/Not authorized/)}finally{await db.exec('reset role')}
+ });
+ await test('interest receipt requires separate reversal permission and blocks a reversal with later linked payments',async()=>{
+  await assert.rejects(reverseInterest({actor:staff}),/Not authorized/);
+  await assert.rejects(reverseInterest({payment:interestFirst.payment_id,request:id(402)}),/Reverse later linked receipt first/);
+  await assert.rejects(reverse({payment:interestSecond.payment_id,req:id(403),day:'2020-03-02'}),/Original allocation needs review/);
+  assert.equal(await due(),8850);
+ });
+ await test('interest reversal rolls back if journal fails',async()=>{
+  const n=await count('agri_audit_logs');await db.exec("create trigger inject_failure before insert on agri_journal_lines for each row execute function private.inject_failure()");
+  await assert.rejects(reverseInterest(),/Injected audit outage/);
+  await db.exec('drop trigger inject_failure on agri_journal_lines');assert.equal(await count('agri_audit_logs'),n);assert.equal(await due(),8850);assert.equal((await db.query('select status from agri_payments where id=$1',[interestSecond.payment_id])).rows[0].status,'POSTED');
+ });
+ let reversedInterest;
+ await test('interest reversal restores exact principal and prior interest, with balanced compensating journal',async()=>{
+  const x=reversedInterest=await reverseInterest();assert.equal(x.principal_restored,50);assert.equal(x.interest_restored,150);assert.equal(x.cash_refund,false);assert.equal(await due(),8900);
+  const ch=(await db.query("select sum(assessed-paid) n from private.agri_bill_interest_charges where not voided")).rows[0];assert.equal(Number(ch.n),150);
+  const totals=(await db.query('select account_id,sum(debit-credit) n from agri_journal_lines where journal_entry_id in($1,$2) group by account_id',[x.original_journal_id,x.journal_id])).rows;assert.equal(totals.length,3);assert(totals.every(x=>Number(x.n)===0));
+  assert.deepEqual(await reverseInterest(),reversedInterest);await assert.rejects(reverseInterest({request:id(404)}),/already recorded/);
+ });
+ await test('after reversing linked payment, original assessment receipt can be reversed; both archived and annual assessment released',async()=>{
+  const x=await reverseInterest({payment:interestFirst.payment_id,request:id(402)});assert.equal(x.interest_restored,100);assert.equal(await due(),8900);assert.equal(Number((await db.query('select count(*) n from private.agri_bill_interest_charges where not voided')).rows[0].n),0);
+  assert.equal((await db.query('select status from agri_payments where id=$1',[interestFirst.payment_id])).rows[0].status,'VOID');
+  await db.exec('set role authenticated');try{await db.query("select set_config('request.jwt.claim.sub',$1,false)",[owner]);const audit=(await db.query('select public.agri_read_reversal_audit_v1($1,$2) r',[shop,id(402)])).rows[0].r;assert(audit.some(x=>x.table==='agri_bill_interest_charges'&&x.after.voided===true));const original=(await db.query('select public.agri_read_receipt_v1($1,$2) r',[shop,interestFirst.payment_id])).rows[0].r;assert.equal(original.status,'VOID');assert.equal(original.amount,100);assert.equal(original.interest_paid,100);assert.equal(original.journals.length,2)}finally{await db.exec('reset role')};
+ });
  console.log('TOTAL',pass);
 }finally{await db.close()}
