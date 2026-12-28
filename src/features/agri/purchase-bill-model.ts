@@ -59,6 +59,7 @@ export function purchaseProblem(s: Store, entry: Row, today = todayIso()): strin
   }
   const total=totalsOf(entry).total;
   if(total<=0 || cents(num(entry.paid))!==num(entry.paid) || num(entry.paid)>total) return "Amount paid cannot exceed the bill total.";
+  if(num(entry.paid)>0 && (!validDate(entry.paymentDate)||text(entry.paymentDate)<text(entry.date)||text(entry.paymentDate)>today)) return "Payment date must be between bill date and today.";
   if(num(entry.paid)>0 && !PURCHASE_PAYMENT_MODES.includes(text(entry.payMode) as typeof PURCHASE_PAYMENT_MODES[number])) return "Choose how the supplier was paid.";
   if(num(entry.paid)>0 && entry.payMode!=="Cash" && !text(entry.reference).trim()) return "Enter the payment reference.";
   if(num(entry.paid)>0&&entry.payMode!=="Cash"&&sameFirm(s,"supplier-payments",firm).some(p=>p.mode===entry.payMode&&norm(p.reference)===norm(entry.reference)))return "This supplier payment reference has already been used.";
@@ -88,7 +89,7 @@ export function postPurchaseBill(s: Store, entry: Row, today = todayIso()): Stor
   next["purchase-bills"]=[bill,...(s["purchase-bills"]??[])];
   next.suppliers=(s.suppliers??[]).map(r=>r.name===entry.supplier&&purchaseFirm(r)===firm?{...r,balance:cents(num(r.balance)+total-paid)}:r);
   if(paid>0){
-    const payment={id:uid(),firmId:firm,no:nextNumber(sameFirm(s,"supplier-payments",firm),"no","SP"),date:entry.date,supplier:entry.supplier,againstBill:bill.no,purchaseBillId:bill.id,mode:entry.payMode,amount:paid,reference:text(entry.reference),notes:"Paid at purchase billing"};
+    const payment={id:uid(),firmId:firm,no:nextNumber(sameFirm(s,"supplier-payments",firm),"no","SP"),date:entry.paymentDate,supplier:entry.supplier,againstBill:bill.no,purchaseBillId:bill.id,mode:entry.payMode,amount:paid,reference:text(entry.reference),notes:"Paid at purchase billing"};
     next["supplier-payments"]=[payment,...(s["supplier-payments"]??[])];
   }
   return next;

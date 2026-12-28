@@ -358,7 +358,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     const blank = blankValues(module, api.store[module.id] ?? []);
     const given = Object.fromEntries(Object.entries(prefill ?? {}).filter(([, value]) => value !== undefined));
     setErrors({});
-    const values={...blank,...given,...(module.id==="purchase-bills"?{purchaseStockMode:given.grnNo?"receipt":"direct",payMode:"Cash",reference:""}:{})};
+    const values={...blank,...given,...(module.id==="purchase-bills"?{purchaseStockMode:given.grnNo?"receipt":"direct",payMode:"Cash",reference:"",paymentDate:given.paymentDate??todayIso()}:{})};
     if(module.id==="receipts"){setReceiptCollectCustomer(text(given.customer));setReceiptCollectInvoice(text(given.againstInvoice));setEditing({values,isNew:true});onOpened?.();return;}
     if(module.id==="sales-returns"){
       const source=returnInvoice(api.store,values);
@@ -423,7 +423,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     if(module.id==="receipts"){setReceiptCollectCustomer("");setReceiptCollectInvoice("");}
     setErrors({});
     setConfirmDelete(false);
-    setEditing({ values: {...blankValues(module, rows),...(module.id==="purchase-bills"?{purchaseStockMode:"direct",payMode:"Cash",reference:""}:{})}, isNew: true });
+    setEditing({ values: {...blankValues(module, rows),...(module.id==="purchase-bills"?{purchaseStockMode:"direct",payMode:"Cash",reference:"",paymentDate:todayIso()}:{})}, isNew: true });
   };
   const startEdit = (row: Row) => {
     if(module.id==="receipts"&&isHistoricalPaymentIn(row)){const doc=buildDoc(module.id,row,api.store);if(doc)ui.print(doc);return;}
