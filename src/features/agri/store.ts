@@ -12,7 +12,7 @@ import {postLoanReceipt,loanPostingOf,seasonLoanAllocationProblem} from "./loan-
 import {finalizeReceiptAcknowledgement} from "./receipt-acknowledgement";
 import {queueReceiptDelivery,cancelReceiptDelivery} from "./receipt-delivery";
 import {collectionAssessmentQuote,type CollectionInterestAssessmentInput} from "./payment-workspace";
-import {SHIPMENTS,CROP_MASTERS,shipmentNumber,shipmentProblem,shipmentUpdateProblem,shipmentCancelProblem,cropMasterProblem} from "./crop-logistics-model";
+import {SHIPMENTS,CROP_MASTERS,shipmentOf,shipmentValuation,shipmentNumber,shipmentProblem,shipmentUpdateProblem,shipmentCancelProblem,cropMasterProblem} from "./crop-logistics-model";
 import { INTAKES,cropIntakeOf,cropIntakeBalance,cropPayouts,cropIntakeProblem,cropIntakeNumber,cropPayoutUpdateProblem,cropIntakeCancelProblem,cropIntakeEditProblem } from "./crop-intake-model";
 import { isPaddyReceipt, paddyOf, paddyReceiptProblem, paddyPayoutProblem } from "./paddy-settlement";
 import { pendingBillInterest, openInterestCharges, allocateInterestCharges, interestFirstPlan, interestDueByInvoice, type InterestPaymentLink, type InterestTerms } from "./ledger-interest";
@@ -849,7 +849,7 @@ export function useAgriStore(): AgriStore {
       }
       if(moduleId==="sales-invoices"&&row.rateCorrections!==undefined)return current;
       if(moduleId===CROP_MASTERS){if(cropMasterProblem(current,row))return current;return {...current,[CROP_MASTERS]:[row,...(current[CROP_MASTERS]??[])]};}
-      if(moduleId===SHIPMENTS){if(shipmentProblem(current,row))return current;return {...current,[SHIPMENTS]:[{...row,no:shipmentNumber(current,returnFirmKey(row))},...(current[SHIPMENTS]??[])]};}
+      if(moduleId===SHIPMENTS){if((row.historicalTest===true)!==!!savedBulk.current||shipmentProblem(current,row))return current;const p=shipmentOf(row)!;return {...current,[SHIPMENTS]:[withHistory({...row,no:shipmentNumber(current,returnFirmKey(row))},"Crop dispatch recorded",personOf(current),["Sent "+shipmentValuation(p).sent+" kg","Mill "+p.destination,"Transport "+money(p.transport),...p.lines.map(l=>text((current[INTAKES]??[]).find(v=>v.id===l.intakeId)?.no)+" · "+l.kg+" kg")]),...(current[SHIPMENTS]??[])]};}
       if(moduleId===INTAKES){if((row.historicalTest===true)!==!!savedBulk.current||cropIntakeProblem(current,row))return current;return {...current,[INTAKES]:[withHistory({...row,no:cropIntakeNumber(current,returnFirmKey(row)),attachments:receiptAttachments(row.attachments),cropPayouts:[],postedAt:stamp()},"Crop purchase recorded",personOf(current),[cropIntakeOf(row)!.netKg+" kg · "+cropIntakeOf(row)!.bags+" bags",cropIntakeOf(row)!.valuationPending?"Valuation pending":"Net purchase "+money(cropIntakeOf(row)!.net),text(row.sourceFirm)||returnFirmKey(row)]),...(current[INTAKES]??[])]};}
       if(moduleId==="customers"&&((current.customers??[]).some(c=>c.id===row.id)||farmerProfileProblem(current,row)))return current;
       if(moduleId==="cash-advances"&&((current["cash-advances"]??[]).some(r=>r.id===row.id)||cashAdvanceProblem(current,row)))return current;
@@ -893,7 +893,7 @@ export function useAgriStore(): AgriStore {
       const before = (current[moduleId] ?? []).find((existing) => existing.id === row.id);
       if (!before) return current;
       if(moduleId==="purchase-bills" || moduleId==="supplier-payments"&&before.purchaseBillId || moduleId==="goods-receipts"&&(current["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.grnNo===before.no&&returnFirmKey(b)===returnFirmKey(before)))return current;
-      if(moduleId===SHIPMENTS){if(shipmentUpdateProblem(current,before,row))return current;return {...current,[SHIPMENTS]:(current[SHIPMENTS]??[]).map(v=>v.id===row.id?withHistory(row,note||"Crop shipment updated",personOf(current)):v)};}
+      if(moduleId===SHIPMENTS){if((before.historicalTest===true)!==!!savedBulk.current||shipmentUpdateProblem(current,before,row))return current;const a=shipmentValuation(shipmentOf(before)!),b=shipmentValuation(shipmentOf(row)!);return {...current,[SHIPMENTS]:(current[SHIPMENTS]??[]).map(v=>v.id===row.id?withHistory(row,note||"Crop shipment updated",personOf(current),["Mill received "+(a.received??"Pending")+" → "+(b.received??"Pending")+" kg","Mill value "+(a.net===null?"Pending":money(a.net))+" → "+(b.net===null?"Pending":money(b.net)),"Actual received "+money(a.paid)+" → "+money(b.paid)]):v)};}
       if(moduleId===CROP_MASTERS)return current;
       if(moduleId===INTAKES){if((before.historicalTest===true)!==!!savedBulk.current)return current;const editing=note==="Crop purchase edited";if(editing?cropIntakeEditProblem(current,before,row):cropPayoutUpdateProblem(current,before,row))return current;const saved=editing?{...before,date:row.date,cropIntake:row.cropIntake,attachments:receiptAttachments(row.attachments)}:row;
         const a=cropIntakeOf(before)!,b=cropIntakeOf(saved)!,p=cropPayouts(saved).at(-1);
@@ -989,7 +989,7 @@ export function useAgriStore(): AgriStore {
       if(target?.sourceImport===true)return current;
       if(target&&(moduleId==="purchase-bills"||moduleId==="supplier-payments"&&target.purchaseBillId||moduleId==="goods-receipts"&&(current["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.grnNo===target.no&&returnFirmKey(b)===returnFirmKey(target))))return current;
       if(target&&moduleId===CROP_MASTERS)return current;
-      if(target&&moduleId===SHIPMENTS){if(shipmentCancelProblem(target))return current;return {...current,[SHIPMENTS]:(current[SHIPMENTS]??[]).map(v=>v.id===id?withHistory({...v,status:"Reversed"},"Dispatch reversed",personOf(current)):v)};}
+      if(target&&moduleId===SHIPMENTS){if((target.historicalTest===true)!==!!savedBulk.current||shipmentCancelProblem(target))return current;return {...current,[SHIPMENTS]:(current[SHIPMENTS]??[]).map(v=>v.id===id?withHistory({...v,status:"Reversed"},"Dispatch reversed",personOf(current)):v)};}
       if(target&&moduleId===INTAKES){if((target.historicalTest===true)!==!!savedBulk.current||cropIntakeCancelProblem(current,target))return current;return {...current,[INTAKES]:(current[INTAKES]??[]).map(v=>v.id===id?withHistory({...v,status:"Reversed"},"Crop purchase reversed",personOf(current)):v)};}
       if(target&&moduleId==="customers"&&farmerDeleteProblem(current,target))return current;
       if(target&&moduleId==="cash-advances"&&cashLentCorrectionProblem(current,target))return current;

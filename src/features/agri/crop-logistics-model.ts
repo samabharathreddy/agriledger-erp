@@ -64,9 +64,9 @@ export const shipmentNumber = (s: Store, firm: string) =>
     "no",
     "CS",
   );
-export const shipmentSources = (s: Store, firm: string) =>
+export const shipmentSources = (s: Store, firm: string,historical?:boolean) =>
   (s["crop-intakes"] ?? [])
-    .filter((v) => firmOf(v) === firm && active(v) && intakeOf(v))
+    .filter((v) => firmOf(v) === firm && active(v) && intakeOf(v)&&(historical===undefined||(v.historicalTest===true)===historical))
     .flatMap((v) =>
       intakeOf(v)!.lots.map((lot, index) => {
         const lines = (s[SHIPMENTS] ?? [])
@@ -112,7 +112,7 @@ export function shipmentCost(s: Store, r: Row): number | null {
   let total = 0;
   for (const line of p.lines) {
     const v = (s["crop-intakes"] ?? []).find(
-      (v) => v.id === line.intakeId && firmOf(v) === firmOf(r) && active(v),
+      (v) => v.id === line.intakeId && firmOf(v) === firmOf(r) && active(v)&&(r.historicalTest===true?v.historicalTest===true&&v.sourceFirm===r.sourceFirm:v.historicalTest!==true),
     );
     const intake = v && intakeOf(v),
       lot = intake?.lots[line.lotIndex];
@@ -148,7 +148,8 @@ export function shipmentProblem(s: Store, r: Row, today = todayIso()): string {
     !docsOk(p.attachments)
   )
     return "Invalid transport or dispatch details.";
-  const source = shipmentSources(s, firm);
+  const source = shipmentSources(s, firm,r.historicalTest===true);
+  if(r.historicalTest===true&&!text(r.sourceFirm))return "Select crop lots from one source firm.";
   const seen = new Set<string>();
   let kind = "";
   for (const l of p.lines) {
@@ -158,6 +159,7 @@ export function shipmentProblem(s: Store, r: Row, today = todayIso()): string {
     const v = source.find((v) => v.voucher.id === l.intakeId && v.index === l.lotIndex);
     if (
       !v ||
+      (r.historicalTest===true&&v.voucher.sourceFirm!==r.sourceFirm)||
       text(v.voucher.date) > d ||
       !decimal(l.kg, 3) ||
       l.kg <= 0 ||
@@ -197,7 +199,7 @@ export function shipmentUpdateProblem(s: Store, prior: Row, next: Row, today = t
     firm = firmOf(prior);
   if (!old || !p || !active(prior) || prior.sourceImport === true) return "Dispatch is not active.";
   if (
-    ["id", "firmId", "no", "date"].some((k) => text(prior[k]) !== text(next[k])) ||
+    ["id", "firmId", "no", "date","historicalTest","sourceFirm"].some((k) => text(prior[k]) !== text(next[k])) ||
     JSON.stringify({ ...old, receiving: undefined, receipts: undefined }) !==
       JSON.stringify({ ...p, receiving: undefined, receipts: undefined })
   )
@@ -317,14 +319,14 @@ export const shipmentCancelProblem = (r: Row) =>
   r.status !== "Sent" || shipmentOf(r)?.receiving || shipmentOf(r)?.receipts.length
     ? "Only an unreceived dispatch with no payments may be reversed."
     : "";
-export function cropMillCashbook(s: Store) {
+export function cropMillCashbook(s: Store,historical?:boolean) {
   return (s[SHIPMENTS] ?? [])
-    .filter(active)
+    .filter(r=>active(r)&&(historical===undefined||(r.historicalTest===true)===historical))
     .flatMap((r) =>
       (shipmentOf(r)?.receipts ?? []).map((p, i) => ({
         id: p.id,
         date: p.date,
-        what: "Crop mill payment from " + shipmentOf(r)!.destination,
+        what: "Crop mill payment from " + shipmentOf(r)!.destination+(r.historicalTest===true?" · "+text(r.sourceFirm):""),
         ref:
           text(r.no) +
           "/R" +

@@ -54,7 +54,8 @@ function shipmentPrint(s: ScreenProps["api"]["store"], r: Row): PrintDoc {
     v = shipmentValuation(p),
     cost = shipmentCost(s, r);
   return {
-    title: "Crop dispatch / mill receiving" + (r.status === "Reversed" ? " (REVERSED)" : ""),
+    sourceReferenceFirm:r.historicalTest===true?text(r.sourceFirm):undefined,
+    title: "Crop dispatch / mill receiving" + (r.historicalTest===true?" — TEST ONLY":"") + (r.status === "Reversed" ? " (REVERSED)" : ""),
     number: text(r.no),
     date: text(r.date),
     partyLabel: "Destination mill",
@@ -181,19 +182,19 @@ export function CropLogistics(props: ScreenProps) {
       null,
     ),
     [error, setError] = useState("");
-  const sources = useMemo(() => shipmentSources(api.store, firm), [api.store, firm]);
+  const sources = useMemo(() => shipmentSources(api.store, firm,api.bulkTest), [api.store, firm,api.bulkTest]);
   const sourceMap = new Map(sources.map((s) => [keyOf(s.voucher.id, s.index), s]));
   const rows = useMemo(
     () =>
       (api.store[SHIPMENTS] ?? [])
-        .filter((r) => firmOf(r) === firm && shipmentOf(r))
+        .filter((r) => firmOf(r) === firm && shipmentOf(r)&&(api.bulkTest?r.historicalTest===true:r.historicalTest!==true))
         .map((r) => ({ r, p: shipmentOf(r)!, v: shipmentValuation(shipmentOf(r)!) }))
         .sort(
           (a, b) =>
             text(b.r.date).localeCompare(text(a.r.date)) ||
             text(b.r.no).localeCompare(text(a.r.no), undefined, { numeric: true }),
         ),
-    [api.store, firm],
+    [api.store, firm,api.bulkTest],
   );
   const chosen = rows.find((v) => v.r.id === selected);
   const firstSource = draft.length ? sourceMap.get(draft[0].key) : undefined;
@@ -203,12 +204,12 @@ export function CropLogistics(props: ScreenProps) {
         s.kg > 0 &&
         !draft.some((d) => d.key === keyOf(s.voucher.id, s.index)) &&
         (!firstSource ||
-          (s.lot.crop.toLowerCase() === firstSource.lot.crop.toLowerCase() &&
+          ((!api.bulkTest||s.voucher.sourceFirm===firstSource.voucher.sourceFirm)&&s.lot.crop.toLowerCase() === firstSource.lot.crop.toLowerCase() &&
             s.lot.details.variety.toLowerCase() === firstSource.lot.details.variety.toLowerCase())),
     )
     .map((v) => ({
       value: keyOf(v.voucher.id, v.index),
-      label: text(v.voucher.no) + " · " + text(v.voucher.customer),
+      label: text(v.voucher.no) + " · " + text(v.voucher.customer)+(api.bulkTest?" · "+text(v.voucher.sourceFirm):""),
       description: v.lot.crop + " / " + v.lot.details.variety + " · " + weight(v.kg) + " available",
     }));
   const lines: ShipmentLine[] = draft.map((d) => {
@@ -232,8 +233,10 @@ export function CropLogistics(props: ScreenProps) {
     attachments: documents,
     receipts: [],
   };
+  const workingFields=api.bulkTest?{historicalTest:true,sourceFirm:text(firstSource?.voucher.sourceFirm)}:{};
   const draftIssue = shipmentProblem(api.store, {
     id: "preview",
+    ...workingFields,
     firmId: firm,
     date: sentDate,
     status: "Sent",
@@ -296,6 +299,7 @@ export function CropLogistics(props: ScreenProps) {
     if (draftIssue || busy || pending) return;
     const row = {
       id: uid(),
+      ...workingFields,
       no: shipmentNumber(api.store, firm),
       firmId: firm,
       date: sentDate,
@@ -442,7 +446,7 @@ export function CropLogistics(props: ScreenProps) {
     }),
     { sent: 0, received: 0, sale: 0, outstanding: 0 },
   );
-  if (api.bulkTest || api.oldWorkspaceUnavailable)
+  if (api.oldWorkspaceUnavailable)
     return <section className="ag-crop-page ag-logistics"><header className="ag-crop-head"><span className="ag-crop-logo"><Truck size={24}/></span><div><h1>Crop Dispatch &amp; Receiving</h1><p>Switch to New Data to record dispatches, receiving and mill payments. Historical data is preserved.</p></div></header></section>;
   if (screen === "dispatch")
     return (
@@ -455,7 +459,7 @@ export function CropLogistics(props: ScreenProps) {
             <small>CROP LOGISTICS · OUTWARD</small>
             <h1>New lorry dispatch</h1>
             <p>
-              Combine available lots of the same crop and variety. Farmer valuation can remain
+              Combine available lots of the same crop, variety and firm. Farmer valuation can remain
               pending.
             </p>
           </div>
@@ -708,7 +712,7 @@ export function CropLogistics(props: ScreenProps) {
                     <button className="ag-crop-link" onClick={() => setSelected(v.r.id)}>
                       {text(v.r.no)}
                     </button>
-                    <small>{date(v.r.date)}</small>
+                    <small>{date(v.r.date)}{api.bulkTest?" · "+text(v.r.sourceFirm):""}</small>
                   </td>
                   <td>
                     {v.p.destination}

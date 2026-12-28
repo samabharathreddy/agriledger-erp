@@ -68,3 +68,15 @@ test("crop master options are deduped within firm, varieties crop specific and n
  assert.equal(cropMasterProblem(s,{id:"new",firmId:"other",kind:"variety",crop:"Paddy",name:"MTU 1001"}),"");
  assert.match(cropMasterProblem(s,{id:"new",firmId:"main",kind:"variety",crop:"Paddy",name:"mtu 1001"}),/already/);
 });
+test("imported dispatch isolates firm stock, mill money and farmer debts",()=>{
+ const s=store(),a=voucher(create("2200",{valuationDate:pricing}).purchase,{historicalTest:true,sourceFirm:"Sri"}),b=voucher(create("2200",{valuationDate:pricing}).purchase,{id:"odcms",no:"CP-2",historicalTest:true,sourceFirm:"ODCMS"}),demo=voucher(create("2200",{valuationDate:pricing}).purchase,{id:"demo",no:"CP-3"});
+ s[INTAKES]=[a,b,demo];const row=dispatch(undefined,{historicalTest:true,sourceFirm:"Sri"});
+ assert.equal(shipmentProblem(s,row,today),"");
+ assert.ok(shipmentProblem(s,{...row,sourceFirm:"ODCMS"},today));assert.ok(shipmentProblem(s,dispatch([{intakeId:"intake",lotIndex:0,kg:3000,bags:60},{intakeId:"odcms",lotIndex:0,kg:100,bags:2}],{historicalTest:true,sourceFirm:"Sri"}),today));
+ assert.equal(shipmentSources(s,"main",true).length,2);assert.equal(shipmentSources(s,"main",false).length,1);s[SHIPMENTS]=[row];
+ assert.deepEqual(shipmentSources(s,"main",true).map(v=>v.kg),[2000,5000]);
+ const received={...row,status:"Received",cropShipment:{...row.cropShipment,receiving:receiving(2300)}};
+ assert.equal(shipmentUpdateProblem(s,row,received,today),"");assert.ok(shipmentUpdateProblem(s,row,{...received,sourceFirm:"ODCMS"},today));
+ s[SHIPMENTS]=[received];const pay={...received,cropShipment:{...received.cropShipment,receipts:[{id:"p",date:pricing,amount:1000,mode:"Cash",reference:""}]}};
+ assert.equal(shipmentUpdateProblem(s,received,pay,today),"");s[SHIPMENTS]=[pay];assert.equal(cropMillCashbook(s,true)[0].moneyIn,1000);assert.equal(cropMillCashbook(s,false).length,0);assert.equal(s.customers[0].balance,1000);assert.equal(shipmentCost(s,pay),66000);
+});
