@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
 registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return n(s+".ts",c);throw e;}}});
 const {blankCropLot,cropIntakePlan,cropIntakeProblem,cropIntakeBalance,cropIntakeEditProblem,cropIntakeCancelProblem,cropIntakeStock,cropPayoutUpdateProblem,availableCropIntakes,cropLinkedReceiptProblem,INTAKES}=await import("../src/features/agri/crop-intake-model.ts");
-const {SHIPMENTS,CROP_MASTERS,shipmentProblem,shipmentUpdateProblem,shipmentCancelProblem,shipmentSources,shipmentValuation,shipmentCost,cropMillCashbook,cropMasterProblem,cropMasterOptions}=await import("../src/features/agri/crop-logistics-model.ts");
+const {SHIPMENTS,CROP_MASTERS,shipmentProblem,shipmentUpdateProblem,shipmentCancelProblem,shipmentReversalAuditDetails,applyMillReceiptReversal,shipmentSources,shipmentValuation,shipmentCost,cropMillCashbook,cropMasterProblem,cropMasterOptions}=await import("../src/features/agri/crop-logistics-model.ts");
 const d="2026-12-10",arrival="2026-12-12",pricing="2026-12-16",today="2026-12-27";
 const draft=(rate="")=>({...blankCropLot(),crop:"Paddy",variety:"BPT 5204",bagCount:"100",kgPerBag:"50",rate});
 const meta={slip:"",warehouse:"Godown A",season:"Rabi 2026-27",notes:"",deductionReason:""};
@@ -39,7 +39,7 @@ test("dispatch reserves original stock without double dispatch and permits rate-
  assert.equal(cropIntakeEditProblem(s,v,voucher(create("2200",{valuationDate:pricing}).purchase),today),"");
  const changed={...v,cropIntake:cropIntakePlan([{...draft(),bagCount:"101"}],{transport:0,loading:0,quality:0,other:0},meta).purchase};
  assert.match(cropIntakeEditProblem(s,v,changed,today),/locked/);
- assert.equal(shipmentCancelProblem(row),"");s[SHIPMENTS]=[{...row,status:"Reversed"}];
+ assert.equal(shipmentCancelProblem(row),"");assert.match(shipmentReversalAuditDetails(s,row).join(" "),/2000 → 5000 kg available/);s[SHIPMENTS]=[{...row,status:"Reversed"}];
  assert.equal(shipmentSources(s,"main")[0].kg,5000);
  assert.equal(cropIntakeCancelProblem(s,v),"");
 });
@@ -79,4 +79,14 @@ test("imported dispatch isolates firm stock, mill money and farmer debts",()=>{
  assert.equal(shipmentUpdateProblem(s,row,received,today),"");assert.ok(shipmentUpdateProblem(s,row,{...received,sourceFirm:"ODCMS"},today));
  s[SHIPMENTS]=[received];const pay={...received,cropShipment:{...received.cropShipment,receipts:[{id:"p",date:pricing,amount:1000,mode:"Cash",reference:""}]}};
  assert.equal(shipmentUpdateProblem(s,received,pay,today),"");s[SHIPMENTS]=[pay];assert.equal(cropMillCashbook(s,true)[0].moneyIn,1000);assert.equal(cropMillCashbook(s,false).length,0);assert.equal(s.customers[0].balance,1000);assert.equal(shipmentCost(s,pay),66000);
+});
+
+test("mill receipt correction restores cashbook and due without changing mill valuation or farmer balance",()=>{
+ const s=store(),v=voucher(create("2200",{valuationDate:pricing}).purchase,{historicalTest:true,sourceFirm:"Sri"});s[INTAKES]=[v];
+ const sent=dispatch(undefined,{historicalTest:true,sourceFirm:"Sri"}),received={...sent,status:"Received",cropShipment:{...sent.cropShipment,receiving:receiving(2300),receipts:[{id:"p1",date:pricing,amount:5000,mode:"Bank transfer",reference:"MILL-REF"}]}};
+ s[SHIPMENTS]=[received];const a=applyMillReceiptReversal(s,received,"p1","QA incorrect receipt","QA",today+"T10:00:00Z");
+ assert.equal(shipmentValuation(a[SHIPMENTS][0].cropShipment).paid,0);assert.equal(shipmentValuation(a[SHIPMENTS][0].cropShipment).due,68770);assert.equal(a[SHIPMENTS][0].cropShipment.receipts[0].status,"Reversed");
+ assert.deepEqual(cropMillCashbook(a,true),[]);assert.equal(a.customers[0].balance,1000);assert.equal(applyMillReceiptReversal(a,a[SHIPMENTS][0],"p1","again","QA",today),a);
+ const newReceipt={id:"p2",date:today,amount:5000,mode:"Bank transfer",reference:"MILL-REF"},next={...a[SHIPMENTS][0],cropShipment:{...a[SHIPMENTS][0].cropShipment,receipts:[...a[SHIPMENTS][0].cropShipment.receipts,newReceipt]}};
+ assert.equal(shipmentUpdateProblem(a,a[SHIPMENTS][0],next,today),"");a[SHIPMENTS]=[next];assert.equal(cropMillCashbook(a,true)[0].moneyIn,5000);assert.match(cropMillCashbook(a,true)[0].ref,/R02/);
 });

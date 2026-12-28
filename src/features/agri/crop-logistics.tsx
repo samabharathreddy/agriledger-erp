@@ -27,6 +27,7 @@ import {
   shipmentUpdateProblem,
   shipmentCancelProblem,
   shipmentValuation,
+  millReceiptReversalProblem,
   shipmentCost,
   type CropShipment,
   type ShipmentLine,
@@ -105,7 +106,7 @@ function shipmentPrint(s: ScreenProps["api"]["store"], r: Row): PrintDoc {
               " · " +
               date(pay.date) +
               " · " +
-              pay.mode,
+              pay.mode+(pay.status==="Reversed"?" · REVERSED (not counted)":""),
             money(pay.amount),
           ] as [string, string],
       ),
@@ -149,7 +150,7 @@ export function CropLogistics(props: ScreenProps) {
     [selected, setSelected] = useState(""),
     [filter, setFilter] = useState("All"),
     [query, setQuery] = useState(""),
-    [modal, setModal] = useState<"receive" | "payment" | null>(null);
+    [modal, setModal] = useState<"receive" | "payment" | "reverse-payment" | null>(null);
   const [sentDate, setSentDate] = useState(todayIso()),
     [destination, setDestination] = useState(""),
     [vehicle, setVehicle] = useState(""),
@@ -178,7 +179,8 @@ export function CropLogistics(props: ScreenProps) {
     [payMode, setPayMode] = useState<MillReceipt["mode"]>("Bank transfer"),
     [payRef, setPayRef] = useState(""),
     [confirmed, setConfirmed] = useState(false);
-  const [pending, setPending] = useState<{ id: string; expected: string; action: string } | null>(
+  const [reverseDraft,setReverseDraft]=useState({id:"",reason:""});
+  const [pending, setPending] = useState<{ id: string; expected: string; action: string;reversedReceiptId?:string } | null>(
       null,
     ),
     [error, setError] = useState("");
@@ -245,7 +247,7 @@ export function CropLogistics(props: ScreenProps) {
   useEffect(() => {
     if (!pending) return;
     const saved = (api.store[SHIPMENTS] ?? []).find((r) => r.id === pending.id);
-    if (saved && JSON.stringify(shipmentOf(saved)) === pending.expected) {
+    if (saved && (pending.reversedReceiptId?shipmentOf(saved)?.receipts.some(r=>r.id===pending.reversedReceiptId&&r.status==="Reversed"):JSON.stringify(shipmentOf(saved)) === pending.expected)) {
       setSelected(saved.id);
       setScreen("register");
       setModal(null);
@@ -403,6 +405,13 @@ export function CropLogistics(props: ScreenProps) {
     });
     api.update(SHIPMENTS, row, "Mill payment received");
   };
+  const saveMillReversal=()=>{
+    if(!chosen||pending)return;
+    const issue=millReceiptReversalProblem(api.store,chosen.r,reverseDraft.id,reverseDraft.reason);
+    if(issue){setError(issue);return;}
+    setPending({id:chosen.r.id,expected:"",reversedReceiptId:reverseDraft.id,action:"Mill receipt reversed. Cashbook and outstanding restored."});
+    api.update(SHIPMENTS,{...chosen.r,millReceiptReversalId:reverseDraft.id,millReceiptReversalReason:reverseDraft.reason},"Mill receipt reversed");
+  };
   const reverse = (r: Row) => {
     const issue = shipmentCancelProblem(r);
     if (issue) {
@@ -432,8 +441,8 @@ export function CropLogistics(props: ScreenProps) {
   const active = rows.filter((v) => v.r.status !== "Reversed");
   const visible = rows.filter(
     (v) =>
-      (filter === "All" ? v.r.status !== "Reversed" : state(v) === filter) &&
-      [v.r.no, v.p.destination, v.p.vehicle, v.p.receiving?.slip, v.p.reference].some((x) =>
+      (filter === "All records" || (filter === "All" ? v.r.status !== "Reversed" : state(v) === filter)) &&
+      [v.r.no, v.r.sourceFirm, v.p.destination, v.p.vehicle, v.p.receiving?.slip, v.p.reference].some((x) =>
         text(x).toLowerCase().includes(query.toLowerCase()),
       ),
   );
@@ -661,14 +670,14 @@ export function CropLogistics(props: ScreenProps) {
       </div>
       <section className="ag-logics-card">
         <h3>
-          Dispatch register <span>{active.length} shipments</span>
+          Dispatch register <span>{visible.length} shown · {active.length} active</span>
         </h3>
         <div className="ag-logics-bar">
           <label>
             <Search size={16} />
             <input
               aria-label="Search dispatch"
-              placeholder="Voucher, mill, lorry, slip…"
+              placeholder="Voucher, firm, mill, lorry, slip…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -677,7 +686,7 @@ export function CropLogistics(props: ScreenProps) {
             label="Shipment status"
             value={filter}
             options={[
-              "All",
+              ...(api.bulkTest?[{value:"All",label:"All active"},"All records"]:["All"]),
               "In transit",
               "Received",
               "Rate pending",
@@ -799,7 +808,7 @@ export function CropLogistics(props: ScreenProps) {
             </button>
             <button
               className="ag-btn ag-btn-outline"
-              disabled={chosen.r.status === "Reversed" || !!chosen.p.receipts.length}
+              disabled={chosen.r.status === "Reversed" || chosen.p.receipts.some(r=>r.status!=="Reversed")}
               onClick={() => startReceive(chosen.r)}
             >
               <PackageCheck size={15} />{" "}
@@ -865,6 +874,7 @@ export function CropLogistics(props: ScreenProps) {
                     <th>Mode</th>
                     <th>Reference</th>
                     <th>Received</th>
+                    <th>Status / action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -886,11 +896,12 @@ export function CropLogistics(props: ScreenProps) {
                           />
                         ) : null}
                       </td>
+                      <td>{r.status==="Reversed"?<span title={r.reversalReason}>Reversed · not counted</span>:<button type="button" className="ag-btn ag-btn-outline" aria-label={`Reverse mill receipt ${text(chosen.r.no)}/R${String(i+1).padStart(2,"0")}`} disabled={chosen.r.status==="Reversed"} onClick={()=>{setReverseDraft({id:r.id,reason:""});setError("");setModal("reverse-payment")}}>Reverse</button>}</td>
                     </tr>
                   ))}
                   {!chosen.p.receipts.length && (
                     <tr>
-                      <td colSpan={5}>No actual mill money received.</td>
+                      <td colSpan={6}>No actual mill money received.</td>
                     </tr>
                   )}
                 </tbody>
@@ -958,6 +969,7 @@ export function CropLogistics(props: ScreenProps) {
           </table>
         </div>
       </section>
+      {modal==="reverse-payment"&&chosen&&<Modal title={"Reverse mill receipt · "+text(chosen.r.no)} onClose={()=>{setModal(null);setError("")}} footer={<button className="ag-btn ag-btn-primary" disabled={!reverseDraft.reason.trim()||!!pending} onClick={saveMillReversal}>Reverse receipt</button>}><div className="ag-logics-card"><p>Use this to correct an incorrectly recorded receipt of {money(chosen.p.receipts.find(r=>r.id===reverseDraft.id)?.amount)}. The current mill balance and Cashbook will update. No cash refund is sent.</p><label>Reversal reason *<textarea aria-label="Mill receipt reversal reason" value={reverseDraft.reason} maxLength={240} onChange={e=>setReverseDraft(v=>({...v,reason:e.target.value}))}/></label>{error&&<p role="alert">{error}</p>}</div></Modal>}
       {modal === "receive" && chosen && (
         <Modal
           title={

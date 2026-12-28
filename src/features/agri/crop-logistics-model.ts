@@ -1,4 +1,4 @@
-import { nextNumber, num, text, todayIso } from "./format";
+import { money,nextNumber, num, text, todayIso } from "./format";
 import { normalizedReference, receiptAttachments, type ReceiptAttachment } from "./payment-receipt";
 import type { Row, Store } from "./types";
 import type { CropIntake, CropLot } from "./crop-intake-model";
@@ -27,6 +27,8 @@ export type MillReceipt = {
   mode: (typeof MILL_PAYMENT_MODES)[number];
   reference: string;
   attachments?: ReceiptAttachment[];
+  status?: "Reversed";
+  reversedAt?:string;reversedBy?:string;reversalReason?:string;
 };
 export type CropShipment = {
   lines: ShipmentLine[];
@@ -82,6 +84,17 @@ export const shipmentSources = (s: Store, firm: string,historical?:boolean) =>
         };
       }),
     );
+/** Preserve the actual source lot before/after quantities on reversal. */
+export function shipmentReversalAuditDetails(store:Store,row:Row){
+ const p=shipmentOf(row);if(!p)return [];
+ const sources=shipmentSources(store,firmOf(row),row.historicalTest===true);
+ const details=p.lines.map(l=>{
+  const source=sources.find(v=>v.voucher.id===l.intakeId&&v.index===l.lotIndex);
+  const voucher=text((store["crop-intakes"]??[]).find(v=>v.id===l.intakeId)?.no)||l.intakeId;
+  return source?voucher+" · "+source.kg+" → "+weightRound(source.kg+l.kg)+" kg available; "+source.bags+" → "+(source.bags+l.bags)+" bags":voucher+" · "+l.kg+" kg released";
+ });
+ return ["Status: In transit → Reversed","Reason: load not delivered and stock returned", "Source firm: "+(text(row.sourceFirm)||firmOf(row)),...details,"No sale or cash payment posted."];
+}
 export function shipmentReferencesIntake(s: Store, id: string, firm: string) {
   return (s[SHIPMENTS] ?? []).some(
     (r) => firmOf(r) === firm && active(r) && shipmentOf(r)?.lines.some((l) => l.intakeId === id),
@@ -95,7 +108,7 @@ export function shipmentValuation(p: CropShipment) {
     priced = !!r && r.rate !== null;
   const gross = priced ? moneyRound(received! * (r.unit === "kg" ? r.rate! : r.rate! / 100)) : null;
   const net = gross === null ? null : moneyRound(gross - r!.deduction);
-  const paid = moneyRound((p.receipts ?? []).reduce((n, r) => n + r.amount, 0));
+  const paid = moneyRound((p.receipts ?? []).filter(r=>r.status!=="Reversed").reduce((n, r) => n + r.amount, 0));
   return {
     sent: shipmentSentKg(p),
     received,
@@ -272,7 +285,7 @@ export function shipmentUpdateProblem(s: Store, prior: Row, next: Row, today = t
   if (p.receipts.length === previous.length) {
     if (JSON.stringify(previous) !== JSON.stringify(p.receipts))
       return "Payment history is locked.";
-    if (previous.length && JSON.stringify(old.receiving) !== JSON.stringify(received))
+    if (previous.some(r=>r.status!=="Reversed") && JSON.stringify(old.receiving) !== JSON.stringify(received))
       return "Mill valuation is locked after payments.";
     return "";
   }
@@ -287,7 +300,7 @@ export function shipmentUpdateProblem(s: Store, prior: Row, next: Row, today = t
     due = shipmentValuation(old).due;
   if (
     due === null ||
-    !payment || typeof payment.reference !== "string" || !payment.id ||
+    !payment || typeof payment.reference !== "string" || !payment.id || payment.status!==undefined || payment.reversedAt!==undefined || payment.reversedBy!==undefined || payment.reversalReason!==undefined ||
     !decimal(payment.amount) ||
     payment.amount <= 0 ||
     payment.amount > due + 0.005 ||
@@ -307,13 +320,28 @@ export function shipmentUpdateProblem(s: Store, prior: Row, next: Row, today = t
           (a) =>
             a.id === payment.id ||
             (payment.mode !== "Cash" &&
-              a.mode === payment.mode &&
+              a.status!=="Reversed" && a.mode === payment.mode &&
               normalizedReference(a.reference) === normalizedReference(payment.reference)),
         ),
     )
   )
     return "Duplicate mill payment reference.";
   return "";
+}
+/** Correct a recorded mill receipt without pretending money was paid out. */
+export function millReceiptReversalProblem(s:Store,row:Row,receiptId:string,reason:string){
+ const current=(s[SHIPMENTS]??[]).find(r=>r.id===row.id&&firmOf(r)===firmOf(row)&&text(r.sourceFirm)===text(row.sourceFirm)&&r.historicalTest===row.historicalTest);
+ const p=current&&shipmentOf(current),payment=p?.receipts.find(r=>r.id===receiptId);
+ if(!current||!active(current)||!p?.receiving||!payment||payment.status==="Reversed")return "Select an active mill receipt to correct.";
+ if(!reason.trim()||reason.trim().length>240)return "Enter the reason for reversing the incorrect mill receipt.";
+ return "";
+}
+export function applyMillReceiptReversal(s:Store,row:Row,receiptId:string,reason:string,by:string,at:string):Store{
+ if(millReceiptReversalProblem(s,row,receiptId,reason))return s;
+ const current=(s[SHIPMENTS]??[]).find(r=>r.id===row.id&&firmOf(r)===firmOf(row)&&text(r.sourceFirm)===text(row.sourceFirm)&&r.historicalTest===row.historicalTest)!,p=shipmentOf(current)!,payment=p.receipts.find(r=>r.id===receiptId)!;
+ const before=shipmentValuation(p),updated:CropShipment={...p,receipts:p.receipts.map(r=>r.id===receiptId?{...r,status:"Reversed",reversedAt:at,reversedBy:by,reversalReason:reason.trim()}:r)},after=shipmentValuation(updated);
+ const history=[...(Array.isArray(current.history)?current.history:[]),{at,by,what:"Mill receipt reversed",details:["Receipt "+text(current.no)+"/R"+String(p.receipts.indexOf(payment)+1).padStart(2,"0"),"Reason: "+reason.trim(),"Original received amount "+money(payment.amount), "Mill paid "+money(before.paid)+" → "+money(after.paid),"Outstanding "+money(before.due)+" → "+money(after.due),"No cash refund posted."]}];
+ return {...s,[SHIPMENTS]:(s[SHIPMENTS]??[]).map(r=>r===current?{...current,cropShipment:updated,history}:r)};
 }
 export const shipmentCancelProblem = (r: Row) =>
   r.status !== "Sent" || shipmentOf(r)?.receiving || shipmentOf(r)?.receipts.length
@@ -335,7 +363,8 @@ export function cropMillCashbook(s: Store,historical?:boolean) {
         mode: p.mode,
         moneyIn: p.amount,
         moneyOut: 0,
-      })),
+        reversed:p.status==="Reversed",
+      })).filter(p=>!p.reversed).map(({reversed,...p})=>p),
     );
 }
 export type CropMasterKind = "crop" | "variety" | "company" | "grade" | "warehouse" | "season";
