@@ -263,7 +263,8 @@ export function AgriApp() {
     };
     let seq = 0;
     const enhance = (root: ParentNode) => {
-      root.querySelectorAll<HTMLSelectElement>("select:not([data-dd-id])").forEach((sel) => {
+      // Calendar jumpers are controlled by React; keep their native selected labels synchronized.
+      root.querySelectorAll<HTMLSelectElement>("select:not([data-dd-id]):not([data-dd-skip])").forEach((sel) => {
         if (sel.closest(".ag-dd-menu")) return;
         seq += 1;
         sel.dataset.ddId = String(seq);
