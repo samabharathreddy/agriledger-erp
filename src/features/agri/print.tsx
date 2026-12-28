@@ -307,7 +307,7 @@ export const listDoc = (module: ModuleDef, rows: Row[], subtitle?: string): Prin
     meta: subtitle ? [["Showing", subtitle]] : [],
     table: {
       head: columns.map((column) => column.label),
-      rows: rows.map((row) => columns.map((column) => module.id==="sales-returns"&&RETURN_SETTLEMENT_COLUMNS.includes(column.key as typeof RETURN_SETTLEMENT_COLUMNS[number])?returnRegisterAmount(row,column.key)===null?"—":money(returnRegisterAmount(row,column.key)):cellText(column, row))),
+      rows: rows.map((row) => columns.map((column) => module.id==="sales-returns"&&column.key==="sourceFirm"&&!text(row.sourceFirm)?"Not recorded":module.id==="sales-returns"&&RETURN_SETTLEMENT_COLUMNS.includes(column.key as typeof RETURN_SETTLEMENT_COLUMNS[number])?returnRegisterAmount(row,column.key)===null?"—":money(returnRegisterAmount(row,column.key)):cellText(column, row))),
       right: columns.map((column, index) => (["money", "number", "linesTotal", "due"].includes(column.kind ?? "") ? index : -1)).filter((index) => index >= 0),
     },
     note: `${rows.length} ${rows.length === 1 ? "entry" : "entries"}`,

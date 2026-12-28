@@ -18,7 +18,7 @@ import { actionsFor } from "./actions";
 import { buildDoc, listDoc } from "./print";
 import type { ScreenProps } from "./shell";
 import type { AgriStore } from "./store";
-import type { Field, Line, ModuleDef, Row, Section } from "./types";
+import type { Column, Field, Line, ModuleDef, Row, Section } from "./types";
 import { Cell, Drawer, Empty, FieldControl, RowMenu, Stats } from "./ui";
 import { prepareSalesReturn, returnAvailability, returnDraftLines, returnInvoice, returnStockErrors, historicalReturnReversalProblem, returnCommitMatches, returnRegisterAmount, RETURN_SETTLEMENT_COLUMNS, returnLineAtQuantity, historicalRestockProblem, recordedCropAllocation, returnedGoodsSaleableProblem, roundMoney, RETURN_REASONS, RETURN_SETTLEMENTS, type ReturnLine } from "./return-plan";
 import "./return-quality.css";
@@ -341,7 +341,11 @@ export function RecordsScreen(props: RecordsScreenProps) {
   const savedRows = (api.store[module.id] ?? []).filter(r=>module.id!=="cash-advances"||(api.bulkTest?r.historicalTest===true||r.sourceImport===true:r.historicalTest!==true&&r.sourceImport!==true));
   // Group duplicate product names in the catalogue without deleting or merging source records.
   const rows = module.id === "products" ? uniqueProductRows(savedRows) : savedRows;
-  const columns = module.columns ?? [];
+  const columns:Column[] = useMemo(()=>{
+    const base=module.columns??[];
+    if(module.id!=="sales-returns"||!api.bulkTest)return base;
+    return base.flatMap(column=>column.key==="no"?[{...column,subKey:undefined},{key:"invoiceNo",label:"Original invoice",kind:"strong"},{key:"sourceFirm",label:"Source firm",kind:"text"}] as Column[]:[column]);
+  },[module.columns,module.id,api.bulkTest]);
   const [query, setQuery] = useState(()=>module.id==="sales-returns"?text(prefill?.returnInvoiceQuery):"");
   const [tab, setTab] = useState("All");
   const [editing, setEditing] = useState<{ values: Values; isNew: boolean } | null>(null);
@@ -702,7 +706,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
               title="Print this list"
               aria-label="Print this list"
               disabled={filtered.length === 0}
-              onClick={() => ui.print(listDoc(module, filtered, [filterLabel, tab !== "All" ? tab : "", query ? `matching “${query}”` : ""].filter(Boolean).join(", ") || undefined))}
+              onClick={() => ui.print(listDoc(module.id==="sales-returns"&&api.bulkTest?{...module,title:"Sales returns · source firms",columns}:module, filtered, [filterLabel, tab !== "All" ? tab : "", query ? `matching “${query}”` : ""].filter(Boolean).join(", ") || undefined))}
             >
               <Printer size={17} />
             </button>
@@ -754,7 +758,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
                   <tr key={row.id} className={row.status === "Cancelled"||row.status==="Reversed" ? "ag-row-void" : ""} onClick={() => (module.id === "products" ? (setSelectedProduct(row), setProductTab("Overview")) : onRowOpen ? onRowOpen(row) : startEdit(row))}>
                     {columns.map((column) => (
                       <td key={column.key} className={isRight(column.kind) ? "ag-r" : ""}>
-                        {module.id==="sales-returns"&&RETURN_SETTLEMENT_COLUMNS.includes(column.key as typeof RETURN_SETTLEMENT_COLUMNS[number])?<span title={row.ledgerAmount===undefined?"Historical settlement not recorded":row.status==="Reversed"||row.status==="Cancelled"?"Reversed / inactive · original "+money(row[column.key]):undefined}>{returnRegisterAmount(row,column.key)===null?"—":money(returnRegisterAmount(row,column.key))}</span>:<Cell column={column} row={row} store={api.store} />}
+                        {module.id==="sales-returns"&&api.bulkTest&&column.key==="sourceFirm"&&!text(row.sourceFirm)?<span>Not recorded</span>:module.id==="sales-returns"&&RETURN_SETTLEMENT_COLUMNS.includes(column.key as typeof RETURN_SETTLEMENT_COLUMNS[number])?<span title={row.ledgerAmount===undefined?"Historical settlement not recorded":row.status==="Reversed"||row.status==="Cancelled"?"Reversed / inactive · original "+money(row[column.key]):undefined}>{returnRegisterAmount(row,column.key)===null?"—":money(returnRegisterAmount(row,column.key))}</span>:<Cell column={column} row={row} store={api.store} />}
                       </td>
                     ))}
                     <td className="ag-row-action">
