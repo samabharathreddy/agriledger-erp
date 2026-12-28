@@ -25,3 +25,10 @@ test("new imported projection never inherits active-firm demo operational transa
  const base={"crop-intakes":[{id:"demo",firmId:"main"},{id:"other",firmId:"other"}],"audit-archived-records":[{id:"demo"}],"purchase-bills":[{id:"sample"}],customers:[]};
  const out=overlayBulkTestData(base,{customers:[],invoices:[],invalidDates:0,unmatchedSales:0,sourceCount:0});assert.deepEqual(out["crop-intakes"],[{id:"other",firmId:"other"}]);assert.deepEqual(out["audit-archived-records"],[]);assert.deepEqual(out["purchase-bills"],[]);assert.equal(base["crop-intakes"].length,2);
 });
+
+test("new imported workspace does not clone sample open sales drafts, original workspace is unchanged",()=>{
+ const demo={id:"d",customer:"Sample"},{id:unused,...other}={id:"x",firmId:"other",customer:"Other"};
+ const base={"open-bills":[demo,{id:unused,...other}],customers:[],"sales-invoices":[]};
+ const result=overlayBulkTestData(base,{customers:[],invoices:[],invalidDates:0,unmatchedSales:0,sourceCount:0});
+ assert.deepEqual(result["open-bills"],[{id:"x",firmId:"other",customer:"Other"}]);assert.equal(base["open-bills"].length,2);
+});

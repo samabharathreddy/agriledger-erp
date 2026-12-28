@@ -184,7 +184,7 @@ export function buildBulkTestData(files:ArchiveFile[]):BulkTestData|null {
 export function overlayBulkTestData(store:Store,data:BulkTestData):Store {
  const keepOther=(rows:Row[]|undefined)=>(rows??[]).filter(r=>String(r.firmId??"main")!=="main");
  const result:Store={...store,shop:(store.shop??[]).map(r=>String(r.firmId??"main")==="main"?{...r,whatsappEnabled:false}:r),customers:[...data.customers,...keepOther(store.customers)],"sales-invoices":[...data.invoices,...keepOther(store["sales-invoices"])]};
- for(const m of ["receipts","receipt-reversals","sales-returns","cash-advances","settlements","whatsapp-queue","e-invoices","crop-intakes","crop-shipments","audit-archived-records","estimates","purchase-orders","goods-receipts","purchase-bills","purchase-returns","supplier-payments","expenses","stock-adjustments"])result[m]=keepOther(store[m]);
+ for(const m of ["open-bills","receipts","receipt-reversals","sales-returns","cash-advances","settlements","whatsapp-queue","e-invoices","crop-intakes","crop-shipments","audit-archived-records","estimates","purchase-orders","goods-receipts","purchase-bills","purchase-returns","supplier-payments","expenses","stock-adjustments"])result[m]=keepOther(store[m]);
  result[PAYMENT_IMPORT_MODULE]=[];
  return withPaymentProjection(result,data.paymentHistory??projectHistoricalPayments(data.customers));
 }

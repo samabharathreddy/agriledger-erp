@@ -1,4 +1,4 @@
-import {historicalWorkingSaleCatalog,planHistoricalWorkingSale,type HistoricalWorkingSaleRequest} from "./historical-working-sale";
+import {historicalWorkingSaleCatalog,historicalOpenDraftBelongs,planHistoricalWorkingSale,type HistoricalWorkingSaleRequest} from "./historical-working-sale";
 import {historicalEditInput,historicalEditPlan,billEditUnitPrice,type BillEditFinancialField,type HistoricalItemField} from "./historical-bill-edit";
 import {hasInvoiceReturn} from "./invoice-return-status";
 import {historicalInvoiceDoc} from "./historical-invoice-doc";
@@ -198,7 +198,9 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   const workingSources=useMemo(()=>[...new Set(invoices.filter(r=>r.sourceImport===true&&text(r.sourceFirm)).map(r=>text(r.sourceFirm)))].sort((a,b)=>a.localeCompare(b)),[invoices]);
   const defaultWorkingSource=workingSources.find(v=>/sri venkateswara/i.test(v))??workingSources[0]??"";
   const numberSource=useMemo(()=>Object.freeze([...invoices,...(store["sale-number-openings"]??[]),...(store["sale-number-history"]??[])]),[invoices,store["sale-number-openings"],store["sale-number-history"]]);
-  let bills = (store[OPEN] ?? []) as unknown as Bill[];
+  const storedDrafts=(store[OPEN]??[]) as unknown as Bill[];
+  const hiddenDrafts=workingSale?storedDrafts.filter(b=>!historicalOpenDraftBelongs(store,b)):[];
+  let bills=workingSale?storedDrafts.filter(b=>historicalOpenDraftBelongs(store,b)):storedDrafts;
   const latestBills=useRef(bills); latestBills.current=bills;
   const attachmentRequests=useRef(new Map<string,symbol>());
   const mounted=useRef(true);
@@ -329,7 +331,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     bills=[{...blank(text(row.customer)||text(row.sourceName)),id:row.id,editingInvoiceId:row.id,date:text(row.date).slice(0,10),time:draft?.time??text(row.time),timeManuallySelected:true,phone:text(row.phone),billTo:text(row.billTo),biller:draft?.biller??text(row.biller),saleType:text(row.saleType)||"Not recorded",place:text(row.placeOfSupply),description:draft?.notes??text(row.notes),gstEnabled:imported?num(row.sourceTax)>0:row.gstEnabled!==false,roundOffOn:imported?false:row.roundOffOn!==false,discountValue:imported?0:num(row.discount),freight:imported?0:num(row.freight),interest:imported?0:row.interestIncluded===true?num(row.interest):0,interestKind:!imported&&row.interestIncluded===true?"₹":"NONE",payMode:imported?importedPaymentLabel(row):text(row.payMode)||"Not recorded",received:ledgerBill(row).settled,items:linesOf(row).map((line,index)=>({product:line.product,cases:num(line.cases)||"",batch:draft?.items[index]?.batch??text(line.batch),lot:draft?.items[index]?.lot??text(line.lot),exp:draft?.items[index]?.expiry??text(line.expiry),mfg:draft?.items[index]?.mfg??text(line.mfg),company:draft?.items[index]?.company??text(line.company),qty:draft?.items[index]?.qty!==undefined?num(draft.items[index].qty):num(line.qty),unit:text(line.unit),price:draft?.items[index]?.rate!==undefined?num(draft.items[index].rate):billEditUnitPrice(row,line),discount:imported?0:num(line.discountPercent),gst:num(line.gst),sourceAmount:imported?line.sourceAmount:lineTaxable(line)+lineTax(line),sourceTax:imported?line.sourceTax:lineTax(line),description:draft?.items[index]?.description??text(line.description)}))}];
     latestBills.current=bills;
   }
-  const write = (next: Bill[]) => {if(historicalRow)return;latestBills.current=next;api.replace(OPEN, next as unknown as Row[]);};
+  const write = (next: Bill[]) => {if(historicalRow)return;latestBills.current=next;api.replace(OPEN, [...hiddenDrafts,...next] as unknown as Row[]);};
 
   // There is always at least one bill open. Coming from a customer's page starts a bill for them.
   const started = useRef(false);

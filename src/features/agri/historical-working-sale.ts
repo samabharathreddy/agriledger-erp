@@ -15,6 +15,15 @@ export interface HistoricalWorkingSaleRequest {
  * return, cancellation and stock projections; explicit provenance distinguishes newly
  * entered sales from the archived original evidence. */
 export const isHistoricalWorkingSale=(r:Row)=>r.sourceArchiveRole==="working-sale"&&r.historicalWorkingSale===true;
+/** Old Data must never resume demo/New Data draft invoices. Retain hidden
+ * drafts in the underlying copy; display only verified imported farmer drafts. */
+export function historicalOpenDraftBelongs(store:Store,draft:{customer?:unknown;editingInvoiceId?:unknown;historicalSourceFirm?:unknown;items?:unknown}){
+ if(text(draft.editingInvoiceId))return false;
+ const name=text(draft.customer).trim(),source=text(draft.historicalSourceFirm).trim();
+ if(source&&!(store["sales-invoices"]??[]).some(r=>r.sourceImport===true&&text(r.sourceFirm)===source))return false;
+ if(!name||name==="Walk-in customer")return !!source||!Array.isArray(draft.items)||draft.items.length===0;
+ return (store.customers??[]).some(c=>c.sourceImport===true&&text(c.name)===name);
+}
 export function planHistoricalWorkingSale(store:Store,request:HistoricalWorkingSaleRequest,now=todayIso()){
  if(!request?.id||!request.customerId||!request.sourceFirm?.trim()||!request.rows?.length)return {problem:"Choose the farmer, billing firm and items."};
  const candidates=(store.customers??[]).filter(c=>c.sourceImport===true&&receiptFirm(c)===request.firmId&&c.id===request.customerId);
