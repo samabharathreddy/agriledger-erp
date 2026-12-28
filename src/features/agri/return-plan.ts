@@ -1,3 +1,4 @@
+import {historicalCreditUsedByBill} from "./historical-firm-balance";
 import {historicalStockChangePlan,type HistoricalStockChange} from "./historical-stock";
 import { dueOf, hasActiveRateCorrections, linesOf, lineTaxable, lineTax, num, text, todayIso, totalsOf } from "./format";
 import type { Line, Row, Store } from "./types";
@@ -210,10 +211,15 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
   const priorApplied=Math.max(0,num(invoice.returnedAmount)-(previousSame && previous?.ledgerAmount!==undefined?oldTotal:0));
   const dueBefore=imported?roundMoney(dueOf(invoice)+(previousSame?num(previous?.dueReduction):0)):roundMoney(Math.max(0,totalsOf(invoice).total-num(invoice.paid)-priorApplied));
   if(imported&&total<=dueBefore+.005)mode="Adjust in ledger";
-  const settlement=returnSettlement(total,dueBefore,mode);
+  const initialSettlement=returnSettlement(total,dueBefore,mode);
+  const priorCreditRestored=imported?previousReturns.reduce((n,r)=>n+num(r.sourceCreditRestored),0):0;
+  const sourceCreditRestored=imported?roundMoney(Math.min(initialSettlement.creditAmount+initialSettlement.refundAmount,Math.max(0,num(invoice.sourceCreditApplied)-priorCreditRestored))):0;
+  const restoredFromRefund=Math.min(initialSettlement.refundAmount,sourceCreditRestored);
+  const settlement={...initialSettlement,creditAmount:roundMoney(initialSettlement.creditAmount+restoredFromRefund),refundAmount:roundMoney(initialSettlement.refundAmount-restoredFromRefund),ledgerAmount:roundMoney(initialSettlement.ledgerAmount+restoredFromRefund)};
   if(imported){
     const party=(store.customers??[]).filter(c=>c.name===invoice.customer&&returnFirmKey(c)===returnFirmKey(invoice)&&c.sourceImport===true);
     if(party.length!==1)errors.customer="The original imported farmer could not be identified uniquely.";
+    if(previous&&party.length===1&&num(previous.creditAmount)>0&&historicalCreditUsedByBill(store,party[0],"return:"+previous.id)&&Math.abs(num(previous.creditAmount)-settlement.creditAmount)>.005)errors.refundMode="This return credit has been applied to another bill; review the linked credit before changing its amount.";
     if(settlement.creditAmount+settlement.refundAmount>0&&(Math.abs(num(invoice.sourceTotal)-num(invoice.sourceDue)-num(invoice.paid))>.005||roundMoney(settlement.creditAmount+settlement.refundAmount)>roundMoney(num(invoice.paid)+num(invoice.historicalPaymentApplied))))errors.refundMode="A return above the original pending amount requires verified paid values. Review the source bill before refunding or carrying credit.";
     if(total>dueBefore+.005&&num(invoice.settlementDiscount)+num(invoice.settlementWriteOff)>0)errors.refundMode="Reverse the linked season discount or write-off before settling a return above the unpaid amount.";
     if(settlement.refundAmount>0&&recordedCropAllocation(store,invoice)>0)errors.refundMode="This bill includes a non-cash crop adjustment. Carry the refund as account credit, or reverse the linked crop adjustment first.";
@@ -230,9 +236,9 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
   if(settlement.creditAmount>0 && text(invoice.customer).toLowerCase()==="walk-in customer")
     errors.refundMode="Walk-in bills cannot carry credit to a shared customer account. Choose a recorded refund mode.";
   const normalized:Row={...draft,sourceImport:false,historicalReturn:imported,id:text(draft.id),invoiceId:invoice.id,invoiceNo:text(invoice.no),customer:text(invoice.customer),
-    firmId:returnFirmKey(invoice),...(imported?{historicalReturn:true,historicalStockVersion:previous?.restock&&previous.historicalStockVersion!==1?0:1,sourceFirm:invoice.sourceFirm,sourceInvoiceTotal:invoice.sourceTotal,sourceInvoiceDue:invoice.sourceDue}:{}),gstEnabled:imported?num(invoice.sourceTax)>0:invoice.gstEnabled!==false,placeOfSupply:invoice.placeOfSupply,
+    firmId:returnFirmKey(invoice),...(imported?{historicalReturn:true,historicalStockVersion:previous?.restock&&previous.historicalStockVersion!==1?0:1,sourceFirm:invoice.sourceFirm,sourceInvoiceTotal:invoice.sourceTotal,sourceInvoiceDue:invoice.sourceDue,sourceCreditRestored}:{}),gstEnabled:imported?num(invoice.sourceTax)>0:invoice.gstEnabled!==false,placeOfSupply:invoice.placeOfSupply,
     no:text(draft.no).trim(),lines,discount,freight:0,interest:0,interestIncluded:true,roundOffOn:false,restock:Boolean(draft.restock),
-    refundMode:mode,...(imported&&settlement.refundAmount<=0?{refundReference:""}:{}),...settlement,status:settlement.refundAmount>0?"Refunded":"Adjusted"};
+    refundMode:imported&&settlement.refundAmount<=0&&settlement.creditAmount>0?"Adjust in ledger":mode,...(imported&&settlement.refundAmount<=0?{refundReference:""}:{}),...settlement,status:settlement.refundAmount>0?"Refunded":"Adjusted"};
   if(lines.length && validateStock){const error=returnStockErrors(store,normalized,previous);if(error)errors.restock=error;}
   return {errors,invoice,row:normalized,availability,gross:roundMoney(grossThis),total:totalsOf(normalized).total,discount,dueBefore,priorCredit,...settlement};
 }
@@ -256,5 +262,6 @@ export function historicalReturnReversalProblem(store:Store,row:Row){
  if(num(invoice.returnedAmount)+.005<totalsOf(current).total||num(invoice.historicalReturnDueReduction)+.005<num(current.dueReduction))return "The return amount no longer matches the original bill.";
  const account=(store.customers??[]).filter(c=>c.sourceImport===true&&c.name===current.customer&&returnFirmKey(c)===returnFirmKey(current));
  if(account.length!==1||!Number.isFinite(account[0].balance))return "The original farmer balance is not available.";
+ if(num(current.creditAmount)>0&&historicalCreditUsedByBill(store,account[0],"return:"+current.id))return "This exact return credit has been used on another bill. Review the linked credit allocation before reversing.";
  return returnStockErrors(store,{},current)??"";
 }

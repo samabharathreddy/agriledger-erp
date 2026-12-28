@@ -1,3 +1,4 @@
+import {sourceReceiptBalance} from "./historical-receipt-scope";
 import {loanPostingOf} from "./loan-repayment";
 import {date,money,num,text,todayIso,stamp} from "./format";
 import {normalizeWaPhone} from "./whatsapp-bill-model";
@@ -10,19 +11,21 @@ export type ReceiptDeliveryResult={channel:ReceiptDeliveryChannel;attemptId:stri
 export function receiptMessage(row:Row,shopName:string){
  const signed=(n:number)=>n<0?money(-n)+" credit":money(n);
  const loan=loanPostingOf(row);
+ const source=sourceReceiptBalance(row);
  if(loan)return [shopName||"AgriLedger",`Namaste ${text(row.customer)},`,`Cash loan receipt ${text(row.no)} · Loan ${loan.loanNo}`,`Principal before: ${money(loan.principalBefore)}`,`Interest added: ${money(loan.newInterest)}`,`Interest paid: ${money(loan.interestPaid)}`,`Principal paid: ${money(loan.principalPaid)}`,`Amount received: ${money(row.amount)}`,`Loan principal remaining: ${money(loan.principalAfter)}`,`Loan interest remaining: ${money(loan.interestAfter)}`,`Loan balance: ${money(loan.loanBalanceAfter)}`, "Thank you."].join("\n");
 
  return [
-  shopName||"AgriLedger",`Namaste ${text(row.customer)},`,
+  source?.sourceFirm||shopName||"AgriLedger",`Namaste ${text(row.customer)},`,
   `Payment receipt ${text(row.no)} · ${date(row.date)}`,
-  typeof row.balanceBefore==="number"?`Previous balance: ${signed(num(row.balanceBefore))}`:"",
+  source?`Previous recorded firm bill balance: ${signed(source.previous)}`:typeof row.balanceBefore==="number"?`Previous balance: ${signed(num(row.balanceBefore))}`:"",
   typeof row.assessmentInterest==="number"?`Interest charged: ${money(row.assessmentInterest)}`:"",
   typeof row.principalPaid==="number"?`Principal paid: ${money(row.principalPaid)}`:"",
   typeof row.interestPaid==="number"?`Interest paid: ${money(row.interestPaid)}`:"",
   typeof row.otherDuePaid==="number"&&num(row.otherDuePaid)>0?`Other dues paid: ${money(row.otherDuePaid)}`:"",
   `Amount received: ${money(row.amount)}${row.mode?" ("+text(row.mode)+")":""}`,
-  typeof row.interestDueAfter==="number"?`Remaining interest: ${money(row.interestDueAfter)}`:"",
-  typeof row.balanceAfter==="number"?`Remaining balance: ${signed(num(row.balanceAfter))}`:"",
+  source?`Remaining firm bill interest: ${money(source.interestAfter)}`:typeof row.interestDueAfter==="number"?`Remaining interest: ${money(row.interestDueAfter)}`:"",
+  source?`Remaining recorded firm bill balance: ${signed(source.after)}`:typeof row.balanceAfter==="number"?`Remaining balance: ${signed(num(row.balanceAfter))}`:"",
+  source&&source.creditAvailable>0?`Separate firm credit: ${money(source.creditAvailable)}`:"",
   "Thank you."
  ].filter(Boolean).join("\n");
 }

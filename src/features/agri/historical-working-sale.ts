@@ -1,4 +1,5 @@
-import {historicalSourceOpenBillDue,historicalWorkingAdvanceBasis} from "./historical-firm-balance";
+import {openInterestCharges} from "./interest-payments";
+import {historicalSourceOpenBillDue,historicalWorkingAdvanceBasis,historicalSourceCredits,historicalCreditLinks} from "./historical-firm-balance";
 import {linesOf,lineTax,lineTaxable,money,nextNumber,num,text,totalsOf,todayIso} from "./format";
 import {historicalStockChangePlan,applyHistoricalStockMovement,historicalStockId,historicalStockKey,historicalStockRows} from "./historical-stock";
 import {isValidLedgerDate} from "./farmer-ledger-analytics";
@@ -35,10 +36,15 @@ export function planHistoricalWorkingSale(store:Store,request:HistoricalWorkingS
  const existing=store["sales-invoices"]??[];
  if(existing.some(r=>isHistoricalWorkingSale(r)&&r.historicalSaleGroup===request.id))return {problem:"This bill has already been saved."};
  if(!existing.some(r=>r.sourceImport===true&&receiptFirm(r)===request.firmId&&text(r.sourceFirm)===request.sourceFirm))return {problem:"Billing firm not found in the working records."};
+ const oldInterest=openInterestCharges((store.settlements??[]).filter(r=>r.historicalTest===true&&r.historicalCustomerId===customer.id),(store.receipts??[]).filter(r=>r.historicalTest===true&&r.historicalCustomerId===customer.id),customer.name,request.firmId);
+ const sourceBillIds=new Set(existing.filter(r=>r.sourceImport===true&&receiptFirm(r)===request.firmId&&r.sourceFirm===request.sourceFirm&&r.customer===customer.name&&r.status!=="Cancelled").map(r=>r.id));
+ const sourceInterest=round(oldInterest.filter(r=>sourceBillIds.has(r.invoiceId)).reduce((n,r)=>n+r.due,0)),allInterest=round(oldInterest.reduce((n,r)=>n+r.due,0));
  const catalog=new Map(historicalStockRows(store).filter(r=>r.firmId===request.firmId&&r.sourceFirm===request.sourceFirm).map(r=>[r.key,r]));
  const ids=new Set<string>(),numbers=new Set<string>();
  let balance=num(customer.balance), sourcePrior=historicalSourceOpenBillDue(store,customer,request.sourceFirm);
- const canUseAdvance=historicalWorkingAdvanceBasis(store,customer,request.sourceFirm)<0;
+ const credits=historicalSourceCredits(store,customer);
+ if(credits.problem)return {problem:credits.problem};
+ let creditBudget=Math.max(0,-historicalWorkingAdvanceBasis(store,customer,request.sourceFirm));
  const rows:Row[]=[],changes:Parameters<typeof historicalStockChangePlan>[2]=[],receipts:Row[]=[];
  for(const raw of request.rows){
   const no=text(raw.no).trim(),date=text(raw.date);
@@ -58,14 +64,17 @@ export function planHistoricalWorkingSale(store:Store,request:HistoricalWorkingS
   const split=raw.payments&&typeof raw.payments==="object"?raw.payments as {cash?:unknown;upi?:unknown}:undefined;
   const tenderParts:{mode:string;amount:number}[]=split?[{mode:"Cash",amount:num(split.cash)},{mode:"UPI",amount:num(split.upi)}].filter(x=>x.amount>0):paid>0?[{mode:text(raw.payMode),amount:paid}]:[];
   if(split&&(!cents(split.cash)||!cents(split.upi)||round(num(split.cash)+num(split.upi))!==paid)||tenderParts.some(x=>!paymentModes.includes(x.mode)))return {problem:"Review the cash and UPI amounts for this sale."};
-  const advance=round(Math.min(canUseAdvance?Math.max(0,-balance):0,t.total-paid)),before=balance;
+  const advance=round(Math.min(creditBudget,t.total-paid)),before=balance;
+  const creditLinks=historicalCreditLinks(credits.events,request.sourceFirm,advance);
+  const sourceCreditApplied=round(creditLinks.reduce((n,l)=>n+l.amount,0));
+  creditBudget=round(creditBudget-advance);
   const charged=round(balance+t.total),after=round(charged-paid);
   // Actual additional receipts are subtracted from this opening invoice due.
   const sourceDue=round(t.total-advance);
   const sourcedLines=lines.map(l=>({...l,sourceAmount:round(lineTaxable(l)+lineTax(l)),sourceTax:round(lineTax(l))}));
   const row:Row={...raw,firmId:request.firmId,sourceFirm:request.sourceFirm,sourceImport:true,sourceArchiveRole:"working-sale",historicalWorkingSale:true,
     historicalCustomerId:customer.id,historicalSaleGroup:request.id,sourceTotal:t.total,sourceDue,sourceTaxable:round(t.taxable),sourceTax:round(t.tax),
-    lines:sourcedLines,paid:advance,advanceApplied:advance,historicalPaymentApplied:paid,cashAtBilling:paid,previousBalance:before,sourcePreviousBillDue:sourcePrior,previousBalanceScope:"all-firms",
+    lines:sourcedLines,paid:advance,advanceApplied:advance,historicalPaymentApplied:paid,cashAtBilling:paid,previousBalance:before,sourcePreviousBillDue:sourcePrior,previousBalanceScope:"all-firms",sourceCreditApplied,sourceCreditLinks:creditLinks,
     status:sourceDue-paid<=.005?"Paid":advance+paid>0?"Partial":"Credit",sourceStatus:"Working sale",sourceTransaction:"Sale",postedAt:undefined,
     sourceName:customer.name,sourcePartyId:customer.id};
   let billDue=sourceDue,running=charged;
@@ -73,10 +82,11 @@ export function planHistoricalWorkingSale(store:Store,request:HistoricalWorkingS
    const rno=nextNumber([...(store.receipts??[]),...(store["receipt-reversals"]??[]),...receipts].filter(r=>receiptFirm(r)===request.firmId),"no","RC");
    const allocation={invoiceId:row.id,no,sourceFirm:request.sourceFirm,amount:tender.amount,dueBefore:billDue,dueAfter:round(billDue-tender.amount)};
    const afterTender=round(running-tender.amount);
+   const sourceReceiptBalance=sourcePrior===null?undefined:{sourceFirm:request.sourceFirm,previous:round(sourcePrior+billDue+sourceInterest),payable:round(sourcePrior+billDue+sourceInterest),after:round(sourcePrior+allocation.dueAfter+sourceInterest),interestAfter:sourceInterest,creditAvailable:round(credits.events.filter(e=>e.sourceFirm===request.sourceFirm).reduce((n,e)=>n+e.available,0))};
    receipts.push({id:"sale-receipt:"+row.id+":"+index,no:rno,firmId:request.firmId,sourceImport:false,historicalTest:true,historicalCustomerId:customer.id,historicalSourceFirm:request.sourceFirm,
     customer:customer.name,date,amount:tender.amount,mode:tender.mode,reference:"",notes:"Received at billing",status:"Paid",againstInvoice:no,againstInvoiceId:row.id,
     postedAllocations:[allocation],postedInterestAllocations:[],assessmentInterest:0,principalPaid:tender.amount,interestPaid:0,otherDuePaid:0,unappliedAdvance:0,balanceBefore:running,balanceAfter:afterTender,
-    totalDueBefore:running,interestDueAfter:0,ledgerAllocation:[{no:no+" · "+request.sourceFirm,amount:tender.amount}]});
+    totalDueBefore:running,interestDueAfter:allInterest,sourceReceiptBalance,ledgerAllocation:[{no:no+" · "+request.sourceFirm,amount:tender.amount}]});
    billDue=allocation.dueAfter;running=afterTender;
   }
   ids.add(raw.id);numbers.add(no.toUpperCase());rows.push(row);balance=after;if(sourcePrior!==null)sourcePrior=round(sourcePrior+sourceDue-paid);
@@ -91,7 +101,7 @@ export function postHistoricalWorkingSale(store:Store,request:HistoricalWorkingS
  if(p.problem||!p.customer||!p.rows||!p.marker||!p.changes||!p.receipts||p.balance===undefined)return store;
  let stock=store;
  for(const invoice of p.rows){const prior=stock;stock=applyHistoricalStockMovement(stock,invoice,"working-sale:"+invoice.id,"Sale bill",linesOf(invoice).map(line=>({line,delta:-line.qty})),by,at,"Sale entered in working account");if(stock===prior)return store;}
- const customer=p.customer,posted=p.rows.map(r=>audit({...r,postedAt:at},"Sale bill saved",by,at,["Bill "+text(r.no),"Amount "+money(r.sourceTotal),"Amount received "+money(r.cashAtBilling),"Firm "+request.sourceFirm]));
+ const customer=p.customer,posted=p.rows.map(r=>audit({...r,postedAt:at},"Sale bill saved",by,at,["Bill "+text(r.no),"Amount "+money(r.sourceTotal),"Amount received "+money(r.cashAtBilling),"Firm "+request.sourceFirm,...(num(r.sourceCreditApplied)>0?["Source credit applied "+money(r.sourceCreditApplied),...((r.sourceCreditLinks as {creditId:string;amount:number}[]).map(l=>l.creditId+" "+money(l.amount)))]:[])]));
  return {...stock,"sales-invoices":[...posted,...(store["sales-invoices"]??[])],receipts:[...p.receipts.map(r=>audit({...r,postedAt:at},"Payment received at billing",by,at,["Receipt "+text(r.no)+" · "+money(r.amount)])),...(store.receipts??[])],
  customers:(store.customers??[]).map(c=>c.id===customer.id?audit({...c,originalImportedBalance:c.originalImportedBalance??c.balance,balance:p.balance},"Sale bill posted",by,at,["Balance "+money(c.balance)+" → "+money(p.balance),"Billing firm "+request.sourceFirm,"Invoices: "+posted.map(r=>text(r.no)).join(", ")]):c)};
 }

@@ -11,7 +11,7 @@ export type HistoricalCancellation = {
   originalPaid: number; originalSourceStatus: string; totalBefore: number; netBefore: number; returnedBefore: number;
   dueBefore: number; settledBefore: number; refundAmount: number; refundReference: string;
   creditAmount: number; ledgerAmount: number; balanceBefore: number; balanceAfter: number;
-  restock: boolean; stockQuantity: number; stockPending: boolean;
+  restock: boolean; stockQuantity: number; stockPending: boolean; sourceCreditRestored?:number;
 };
 export type HistoricalCancelRequest = {
   id: string; invoiceId: string; firmId: string; sourceFirm: string; expectedTotal: number; expectedDue: number;
@@ -50,7 +50,7 @@ export function historicalCancelInput(row:Row,now=todayIso()):HistoricalCancelRe
  const due=roundMoney(num(row.sourceDue)+num(row.historicalAmountDelta)-num(row.historicalReturnDueReduction)-num(row.historicalPaymentApplied));
  return {id:uid(),invoiceId:row.id,firmId:returnFirmKey(row),sourceFirm:text(row.sourceFirm),expectedTotal:totalsOf(row).total,expectedDue:due,expectedReturned:num(row.returnedAmount),expectedPaid:num(row.historicalPaymentApplied),expectedVersion:num(row.historicalDetailsVersion),date:now,reason:"",mode:totalsOf(row).total-num(row.returnedAmount)-due>0.005?"Adjust in ledger":"No refund",restock:false};
 }
-type HistoricalCancelPlan={problem:string;row?:Row;customer?:Row;amounts?:HistoricalCancelAmounts;credit?:number;refund?:number;reference?:string;ledgerAmount?:number;balanceBefore?:number;balanceAfter?:number;stockChanges?:Parameters<typeof historicalStockChangePlan>[2];stockQuantity?:number;stockPending?:boolean};
+type HistoricalCancelPlan={problem:string;row?:Row;customer?:Row;amounts?:HistoricalCancelAmounts;credit?:number;refund?:number;reference?:string;ledgerAmount?:number;balanceBefore?:number;balanceAfter?:number;stockChanges?:Parameters<typeof historicalStockChangePlan>[2];stockQuantity?:number;stockPending?:boolean;sourceCreditRestored?:number};
 const resultError=(problem:string):HistoricalCancelPlan=>({problem});
 const active=(r:Row)=>!["Cancelled","Reversed"].includes(text(r.status));
 const refundReferenceTaken=(store:Store,row:Row,reference:string)=>[...(store["sales-invoices"]??[]).filter(r=>returnFirmKey(r)===returnFirmKey(row)&&text(r.sourceFirm)===text(row.sourceFirm)).map(historicalCancellationOf).filter(Boolean),...(store["sales-returns"]??[]).filter(r=>returnFirmKey(r)===returnFirmKey(row)&&text(r.sourceFirm)===text(row.sourceFirm)&&active(r))].some(r=>r&&text(r.refundReference).trim().toLowerCase()===reference.trim().toLowerCase());
@@ -73,7 +73,9 @@ export function historicalCancellationPlan(store:Store,request:HistoricalCancelR
  const customer=customers[0];
  const settled=a.settled!,due=a.due!,net=a.net!,mode=request.mode;
  if(!HISTORICAL_CANCEL_MODES.includes(mode)||settled>0.005&&mode==="No refund"||settled<=0.005&&mode!=="No refund")return resultError(settled>0?"Choose how the previously received amount should be settled.":"This unpaid bill has no amount to refund.");
- const credit=mode==="Adjust in ledger"?settled:0,refund=mode!=="No refund"&&mode.endsWith(" refund")?settled:0,reference=refund>0?text(request.refundReference).trim():"";
+ const priorCreditRestored=(a.prior??[]).reduce((n,r)=>n+num(r.sourceCreditRestored),0);
+ const sourceCreditRestored=roundMoney(Math.min(settled,Math.max(0,num(row.sourceCreditApplied)-priorCreditRestored)));
+ const credit=mode==="Adjust in ledger"?settled:sourceCreditRestored,refund=mode!=="No refund"&&mode.endsWith(" refund")?roundMoney(settled-sourceCreditRestored):0,reference=refund>0?text(request.refundReference).trim():"";
  if(refund>0&&recordedCropAllocation(store,row)>0)return resultError("This bill includes a non-cash crop adjustment. Choose Adjust in ledger, or reverse the linked crop receipt first.");
  if(refund>0&&(mode==="UPI refund"||mode==="Bank refund")&&!reference)return resultError("Enter the test refund reference.");
  if(reference.length>120)return resultError("Refund reference must be up to 120 characters.");
@@ -88,15 +90,15 @@ export function historicalCancellationPlan(store:Store,request:HistoricalCancelR
  const stockChanges=request.restock?changes:[];
  const stockPlan=historicalStockChangePlan(store,row,stockChanges);
  if(stockPlan.problem)return resultError(stockPlan.problem);
- return {problem:"",row,customer,amounts:a,credit,refund,reference,ledgerAmount,balanceBefore,balanceAfter,stockChanges,stockQuantity:stockChanges.reduce((n,c)=>n+c.delta,0),stockPending:stockPlan.entries.some(e=>e.after===null)};
+ return {problem:"",row,customer,amounts:a,credit,refund,reference,sourceCreditRestored,ledgerAmount,balanceBefore,balanceAfter,stockChanges,stockQuantity:stockChanges.reduce((n,c)=>n+c.delta,0),stockPending:stockPlan.entries.some(e=>e.after===null)};
 }
 
 export function applyHistoricalCancellation(store:Store,request:HistoricalCancelRequest,by:string,at:string,now=todayIso()):Store{
  const p=historicalCancellationPlan(store,request,now);if(p.problem||!p.row||!p.customer||!p.amounts)return store;
  const row=p.row,a=p.amounts,customer=p.customer;
- const snapshot:HistoricalCancellation={id:request.id,date:request.date,at,by,reason:text(request.reason).trim(),mode:request.mode,sourceFirm:request.sourceFirm,invoiceNo:text(row.no),
+ const snapshot:HistoricalCancellation={id:request.id,date:request.date,at,by,reason:text(request.reason).trim(),mode:p.refund!<=.005&&p.credit!>0?"Adjust in ledger":request.mode,sourceFirm:request.sourceFirm,invoiceNo:text(row.no),
  originalStatus:text(row.status),originalTotal:num(row.sourceTotal),originalDue:num(row.sourceDue),originalPaid:num(row.paid),originalSourceStatus:text(row.sourceStatus),
- totalBefore:a.total!,netBefore:a.net!,returnedBefore:a.returned!,dueBefore:a.due!,settledBefore:a.settled!,refundAmount:p.refund!,refundReference:p.reference!,creditAmount:p.credit!,ledgerAmount:p.ledgerAmount!,balanceBefore:p.balanceBefore!,balanceAfter:p.balanceAfter!,restock:request.restock,stockQuantity:p.stockQuantity!,stockPending:Boolean(p.stockPending)};
+ totalBefore:a.total!,netBefore:a.net!,returnedBefore:a.returned!,dueBefore:a.due!,settledBefore:a.settled!,refundAmount:p.refund!,refundReference:p.reference!,creditAmount:p.credit!,ledgerAmount:p.ledgerAmount!,balanceBefore:p.balanceBefore!,balanceAfter:p.balanceAfter!,restock:request.restock,stockQuantity:p.stockQuantity!,stockPending:Boolean(p.stockPending),sourceCreditRestored:p.sourceCreditRestored};
  const next=p.stockChanges?.length?applyHistoricalStockMovement(store,row,"cancel:"+row.id,"Cancellation",p.stockChanges,by,at,snapshot.reason):store;
  if(p.stockChanges?.length&&next===store)return store;
  const invoice={...row,status:"Cancelled",historicalCancellation:snapshot,history:[...(Array.isArray(row.history)?row.history:[]),{at,by,what:"Imported bill cancelled",details:[

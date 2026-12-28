@@ -1,3 +1,4 @@
+import {historicalGrossCollectableBalance} from "./historical-firm-balance";
 import {historicalLoanMatches,historicalLoanStates} from "./historical-loan";
 import {loanState} from "./loan-repayment";
 import { openInterestCharges } from "./interest-payments";
@@ -318,7 +319,7 @@ export function cropLinkedReceiptProblem(s: Store, r: Row, today = todayIso()) {
     text(r.date) > today
   )
     return "Crop settlement must be on account, on or after purchase date.";
-  const balance = num(farmer.balance),
+  const balance = history?historicalGrossCollectableBalance(s,farmer):num(farmer.balance),
     available = cropIntakeBalance(s, v, r.id).available;
   const bills = roundCrop(
     (s["sales-invoices"] ?? [])

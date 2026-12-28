@@ -1,3 +1,4 @@
+import {historicalSourceCredits,historicalGrossCollectableBalance} from "./historical-firm-balance";
 import {historicalReturnDetail} from "./historical-return-detail";
 import {historicalSeasonPlan} from "./historical-season";
 import {historicalLoanMatches,historicalLoanProblem,historicalLoanStates,historicalLoanReversalProblem} from "./historical-loan";
@@ -114,6 +115,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const products=useMemo(()=>ledgerProductClassIndex(store.products??[],store["sales-invoices"]??[]),[store.products,store["sales-invoices"]]);
   const postingIssue=farmerPostingProblem(store,name,text(customer.firmId)||api.firmId||"main");
   const balance = num(customer.balance);
+  const sourceCredits=customer.sourceImport===true?historicalSourceCredits(store,customer):null;
   const limit = num(customer.creditLimit);
   const creditDays = num(customer.creditDays);
 
@@ -581,7 +583,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
             <article>
               <h3><span><CalendarClock size={16}/> Due ageing</span><small>All seasons</small></h3>
               <div className="ag-il-ageing-grid">{ageingKeys.map(([key,label])=><div key={key} className={`ag-il-age-band ag-il-age-${key}`}><small>{label}</small><FitAmount value={buckets.get(key)??0}/></div>)}</div>
-              <div className="ag-il-due-summary"><span>Invoice due <b>{money(allocs.reduce((v,a)=>v+a.pending,0))}</b></span><span>Account due <b>{money(Math.max(0,balance))}</b></span><span>Account credit <b>{money(advance)}</b></span></div>
+              <div className="ag-il-due-summary"><span>Invoice due <b>{money(allocs.reduce((v,a)=>v+a.pending,0))}</b></span><span>Account due <b>{money(Math.max(0,balance))}</b></span><span>Account credit <b>{money(advance)}</b></span></div>{sourceCredits&&sourceCredits.total>0&&<p className="ag-il-details-note"><b>Credit available, by firm:</b> {[...sourceCredits.availableByFirm].filter(([,v])=>v>0).map(([f,v])=>f+" "+money(v)).join(" · ")}. Kept separately from other firms’ dues.</p>}
               <p className="ag-il-details-note">Ageing uses recorded due dates and promises; unknown credit terms are kept separate. Invoice and account dues can differ due to non-bill balances.</p>
               <dl className="ag-il-account-details">{accountDetails.map(({label,value,key})=><div key={label}><dt>{label}</dt><dd>{key?<button type="button" className="ag-il-detail-audit-link" onClick={()=>openLedgerDetail(key)} title={`View ${label.toLowerCase()} in ledger`}>{value} <ChevronRight size={12}/></button>:value}</dd></div>)}</dl>
             </article>
@@ -780,9 +782,11 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const interestCharges=openInterestCharges(eligibleSettlements,eligibleReceipts,customer.name,firm);
   const recordedInterest=interestDueByInvoice(interestCharges);
   const totalRecordedInterest=roundMoney(interestCharges.reduce((n,c)=>n+c.due,0));
-  const targetDue=invoice?roundMoney(dueOf(invoice)+(recordedInterest.get(invoice.id)??0)):Math.max(0,balance);
+  const grossBalance=historical?historicalGrossCollectableBalance(api.store,customer):balance;
+  const separateCredits=historical?historicalSourceCredits(api.store,customer):null;
+  const targetDue=invoice?roundMoney(dueOf(invoice)+(recordedInterest.get(invoice.id)??0)):Math.max(0,grossBalance);
   const hasOpenLoan=!invoice&&(api.store["cash-advances"]??[]).some(r=>r.customer===customer.name&&(text(r.firmId)||"main")===firm&&(historical?historicalLoanMatches(r,customer):r.sourceImport!==true&&r.historicalTest!==true)&&r.status!=="Cancelled"&&r.status!=="Reversed"&&loanState(api.store,r).due>0);
-  const initialBillTarget=hasOpenLoan?Math.max(0,Math.min(balance,roundMoney((api.store["sales-invoices"]??[]).filter(b=>b.customer===customer.name&&(text(b.firmId)||"main")===firm&&(b.sourceImport===true)===historical&&b.status!=="Cancelled"&&b.status!=="Reversed").reduce((n,b)=>n+dueOf(b)+(recordedInterest.get(b.id)??0),0)))):targetDue;
+  const initialBillTarget=hasOpenLoan?Math.max(0,Math.min(grossBalance,roundMoney((api.store["sales-invoices"]??[]).filter(b=>b.customer===customer.name&&(text(b.firmId)||"main")===firm&&(b.sourceImport===true)===historical&&b.status!=="Cancelled"&&b.status!=="Reversed").reduce((n,b)=>n+dueOf(b)+(recordedInterest.get(b.id)??0),0)))):targetDue;
   const no=receiptNumber(api.store,firm);
   const [amount,setAmount]=useState(String(initialBillTarget||""));
   const [mode,setMode]=useState(props.cropPurchase||props.initialCropIntakeId?CROP_MODE:"Cash");
@@ -836,10 +840,10 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const historicalBillDue=roundMoney(bills.reduce((n,r)=>n+ledgerBill(r).due,0));
   const allocatableBills=historical?bills.filter(r=>isValidLedgerDate(r.date)&&typeof r.sourceDue==="number"&&Number.isFinite(r.sourceDue)&&r.sourceDue>=0&&Math.abs(dueOf(r)-ledgerBill(r).due)<0.005):bills;
   const canPreviewBills=true;
-  const historicalVariance=historical&&!lockedInvoice?roundMoney(balance-historicalBillDue-totalRecordedInterest-historicalLoanStates(api.store,customer).reduce((n,s)=>n+s.due,0)):0;
+  const historicalVariance=historical&&!lockedInvoice?roundMoney(grossBalance-historicalBillDue-totalRecordedInterest-historicalLoanStates(api.store,customer).reduce((n,s)=>n+s.due,0)):0;
   const currentSeason=presentSeason();
   const sourceFirms=historical?[...new Set(bills.map(b=>text(b.sourceFirm)).filter(Boolean))].sort():[];
-  const scopeSelection=collectionScopeSelection(allocatableBills,billScope,currentSeason,cropSource,balance,receiptDate,scopeInterest);
+  const scopeSelection=collectionScopeSelection(allocatableBills,billScope,currentSeason,cropSource,grossBalance,receiptDate,scopeInterest);
   const scopeFields=scopeActive||seasonClose||historical&&paddyMode?{scopedBillIds:scopeSelection.ids}:paddyMode&&invoice?{scopedBillIds:[invoice.id]}:{};
   const principalLimit=scopeActive||historical&&paddyMode?scopeSelection.collectable:targetDue;
   const firmProducts=(api.store.products??[]).filter(r=>(text(r.firmId)||"main")===firm);
@@ -866,13 +870,14 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   },[collectionLimit,paddyMode,principalLimit]);
   const selectScope=(scope:CollectionScope,source=sourceFirm,when=receiptDate)=>{
     setShowLoanCards(false);
-    const selected=collectionScopeSelection(allocatableBills,scope,currentSeason,source,balance,when,scopeInterest);
+    const selected=collectionScopeSelection(allocatableBills,scope,currentSeason,source,grossBalance,when,scopeInterest);
     setBulkOpen(false);setExpandedInterestEditor("");setExpandedItems("");setBillScope(scope);setSourceFirm(source);setScopeActive(true);setAmount(String(selected.collectable||""));setCropAmount("");setAllowAdvance(false);
   };
   const selectWholeAccount=()=>{if(lockedInvoice)return;if(seasonClose){notify("Select a bill period for season settlement.");return;}setBulkOpen(false);setExpandedInterestEditor("");setExpandedItems("");setScopeActive(false);setBillScope("all");setSourceFirm("");setAmount(String(targetDue||""));setCropAmount("");setAllowAdvance(false);};
-  const maxCrop=Math.max(0,Math.min(effectiveBalance,available,scopeActive||invoice||historical&&paddyMode?collectionLimit:hasOpenLoan?initialBillTarget+addedInterest:Infinity));
+  const grossEffectiveBalance=roundMoney(grossBalance+addedInterest);
+  const maxCrop=Math.max(0,Math.min(grossEffectiveBalance,available,scopeActive||invoice||historical&&paddyMode?collectionLimit:hasOpenLoan?initialBillTarget+addedInterest:Infinity));
   const value=paddyMode?(cropAmount===""?maxCrop:Number(cropAmount)):Number(amount);
-  const paddyPlan=paddyMode&&chosenCrop&&value>0?cropReceiptSnapshot(chosenCrop,value,effectiveBalance):null;
+  const paddyPlan=paddyMode&&chosenCrop&&value>0?cropReceiptSnapshot(chosenCrop,value,grossEffectiveBalance):null;
   const amountValid=Number.isFinite(value)&&value>0&&Math.abs(value*100-Math.round(value*100))<0.00001&&receiptDate<=todayIso()&&isValidLedgerDate(receiptDate)&&(!paddyMode||!!chosenCrop&&value<=maxCrop+.005)&&(!scopeActive||canPreviewBills&&scopeSelection.ids.length>0&&value<=collectionLimit+.005)&&(!addedInterest||value<=collectionLimit+.005);
   const cropFields=(id:string)=>paddyMode&&chosenCrop?{cropIntakeId:chosenCrop.id,paddySettlement:paddyPlan,reference:text(chosenCrop.no)+"/"+id}:{};
   const interestProblem=!historical&&addedInterest&&receiptDate!==todayIso()?"Interest is calculated to today. Select today's receipt date to post it together.":"";
@@ -894,7 +899,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const historicalCheck=historical&&amountValid?(seasonQuote?.problem??historicalPaymentProblem(api.store,historicalRequest)):"";
   const issue=interestProblem||receiptCheck||historicalCheck||(!historical?farmerPostingProblem(api.store,customer.name,firm):"");
   const valid=amountValid&&!issue&&!uploading&&(!paddyMode||!!paddyPlan);
-  const principalPreview=receiptAllocationPreview(historical?tenderRows:canPreviewBills?bills:[],balance-totalRecordedInterest,principalPaid,paddyMode||scopeActive?undefined:invoice?.id,historical?tenderRows.map(b=>b.id):paddyMode?selectedIds:scopeActive?scopeSelection.ids:addedInterest&&invoice?[invoice.id]:undefined);
+  const principalPreview=receiptAllocationPreview(historical?tenderRows:canPreviewBills?bills:[],grossBalance-totalRecordedInterest,principalPaid,paddyMode||scopeActive?undefined:invoice?.id,historical?tenderRows.map(b=>b.id):paddyMode?selectedIds:scopeActive?scopeSelection.ids:addedInterest&&invoice?[invoice.id]:undefined);
   const preview={...principalPreview,plan:{...principalPreview.plan,other:roundMoney(principalPreview.plan.other+(tender?.interestPaid??0)),after:roundMoney(effectiveBalance-projected)}};
   const plan=preview.plan;
   const previewInterestAllocation=tender.links;
@@ -916,8 +921,8 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const scopedRows=sortCollectionRows(scopedCollectionRows(displayRows,billScope,true,billQuery,billCategory,billStatus),billSort);
   const viewTotals=collectionViewTotals(scopedRows);
   const sourceFirmOptions=collectionSourceFirmOptions(allRows.map(r=>({...r,recordedInterest:recordedInterest.get(r.id)??0})),sourceFirms,billScope,billQuery,billCategory,billStatus);
-  const scopeCount=(scope:CollectionScope)=>collectionScopeSelection(allocatableBills,scope,currentSeason,sourceFirm,balance,receiptDate,scopeInterest).count;
-  const scopeDue=(scope:CollectionScope)=>collectionScopeSelection(allocatableBills,scope,currentSeason,sourceFirm,balance,receiptDate,scopeInterest).due;
+  const scopeCount=(scope:CollectionScope)=>collectionScopeSelection(allocatableBills,scope,currentSeason,sourceFirm,grossBalance,receiptDate,scopeInterest).count;
+  const scopeDue=(scope:CollectionScope)=>collectionScopeSelection(allocatableBills,scope,currentSeason,sourceFirm,grossBalance,receiptDate,scopeInterest).due;
   const interestCount=allRows.filter(selectedForQuote).length;
   const changeInterest=(row:CollectionBillRow,enabled:boolean)=>{
     if(!canQuote(row))return;
@@ -1076,7 +1081,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
       <div className="ag-cp-balance"><div><small><Wallet size={14}/> {balance<0?"Current account credit":"Current account due"}</small><strong>{money(Math.abs(balance))}</strong></div><div><small>{seasonClose?"Remaining after settlement":"Remaining after payment"}</small><strong>{amountValid?money(Math.max(0,seasonQuote&&!seasonQuote.problem?seasonQuote.after:plan.after)):money(Math.max(0,effectiveBalance))}</strong>{valid&&plan.after<0&&<small>Credit {money(-plan.after)}</small>}</div></div>
       {addedInterest>0&&<div className="ag-cp-interest-total"><span><b>Existing due to collect</b><b>{money(principalLimit)}</b></span><span><b>Interest added</b><b>{money(addedInterest)}</b></span><strong><span>Total payable</span>{money(collectionLimit)}</strong><small>{historical?"Test interest assessed separately":unverifiedInterest?"Based on current unpaid balance":"Interest assessed separately from sales."}</small></div>}
       {(addedInterest>0||interestCharges.length>0)&&<div className="ag-cp-payment-split"><b>Payment breakdown</b><span>Principal paid now <strong>{money(accountBreakdown.rows.find(r=>r.key==="bills")?.applied??0)}</strong></span><span>Interest paid now <strong>{money(interestApplied)}</strong></span>{(accountBreakdown.rows.find(r=>r.key==="other")?.applied??0)>0&&<span>Other dues paid <strong>{money(accountBreakdown.rows.find(r=>r.key==="other")!.applied)}</strong></span>}<hr/><span>Remaining bill principal <strong>{money(accountBreakdown.rows.find(r=>r.key==="bills")?.after??0)}</strong></span><span>Remaining interest <strong>{money(accountBreakdown.rows.find(r=>r.key==="interest")?.after??0)}</strong></span>{(accountBreakdown.rows.find(r=>r.key==="other")?.after??0)!==0&&<span>Other account balance <strong>{money(accountBreakdown.rows.find(r=>r.key==="other")!.after)}</strong></span>}<span className="ag-cp-split-total">Total remaining <strong>{money(Math.max(0,plan.after))}</strong></span></div>}
-      {scopeActive&&<div className="ag-cp-scope-summary"><small>{lockedInvoice?"Invoice "+text(lockedInvoice.no):collectionPeriodLabel(billScope)}{sourceFirm?" · "+sourceFirm:""} · {scopeSelection.count} {scopeSelection.count===1?"bill":"bills"}</small><strong>{money(scopeSelection.due)}</strong><span>Selected balance after payment: <b>{money(Math.max(0,scopeSelection.due+addedInterest-(amountValid?value:0)))}</b></span>{scopeSelection.due>collectionLimit&&<small>Collectable capped at {money(collectionLimit)} by account balance.</small>}{!lockedInvoice&&<button type="button" className="ag-btn ag-btn-outline" onClick={selectWholeAccount}>Use whole account instead</button>}</div>}
+      {separateCredits&&separateCredits.total>0&&<p className="ag-cp-unverified">Separate firm credit: {[...separateCredits.availableByFirm].filter(([,v])=>v>0).map(([f,v])=>f+" "+money(v)).join(" · ")}. Does not reduce other firms’ unpaid bills.</p>}{scopeActive&&<div className="ag-cp-scope-summary"><small>{lockedInvoice?"Invoice "+text(lockedInvoice.no):collectionPeriodLabel(billScope)}{sourceFirm?" · "+sourceFirm:""} · {scopeSelection.count} {scopeSelection.count===1?"bill":"bills"}</small><strong>{money(scopeSelection.due)}</strong><span>Selected balance after payment: <b>{money(Math.max(0,scopeSelection.due+addedInterest-(amountValid?value:0)))}</b></span>{scopeSelection.due>collectionLimit&&<small>Collectable capped at {money(collectionLimit)} by account balance.</small>}{!lockedInvoice&&<button type="button" className="ag-btn ag-btn-outline" onClick={selectWholeAccount}>Use whole account instead</button>}</div>}
       <div className="ag-cp-fields"><label><span><CalendarDays size={14}/> Payment date *</span><MuseDatePicker label="Receipt date" value={receiptDate} onChange={v=>{setReceiptDate(v);if(scopeActive)selectScope(billScope,sourceFirm,v);}}/></label><label><span><Landmark size={14}/> Payment method *</span><MuseSelect label="Payment mode" value={mode} options={historical?["Cash","UPI","Card","Bank transfer","Cheque",{value:CROP_MODE,label:"Crop Settlement (saved purchase)"}]:props.cropPurchase?[{value:CROP_MODE,label:"Crop purchase / settlement"}]:["Cash","UPI","Card","Bank transfer","Cheque",{value:CROP_MODE,label:"Crop Settlement (saved purchase)"}]} onChange={v=>{setMode(v);setAllowAdvance(false);setCropAmount("");setCropVoucherId("");}}/></label>{!paddyMode&&<label className="ag-cp-wide"><span>{mode==="Cash"?"Reference (optional)":historical?"Payment transaction reference (optional)":"Bank / UPI / cheque reference"}</span><input value={reference} onChange={e=>{setReference(e.target.value);}} placeholder="Actual external reference"/></label>}</div>
       {!paddyMode?<div className="ag-cp-payment">
         <label><span>Amount received (₹) <strong className="ag-fl-required">*</strong></span><input aria-label="Amount received" inputMode="decimal" value={amount} onChange={e=>{setAmount(e.target.value);setAllowAdvance(false);}}/></label>

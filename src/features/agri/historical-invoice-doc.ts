@@ -18,6 +18,7 @@ export function historicalInvoicePaymentHistory(bill:Row,store:Store){
    if(amount>0)result.push({date:text(direct.date)||text(bill.date),receipt:"Direct bill payment (source)",mode,principal:amount,interest:0,reversed:false,nonCash:false});
   }
  }
+ if(Array.isArray(bill.sourceCreditLinks))for(const a of bill.sourceCreditLinks){if(text(a.sourceFirm)===text(bill.sourceFirm)&&num(a.amount)>0)result.push({date:text(bill.date),receipt:text(a.creditId),mode:"Firm credit applied (non-cash)",principal:num(a.amount),interest:0,reversed:false,nonCash:true});}
  const seen=new Set<string>();
  for(const r of [...(store.receipts??[]),...(store["receipt-reversals"]??[])]){
   if(seen.has(r.id)||r.customer!==bill.customer||(text(r.firmId)||"main")!==firm||r.status==="Cancelled")continue;
