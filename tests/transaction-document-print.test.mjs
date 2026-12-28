@@ -40,3 +40,9 @@ test("Related print preview and PDF use the same renderer, real and demo QR excl
  assert.ok(output);assert.equal(output.pages.length,3);assert.ok(output.pages.every(p=>p.includes("DELIVERY CHALLAN")&&!p.includes("data:image/jpeg;base64")));assert.ok(output.pages.some(p=>p.includes("DUPLICATE FOR TRANSPORTER")));
  assert.equal(output.width,419.53);assert.ok(!(await output.blob.text()).includes("/QR Do"));
 });
+
+test("reversed imported credit note retains source firm and original figures but marks every design as history only",async()=>{
+ const r={...row,__printKind:"credit-note",historicalReturn:true,sourceFirm:"ODCMS",no:"SR-0001",invoiceNo:"VY-001",status:"Reversed",reason:"Bought extra",dueReduction:1000,refundAmount:0,creditAmount:0};
+ for(const design of PRINT_DESIGNS){const blob=invoicePdf(r,store,undefined,"A5",{},{design,demoBank:true});assert.ok(blob);const t=await blob.text();
+ assert.ok(t.includes("CREDIT NOTE - REVERSED"));assert.ok(t.includes("HISTORY ONLY"));assert.ok(t.includes("NO ACTIVE CREDIT"));assert.ok(t.includes("Original invoice")||t.includes("Original ")||t.includes("Original credit note"));assert.ok(t.includes("ODCMS"));assert.ok(t.includes("REVERSED | SR-0001"));assert.ok(!t.includes("PRIVATE ACCOUNT"));}
+});
