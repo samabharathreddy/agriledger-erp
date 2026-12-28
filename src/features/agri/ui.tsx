@@ -629,9 +629,10 @@ export interface Action {
   divider?: boolean;
 }
 
-export function RowMenu({ actions, label }: { actions: Action[]; label: string }) {
+export function RowMenu({ actions, label }: { actions: Action[] | (() => Action[]); label: string }) {
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const menuActions=at?(typeof actions==="function"?actions():actions):[];
 
   useEffect(() => {
     if (!at) return;
@@ -641,7 +642,7 @@ export function RowMenu({ actions, label }: { actions: Action[]; label: string }
     const follow = () => {
       const box = button.current?.getBoundingClientRect();
       if (!box || box.bottom < 0 || box.top > window.innerHeight) return setAt(null);
-      const height = Math.min(actions.length * 38 + 16, window.innerHeight - 16);
+      const height = Math.min(menuActions.length * 38 + 16, window.innerHeight - 16);
       const top = box.bottom + height > window.innerHeight ? Math.max(8, box.top - height) : box.bottom + 4;
       setAt({ top, left: Math.max(8, Math.min(box.right - 252, window.innerWidth - 260)) });
     };
@@ -659,13 +660,13 @@ export function RowMenu({ actions, label }: { actions: Action[]; label: string }
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerdown", outside, true);
     };
-  }, [at, actions.length]);
+  }, [at, menuActions.length]);
 
   const open = () => {
     const box = button.current?.getBoundingClientRect();
     if (!box) return;
     // The menu is drawn on top of the page, so a table's scroll area never clips it.
-    const height = actions.length * 38 + 16;
+    const height = (typeof actions==="function"?actions().length:actions.length) * 38 + 16;
     const top = box.bottom + height > window.innerHeight ? Math.max(8, box.top - height) : box.bottom + 4;
     setAt({ top, left: Math.max(8, Math.min(box.right - 252, window.innerWidth - 260)) });
   };
@@ -690,7 +691,7 @@ export function RowMenu({ actions, label }: { actions: Action[]; label: string }
         createPortal(
           <div className="ag-menu-layer">
             <ul className="ag-menu" role="menu" style={{ top: at.top, left: at.left }}>
-              {actions.map((action) => {
+              {menuActions.map((action) => {
                 const Icon = action.icon;
                 return (
                   <li key={action.label} className={action.divider ? "ag-menu-divider" : ""} role="none">

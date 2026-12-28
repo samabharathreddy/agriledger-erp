@@ -23,6 +23,7 @@ import { invoiceBatchPreview, type InvoiceLayoutOptions } from "./invoice-pdf";
 import { PRINT_DESIGNS,PRINT_DESIGN_LABELS,invoiceDesignNumber } from "./invoice-designs";
 import { gReferenceSyntax } from "./ginvoice";
 import {CollectionPrintLayout,COLLECTION_PRINT_DESIGNS,COLLECTION_PRINT_LABELS,COLLECTION_PRINT_DESCRIPTIONS,collectionPrintDesign} from "./collection-print-layout";
+import {historicalInvoiceDoc} from "./historical-invoice-doc";
 export { PRINT_DESIGNS } from "./invoice-designs";
 
 /**
@@ -41,7 +42,8 @@ export interface PrintDoc {
   collectionHistorical?: boolean;
   collectionOutstanding?: number;
   collectionItems?: {index:number;product:string;batch:string;mfg?:string;expiry?:string;company?:string;quantity:number|null;unit:string;rate:number|null;amount:number|null}[][];
-  documentKind?: "challan" | "g-invoice" | "credit-note" | "cash-lent";
+  documentKind?: "challan" | "g-invoice" | "credit-note" | "cash-lent" | "historical-source";
+  sourceReferenceFirm?:string;
   number?: string;
   date?: string;
   partyLabel?: string;
@@ -123,6 +125,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
 
   switch (moduleId) {
     case "sales-invoices":
+      if(row.sourceImport===true)return historicalInvoiceDoc(row,store,variant==="challan"?"challan":"bill");
       if (variant === "challan") {
         return { ...base, ...toCustomer, sourceInvoice:{...row,__printKind:"challan"}, documentKind:"challan", title: row.status==="Cancelled"?"Delivery challan (cancelled)":"Delivery challan preview", partyLabel:"Deliver to", partyName:text(row.billTo||row.customer), partyLines:[text(row.deliveryAddress||row.shippingAddress||row.shipToAddress),...customerLines(store,row.customer).filter(v=>!v.startsWith("GSTIN")),row.phone?`Phone ${text(row.phone)}`:""].filter(Boolean), hidePrices:true, total:undefined, gstEnabled:false, meta:[["Against invoice",text(row.no)],["Transporter",text(row.transporter)],["Vehicle",text(row.vehicleNo)],["Delivery location",text(row.deliveryLocation)],["Status",row.status==="Cancelled"?"Cancelled":"Preview only"]], note:"Goods list from original invoice. Preview only; not a payment request.", receiver:"Received the above goods in good condition" };
       }
@@ -367,10 +370,10 @@ const SIZES = ["A4", "A5", "Thermal 3 inch"];
 
 /** One printed page: an invoice, voucher, statement or list. */
 function SheetPage({ doc, store, size, design, options, comparisonPreview=false }: { doc: PrintDoc; store: Store; size: string; design?: string; options?: PrintOptions; comparisonPreview?:boolean }) {
-  const originalShop=shopOf(store); const shop:Row|undefined=options?.demoBank?{...(originalShop??{id:"demo-print-shop"}),...DEMO_BANK,bankQr:DEMO_QR_DATA}:originalShop;
+  const originalShop=shopOf(store); const shop:Row|undefined=doc.documentKind==="historical-source"?{id:"historical-source",shopName:doc.sourceReferenceFirm||"Source firm not recorded"}:options?.demoBank?{...(originalShop??{id:"demo-print-shop"}),...DEMO_BANK,bankQr:DEMO_QR_DATA}:originalShop;
   const printAddress=text(shop?.gstAddress||shop?.registeredAddress)||[shop?.address,shop?.town,shop?.district,shop?.state,shop?.pin].map(text).filter(Boolean).join(", ");
   const licence = (word: string) => text((store.licences ?? []).find((row) => text(row.name).includes(word))?.number);
-  const licences = [
+  const licences = doc.documentKind==="historical-source"?[]:[
     ["Fertilizer licence", text(shop?.fertilizerLicence) || licence("Fertilizer")],
     ["Insecticide licence", text(shop?.insecticideLicence) || licence("Insecticide")],
     ["Seed licence", text(shop?.seedLicence) || licence("Seed")],

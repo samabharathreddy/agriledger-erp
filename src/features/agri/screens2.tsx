@@ -26,7 +26,7 @@ import { MuseSelect, MuseDatePicker } from "./muse-controls";
 import { WhatsAppBill } from "./whatsapp-bill";
 import { readWaFormat, waRecipient, type WaFormat } from "./whatsapp-bill-model";
 import { hasInvoiceReturn, invoiceReturnAmount, matchesInvoiceStatus, countInvoiceStatus } from "./invoice-return-status";
-import { matchesInvoiceMode, isSplitPayment, summarizeSelection, receivedByMode, scopedPrintRows, printableGridColumns, readInvoiceGridReturn, invoiceCalendarPlacement } from "./invoice-grid-utils";
+import { matchesInvoiceMode, isSplitPayment, summarizeSelection, receivedByMode, invoiceModeReceiptIndex, scopedPrintRows, printableGridColumns, readInvoiceGridReturn, invoiceCalendarPlacement } from "./invoice-grid-utils";
 
 interface PageProps extends ScreenProps {
   openNew?: boolean;
@@ -157,6 +157,12 @@ const invoiceThemeIcon = (value: InvoiceTheme, size = 20) =>
   value === "A" ? <Table2 size={size} /> : value === "D" ? <Columns2 size={size} /> : value === "AD" ? <ReceiptText size={size} /> : value === "B" ? <Users size={size} /> : <History size={size} />;
 const INVOICE_THEME_KEY = "agriledger-sales-invoice-theme";
 
+function SalesLiveClock({onDayChange}:{onDayChange:(date:string)=>void}){
+ const [now,setNow]=useState(()=>new Date());const dayRef=useRef(todayIso());
+ useEffect(()=>{const timer=window.setInterval(()=>{setNow(new Date());const day=todayIso();if(day!==dayRef.current){dayRef.current=day;onDayChange(day);}},1000);return()=>window.clearInterval(timer);},[onDayChange]);
+ return <div className="ag-d4-datetime" aria-label="Today date and live time"><span className="ag-d4-clock"><Clock3 size={20}/></span><b>{now.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata",weekday:"short",day:"numeric",month:"short",year:"numeric"})}</b><span>{now.toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"numeric",minute:"2-digit",second:"2-digit"})} · IST</span><span className="ag-d4-live"><i/> Live</span></div>;
+}
+
 export function SalesInvoices(props: PageProps) {
   const { api, go, ui } = props;
   const [restore] = useState(()=>readInvoiceGridReturn(props.prefill?.invoiceGridRestore));
@@ -229,8 +235,7 @@ export function SalesInvoices(props: PageProps) {
   const [villageFilter, setVillageFilter] = useState(restore?.villageFilter??"All");
   const closeSalesDropdowns = (except = "") => { if(except!=="calendar")setCalendarOpen(false); if(except!=="modes")setModesOpen(false); if(except!=="filters")setFiltersOpen(false); if(except!=="settings")setGridSettings(false); if(except!=="season")setSeasonOpen(false); if(except!=="view")setViewOpen(false); };
   useEffect(()=>{ const down=(e:MouseEvent)=>{ const t=e.target as HTMLElement; if(!t.closest(".ag-small-cal-wrap,.ag-invoice-cal,.ag-modes-wrap,.ag-filters-wrap,.ag-grid-settings-wrap,.ag-dd-menu,.ag-season-wrap,.ag-view-wrap,.ag-muse-pop")) closeSalesDropdowns(); }; const esc=(e:KeyboardEvent)=>{ if(e.key==="Escape"&&!document.querySelector(".ag-muse-pop")) closeSalesDropdowns(); }; document.addEventListener("mousedown",down); document.addEventListener("keydown",esc); return ()=>{document.removeEventListener("mousedown",down);document.removeEventListener("keydown",esc);}; },[]);
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => { const t = window.setInterval(() => setNow(new Date()), api.bulkTest?30000:1000); return () => window.clearInterval(t); }, [api.bulkTest]);
+
   useEffect(()=>{ const key=(e:KeyboardEvent)=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){ e.preventDefault(); document.getElementById("ag-sales-search")?.focus(); } }; document.addEventListener("keydown",key); return ()=>document.removeEventListener("keydown",key); },[]);
   const [sort, setSort] = useState<{key:InvoiceColumn;dir:1|-1}>(()=>restore&&INVOICE_COLUMNS.some(c=>c.key===restore.sort.key)?{key:restore.sort.key as InvoiceColumn,dir:restore.sort.dir}:{key:"date",dir:-1});
   const [page, setPage] = useState(restore?.page??1);
@@ -246,7 +251,7 @@ export function SalesInvoices(props: PageProps) {
     const timer = window.setTimeout(() => setEditId(""), 0);
     return () => window.clearTimeout(timer);
   }, [editId]);
-  const today = todayIso();
+  const [today,setToday]=useState(todayIso);
   const [period, setPeriod] = useState(restore?.period??(props.prefill?.query ? "All time" : props.prefill?.today ? "Today" : props.prefill?.salesDay ? "Custom" : api.bulkTest ? "All time" : "Season"));
   const [seasonKey, setSeasonKey] = useState<string | null>(() => { if(restore)return restore.seasonKey; if (props.prefill?.query||api.bulkTest) return null; const [yy, mm] = todayIso().split("-").map(Number); return mm >= 11 ? `rabi-${yy}` : mm >= 6 ? `kharif-${yy}` : mm >= 4 ? `summer-${yy}` : `rabi-${yy - 1}`; });
   const [custom, setCustom] = useState<[string, string]>(restore?.custom??(props.prefill?.salesDay?[text(props.prefill.salesDay),text(props.prefill.salesDay)]:[addDays(today, -30), today]));
@@ -264,13 +269,10 @@ export function SalesInvoices(props: PageProps) {
   // Crop seasons replace FY: Kharif Jun–Oct, Rabi Nov–Mar, Summer Apr–May
   // (same ranges as seasonOf in format.ts). Current season first, then previous.
   const all = api.store["sales-invoices"] ?? [];
-  const todaySales=dailySalesSummary(all,today,api.firmId||"main");
-  const datedInvoices = all.map(r => text(r.date).slice(0, 10)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d));
-  const y = Number(today.slice(0,4));
-  const earliestYear = Math.min(y - 3, ...datedInvoices.map(d => Number(d.slice(0,4))));
-  const latestYear = Math.max(y + 1, ...datedInvoices.map(d => Number(d.slice(0,4))));
-  const latestDate = datedInvoices.reduce((last,d) => d > last ? d : last, today);
-  const seasonOptions = (() => {
+  const todaySales=useMemo(()=>dailySalesSummary(all,today,api.firmId||"main"),[all,today,api.firmId]);
+  const seasonOptions = useMemo(()=>{
+    const y=Number(today.slice(0,4));let earliestYear=y-3,latestYear=y+1,latestDate=today;
+    for(const row of all){const date=text(row.date).slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;const year=Number(date.slice(0,4));earliestYear=Math.min(earliestYear,year);latestYear=Math.max(latestYear,year);if(date>latestDate)latestDate=date;}
     const list: { key: string; name: string; from: string; to: string; months: string }[] = [];
     for (let yr = latestYear; yr >= earliestYear - 1; yr--) {
       list.push({ key: `rabi-${yr}`, name: `Rabi ${yr}–${String(yr + 1).slice(2)}`, from: `${yr}-11-01`, to: `${yr + 1}-03-31`, months: `Nov ${yr} – Mar ${yr + 1}` });
@@ -278,7 +280,7 @@ export function SalesInvoices(props: PageProps) {
       list.push({ key: `summer-${yr}`, name: `Summer ${yr}`, from: `${yr}-04-01`, to: `${yr}-05-31`, months: `Apr – May ${yr}` });
     }
     return list.filter((o) => o.from <= latestDate).sort((a, b) => b.from.localeCompare(a.from));
-  })();
+  },[all,today]);
   const currentSeason = seasonOptions.find(o => o.from <= today && o.to >= today);
   const selectedSeason = seasonOptions.find((o) => o.key === seasonKey) ?? null;
   const shownSeason = selectedSeason;
@@ -301,17 +303,17 @@ export function SalesInvoices(props: PageProps) {
   const agedRows=useMemo(()=>rowsBase.filter(matchesAge),[rowsBase,ageBucket,today]);
   const statusRows=useMemo(()=>agedRows.filter(row=>matchesInvoiceStatus(row,status,api.store)),[agedRows,status,api.store["sales-returns"]]);
   const rows=useMemo(()=>postedSalesRows(statusRows),[statusRows]);
-  const statusCount = (value:string) => countInvoiceStatus(agedRows,value,api.store);
-  const total = sum(rows, (r) => totalsOf(r).total);
-  const received = sum(rows, (r) => Math.min(invoiceCashReceived(r), totalsOf(r).total));
-  const cropTotal=sum(rows,cropPaid);
-  const balance = sum(rows, dueOf);
+  const statusCounts=useMemo(()=>new Map(["All","Paid","Partial","Credit","Returns","Cancelled"].map(value=>[value,countInvoiceStatus(agedRows,value,api.store)])),[agedRows,api.store["sales-returns"]]);
+  const statusCount=(value:string)=>statusCounts.get(value)??0;
+  const {total,received,cropTotal,balance,pendingCount,pendingFarmers,creditRows,creditBalance,overdueCount}=useMemo(()=>{
+    let total=0,received=0,cropTotal=0,balance=0,pendingCount=0,creditBalance=0,overdueCount=0;const farmers=new Set<string>(),creditRows:Row[]=[];const overdueBefore=addDays(today,-30);
+    for(const r of rows){const billed=totalsOf(r).total,due=dueOf(r);total+=billed;received+=Math.min(invoiceCashReceived(r),billed);cropTotal+=cropLinks.get(r.id)?.amount??0;balance+=due;if(due>0){pendingCount++;farmers.add(text(r.customer));if(r.status==="Credit"){creditRows.push(r);creditBalance+=due;}if(text(r.date)<overdueBefore)overdueCount++;}}
+    return {total,received,cropTotal,balance,pendingCount,pendingFarmers:farmers.size,creditRows,creditBalance,overdueCount};
+  },[rows,cropLinks,today]);
 
   // Compare with the period of the same length just before this one.
   const length = period === "All time" ? 0 : daysUntil(to, from) + 1;
-  const before = length
-    ? sum(live(all).filter((r) => text(r.date) >= addDays(from, -length) && text(r.date) < from && matchesMode(r,payMode) && (saleType === "All" || r.saleType === saleType)), (r) => totalsOf(r).total)
-    : 0;
+  const before=useMemo(()=>length?sum(live(all).filter(r=>text(r.date)>=addDays(from,-length)&&text(r.date)<from&&matchesMode(r,payMode)&&(saleType==="All"||r.saleType===saleType)),r=>totalsOf(r).total):0,[all,length,from,matchesMode,payMode,saleType]);
   const change = before > 0 ? Math.round(((total - before) / before) * 100) : null;
 
   const label = period === "All time" ? "All time" : `${dateScopeLabel}, ${date(from)} to ${date(to)}`;
@@ -359,7 +361,7 @@ export function SalesInvoices(props: PageProps) {
   const pageCount = Math.max(1, Math.ceil(visibleRows.length/perPage));
   const safePage = Math.min(page,pageCount);
   const pageRows = visibleRows.slice((safePage-1)*perPage, safePage*perPage);
-  const {bills:selectedBills,active:selectedLive,total:selectedTotal,balance:selectedBalance}=summarizeSelection(visibleRows,checked);
+  const {bills:selectedBills,active:selectedLive,total:selectedTotal,balance:selectedBalance}=useMemo(()=>summarizeSelection(visibleRows,checked),[visibleRows,checked]);
   const printRows=printPreview?scopedPrintRows(visibleRows,checked,safePage,perPage,printScope):[];
   const printScopeLabel=printScope==="selected"?"Selected invoices":printScope==="page"?"Current grid page":"All filtered invoices";
   const printColumns=printableGridColumns(columns,"invoice" as InvoiceColumn);
@@ -371,11 +373,11 @@ export function SalesInvoices(props: PageProps) {
   useEffect(()=>{if(lastFilterSignature.current!==filterSignature){lastFilterSignature.current=filterSignature;setChecked([]);setRemindersOpen(false);}},[filterSignature]);
   const selected = visibleRows.find((r) => r.id === selectedId) ?? pageRows[0];
   const customerOf = (row: Row) => customerLookup.get(text(row.customer));
-  const openCollect=(row:Row)=>{if(row.sourceImport===true){props.notify("Imported account is a source snapshot. Test collection with a newly created farmer.");return;}const problem=farmerPostingProblem(api.store,row.customer,text(row.firmId)||api.firmId||"main");if(problem){props.notify(problem);return;}if(!customerOf(row)){props.notify("Farmer account not found.");return;}setCollectId(row.id);};
+  const openCollect=(row:Row)=>{if(row.sourceImport===true){const farmer=customerOf(row);if(farmer?.sourceImport===true){setCollectId(row.id);return;}props.notify("Imported farmer account not found.");return;}const problem=farmerPostingProblem(api.store,row.customer,text(row.firmId)||api.firmId||"main");if(problem){props.notify(problem);return;}if(!customerOf(row)){props.notify("Farmer account not found.");return;}setCollectId(row.id);};
   const openWhatsapp=(row:Row)=>{if(api.bulkTest||row.sourceImport===true){props.notify("WhatsApp sending is disabled for imported test records.");return;}setSelectedId(row.id);setWaBillId(row.id);setWaFormatOpen(true);};
   const openEdit=(row:Row)=>{if(row.sourceImport===true){setPreviewId(row.id);return;}if(row.status!=="Cancelled"&&!hasInvoiceReturn(row,api.store)&&row.billKind!=="g-invoice"&&!(num(row.interest)>0&&row.interestIncluded!==true)){const main=document.querySelector(".ag-content"),grid=document.querySelector(".ag-grid-scroll");go("new-sale",false,{editInvoiceId:row.id,invoiceGridReturn:{query,period,seasonKey,custom,payMode,saleType,status,villageFilter,ageBucket,sort,page:safePage,perPage,checked,selectedId:row.id,mainScroll:main?.scrollTop??0,gridScroll:grid?.scrollTop??0,gridScrollLeft:grid?.scrollLeft??0}});return;}setSelectedId(row.id);setEditId(row.id);if(theme==="D"||theme==="AD")setTheme("A");};
   const openInvoiceRow=(row:Row)=>{if(row.status==="Cancelled"||hasInvoiceReturn(row,api.store)){setPreviewId(row.id);return;}openEdit(row);};
-  const invoiceActions=(row:Row)=>row.sourceImport===true?[{label:"Preview",icon:ReceiptText,onSelect:()=>setPreviewId(row.id)}]:actionsFor("sales-invoices",row,{...props,go:(id,startNew,values)=>{
+  const invoiceActions=(row:Row)=>actionsFor("sales-invoices",row,{...props,go:(id,startNew,values)=>{
     if(id==="sales-returns"||id==="e-invoices"){
       const main=document.querySelector(".ag-content"),grid=document.querySelector(".ag-grid-scroll");
       go(id,startNew,{...values,invoiceGridReturn:{query,period,seasonKey,custom,payMode,saleType,status,villageFilter,ageBucket,sort,page:safePage,perPage,checked,selectedId:row.id,mainScroll:main?.scrollTop??0,gridScroll:grid?.scrollTop??0,gridScrollLeft:grid?.scrollLeft??0}});
@@ -447,8 +449,8 @@ export function SalesInvoices(props: PageProps) {
           <div><dt>Balance</dt><dd className={due > 0 ? "ag-tone-bad" : ""}>{due > 0 ? money(due) : "Nil"}</dd></div>
         </dl>
         <div className="ag-receipt-actions">
-          <button className="ag-btn ag-btn-primary ag-collect-action" disabled={due <= 0||selected.sourceImport===true} onClick={() => openCollect(selected)}>₹ Collect money</button>
-          <button className="ag-btn ag-btn-soft" onClick={() => { if(selected.sourceImport===true){setPreviewId(selected.id);return;}const doc = buildDoc("sales-invoices", selected, api.store); if (doc) ui.print(doc); }}>Print</button>
+          <button className="ag-btn ag-btn-primary ag-collect-action" disabled={due <= 0} onClick={() => openCollect(selected)}>₹ Collect money</button>
+          <button className="ag-btn ag-btn-soft" onClick={() => { const doc = buildDoc("sales-invoices", selected, api.store); if (doc) ui.print(doc); }}>Print</button>
           {waPhone ? (
             <button type="button" className="ag-btn ag-btn-soft" onClick={() => openWhatsapp(selected)}><WhatsAppIcon size={18}/> WhatsApp bill</button>
           ) : null}
@@ -458,19 +460,18 @@ export function SalesInvoices(props: PageProps) {
     );
   })() : <section className="ag-receipt"><Empty title="No invoice selected">Change the filters to see bills here.</Empty></section>;
 
-  const modeAmounts=useMemo(()=>new Map(["Cash","UPI","Bank transfer"].map(mode=>[mode,sum(rows,row=>receivedByMode(row,api.store.receipts??[],mode))])),[rows,api.store.receipts]);
+  const modeReceiptIndex=useMemo(()=>invoiceModeReceiptIndex(api.store.receipts??[]),[api.store.receipts]);
+  const modeAmounts=useMemo(()=>new Map(["Cash","UPI","Bank transfer"].map(mode=>[mode,sum(rows,row=>receivedByMode(row,modeReceiptIndex(row),mode))])),[rows,modeReceiptIndex]);
   const modeReceived=(mode:string)=>modeAmounts.get(mode)??0;
-  const creditRows = rows.filter(r=>r.status==="Credit"&&dueOf(r)>0);
-  const pendingFarmers = new Set(rows.filter(r=>dueOf(r)>0).map(r=>text(r.customer))).size;
   const pct = (v:number) => received ? `${((v/received)*100).toFixed(1)}% of received` : "—";
   const allKpis = [
     {label:"TOTAL SALES",value:total,icon:ReceiptText,tone:"deep",note:`${rows.length} invoice${rows.length===1?"":"s"}`,sub:"Invoice amount"},
     {label:cropTotal>0?"TOTAL SETTLED":"TOTAL RECEIVED",value:received,icon:Wallet,tone:"teal",note:`${rows.length} invoice${rows.length===1?"":"s"}`,sub:change!==null?`${change>=0?"↑":"↓"} ${Math.abs(change)}% vs period before`:""},
-    {label:"BALANCE DUE",value:balance,icon:HandCoins,tone:"orange",note:`${pendingFarmers} farmer${pendingFarmers===1?"":"s"} pending`,sub:`${rows.filter(r=>dueOf(r)>0).length} bills due`},
+    {label:"BALANCE DUE",value:balance,icon:HandCoins,tone:"orange",note:`${pendingFarmers} farmer${pendingFarmers===1?"":"s"} pending`,sub:`${pendingCount} bills due`},
     {label:"CASH COLLECTED",value:modeReceived("Cash"),icon:Banknote,tone:"green",note:pct(modeReceived("Cash")),sub:""},
     {label:"UPI COLLECTED",value:modeReceived("UPI"),icon:null,tone:"violet",note:pct(modeReceived("UPI")),sub:""},
     {label:"BANK TRANSFER",value:modeReceived("Bank transfer"),icon:Landmark,tone:"blue",note:pct(modeReceived("Bank transfer")),sub:""},
-    {label:"CREDIT SALES",value:sum(creditRows,dueOf),icon:Building2,tone:"amber",note:`${creditRows.length} invoice${creditRows.length===1?"":"s"} • Balance due`,sub:"View all →"},
+    {label:"CREDIT SALES",value:creditBalance,icon:Building2,tone:"amber",note:`${creditRows.length} invoice${creditRows.length===1?"":"s"} • Balance due`,sub:"View all →"},
   ];
   /* Largest-remainder percents so payment split always sums to 100. */
   const splitPct = (parts: { value: number }[], total: number) => {
@@ -495,12 +496,12 @@ export function SalesInvoices(props: PageProps) {
   };
   // Whole theme changes: top cards change with the selected view too.
   const kpis = theme === "C" ? [allKpis[0], allKpis[3], allKpis[4], allKpis[6],
-      {label:"TOTAL RECEIVABLE",value:balance,icon:ReceiptText,tone:"deep",note:`${rows.length} invoices • ${rows.filter(r=>dueOf(r)>0).length} pending`,sub:total?`${Math.round((received/total)*100)}% collected`:""}]
+      {label:"TOTAL RECEIVABLE",value:balance,icon:ReceiptText,tone:"deep",note:`${rows.length} invoices • ${pendingCount} pending`,sub:total?`${Math.round((received/total)*100)}% collected`:""}]
     : theme === "B" ? [allKpis[0], allKpis[2], allKpis[6], allKpis[1]]
     : theme === "D" ? [allKpis[0], allKpis[1], allKpis[2], allKpis[3]]
     : [allKpis[0], allKpis[1], allKpis[2], paymentSplit, allKpis[6]];
   const collectedPct = total ? Math.round((received / total) * 100) : 0;
-  const overdueCount = rows.filter(r => dueOf(r) > 0 && text(r.date) < addDays(today, -30)).length;
+
   const splitParts = paymentSplit.split.filter(x => !["Other","Crop"].includes(x.label) || x.value > 0);
   const splitPcts = splitPct(paymentSplit.split, received);
   const above = (
@@ -533,7 +534,7 @@ export function SalesInvoices(props: PageProps) {
       </article>
       <article className="ag-ref-kpi">
         <span className="ag-ref-kpi-icon ag-ref-icon-red"><CreditCard size={20} /></span>
-        <span className="ag-ref-kpi-text"><small>CREDIT SALES</small><FitAmount value={sum(creditRows,dueOf)}/><em>{creditRows.length} invoice{creditRows.length===1?"":"s"} · Balance due</em></span>
+        <span className="ag-ref-kpi-text"><small>CREDIT SALES</small><FitAmount value={creditBalance}/><em>{creditRows.length} invoice{creditRows.length===1?"":"s"} · Balance due</em></span>
         <span className="ag-ref-kpi-foot"><button type="button" className="ag-ref-viewall" onClick={() => {setAgeBucket(null);setStatus("Credit")}}>View all →</button></span>
       </article>
     </section>
@@ -543,7 +544,7 @@ export function SalesInvoices(props: PageProps) {
     const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"})); a.download=filename; a.click(); URL.revokeObjectURL(a.href); };
   const reminderPhone=(row:Row)=>{const digits=text(customerOf(row)?.phone||row.phone).replace(/\D/g,"");return digits.length===10?`91${digits}`:digits.length>=11&&digits.length<=15?digits:"";};
   const reminderRows=selectedLive.filter(row=>!api.bulkTest&&row.sourceImport!==true&&dueOf(row)>0&&reminderPhone(row));
-  const printSelected=()=>{if(selectedBills.some(r=>r.sourceImport===true)){props.notify("Print the grid report or view the source extract for imported bills.");return;}const docs=selectedBills.map(row=>buildDoc("sales-invoices",row,api.store)).filter((doc):doc is NonNullable<typeof doc>=>!!doc);if(docs.length)ui.print(docs);};
+  const printSelected=()=>{const docs=selectedBills.map(row=>buildDoc("sales-invoices",row,api.store)).filter((doc):doc is NonNullable<typeof doc>=>!!doc);if(docs.length)ui.print(docs);};
   const selectionBar=selectedBills.length>0&&<div className="ag-grid-selection-bar" role="region" aria-label="Selected invoice actions"><div className="ag-grid-selection-summary"><b>{selectedBills.length} selected</b><span>Total <strong>{money(selectedTotal)}</strong></span><span>Balance <strong>{money(selectedBalance)}</strong></span></div><div className="ag-grid-selection-actions"><button type="button" onClick={()=>exportCsv(selectedBills,"selected-sales-invoices.csv")}><Download size={15}/> Export CSV</button><button type="button" onClick={printSelected}><Printer size={15}/> Print bills</button><button type="button" disabled={!reminderRows.length} onClick={()=>setRemindersOpen(true)}><WhatsAppIcon size={16}/> WhatsApp reminders</button><button type="button" className="ag-selection-clear" onClick={()=>setChecked([])}>Clear</button></div></div>;
   const reminderModal=remindersOpen&&<Modal title="WhatsApp payment reminders" onClose={()=>setRemindersOpen(false)} footer={<button type="button" className="ag-btn ag-btn-outline" onClick={()=>setRemindersOpen(false)}>Close</button>}><div className="ag-grid-reminder-list"><p>Review each outstanding invoice. Open WhatsApp to send its individual reminder.</p>{reminderRows.map(row=><article key={row.id}><div><b>{text(row.customer)}</b><small>{text(row.no)} · {money(dueOf(row))} due</small></div><a className="ag-btn ag-btn-primary" href={whatsappLink(reminderPhone(row),`Namaste ${text(row.customer)}, payment of ${money(dueOf(row))} is pending for invoice ${text(row.no)}. Please pay when possible. Thank you.`)} target="_blank" rel="noreferrer"><WhatsAppIcon size={16}/> Open WhatsApp</a></article>)}</div></Modal>;
   const toggleColumn = (key:InvoiceColumn) => setColumns(prev=>prev.includes(key) ? (prev.length>1?prev.filter(c=>c!==key):prev) : key==="actions"?[...prev,"actions"]:[...prev.filter(c=>c!=="actions"),key,...(prev.includes("actions")?["actions" as InvoiceColumn]:[])]);
@@ -571,12 +572,11 @@ export function SalesInvoices(props: PageProps) {
   // Row actions: Collect + WhatsApp (icon only, no name) + Print + ⋮ more.
   const rowActions = (row:Row) => {
     const due=dueOf(row);
-    if(row.sourceImport===true)return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}><button type="button" title="View imported bill" aria-label="View imported bill" onClick={()=>setPreviewId(row.id)}><ReceiptText size={17}/></button></span>;
     return <span className="ag-row-actions" onClick={e=>e.stopPropagation()}>{due>0 && row.status!=="Cancelled" && <button type="button" className="ag-collect-btn ag-collect-action" aria-label={`Collect payment ${money(due)}`} title={`Collect payment ${money(due)}`} onClick={()=>openCollect(row)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.2" strokeWidth="1.7"/><path d="M8.2 7.3h7.6M8.2 10.2h7.6M9 7.3h2.2c3.9 0 3.9 5.7 0 5.7H8.7l6.2 4.1" strokeWidth="1.8"/></svg><span>Collect</span></button>}
       <button type="button" className="ag-wa-only" aria-label="WhatsApp bill" title={waRecipient(row,api.store).phone?"WhatsApp bill":"Preview / download bill (phone missing)"} onClick={() => openWhatsapp(row)}><WhatsAppIcon size={20}/></button>
       <button type="button" aria-label={`Print ${text(row.no)}`} title="Print"
         onClick={()=>{const doc=buildDoc("sales-invoices",row,api.store);if(doc)ui.print(doc);else props.notify("Print preview is not available");}}><Printer size={16}/></button>
-      <RowMenu label={`More actions for ${text(row.no)}`} actions={invoiceActions(row)} />
+      <RowMenu label={`More actions for ${text(row.no)}`} actions={()=>invoiceActions(row)} />
     </span>;
   };
   const cellFor = (row:Row,key:InvoiceColumn) => {
@@ -780,7 +780,7 @@ export function SalesInvoices(props: PageProps) {
   const collectRow = all.find(row=>row.id===collectId);
   const collectCustomer=collectRow?customerOf(collectRow):undefined;
   const collectModal=collectRow&&collectCustomer&&<CollectModal key={collectRow.id} {...props} customer={collectCustomer} balance={num(collectCustomer.balance)} invoice={collectRow} onClose={()=>setCollectId("")}/>;
-  const invoicePreview=previewRow&&(()=>{const row=previewRow,customer=customerOf(row),totals=totalsOf(row),due=dueOf(row),prev=num(row.previousBalance),shop=(api.store.shop??[])[0]; if(row.sourceImport===true)return <Modal title={`Imported invoice · ${text(row.no)||"Number not supplied"}`} onClose={()=>setPreviewId("")}><div className="ag-muse-preview"><div className="ag-muse-preview-head"><div><b>{text(row.sourceFirm)}</b><small>Local test data · original source snapshot</small></div><div><b>{text(row.no)||"—"}</b><small>{date(row.date)||text(row.sourceDate)}</small></div></div><div className="ag-muse-preview-party"><b>{text(row.sourceName)}</b><Pill value={text(row.status)}/></div><div className="ag-muse-preview-cards"><div><small>BILL TOTAL</small><b>{money(row.sourceTotal)}</b></div><div><small>RECEIVED</small><b>{money(row.paid)}</b></div><div><small>SOURCE BALANCE</small><b>{money(row.sourceDue)}</b></div></div><table><thead><tr><th>ITEM</th><th>QTY</th><th>UNIT PRICE</th><th>TAX</th><th>AMOUNT</th></tr></thead><tbody>{linesOf(row).map((l,i)=><tr key={i}><td>{l.product}<small>{l.batch}</small></td><td>{num(l.qty)} {l.unit}</td><td>{money(l.rate)}</td><td>{money(l.sourceTax)}</td><td>{money(l.sourceAmount)}</td></tr>)}</tbody></table>{!linesOf(row).length&&<p>Item details were not linked unambiguously in the source report.</p>}<p>Source status: {text(row.sourceStatus)||"—"} · {text(row.sourceTransaction)}. Historical records are not reposted to stock or collections.</p></div></Modal>;const invoke=(name:string)=>{setPreviewId("");invoiceActions(row).find(action=>action.label===name)?.onSelect();};return <Modal title={`Preview · ${text(row.no)}`} onClose={()=>setPreviewId("")} footer={<div className="ag-muse-preview-foot"><button className="ag-btn ag-btn-outline" onClick={()=>invoke("Payment History")}><HandCoins size={16}/> Payment History</button><button className="ag-btn ag-btn-outline" onClick={()=>invoke("View History")}><History size={16}/> View History</button><button className="ag-btn ag-btn-outline" onClick={()=>invoke("Open PDF")}><Download size={16}/> Open PDF</button><button className="ag-btn ag-btn-outline" onClick={()=>{setPreviewId("");openWhatsapp(row)}}><WhatsAppIcon size={16}/> WhatsApp</button><button className="ag-btn ag-btn-outline" onClick={()=>{setPreviewId("");openEdit(row)}}><Pencil size={16}/> Edit</button><button className="ag-btn ag-btn-primary" onClick={()=>invoke("Print")}><Printer size={16}/> Print</button></div>}><div className="ag-muse-preview"><div className="ag-muse-preview-head"><div><b>{text(shop?.shopName)||text(shop?.name)||"Your shop"}</b><small>Tax invoice · {text(row.copies)||"Original"} copy</small></div><div><b>{text(row.no)}</b><small>{date(row.date)} {text(row.time)}</small></div></div><div className="ag-muse-preview-party"><span className="ag-avatar">{text(row.customer).split(" ").map(w=>w[0]).slice(0,2).join("")}</span><div><b>{text(row.customer)}</b><small>{[text(customer?.village),text(customer?.phone)].filter(Boolean).join(" · ")}</small><small>{[text(row.saleType),text(row.placeOfSupply)].filter(Boolean).join(" · ")}</small></div><Pill value={text(row.status)}/></div><div className="ag-muse-preview-cards"><div><small>BILL TOTAL</small><b>{money(totals.total)}</b></div><div><small>{cropPaid(row)>0?"SETTLED · CROP + MONEY":`PAID · ${text(row.payMode).toUpperCase()}`}</small><b>{money(invoiceCashReceived(row))}</b></div><div><small>BALANCE TO COLLECT</small><b>{row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil ✓"}</b></div></div><div className="ag-muse-preview-progress"><span style={{width:`${totals.total?Math.max(0,Math.min(100,(num(row.paid)/totals.total)*100)):0}%`}}/></div><table><thead><tr><th>#</th><th>ITEM</th><th>QTY</th><th>PRICE/UNIT</th><th>GST</th><th>AMOUNT</th></tr></thead><tbody>{linesOf(row).map((line,i)=><tr key={i}><td>{i+1}</td><td><b>{line.product}</b><small>{[text(line.company),line.batch?`Batch ${line.batch}`:"",line.expiry?`Exp ${date(line.expiry)}`:""].filter(Boolean).join(" · ")}</small></td><td>{num(line.qty)} {text(line.unit)}</td><td>{money(num(line.qty)?(lineTaxable(line)+lineTax(line))/num(line.qty):0)}</td><td>{num(line.gst)}%</td><td><b>{money(lineTaxable(line)+lineTax(line))}</b></td></tr>)}</tbody></table><dl className="ag-muse-preview-totals">{[["Taxable value",money(totals.taxable)],["GST",money(totals.tax)],...(num(row.discount)?[["Discount",money(row.discount)]]:[]),["Current bill amount",money(totals.total)],["Previous amount",money(prev)],["Total amount",money(totals.total+prev)],...(cropPaid(row)>0?[["Money received",money(Math.max(0,invoiceCashReceived(row)-cropPaid(row)))],["Crop adjustment",money(cropPaid(row))]]:[[`Paid (${text(row.payMode)})`,money(invoiceCashReceived(row))]]),["Balance to collect",row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil ✓"]].map(([label,value])=><div key={label} className={label==="Total amount"?"ag-muse-preview-total":""}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>{cropPaid(row)>0&&<section className="ag-crop-sale-links"><b><Wheat size={15}/> Crop purchase allocations</b>{cropLinks.get(row.id)?.vouchers.map(v=><button type="button" key={v.receiptId} onClick={()=>go("crop-purchases",false,{cropReceiptQuery:v.no})}>{v.no} · {v.crop} · {money(v.amount)} <ArrowUpRight size={13}/></button>)}</section>}{text(row.billImage).startsWith("data:image/")&&<div className="ag-muse-preview-attachment"><b>{text(row.billImageName)||"Bill attachment"}</b><img src={text(row.billImage)} alt="Invoice attachment"/></div>}</div></Modal>;})();
+  const invoicePreview=previewRow&&(()=>{const row=previewRow,customer=customerOf(row),totals=totalsOf(row),due=dueOf(row),prev=num(row.previousBalance),shop=(api.store.shop??[])[0]; const imported=row.sourceImport===true; const invoke=(name:string)=>{setPreviewId("");invoiceActions(row).find(action=>action.label===name)?.onSelect();};return <Modal title={`Preview · ${text(row.no)}`} onClose={()=>setPreviewId("")} footer={<div className="ag-muse-preview-foot"><button className="ag-btn ag-btn-outline" onClick={()=>invoke("Payment History")}><HandCoins size={16}/> Payment History</button><button className="ag-btn ag-btn-outline" onClick={()=>invoke("View History")}><History size={16}/> View History</button><button className="ag-btn ag-btn-outline" onClick={()=>invoke("Open PDF")}><Download size={16}/> Open PDF</button><button className="ag-btn ag-btn-outline" onClick={()=>{setPreviewId("");openWhatsapp(row)}}><WhatsAppIcon size={16}/> WhatsApp</button><button className="ag-btn ag-btn-outline" onClick={()=>{if(imported){props.notify("Imported bill is read-only. Use New Data to edit or post a correction.");return;}setPreviewId("");openEdit(row)}}><Pencil size={16}/> Edit</button><button className="ag-btn ag-btn-primary" onClick={()=>invoke("Print")}><Printer size={16}/> Print</button></div>}><div className="ag-muse-preview"><div className="ag-muse-preview-head"><div><b>{imported?(text(row.sourceFirm)||"Source firm not recorded"):text(shop?.shopName)||text(shop?.name)||"Your shop"}</b><small>{imported?"Imported bill • historical reference":`Tax invoice · ${text(row.copies)||"Original"} copy`}</small></div><div><b>{text(row.no)}</b><small>{date(row.date)} {text(row.time)}</small></div></div><div className="ag-muse-preview-party"><span className="ag-avatar">{text(row.customer).split(" ").map(w=>w[0]).slice(0,2).join("")}</span><div><b>{text(row.customer)}</b><small>{[text(customer?.village),text(customer?.phone)].filter(Boolean).join(" · ")}</small><small>{[text(row.saleType),text(row.placeOfSupply)].filter(Boolean).join(" · ")}</small></div><Pill value={text(row.status)}/></div><div className="ag-muse-preview-cards"><div><small>BILL TOTAL</small><b>{money(totals.total)}</b></div><div><small>{imported?"RECORDED SETTLED":cropPaid(row)>0?"SETTLED · CROP + MONEY":`PAID · ${text(row.payMode).toUpperCase()}`}</small><b>{money(imported?ledgerBill(row).settled:invoiceCashReceived(row))}</b></div><div><small>BALANCE TO COLLECT</small><b>{row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil ✓"}</b></div></div><div className="ag-muse-preview-progress"><span style={{width:`${totals.total?Math.max(0,Math.min(100,(num(row.paid)/totals.total)*100)):0}%`}}/></div><table><thead><tr><th>#</th><th>ITEM</th><th>QTY</th><th>PRICE/UNIT</th><th>GST</th><th>AMOUNT</th></tr></thead><tbody>{linesOf(row).map((line,i)=><tr key={i}><td>{i+1}</td><td><b>{line.product}</b><small>{[text(line.company),line.batch?`Batch ${line.batch}`:"",line.expiry?`Exp ${date(line.expiry)}`:""].filter(Boolean).join(" · ")}</small></td><td>{num(line.qty)} {text(line.unit)}</td><td>{money(num(line.qty)?(lineTaxable(line)+lineTax(line))/num(line.qty):0)}</td><td>{imported?(line.sourceTax===undefined?"Not recorded":money(line.sourceTax)):`${num(line.gst)}%`}</td><td><b>{imported&&line.sourceAmount===undefined?"Not recorded":money(lineTaxable(line)+lineTax(line))}</b></td></tr>)}</tbody></table>{imported&&<p>Historical source copy only. Item details and amounts are shown as recorded; not a newly issued invoice.</p>}<dl className="ag-muse-preview-totals">{(imported?[["Source bill total",money(totals.total)],["Recorded paid / settled",money(ledgerBill(row).settled)],["Recorded balance",money(due)]]:[["Taxable value",money(totals.taxable)],["GST",money(totals.tax)],...(num(row.discount)?[["Discount",money(row.discount)]]:[]),["Current bill amount",money(totals.total)],["Previous amount",money(prev)],["Total amount",money(totals.total+prev)],...(cropPaid(row)>0?[["Money received",money(Math.max(0,invoiceCashReceived(row)-cropPaid(row)))],["Crop adjustment",money(cropPaid(row))]]:[[`Paid (${text(row.payMode)})`,money(invoiceCashReceived(row))]]),["Balance to collect",row.status==="Cancelled"?"Cancelled":due>0?money(due):"Nil ✓"]]).map(([label,value])=><div key={label} className={label==="Total amount"?"ag-muse-preview-total":""}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>{cropPaid(row)>0&&<section className="ag-crop-sale-links"><b><Wheat size={15}/> Crop purchase allocations</b>{cropLinks.get(row.id)?.vouchers.map(v=><button type="button" key={v.receiptId} onClick={()=>go("crop-purchases",false,{cropReceiptQuery:v.no})}>{v.no} · {v.crop} · {money(v.amount)} <ArrowUpRight size={13}/></button>)}</section>}{text(row.billImage).startsWith("data:image/")&&<div className="ag-muse-preview-attachment"><b>{text(row.billImageName)||"Bill attachment"}</b><img src={text(row.billImage)} alt="Invoice attachment"/></div>}</div></Modal>;})();
   const waRow = waBillId ? all.find(r=>r.id===waBillId) : selected;
   const waFormatModal = waFormatOpen && waRow && !api.bulkTest && waRow.sourceImport!==true && (
     <WhatsAppBill key={waRow.id} row={waRow} store={api.store} format={waFormat}
@@ -831,12 +831,7 @@ export function SalesInvoices(props: PageProps) {
           <button className="ag-btn ag-btn-primary ag-new-sale-top ag-d4-btn" onClick={() => go("new-sale")}><span className="ag-d4-plus"><Plus size={15} /></span> New Sale</button>
         </div>
       </div>
-      <div className="ag-d4-datetime" aria-label="Today date and live time">
-        <span className="ag-d4-clock"><Clock3 size={20} /></span>
-        <b>{now.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata",weekday:"short",day:"numeric",month:"short",year:"numeric"})}</b>
-        <span>{now.toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"numeric",minute:"2-digit",second:"2-digit"})} · IST</span>
-        <span className="ag-d4-live"><i /> Live</span>
-      </div>
+      <SalesLiveClock onDayChange={setToday}/>
     </header>
   );
   const toolbarExtra = (

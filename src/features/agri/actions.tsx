@@ -29,6 +29,7 @@ import {
 import { date, dueOf, linesOf, money, num, text, todayIso, totalsOf } from "./format";
 import { moduleById } from "./modules";
 import { buildDoc, detailDoc, statementDoc } from "./print";
+import {historicalInvoiceDoc} from "./historical-invoice-doc";
 import { openInvoicePdf } from "./invoice-pdf";
 import { chronologicalReceipts } from "./invoice-grid-utils";
 import { linkedReturns,returnAvailability,returnStockErrors } from "./return-plan";
@@ -122,6 +123,25 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
 
   switch (moduleId) {
     case "sales-invoices": {
+      if(row.sourceImport===true){
+        const historical=(label:string)=>()=>notify(label+" is not posted from imported history. Reconcile or use a New Data test bill.");
+        const printSource=()=>ui.print(historicalInvoiceDoc(row,api.store));
+        return [
+          {label:"View/Edit",icon:Pencil,onSelect:ctx.previewInvoice??ctx.edit},
+          {label:"G-Invoice",icon:FileText,onSelect:historical("G-Invoice")},
+          {label:"Convert To Return",icon:Undo2,onSelect:historical("Return")},
+          {label:"Preview Delivery Challan",icon:Truck,onSelect:()=>ui.print(historicalInvoiceDoc(row,api.store,"challan"))},
+          {label:"Payment History",icon:HandCoins,onSelect:()=>ui.print(historicalInvoiceDoc(row,api.store,"payment"))},
+          {label:"Cancel Invoice",icon:Ban,danger:true,divider:true,onSelect:historical("Cancellation")},
+          {label:"Delete",icon:Trash2,danger:true,onSelect:historical("Deletion")},
+          {label:"Duplicate",icon:Copy,onSelect:historical("Duplicate invoice")},
+          {label:"Open PDF",icon:FileDown,onSelect:printSource},
+          {label:"Preview",icon:Eye,onSelect:ctx.previewInvoice??printSource},
+          {label:"Print",icon:Printer,onSelect:printSource},
+          {label:"View History",icon:History,onSelect:()=>ui.history(row,`Imported invoice ${name}`)},
+          ...(ctx.whatsappInvoice?[{label:"WhatsApp bill (photo / PDF)",icon:Phone,onSelect:historical("WhatsApp")}]:[]),
+        ];
+      }
       const due = dueOf(row);
       const totals = totalsOf(row);
       const challan = buildDoc(moduleId, row, api.store, "challan");

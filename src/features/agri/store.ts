@@ -21,6 +21,7 @@ import { buildBulkTestData, overlayBulkTestData,hasCurrentHistoricalPaymentProje
 import { BULK_WORKSPACE_POINTER,readBulkStore, writeBulkStore,writeBulkChanges } from "./vyapar-bulk-store";
 import { dueOf, linesOf, nextNumber, num, seasonOf, stamp, text, todayIso, totalsOf, uid, whatsappBillText, whatsappEventText, whatsappLink } from "./format";
 import { MODULES } from "./modules";
+import {installInterestDemoPack} from "./interest-demo-pack";
 import { DEMO_COUNTER_OPENINGS } from "./sale-search";
 import type { Row, Store } from "./types";
 import { prepareSalesReturn, returnInvoice, returnStockErrors, roundMoney, linkedReturns, returnFirmKey } from "./return-plan";
@@ -769,7 +770,7 @@ export function useAgriStore(): AgriStore {
           }
         }
       }catch(error){console.error("Local bulk test workspace could not load",error)}
-      if(alive){setOldWorkspaceUnavailable(requested==="old");setStore(base);remember(requested==="old"?"old":"new");setReady(true)}
+      if(alive){setOldWorkspaceUnavailable(requested==="old");setStore(requested!=="old"?installInterestDemoPack(base,todayIso()):base);remember(requested==="old"?"old":"new");setReady(true)}
     })();
     return()=>{alive=false};
   }, []);
@@ -990,7 +991,7 @@ export function useAgriStore(): AgriStore {
   const settleSeason = useCallback((input: SettlementInput) => {setStore(current=>applySeasonSettlement(current,input));}, []);
 
   const restoreBackup = useCallback((data: Store) => setStore(ensureFirmProfiles({ ...seedStore(), ...data })), []);
-  const resetToSample = useCallback(() => {if(!bulkKey)setStore(seedStore())}, [bulkKey]);
+  const resetToSample = useCallback(() => {if(!bulkKey)setStore(installInterestDemoPack(seedStore(),todayIso()))}, [bulkKey]);
 
   const switchWorkspace = useCallback(async (mode: "old" | "new", screen="dashboard") => {
     if(!ready)throw Error("Your workspace is still opening.");

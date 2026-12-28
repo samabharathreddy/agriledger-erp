@@ -43,6 +43,22 @@ export function receivedByMode(row: Row, receipts: Row[], mode: string): number 
   return received;
 }
 
+/** Index receipts once, so bulk invoice totals do not rescan every receipt
+ * for every invoice and payment mode. The individual calculator remains the
+ * authority for splits, status exclusions and settlement caps. */
+export function invoiceModeReceiptIndex(receipts:Row[]){
+ const byNo=new Map<string,Row[]>(),byId=new Map<string,Row[]>(),order=new Map<Row,number>();
+ const key=(r:Row,v:unknown)=>JSON.stringify([text(r.firmId)||"main",r.customer,v]);
+ const add=(map:Map<string,Row[]>,k:string,r:Row)=>{const list=map.get(k);if(list)list.push(r);else map.set(k,[r]);};
+ for(const [index,receipt] of receipts.entries()){
+  order.set(receipt,index);
+  if(receipt.status==="Reversed"||receipt.status==="Cancelled")continue;
+  add(byNo,key(receipt,receipt.againstInvoice),receipt);
+  if(Array.isArray(receipt.postedAllocations))for(const id of new Set(receipt.postedAllocations.map(a=>a.invoiceId)))add(byId,key(receipt,id),receipt);
+ }
+ return (row:Row)=>[...new Set([...(byNo.get(key(row,row.no))??[]),...(byId.get(key(row,row.id))??[])])].sort((a,b)=>(order.get(a)??0)-(order.get(b)??0));
+}
+
 /** Print from the same filtered, sorted dataset that feeds the grid. */
 export type InvoicePrintScope="selected"|"page"|"filtered";
 export function scopedPrintRows(rows:Row[],selectedIds:string[],page:number,perPage:number,scope:InvoicePrintScope):Row[]{
