@@ -1,5 +1,5 @@
 import { linesOf, money, num, text, todayIso, totalsOf, uid } from "./format";
-import { allocateReturned, linkedReturns, returnFirmKey, roundMoney } from "./return-plan";
+import { allocateReturned, linkedReturns, returnFirmKey, roundMoney,recordedCropAllocation } from "./return-plan";
 import { historicalStockChangePlan, applyHistoricalStockMovement } from "./historical-stock";
 import type { Row, Store } from "./types";
 
@@ -73,6 +73,7 @@ export function historicalCancellationPlan(store:Store,request:HistoricalCancelR
  const settled=a.settled!,due=a.due!,net=a.net!,mode=request.mode;
  if(!HISTORICAL_CANCEL_MODES.includes(mode)||settled>0.005&&mode==="No refund"||settled<=0.005&&mode!=="No refund")return resultError(settled>0?"Choose how the previously received amount should be settled.":"This unpaid bill has no amount to refund.");
  const credit=mode==="Adjust in ledger"?settled:0,refund=mode!=="No refund"&&mode.endsWith(" refund")?settled:0,reference=refund>0?text(request.refundReference).trim():"";
+ if(refund>0&&recordedCropAllocation(store,row)>0)return resultError("This bill includes a non-cash crop adjustment. Choose Adjust in ledger, or reverse the linked crop receipt first.");
  if(refund>0&&(mode==="UPI refund"||mode==="Bank refund")&&!reference)return resultError("Enter the test refund reference.");
  if(reference.length>120)return resultError("Refund reference must be up to 120 characters.");
  if(refund>0&&reference&&refundReferenceTaken(store,row,reference))return resultError("That refund reference is already recorded for this source firm.");

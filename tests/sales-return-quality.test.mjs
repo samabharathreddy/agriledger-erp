@@ -171,3 +171,10 @@ test("Imported unpaid returns cannot be marked as refunds; real digital surplus 
  q=prepareSalesReturn(p,{...d,refundReference:""},{isNew:true});assert.match(q.errors.refundReference,/transaction reference/);
  const dup={...p,"sales-returns":[{id:"other",invoiceId:"other-bill",sourceFirm:"ODCMS",refundAmount:50,refundReference:"QA-123",status:"Refunded"}]};q=prepareSalesReturn(dup,{...d,refundReference:"qa-123"},{isNew:true});assert.match(q.errors.refundReference,/already recorded/);
 });
+test("crop-paid imported return may carry credit but cannot create a false cash refund",()=>{
+ const b={id:"src-crop",firmId:"main",sourceImport:true,sourceFirm:"Sri",sourceTotal:300,sourceDue:300,paid:0,historicalPaymentApplied:200,historicalCropApplied:200,sourceTaxable:300,sourceTax:0,customer:"QA Farmer",date,no:"QA-CROP-BILL",lines:[{product:"QA Seed",qty:3,rate:100,gst:0,sourceAmount:300,sourceTax:0}]};
+ const s={"sales-invoices":[b],"sales-returns":[],customers:[{id:"f",name:b.customer,sourceImport:true,balance:100}],receipts:[{id:"crop",customer:b.customer,firmId:"main",mode:"Crop settlement",postedAllocations:[{invoiceId:b.id,amount:200}],amount:200,historicalTest:true}]};
+ const d={id:"r1",no:"SR-1",date,customer:b.customer,invoiceId:b.id,invoiceNo:b.no,reason:"Bought extra",refundMode:"Cash refund",restock:false,lines:returnDraftLines(s,b).map(l=>({...l,qty:2}))};
+ assert.match(prepareSalesReturn(s,d,{isNew:true}).errors.refundMode,/non-cash/);
+ const q=prepareSalesReturn(s,{...d,refundMode:"Adjust in ledger"},{isNew:true});assert.deepEqual(q.errors,{});assert.equal(q.creditAmount,100);assert.equal(q.refundAmount,0);
+});

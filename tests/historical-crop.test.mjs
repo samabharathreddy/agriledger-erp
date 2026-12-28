@@ -31,3 +31,8 @@ test("crop settlement with newly reviewed interest clears interest before princi
  const result=historicalPaymentPlan(withCrop,row);assert.equal(result.problem,"");
  const s=postHistoricalPayment(withCrop,row,"QA",t);assert.equal(s.receipts[0].interestPaid,100);assert.equal(s.receipts[0].principalPaid,400);assert.equal(s.customers[0].balance,1100);assert.equal(dueOf(s["sales-invoices"][0]),600);assert.equal(cropIntakeBalance(s,v).available,1500);
 });
+test("non-cash crop amount does not count as invoice money received",async()=>{
+ const {invoiceCashReceived}=await import("../src/features/agri/farmer-ledger-model.ts");
+ const s=postHistoricalPayment(withCrop,pay(),"QA",t);assert.equal(s["sales-invoices"][0].historicalCropApplied,1000);assert.equal(invoiceCashReceived(s["sales-invoices"][0]),0);
+ const undone=reverseHistoricalReceipt(s,s.receipts[0],"QA",t);assert.equal(undone["sales-invoices"][0].historicalCropApplied,0);
+});

@@ -1,3 +1,4 @@
+import {cropIntakeBalance,INTAKES} from "./crop-intake-model";
 import { isPaddyReceipt,paddyPendingPayable } from "./paddy-settlement";
 import { PRINT_DESIGNS } from "./invoice-designs";
 import {
@@ -990,10 +991,10 @@ export const MODULES: ModuleDef[] = [
       { key: "mode", label: "Mode", subKey: "reference" },
       { key: "amount", label: "Amount", kind: "money" },
     ],
-    stats: (rows) => [
+    stats: (rows,store={}) => [
       { label: "Money received", value: moneyShort(sum(rows.filter(r=>!isPaddyReceipt(r)), (r) => num(r.amount))), note: `${rows.filter(r=>!isPaddyReceipt(r)).length} receipts`, tone: "good" },
       {label:"Crop adjusted",value:moneyShort(sum(rows.filter(isPaddyReceipt),r=>num(r.amount))),note:"Non-cash settlement"},
-      {label:"Crop payout pending",value:moneyShort(paddyPendingPayable(rows)),tone:"warn"},
+      {label:"Crop value available",value:moneyShort(paddyPendingPayable(rows)+(store[INTAKES]??[]).filter(r=>(r.historicalTest===true)===(store.customers??[]).some(c=>c.sourceImport===true)).reduce((n,r)=>n+Math.max(0,cropIntakeBalance(store,r).available),0)),note:"For adjustment or payout",tone:"warn"},
       { label: "In cash", value: moneyShort(sum(rows.filter((r) => r.mode === "Cash"), (r) => num(r.amount))) },
     ],
     sections: [

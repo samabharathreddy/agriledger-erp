@@ -50,7 +50,7 @@ export function printAccountAdjustment(balance:number,allBillDue:number,allSeaso
 }
 
 /** Paid is total bill settlement for backward compatibility, not necessarily money received. */
-export const invoiceNonCashSettled=(r:Row)=>round(Math.max(0,num(r.advanceApplied))+Math.max(0,num(r.settlementDiscount))+Math.max(0,num(r.settlementWriteOff)));
+export const invoiceNonCashSettled=(r:Row)=>round(Math.max(0,num(r.advanceApplied))+Math.max(0,num(r.settlementDiscount))+Math.max(0,num(r.settlementWriteOff))+Math.max(0,num(r.historicalCropApplied)));
 export const invoiceCashReceived=(r:Row)=>round(Math.max(0,num(r.paid)+(r.sourceImport===true?num(r.historicalPaymentApplied):0)-invoiceNonCashSettled(r)));
 export const usableAdvance=(balance:number,total:number,tender:number)=>round(Math.min(Math.max(0,-balance),Math.max(0,total-tender)));
 /** With a signed prior balance, remove advance applied from bill-settled to avoid counting it twice. */

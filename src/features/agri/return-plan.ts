@@ -10,6 +10,11 @@ export const roundMoney = (n: number) => Math.round((n + 1e-8) * 100) / 100;
 const roundQty = (n: number) => Math.round(n * 1e6) / 1e6;
 const grossOf = (line: Line) => lineTaxable(line) + lineTax(line);
 export const returnFirmKey=(row:ReturnDraft|undefined)=>text(row?.firmId)||"main";
+/** Non-cash settlements may become account credit, never be misreported as cash refunds. */
+export function recordedCropAllocation(store:Store,invoice:Row){
+ const linked=(store.receipts??[]).filter(r=>r.status!=="Reversed"&&r.status!=="Cancelled"&&r.customer===invoice.customer&&returnFirmKey(r)===returnFirmKey(invoice)&&["Crop settlement","Paddy settlement"].includes(text(r.mode))&&Array.isArray(r.postedAllocations)).reduce((n,r)=>n+(r.postedAllocations as {invoiceId:string;amount:number}[]).filter(a=>a.invoiceId===invoice.id).reduce((m,a)=>m+num(a.amount),0),0);
+ return roundMoney(Math.max(0,linked,num(invoice.historicalCropApplied)));
+}
 const sameItem = (a: Line, b: Line) => a.product === b.product && text(a.batch) === text(b.batch);
 const samePrice = (a: Line, b: Line) => sameItem(a,b) && Math.abs(num(a.rate)-num(b.rate)) < 1e-6 && Math.abs(num(a.gst)-num(b.gst)) < 1e-6;
 
@@ -203,6 +208,7 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
     const party=(store.customers??[]).filter(c=>c.name===invoice.customer&&returnFirmKey(c)===returnFirmKey(invoice)&&c.sourceImport===true);
     if(party.length!==1)errors.customer="The original imported farmer could not be identified uniquely.";
     if(settlement.creditAmount+settlement.refundAmount>0&&(Math.abs(num(invoice.sourceTotal)-num(invoice.sourceDue)-num(invoice.paid))>.005||roundMoney(settlement.creditAmount+settlement.refundAmount)>roundMoney(num(invoice.paid)+num(invoice.historicalPaymentApplied))))errors.refundMode="A return above the original pending amount requires verified paid values. Review the source bill before refunding or carrying credit.";
+    if(settlement.refundAmount>0&&recordedCropAllocation(store,invoice)>0)errors.refundMode="This bill includes a non-cash crop adjustment. Carry the refund as account credit, or reverse the linked crop adjustment first.";
     const refundReference=text(draft.refundReference).trim();
     if(requireDetails&&settlement.refundAmount>0&&mode!=="Cash refund"&&!refundReference)errors.refundReference="Enter the refund transaction reference.";
     if(requireDetails&&settlement.refundAmount>0&&refundReference&&[...(store["sales-returns"]??[]),...(store["sales-invoices"]??[])].some(r=>r.id!==draft.id&&r.status!=="Reversed"&&returnFirmKey(r)===returnFirmKey(invoice)&&text(r.sourceFirm)===text(invoice.sourceFirm)&&((num(r.refundAmount)>0&&text(r.refundReference).trim().toLowerCase()===refundReference.toLowerCase())||(r.historicalCancellation&&typeof r.historicalCancellation==="object"&&num((r.historicalCancellation as Row).refundAmount)>0&&text((r.historicalCancellation as Row).refundReference).trim().toLowerCase()===refundReference.toLowerCase()))))errors.refundReference="This refund reference is already recorded for the source firm.";

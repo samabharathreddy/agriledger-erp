@@ -28,7 +28,7 @@ export function postHistoricalLoan(store:Store,row:Row,by:string,at:string,now=t
  const balance=round(num(c.balance)+num(row.amount));
  const no=nextNumber(store["cash-advances"]??[],"no","CL");
  const detail={at,by,what:"Cash lent recorded",details:[no+" · "+text(row.sourceFirm),"Principal "+money(row.amount),"Account balance "+money(c.balance)+" → "+money(balance)]};
- const loan:Row={id:row.id,no,firmId:receiptFirm(c),customer:c.name,historicalCustomerId:c.id,sourceFirm:row.sourceFirm,historicalTest:true,sourceImport:false,date:row.date,amount:num(row.amount),mode:text(row.mode),reference:text(row.reference),reason:text(row.reason),interestRate:num(row.interestRate),interestPeriod:text(row.interestPeriod)||"Monthly",returnBy:text(row.returnBy),status:"Posted",postedAt:at,history:[detail]};
+ const loan:Row={id:row.id,no,firmId:receiptFirm(c),customer:c.name,historicalCustomerId:c.id,sourceFirm:row.sourceFirm,historicalTest:true,sourceImport:false,date:row.date,amount:num(row.amount),mode:text(row.mode),reference:text(row.reference),reason:text(row.reason),notes:text(row.notes),interestRate:num(row.interestRate),interestPeriod:text(row.interestPeriod)||"Monthly",returnBy:text(row.returnBy),status:"Posted",postedAt:at,history:[detail]};
  return {...store,"cash-advances":[loan,...store["cash-advances"]??[]],customers:store.customers.map(r=>r.id===c.id?{...r,balance,originalImportedBalance:r.originalImportedBalance??r.balance,history:[...(Array.isArray(r.history)?r.history:[]),detail]}:r)};
 }
 
@@ -57,7 +57,7 @@ export function editHistoricalLoan(store:Store,prior:Row,next:Row,by:string,at:s
  if(historicalLoanEditProblem(store,prior,next,now))return store;
  const c=store.customers.find(c=>c.id===prior.historicalCustomerId)!;
  const after=round(num(c.balance)+num(next.amount)-num(prior.amount));
- const fields=["date","amount","reason","mode","interestRate","interestPeriod","returnBy","reference"];
+ const fields=["date","amount","reason","notes","mode","interestRate","interestPeriod","returnBy","reference"];
  const changes=fields.filter(k=>text(next[k])!==text(prior[k])).map(k=>k+": "+text(prior[k])+" → "+text(next[k]));
  const detail={at,by,what:"Cash lent edited",details:[text(prior.no)+" · "+text(prior.sourceFirm),...changes,"Account balance "+money(c.balance)+" → "+money(after)]};
  const row={...prior,...Object.fromEntries(fields.map(k=>[k,next[k]])),amount:num(next.amount),interestRate:num(next.interestRate),history:[...(Array.isArray(prior.history)?prior.history:[]),detail]};

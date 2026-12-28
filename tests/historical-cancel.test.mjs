@@ -74,3 +74,9 @@ test("unpaid credit cancellation rejects all refund modes and never records a re
  const b=row(),st=fixture(b);for(const mode of ["Cash refund","UPI refund","Bank refund","Adjust in ledger"])assert.match(historicalCancellationPlan(st,draft(b,{mode}),date).problem,/no amount to refund/);
  const out=apply(st,draft(b,{refundReference:"irrelevant"}));const c=historicalCancellationOf(out["sales-invoices"][0]);assert.equal(c.mode,"No refund");assert.equal(c.refundReference,"");assert.equal(c.refundAmount,0);assert.deepEqual(historicalCancellationCashbookEntries(out),[]);
 });
+test("non-cash crop allocations never turn into automatic cash refunds on cancellation",()=>{
+ const b=row({sourceDue:1000,paid:0,historicalPaymentApplied:600,historicalCropApplied:600,status:"Partial"}),r={id:"crop-r",customer:b.customer,firmId:"main",mode:"Crop settlement",historicalTest:true,postedAllocations:[{invoiceId:b.id,amount:600}],amount:600};
+ const s=fixture(b,{customers:[{id:"old-farmer",name:"QA Farmer",firmId:"main",sourceImport:true,balance:400}],receipts:[r]});
+ assert.match(historicalCancellationPlan(s,draft(b,{mode:"Cash refund"}),date).problem,/non-cash/);
+ const o=apply(s,draft(b,{mode:"Adjust in ledger"}));assert.equal(o.customers[0].balance,-600);assert.equal(historicalCancellationCashbookEntries(o).length,0);
+});
