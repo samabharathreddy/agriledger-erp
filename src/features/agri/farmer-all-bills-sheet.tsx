@@ -29,7 +29,7 @@ export function FarmerAllBillsSheet({report:r,options,store}: {report:FarmerBill
         {a.status==="Cancelled"?<tr className="ag-lpb-bill-summary"><td colSpan={5}>Cancelled — excluded from all financial totals.</td></tr>:<>
           {r.options.itemWise&&(a.lines.length?a.lines.map((l,n)=>{const v=printLineValue(l,showUnit);const details=reportPrintItemDetails(l,options);return <tr key={n} className="ag-lpb-item-row"><td>{n+1}</td><td><b>{text(l.product)||"Item not recorded"}</b>{details.length>0&&<small>{details.join(" · ")}</small>}</td><td className="ag-r">{v.qty}</td><td className="ag-r">{v.rate}</td><td className="ag-r">{v.amount}</td></tr>;}):<tr><td colSpan={5}>No item details recorded for this bill.</td></tr>)}
           <tr className="ag-lpb-bill-summary"><td colSpan={5}><div className="ag-lpb-sheet-billtotals">
-            <span>Settled <b>{money(a.settled)}</b></span><span>Pending <b>{money(a.pending)}</b></span>{r.options.interestOn&&<span>Interest <b>{money(a.interest)}</b></span>}{showDue&&<span>Due date <b>{a.dueDate?date(a.dueDate):"Not recorded"}</b></span>}
+            <span>Settled <b>{money(a.settled)}</b></span><span>Pending <b>{money(a.pending)}</b></span>{r.options.interestOn&&<span>{a.historicalInterestEstimate?"Interest (estimate)":"Interest"} <b>{money(a.interest)}</b></span>}{showDue&&<span>Due date <b>{a.dueDate?date(a.dueDate):"Not recorded"}</b></span>}
           </div></td></tr>
         </>}
       </tbody>)}

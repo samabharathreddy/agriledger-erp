@@ -152,3 +152,22 @@ test("Manual print-interest rates stay scoped to individual selected invoice IDs
  const bad=buildFarmerBillsPrintModel(farmer,rows,[],{...options,billInterestRates:{F1:"101",F2:"3"}},today,[],products);
  assert.match(bad.problem,/F1/);
 });
+
+test("Old Data fully-unpaid print estimates for screenshot bills calculate without altering stored balances",()=>{
+ const today="2026-12-28";
+ const source=(id,amount,date,category)=>bill(id,amount/2,0,{date,sourceImport:true,sourceTotal:amount,sourceDue:amount,sourceStatus:"Unpaid",lines:[{product:category,qty:2,rate:amount/2,gst:0}]});
+ const rows=[source("RAB-26-27-F23",2000,"2026-12-08","Fertilizer"),source("RAB-26-27-P185",4230,"2026-12-20","Pesticide"),source("RAB-26-27-P217",700,"2026-12-23","Pesticide")];
+ const products=[{id:"f",name:"Fertilizer",category:"Fertilizer"},{id:"p",name:"Pesticide",category:"Pesticide"}];
+ const farmer=person({sourceImport:true,balance:6930});
+ const options={...defaultAllBillsOptions(today),interestOn:true,interestPolicy:{Fertilizer:"select",Pesticide:"select",Seed:"select"},interestSelectedIds:rows.map(r=>r.id),billInterestRates:Object.fromEntries(rows.map(r=>[r.id,"2"]))};
+ const before=JSON.stringify({farmer,rows});
+ const r=buildFarmerBillsPrintModel(farmer,rows,[],options,today,[],products);
+ assert.equal(r.problem,"");
+ assert.deepEqual(r.blocks.map(b=>[b.interest,b.historicalInterestEstimate]),[[26.67,true],[22.56,true],[2.33,true]]);
+ assert.equal(r.interest,51.56);assert.equal(r.payable,6981.56);assert.equal(JSON.stringify({farmer,rows}),before);
+ const part={...rows[0],sourceDue:1500,paid:500};
+ const partial=buildFarmerBillsPrintModel(farmer,[part],[],options,today,[],products);
+ assert.ok(partial.problem);assert.equal(partial.interest,0);
+ const already={id:"s",customer:farmer.name,firmId:"main",date:"2026-12-20",interest:10,interestBillBreakdown:[{id:rows[0].id,interest:10}]};
+ assert.match(buildFarmerBillsPrintModel(farmer,rows,[],options,today,[already],products).problem,/already recorded/);
+});

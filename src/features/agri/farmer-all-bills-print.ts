@@ -3,7 +3,7 @@ import { pendingBillInterest } from "./ledger-interest";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import type { Line, Row, Store } from "./types";
 import { date, daysUntil, lineTax, lineTaxable, linesOf, money, num, seasonOf, text } from "./format";
-import { ledgerBill, ledgerBillTotals, printAccountAdjustment } from "./farmer-ledger-model";
+import { ledgerBill, ledgerBillTotals, printAccountAdjustment, invoiceCashReceived, invoiceNonCashSettled, postedPaymentsForBill } from "./farmer-ledger-model";
 import { billDueDate, isValidLedgerDate } from "./farmer-ledger-analytics";
 import { roundMoney } from "./return-plan";
 import {ledgerBillClass,ledgerProductClassIndex,previousLedgerSeason,type LedgerProductClass} from "./inside-ledger-ui";
@@ -34,7 +34,7 @@ export const defaultAllBillsOptions=(today:string):AllBillsOptions=>({
 });
 export type PrintBillAllocation={bill:Row;total:number;allocated:number;pending:number;dueDate:string};
 type PaymentAllocation={label:string;amount:number;invoiceId?:string;no?:string};
-export type FarmerBillPrintBlock={bill:Row;category:LedgerProductClass|"Mixed";netBilled:number;settled:number;pending:number;interest:number;interestProblem?:string;status:"Paid"|"Partial"|"Pending"|"Cancelled";dueDate:string|null;knownBags:number|null;lines:Line[];};
+export type FarmerBillPrintBlock={bill:Row;category:LedgerProductClass|"Mixed";netBilled:number;settled:number;pending:number;interest:number;interestProblem?:string;historicalInterestEstimate?:boolean;status:"Paid"|"Partial"|"Pending"|"Cancelled";dueDate:string|null;knownBags:number|null;lines:Line[];};
 /** Selection applies only to eligible unpaid invoice rows with the manual category rule. */
 export function selectablePrintInterestBills(blocks:FarmerBillPrintBlock[],products:Row[],policy:InterestPolicy|undefined){
  if(!policy)return [];
@@ -71,7 +71,7 @@ export function exactPendingBags(bill:Row):number|null{
   return roundMoney(lines.filter(l=>isBag(l.unit)).reduce((n,l)=>n+num(l.qty),0));
 }
 
-export function interestPreview(block:FarmerBillPrintBlock,opt:AllBillsOptions,farmer:Row,receipts:Row[]=[],today=opt.tillDate,settlements:Row[]=[],category?:InterestCategory):{interest:number;problem:string}{
+export function interestPreview(block:FarmerBillPrintBlock,opt:AllBillsOptions,farmer:Row,receipts:Row[]=[],today=opt.tillDate,settlements:Row[]=[],category?:InterestCategory):{interest:number;problem:string;historicalEstimate?:boolean}{
   if(!opt.interestOn||block.pending<=0||block.status==="Cancelled")return {interest:0,problem:""};
   const months=asPositive(opt.months==="custom"?opt.customMonths:opt.months);
   const manual=!!category&&opt.interestPolicy?.[category]==="select"&&(opt.interestSelectedIds??[]).includes(block.bill.id);
@@ -90,6 +90,19 @@ export function interestPreview(block:FarmerBillPrintBlock,opt:AllBillsOptions,f
     const start=individual?.start||(opt.dateBasis==="bill"?(isValidLedgerDate(block.bill.date)?block.bill.date:null):billDueDate(farmer,block.bill));
     if(!start)return {interest:0,problem:`Bill ${text(block.bill.no)||block.bill.id} has no verified ${opt.dateBasis} date. Choose another method.`};
     if(start>=opt.tillDate)return {interest:0,problem:""};
+    // Old Data: an explicitly fully-unpaid original invoice has a known source
+    // principal, even though imported receipts are not linked. Estimate only
+    // on that recorded full principal; never use this path for part-paid or
+    // adjusted bills or to post a ledger charge.
+    const b=block.bill;
+    if(b.sourceImport===true&&start<today&&typeof b.sourceTotal==="number"&&typeof b.sourceDue==="number"&&Number.isFinite(b.sourceTotal)&&Number.isFinite(b.sourceDue)&&b.sourceTotal>0&&roundMoney(b.sourceDue)===roundMoney(b.sourceTotal)&&block.pending===block.netBilled&&block.settled===0&&roundMoney(b.sourceDue)===block.pending&&num(b.paid)===0&&invoiceCashReceived(b)===0&&invoiceNonCashSettled(b)===0&&num(b.returnedAmount)===0&&postedPaymentsForBill(b,receipts).length===0){
+      const billed=text(b.date);
+      if(!isValidLedgerDate(billed)||!isValidLedgerDate(start))return {interest:0,problem:"Missing verified bill date."};
+      const previous=settlements.filter(s=>s.customer===b.customer&&(text(s.firmId)||"main")===(text(b.firmId)||"main")&&num(s.interest)>0&&!isCancelled(s)&&(!Array.isArray(s.interestBillBreakdown)||(s.interestBillBreakdown as {id:string;interest:number}[]).some(q=>q.id===b.id&&q.interest>0))).map(s=>text(s.date)).filter(isValidLedgerDate).sort().at(-1);
+      if(previous&&start<previous)return {interest:0,problem:`Interest already recorded through ${previous}. Review before adding more.`};
+      const elapsed=Math.max(0,(Date.parse(opt.tillDate+"T00:00:00Z")-Date.parse((start>billed?start:billed)+"T00:00:00Z"))/86400000);
+      return {interest:roundMoney(block.pending*(rate/100)*elapsed/(period==="Annual"?365:30)),problem:"",historicalEstimate:true};
+    }
     const calculated=pendingBillInterest([block.bill],receipts,settlements,{rate,period,start,end:opt.tillDate,scope:"all",season:"All seasons"},today,farmer);
     return {interest:calculated.problem?0:calculated.interest,problem:calculated.rows[0]?.problem||calculated.problem};
   }
@@ -138,7 +151,7 @@ export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:
     const eligible=!categoryRule||categoryRule.eligible;
     const result=eligible?interestPreview(block,opts,customer,receipts,today,settlements,categoryRule?.category as InterestCategory|undefined):{interest:0,problem:""};
     if(result.problem&&!problem)problem=result.problem;
-    block.interest=result.interest;block.interestProblem=result.problem||undefined;
+    block.interest=result.interest;block.interestProblem=result.problem||undefined;block.historicalInterestEstimate="historicalEstimate" in result&&result.historicalEstimate===true;
     return block;
   });
   if(opts.showCancelled&&opts.scope==="all")for(const b of seasonCancelled)blocks.push({bill:b,category:ledgerBillClass(b,catalog),netBilled:0,settled:0,pending:0,interest:0,status:"Cancelled",dueDate:null,knownBags:0,lines:[]});
@@ -185,7 +198,7 @@ export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:
   const pageEstimate=Math.max(1,Math.ceil((9+blocks.length*4+(opts.itemWise?itemCount:0)+(opts.payments?paymentRows.length+2:0))/40));
   const rate=opts.rate==="custom"?opts.customRate:opts.rate,months=opts.months==="custom"?opts.customMonths:opts.months;
   const explanation=!opts.interestOn?"No interest added.":opts.categoryTerms?`Independent category rates · ${opts.method==="date"?"each bill’s "+opts.dateBasis+" date through "+date(opts.tillDate)+" (30-day months; verified reducing principal; agreed start overrides if entered)":opts.method==="bag"?"verified pending bags × "+months+" months":"pending principal × "+months+" months (prospective estimate)"}.`:opts.method==="bag"?`₹${opts.perBag} per verified pending bag/month × ${months} months.`:opts.method==="date"?`₹${rate} per ₹100/month from recorded ${opts.dateBasis} date to ${date(opts.tillDate)} (30-day months, verified reducing principal).`:`₹${rate} per ₹100/month × ${months} months, prospective estimate assuming no further repayment.`;
-  return {options:opts,blocks,payments:paymentRows,totalBilled:totals.billed,settled:totals.settled,pending,accountAdjustment,amountDue,interest,payable,paidCount,partialCount,pendingCount,cancelledCount,billCount:ordered.length,itemCount,pendingBags,unlinkedPayments,excludedCancelled:seasonCancelled.length-cancelledCount,explanation:explanation+(opts.interestOn&&opts.interestPolicy?" Only eligible category/selected bills included.":""),problem,historical:customer.sourceImport===true,reportDate:today,scopeLabel:opts.scope==="all"?"All bills":opts.scope==="pending"?"Pending & partial bills":"Paid bills",pageEstimate};
+  return {options:opts,blocks,payments:paymentRows,totalBilled:totals.billed,settled:totals.settled,pending,accountAdjustment,amountDue,interest,payable,paidCount,partialCount,pendingCount,cancelledCount,billCount:ordered.length,itemCount,pendingBags,unlinkedPayments,excludedCancelled:seasonCancelled.length-cancelledCount,explanation:explanation+(opts.interestOn&&opts.interestPolicy?" Only eligible category/selected bills included.":"")+(blocks.some(b=>b.historicalInterestEstimate)?" Historical interest is estimated on recorded fully unpaid source bills; confirm balances before collection.":""),problem,historical:customer.sourceImport===true,reportDate:today,scopeLabel:opts.scope==="all"?"All bills":opts.scope==="pending"?"Pending & partial bills":"Paid bills",pageEstimate};
 }
 export function printLineValue(line:Line,showUnit=true){
   const qty=Number(line.qty);
