@@ -106,7 +106,7 @@ export interface Totals {
 
 /** Bill totals: taxable value + GST, less discount, plus freight where present. */
 export const totalsOf = (row: Record<string, unknown>): Totals => {
-  if(row.sourceImport===true && typeof row.sourceTotal==="number")return {total:row.sourceTotal,taxable:num(row.sourceTaxable),tax:num(row.sourceTax)};
+  if(row.sourceImport===true && typeof row.sourceTotal==="number")return {total:Math.round((row.sourceTotal+num(row.historicalAmountDelta))*100)/100,taxable:Math.round((num(row.sourceTaxable)+num(row.historicalTaxableDelta))*100)/100,tax:Math.round((num(row.sourceTax)+num(row.historicalTaxDelta))*100)/100};
   const lines = linesOf(row);
   const taxable = lines.reduce((sum, line) => sum + lineTaxable(line), 0);
   const tax = lines.reduce((sum, line) => sum + lineTax(line), 0);
@@ -163,7 +163,7 @@ export const live = (rows: Row[]): Row[] => rows.filter((row) => row.status !== 
 
 /** What is still unpaid on a bill. Cancelled bills owe nothing. */
 export const dueOf = (row: Row): number =>
-  row.status === "Cancelled" ? 0 : row.sourceImport===true && typeof row.sourceDue==="number" ? Math.max(0,Math.round((row.sourceDue-Math.max(0,num(row.historicalReturnDueReduction)))*100)/100) : Math.max(0, totalsOf(row).total - num(row.paid) - num(row.returnedAmount));
+  row.status === "Cancelled" ? 0 : row.sourceImport===true && typeof row.sourceDue==="number" ? Math.max(0,Math.round((row.sourceDue+num(row.historicalAmountDelta)-Math.max(0,num(row.historicalReturnDueReduction)))*100)/100) : Math.max(0, totalsOf(row).total - num(row.paid) - num(row.returnedAmount));
 
 export const stamp = (): string => new Date().toISOString();
 

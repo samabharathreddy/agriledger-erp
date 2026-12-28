@@ -29,3 +29,17 @@ test("Posted New Data invoice details can be corrected without reallocating rece
  req.items[0].batch="B";assert.match(historicalEditPlan(s,req).problem,/locked/);
  req.items[0].batch="A";req.sourceImported=true;assert.ok(historicalEditPlan(s,req).problem);
 });
+test("Imported quantity correction changes due by exact delta and preserves source snapshot",()=>{
+ const req=historicalEditInput(row,"qty-correction");req.reason="Correct entered quantity";req.items[0].qty="1";
+ const result=applyHistoricalBillEdit(store,req,"QA","2026-12-28T18:20:00Z");const saved=result["sales-invoices"][0];
+ assert.equal(saved.lines[0].qty,1);assert.equal(saved.sourceTotal,800);assert.equal(saved.sourceDue,600);assert.equal(saved.paid,200);assert.equal(totalsOf(saved).total,400);assert.equal(dueOf(saved),200);assert.equal(result.customers[0].balance,200);assert.equal(saved.originalImportedFinancial.lines[0].qty,2);assert.match(saved.history[0].details.join(" "),/Balance due/);
+ const second=historicalEditInput(saved,"qty-correction-2");second.reason="Correct quantity again";second.items[0].qty="3";const adjusted=applyHistoricalBillEdit(result,second,"QA","2026-12-28T18:21:00Z");assert.equal(totalsOf(adjusted["sales-invoices"][0]).total,1200);assert.equal(dueOf(adjusted["sales-invoices"][0]),1000);assert.equal(adjusted.customers[0].balance,1000);
+});
+test("Posted invoice quantity correction preserves received payments and adjusts exact stock and due",()=>{
+ const posted={id:"posted-qty",firmId:"main",sourceImport:false,no:"NEW-01",date:"2026-12-25",customer:"QA",paid:200,stock:0,gstEnabled:false,status:"Partial",lines:[{product:"QA Seed",batch:"A",qty:2,rate:400,gst:0}]};
+ const st={"sales-invoices":[posted],customers:[{id:"f",name:"QA",balance:600}],receipts:[{id:"r",againstInvoiceId:posted.id,amount:200}],products:[{id:"p",name:"QA Seed",stock:10}],batches:[{id:"b",product:"QA Seed",batchNo:"A",qty:10,expiryDate:"2027-12-31"}]};
+ const req=historicalEditInput(posted,"qty-new");req.reason="Correct quantity";req.items[0].qty="3";
+ const updated=applyHistoricalBillEdit(st,req,"QA","2026-12-28T18:20:00Z");assert.equal(updated["sales-invoices"][0].paid,200);assert.equal(totalsOf(updated["sales-invoices"][0]).total,1200);assert.equal(dueOf(updated["sales-invoices"][0]),1000);assert.equal(updated.customers[0].balance,1000);assert.equal(updated.products[0].stock,9);assert.equal(updated.batches[0].qty,9);assert.equal(updated.receipts,st.receipts);
+ req.items[0].qty="0.1";assert.match(historicalEditPlan(st,req).problem,/less than the money/);
+ req.items[0].qty="50";assert.match(historicalEditPlan(st,req).problem,/stock/);
+});
