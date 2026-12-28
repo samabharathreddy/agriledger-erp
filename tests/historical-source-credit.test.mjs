@@ -88,3 +88,11 @@ test("another firm's credit does not block exact loan repayment",async()=>{
  assert.equal(n.customers[0].balance,670);assert.equal(loanState(n,n["cash-advances"][0]).due,0);assert.equal(historicalSourceCredits(n,n.customers[0]).total,330);assert.equal(dueOf(get(n,"sri")),1000);
  const rev=reverseHistoricalReceipt(n,n.receipts[0],"QA",at);assert.equal(rev.customers[0].balance,770);assert.equal(loanState(rev,rev["cash-advances"][0]).due,100);
 });
+test("credit-only return offers no cash refund, while mixed return has only its real monetary portion",()=>{
+ for(const [price,cash] of [[330,0],[500,170]]){
+  const s=sale(paidCredit(),"od-new","ODCMS",price,cash),b=get(s,"od-new");
+  const quote=prepareSalesReturn(s,{id:"ret",no:"SR1",invoiceId:b.id,invoiceNo:b.no,customer:"QA",firmId:"main",date:now,refundMode:"Cash refund",reason:"QA return",restock:false,lines:b.lines},{isNew:true});
+  assert.deepEqual(quote.errors,{});assert.equal(quote.refundAmount,cash);assert.equal(quote.creditAmount,330);
+  assert.equal(quote.row.refundMode,cash?"Cash refund":"Adjust in ledger");
+ }
+});

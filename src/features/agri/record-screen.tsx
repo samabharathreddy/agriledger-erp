@@ -155,14 +155,16 @@ function ReturnForm({values,errors,onChange,api,isNew,onSave,onClose}:{
   const dueBefore=quote.dueBefore??0,dueReduction=quote.dueReduction??0,dueAfter=quote.dueAfter??0,credit=quote.creditAmount??0,refund=quote.refundAmount??0;
   const creditOnly=invoice?.sourceImport===true&&total<=dueBefore+.005;
   const cropPaid=!!invoice&&invoice.sourceImport===true&&recordedCropAllocation(api.store,invoice)>0;
+  const firmCreditOnly=invoice?.sourceImport===true&&!creditOnly&&!cropPaid&&num(prepareSalesReturn(api.store,{...values,refundMode:"Cash refund"},{requireDetails:false,validateStock:false,isNew}).refundAmount)<=.005;
+  const creditSettlementOnly=creditOnly||cropPaid||firmCreditOnly;
   const stockCondition=invoice?.sourceImport===true?returnedGoodsSaleableProblem(api.store,invoice,lines.filter(l=>num(l.qty)>0),text(values.date),text(values.reason)):"";
-  useEffect(()=>{if(!isNew||invoice?.sourceImport!==true)return;if(cropPaid&&values.refundMode!=="Adjust in ledger")onChange("refundMode","Adjust in ledger");if(stockCondition&&values.restock)onChange("restock",false);},[isNew,invoice?.id,cropPaid,stockCondition,values.refundMode,values.restock]);
-  const settlement=creditOnly||cropPaid?"Adjust in ledger":text(values.refundMode)||"Adjust in ledger";
+  useEffect(()=>{if(!isNew||invoice?.sourceImport!==true)return;if(creditSettlementOnly&&values.refundMode!=="Adjust in ledger")onChange("refundMode","Adjust in ledger");if(stockCondition&&values.restock)onChange("restock",false);},[isNew,invoice?.id,creditSettlementOnly,stockCondition,values.refundMode,values.restock]);
+  const settlement=creditSettlementOnly?"Adjust in ledger":text(values.refundMode)||"Adjust in ledger";
   const returnQty=lines.reduce((s,l)=>s+num(l.qty),0);
   const selectedLines=lines.filter(l=>num(l.qty)>0).length;
   const grossTaxable=roundMoney((quote.row?linesOf(quote.row):lines).reduce((sum,line)=>sum+lineTaxable(line),0));
   const grossTax=roundMoney((quote.row?linesOf(quote.row):lines).reduce((sum,line)=>sum+lineTax(line),0));
-  const canSave=!historical&&selectedLines>0&&!(cropPaid&&values.refundMode!=="Adjust in ledger")&&!(stockCondition&&values.restock);
+  const canSave=!historical&&selectedLines>0&&!(creditSettlementOnly&&values.refundMode!=="Adjust in ledger")&&!(stockCondition&&values.restock);
   const selectedInvoice=text(invoice?.id);
   const fullyReturned=!!invoice && availability.every(a=>a.remaining<=0);
   const changeLine=(index:number,qty:number)=>{
@@ -254,8 +256,8 @@ function ReturnForm({values,errors,onChange,api,isNew,onSave,onClose}:{
           <section className="ag-return-card ag-rq-settlement">
         <div className="ag-rq-card-title"><span><Coins size={18}/></span><div><h3>Settlement & stock</h3><small>Invoice due is reduced first. Only the paid portion becomes a refund or carried credit.</small></div></div>
         <div className="ag-return-settle" role="group" aria-label="Return settlement mode">
-          {RETURN_SETTLEMENTS.map(mode=><button key={mode} type="button" disabled={historical||(creditOnly||cropPaid)&&mode!=="Adjust in ledger"} aria-pressed={settlement===mode} className={settlement===mode?"ag-on":""} onClick={()=>onChange("refundMode",mode)}><b>{mode}</b><small>{mode==="Adjust in ledger"?(creditOnly?"Reduce unpaid bill balance":"Keep excess as farmer credit"):"Record excess as "+mode.toLowerCase()}</small></button>)}
-        </div>{cropPaid&&<p className="ag-rq-warning">Crop value was adjusted, not cash received. Keep as farmer credit or reverse the crop receipt first.</p>}{err("refundMode")}
+          {RETURN_SETTLEMENTS.map(mode=><button key={mode} type="button" disabled={historical||creditSettlementOnly&&mode!=="Adjust in ledger"} aria-pressed={settlement===mode} className={settlement===mode?"ag-on":""} onClick={()=>onChange("refundMode",mode)}><b>{mode}</b><small>{mode==="Adjust in ledger"?(creditOnly?"Reduce unpaid bill balance":"Keep excess as farmer credit"):"Record excess as "+mode.toLowerCase()}</small></button>)}
+        </div>{cropPaid&&<p className="ag-rq-warning">Crop value was adjusted, not cash received. Keep as farmer credit or reverse the crop receipt first.</p>}{firmCreditOnly&&<p className="ag-rq-warning">This return restores firm credit, not money received. No cash, UPI or bank refund is payable.</p>}{err("refundMode")}
         {refund>0&&settlement!=="Cash refund"&&<label className="ag-rq-note-label">Refund reference <input value={text(values.refundReference)} onChange={e=>onChange("refundReference",e.target.value)} disabled={historical} placeholder={invoice?.sourceImport===true?"Refund transaction reference (required)":"UPI / bank transaction reference (optional)"} />{err("refundReference")}</label>}
         <div className="ag-return-restock"><span><b>Return to saleable stock</b><small>Increases product and original batch stock. Leave off for damaged, opened or expired items.</small></span>
           <button type="button" role="switch" aria-label="Return to saleable stock" aria-checked={Boolean(values.restock&&!stockCondition)} disabled={historical||!!stockCondition} className={values.restock&&!stockCondition?"ag-on":""} onClick={()=>onChange("restock",!values.restock)}><i/></button>
