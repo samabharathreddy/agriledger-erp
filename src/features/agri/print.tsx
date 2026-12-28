@@ -12,7 +12,8 @@ import type { FarmerBillsPrintModel } from "./farmer-all-bills-print";
 import { returnLedgerCredit } from "./return-plan";
 import { invoiceCashReceived, invoiceAccountAfter, ledgerChronologicalCompare } from "./farmer-ledger-model";
 import { Printer, X } from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import {MuseSelect} from "./muse-controls";
 import { createPortal } from "react-dom";
 import { date, dueOf, inWords, inWordsExact, lineTax, lineTaxable, linesOf, maskAadhaar, money, num, text, todayIso, totalsOf } from "./format";
 import type { Column, Line, ModuleDef, Row, Store } from "./types";
@@ -710,6 +711,8 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
   const designChoices=collectionList?COLLECTION_PRINT_DESIGNS:PRINT_DESIGNS;
   const designLabels=collectionList?COLLECTION_PRINT_LABELS:PRINT_DESIGN_LABELS;
   const [showAll, setShowAll] = useState(false);
+  const previewScroll=useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(previewScroll.current)previewScroll.current.scrollTop=0;},[showAll,design,size]);
   const [editOpen,setEditOpen]=useState(false);
   const [editorTab,setEditorTab]=useState<"layout"|"details">("layout");
   const [itemOptionsOpen,setItemOptionsOpen]=useState(false);
@@ -763,9 +766,9 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
           ))}
         </div>
         <label className="ag-print-design-field"><span>Print design</span>
-          <select aria-label="Print design" className="ag-print-design-select" value={design} onChange={(e) => {setDesign(e.target.value);setShowAll(false);}}>
+          {collectionList?<MuseSelect label="Print design" value={design} className="ag-cl-design-select" width={280} simple compact options={designChoices.map((option,i)=>({value:option,label:designLabels[i],description:COLLECTION_PRINT_DESCRIPTIONS[i]}))} onChange={value=>{setDesign(value);setShowAll(false);}}/>:<select aria-label="Print design" className="ag-print-design-select" value={design} onChange={(e) => {setDesign(e.target.value);setShowAll(false);}}>
             {designChoices.map((option, i) => <option key={option} value={option}>{designLabels[i]}</option>)}
-          </select>
+          </select>}
         </label>
         {receiptPrint&&<label className="ag-pr-language"><span>Language</span><select aria-label="Receipt print language" value={options.receiptLanguage||"en"} onChange={e=>setOpt({receiptLanguage:e.target.value as ReceiptLanguage})}>{RECEIPT_LANGUAGES.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>}
         {collectionList&&<div className="ag-collection-print-fields"><button type="button" className="ag-btn ag-btn-outline" aria-expanded={itemOptionsOpen} onClick={()=>{setShowAll(false);setItemOptionsOpen(v=>!v);}}>Item fields ▾</button>{itemOptionsOpen&&<div className="ag-collection-print-menu" role="group" aria-label="Optional item print fields"><b>Optional item details</b><small>Item name, quantity, rate and amount always print. Missing original fields are marked Not recorded.</small><div className="ag-collection-field-quick"><button type="button" className="ag-btn ag-btn-outline" onClick={()=>setOpt({collectionShowBatch:true,collectionShowMfg:true,collectionShowExpiry:true,collectionShowCompany:true,collectionShowUnit:true})}>Select all</button><button type="button" className="ag-btn ag-btn-outline" onClick={()=>setOpt({collectionShowBatch:false,collectionShowMfg:false,collectionShowExpiry:false,collectionShowCompany:false,collectionShowUnit:false})}>Clear all</button></div>{([["collectionShowBatch","Batch number"],["collectionShowMfg","Manufacturing date"],["collectionShowExpiry","Expiry date"],["collectionShowCompany","Company"],["collectionShowUnit","Unit"]] as const).map(([key,label])=><label key={key}><input type="checkbox" checked={options[key]===true} onChange={e=>setOpt({[key]:e.target.checked})}/>{label}</label>)}<button type="button" className="ag-btn ag-btn-primary" onClick={()=>setItemOptionsOpen(false)}>Done</button></div>}</div>}
@@ -791,7 +794,7 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
       </aside>}
 
 
-      <div className={`ag-sheet-scroll${renderedPdf&&!showAll?" ag-pdf-preview-scroll":""}`}>
+      <div ref={previewScroll} className={`ag-sheet-scroll${renderedPdf&&!showAll?" ag-pdf-preview-scroll":""}`}>
         {showAll ? (
           <div className={`ag-sheet-all-designs${collectionList?" ag-cl-compare":""}`}>
             {designChoices.map((option,i) => (

@@ -361,7 +361,7 @@
 .ag-sheet-layer .ag-sheet-collection-list.ag-sheet-a5 .ag-cl-amounts{gap:3px}
 .ag-sheet-layer .ag-sheet-collection-list.ag-sheet-a5 :is(.ag-cl-items,.ag-cl-ledger) :is(td,th){padding:3px 4px}
 .ag-sheet-layer .ag-sheet-collection-list.ag-sheet-a5 .ag-cl-invoice-card>header{padding:5px 6px}
-.ag-sheet-layer .ag-sheet-all-designs.ag-cl-compare{width:100%;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:13px;padding:12px}
+.ag-sheet-layer .ag-sheet-all-designs.ag-cl-compare{width:100%;max-width:1450px!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr))!important;gap:16px;padding:12px}
 .ag-sheet-layer .ag-cl-compare .ag-sheet-design-card{min-width:0;padding:12px;text-align:left}
 .ag-sheet-layer .ag-cl-design-description{display:block;margin:3px 0 5px;font-size:12px;font-weight:600;color:#50677a}
 .ag-sheet-layer .ag-cl-compare .ag-sheet-design-preview{display:block;zoom:.76;max-width:100%;overflow:hidden;margin-top:6px}
@@ -386,3 +386,5 @@
 .ag-sheet-layer .ag-sheet-collection-list :is(.ag-cl-ledger-item-head,.ag-cl-ledger-item)>td:first-child{padding-left:16px}
 .ag-sheet-layer .ag-sheet-collection-list .ag-cl-ledger-item>td small{font-size:inherit;display:inline;color:#566474}
 .ag-sheet-layer .ag-sheet-collection-list .ag-cl-ledger-item>td:last-child{font-weight:800}
+
+.ag-sheet-layer .ag-cl-design-select{width:230px!important;max-width:100%;min-height:36px;justify-content:space-between!important;background:#fff!important;border:1.5px solid #b9d8c9!important;border-radius:10px!important;font-weight:800!important;color:#0b2e2a!important}
