@@ -20,7 +20,7 @@ import type { ScreenProps } from "./shell";
 import type { AgriStore } from "./store";
 import type { Field, Line, ModuleDef, Row, Section } from "./types";
 import { Cell, Drawer, Empty, FieldControl, RowMenu, Stats } from "./ui";
-import { prepareSalesReturn, returnAvailability, returnDraftLines, returnInvoice, returnStockErrors, historicalReturnReversalProblem, returnCommitMatches, returnLineAtQuantity, historicalRestockProblem, recordedCropAllocation, returnedGoodsSaleableProblem, roundMoney, RETURN_REASONS, RETURN_SETTLEMENTS, type ReturnLine } from "./return-plan";
+import { prepareSalesReturn, returnAvailability, returnDraftLines, returnInvoice, returnStockErrors, historicalReturnReversalProblem, returnCommitMatches, returnRegisterAmount, RETURN_SETTLEMENT_COLUMNS, returnLineAtQuantity, historicalRestockProblem, recordedCropAllocation, returnedGoodsSaleableProblem, roundMoney, RETURN_REASONS, RETURN_SETTLEMENTS, type ReturnLine } from "./return-plan";
 import "./return-quality.css";
 import "./cash-lent.css";
 import { cashLentBalanceImpact,cashLentInterestEstimate,cashLentTermsProblem } from "./cash-lent-model";
@@ -409,7 +409,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
       const value = (row: Row): number | string =>
         column?.kind === "linesTotal" ? totalsOf(row).total
         : column?.kind === "due" ? Math.max(0, totalsOf(row).total - num(row.paid))
-        : column?.kind === "money" || column?.kind === "number" ? num(row[sort.key])
+        : column?.kind === "money" || column?.kind === "number" ? module.id==="sales-returns"&&RETURN_SETTLEMENT_COLUMNS.includes(sort.key as typeof RETURN_SETTLEMENT_COLUMNS[number])?returnRegisterAmount(row,sort.key)??0:num(row[sort.key])
         : text(row[sort.key]).toLowerCase();
       return [...list].sort((a, b) => {
         const [x, y] = [value(a), value(b)];
@@ -754,7 +754,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
                   <tr key={row.id} className={row.status === "Cancelled"||row.status==="Reversed" ? "ag-row-void" : ""} onClick={() => (module.id === "products" ? (setSelectedProduct(row), setProductTab("Overview")) : onRowOpen ? onRowOpen(row) : startEdit(row))}>
                     {columns.map((column) => (
                       <td key={column.key} className={isRight(column.kind) ? "ag-r" : ""}>
-                        {module.id==="sales-returns"&&row.ledgerAmount===undefined&&["dueReduction","creditAmount","refundAmount"].includes(column.key)?<span title="Historical settlement not recorded">—</span>:<Cell column={column} row={row} store={api.store} />}
+                        {module.id==="sales-returns"&&RETURN_SETTLEMENT_COLUMNS.includes(column.key as typeof RETURN_SETTLEMENT_COLUMNS[number])?<span title={row.ledgerAmount===undefined?"Historical settlement not recorded":row.status==="Reversed"||row.status==="Cancelled"?"Reversed / inactive · original "+money(row[column.key]):undefined}>{returnRegisterAmount(row,column.key)===null?"—":money(returnRegisterAmount(row,column.key))}</span>:<Cell column={column} row={row} store={api.store} />}
                       </td>
                     ))}
                     <td className="ag-row-action">

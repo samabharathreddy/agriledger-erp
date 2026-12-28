@@ -105,6 +105,14 @@ export function returnSettlement(total: number, dueBefore: number, mode: string)
   const refundAmount=mode==="Adjust in ledger"?0:surplus;
   return {dueReduction,creditAmount,refundAmount,ledgerAmount:roundMoney(dueReduction+creditAmount),dueAfter:roundMoney(Math.max(0,dueBefore-dueReduction))};
 }
+/** Register shows active financial movement; archived credit note value and
+ * original allocations remain available in the detailed audit/print. */
+export const RETURN_SETTLEMENT_COLUMNS = ["dueReduction","creditAmount","refundAmount"] as const;
+export function returnRegisterAmount(row:Row,key:string):number|null{
+ if(!RETURN_SETTLEMENT_COLUMNS.includes(key as typeof RETURN_SETTLEMENT_COLUMNS[number])||row.ledgerAmount===undefined)return null;
+ if(row.status==="Cancelled"||row.status==="Reversed")return 0;
+ return num(row[key]);
+}
 export const returnLedgerCredit = (row: Row) => ["Cancelled","Reversed"].includes(text(row.status))?0:row.ledgerAmount!==undefined ? num(row.ledgerAmount) : row.refundMode==="Adjust in ledger"?totalsOf(row).total:0;
 
 /** Returns changing stock must never silently clamp negative stock or invent a missing batch. */
