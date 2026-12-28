@@ -24,7 +24,7 @@ import { historicalPaymentImportInfo, isHistoricalPaymentIn } from "./vyapar-tes
 import { historicalDirectPayments } from "./vyapar-direct-payments";
 import { cashLentInterestEstimate } from "./cash-lent-model";
 import { pendingBillInterest,openInterestCharges,allocateInterestCharges,interestFirstPlan,interestDueByInvoice,groupedReceiptInterest,billInterestBalanceIndex,type InterestBillScope } from "./ledger-interest";
-import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HandCoins, Landmark, MapPin, Palette, Pencil, Phone, Plus, Printer, ReceiptText, Scale, Search, Settings2, Sprout, Tractor, Wallet, X, Undo2, Clock3, Package, BadgeIndianRupee, FileText, CalendarClock, CreditCard, CircleHelp, MessageCircle, IndianRupee, BookOpen, Users, TrendingUp, TrendingDown, Leaf, Copy, ShieldCheck, Wheat, Layers, ChevronDown, FlaskConical, Filter } from "lucide-react";
+import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HandCoins, Landmark, MapPin, Palette, Pencil, Phone, Plus, Printer, ReceiptText, Scale, Search, Settings2, Sprout, Tractor, Wallet, X, Undo2, Clock3, Package, BadgeIndianRupee, FileText, CalendarClock, CreditCard, CircleHelp, MessageCircle, IndianRupee, BookOpen, Users, TrendingUp, TrendingDown, Copy, ShieldCheck, Wheat, Layers, ChevronDown, FlaskConical, Filter } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, stampText, sum, text, todayIso, totalsOf, uid } from "./format";
 import { buildDoc, statementDoc } from "./print";
@@ -434,20 +434,17 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
 
       <div className="ag-il-top">
         <section className="ag-il-summary">
-          <div className="ag-il-farmer">
-            <small>Farmer</small>
+          <div className="ag-il-farmer" aria-label="Farmer profile">
             <div className="ag-il-farmer-row">
               {customer.photo ? <img src={text(customer.photo)} alt="" /> : <span className="ag-il-avatar">{initialsOf(name)}</span>}
-              <span><b title={name}>{name}</b><em>{text(customer.type) || "Farmer"}</em>
-                <small>{[text(customer.village), text(customer.mandal), text(customer.district)].map(text).filter(Boolean).join(", ") || "Village not added"}
-                  {num(customer.landAcres) ? ` · Farm: ${num(customer.landAcres)} acres` : ""}</small>
-                <small>{text(customer.crops) ? `• ${text(customer.crops)}` : ""}{phone ? ` · ${text(customer.phone)}` : ""}</small></span>
+              <span className="ag-il-profile-info">
+                <span className="ag-il-profile-name"><b title={name}>{name}</b><em>{text(customer.type) || "Farmer"}</em></span>
+                <small className="ag-il-profile-contact"><MapPin size={14} aria-hidden="true"/>{[text(customer.village), text(customer.mandal), text(customer.district)].filter(Boolean).join(", ") || "Village not added"}</small>
+                {phone&&<small className="ag-il-profile-contact"><Phone size={14} aria-hidden="true"/>{text(customer.phone)}</small>}
+                {(num(customer.landAcres)>0||text(customer.crops))&&<span className="ag-il-profile-meta">{num(customer.landAcres)>0&&<small><Tractor size={13} aria-hidden="true"/>{num(customer.landAcres)} acres</small>}{!!text(customer.crops)&&<small><Sprout size={13} aria-hidden="true"/>{text(customer.crops)}</small>}</span>}
+              </span>
             </div>
           </div>
-          <div className="ag-il-money ag-il-money-credit"><small><TrendingUp size={18}/> Total Credit</small><FitAmount value={totalCredit}/><span className="ag-il-kpi-trend" title={`Recorded credit movement for ${comparisonSeason} vs previous season; excludes opening balances`}>{history&&history.status!=="loaded"?"Receipt history not imported":trendLabel(creditTrend)}</span></div>
-          <div className="ag-il-money ag-il-money-debit"><small><TrendingDown size={18}/> Total Debit</small><FitAmount value={totalDebit}/><span className="ag-il-kpi-trend" title={`Recorded debit movement for ${comparisonSeason} vs previous season; excludes opening balances`}>{trendLabel(debitTrend)}</span></div>
-          <div className="ag-il-money ag-il-money-balance" data-balance-tone={balance>0?"due":balance<0?"advance":"clear"}><small><Leaf size={18}/> Net Balance</small><b className="ag-il-balance-label"><FitAmount as="span" value={Math.abs(balance)}/><em>{balance<0?"Cr":"Dr"}</em></b>
-            <span className="ag-il-kpi-balance-note">{balance > 0 ? `Outstanding ${money(balance)}` : balance < 0 ? `Advance ${money(-balance)}` : "Fully settled"}</span></div>
           <div className="ag-il-actions">
             <button type="button" className="ag-il-collect ag-collect-action" data-ledger-action="collect" disabled={!!postingIssue&&customer.sourceImport!==true} title={customer.sourceImport===true?"Open historical payment test":postingIssue??"Collect payment"} onClick={openCollect}><HandCoins size={15} /> Collect payment</button>
             {customer.sourceImport===true?<button type="button" className="ag-il-act ag-il-history-wa" data-ledger-action="whatsapp" onClick={()=>setHistoricalAction("whatsapp")}><WhatsAppIcon size={15}/> WhatsApp</button>:waPhone&&<a className="ag-il-act" data-ledger-action="whatsapp" target="_blank" rel="noreferrer" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`Namaste ${name}, your balance due is ${money(Math.max(0, balance))}. Please pay when possible.`)}`}><WhatsAppIcon size={15} /> WhatsApp</a>}
@@ -460,22 +457,23 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
           </div>
         </section>
         <section className="ag-il-cashflow">
-          <header><b>{history?"Billed & Recorded Payments":"Cash Flow"}</b><small>Last 6 months</small><span>6M</span></header>
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Cash flow last 6 months">
+          <header><b>Billed & Payments</b><small>Last 6 months</small></header>
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Billed and recorded payments for the last 6 months">
             <polygon points={`0,100 ${cashPts("collected")} 100,100`} className="ag-il-cash-area" />
             <polyline points={cashPts("collected")} className="ag-il-cash-line" />
             <polyline points={cashPts("billed")} className="ag-il-cash-line2" />
           </svg>
           <div className="ag-il-cash-labels">{cashMonths.map((m) => <span key={m.mk}>{m.label}</span>)}</div>
-          <p><i className="ag-il-legend-credit" /> Credit <i className="ag-il-legend-debit" /> Debit</p>
+          <p><i className="ag-il-legend-credit" /> Payments <i className="ag-il-legend-debit" /> Billed</p>
         </section>
       </div>
 
-      <div className="ag-il-cards">
+      <div className="ag-il-cards" aria-label="Farmer account summary">
+        <div className="ag-il-card ag-il-kpi-pending" data-balance-tone={balance>0?"due":balance<0?"advance":"clear"}><span className="ag-il-card-ic"><ReceiptText size={24}/></span><span><small>{balance>0?"Balance due":balance<0?"Advance balance":"Balance"}</small><FitAmount value={Math.abs(balance)}/><em>{balance>0?`${pendingBills.length} ${pendingBills.length===1?"bill":"bills"} pending${overdueAllocs.length ? ` · ${overdueAllocs.length} overdue` : ""}`:balance<0?"Credit in farmer account":"Fully settled"}</em></span></div>
+        <div className="ag-il-card ag-il-kpi-debit"><span className="ag-il-card-ic"><TrendingDown size={24}/></span><span><small>Total Debit</small><FitAmount value={totalDebit}/><em title={`Recorded debit movement for ${comparisonSeason} vs previous season; excludes opening balances`}>{trendLabel(debitTrend)}</em></span></div>
+        <div className="ag-il-card ag-il-kpi-paid"><span className="ag-il-card-ic"><TrendingUp size={24}/></span><span><small>Total Credit</small><FitAmount value={totalCredit}/><em title={`Recorded credit movement for ${comparisonSeason} vs previous season; excludes opening balances`}>{history&&history.status!=="loaded"?"Receipt history not imported":trendLabel(creditTrend)}</em></span></div>
         <div className="ag-il-card ag-il-kpi-month"><span className="ag-il-card-ic"><IndianRupee size={24}/></span><span><small>This Month ({new Date(`${monthKey}-02T00:00:00`).toLocaleDateString("en-IN", { month: "short" })})</small><FitAmount value={thisMonthBilled}/><em>{money(thisMonthPaid)} collected</em></span></div>
-        <div className="ag-il-card ag-il-kpi-pending"><span className="ag-il-card-ic"><ReceiptText size={24}/></span><span><small>Pending Receivable</small><FitAmount value={Math.max(0,balance)}/><em>{pendingBills.length} bills pending{overdueAllocs.length ? ` · ${overdueAllocs.length} overdue` : ""}</em></span></div>
-        <div className="ag-il-card ag-il-kpi-credit"><span className="ag-il-card-ic"><Tractor size={24}/></span><span><small>Credit Available</small>{limit>0?<FitAmount value={creditAvailable}/>:customer.sourceImport===true?<b>Not recorded</b>:<b>Cash only</b>}<em>{limit>0?`of ${money(limit)} limit · ${creditTermsKnown?creditDays+" days":"credit terms unknown"}`:customer.sourceImport===true?"Credit limit not recorded":"No credit limit"}</em></span></div>
-        <div className="ag-il-card ag-il-kpi-balance"><span className="ag-il-card-ic"><Scale size={24}/></span><span><small>Running Balance</small><b className="ag-il-balance-label"><FitAmount as="span" value={Math.abs(balance)}/><em>{balance<0?"Cr":"Dr"}</em></b><em>Updated today ●</em></span></div>
+        <div className="ag-il-card ag-il-kpi-credit"><span className="ag-il-card-ic"><CreditCard size={24}/></span><span><small>Credit Available</small>{limit>0?<FitAmount value={creditAvailable}/>:customer.sourceImport===true?<b>Not recorded</b>:<b>Cash only</b>}<em>{limit>0?`of ${money(limit)} limit · ${creditTermsKnown?creditDays+" days":"credit terms unknown"}`:customer.sourceImport===true?"Credit limit not recorded":"No credit limit"}</em></span></div>
       </div>
 
 

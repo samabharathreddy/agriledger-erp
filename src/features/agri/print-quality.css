@@ -256,3 +256,133 @@
 .ag-sheet-layer .ag-sheet[data-accent="slate"]{--ag-print-accent:#526579}
 .ag-sheet-layer .ag-sheet:not([data-accent="default"]) .ag-sheet-title h2{color:var(--ag-print-accent)!important}
 .ag-sheet-layer .ag-sheet:not([data-accent="default"]) .ag-sheet-table thead th,.ag-sheet-layer .ag-sheet:not([data-accent="default"]) .ag-pr-amount{background:var(--ag-print-accent)!important;color:white!important}
+
+/* Five collection-only document structures. Preview and print use identical
+   markup; other invoice and receipt templates are intentionally untouched. */
+.ag-sheet-layer .ag-sheet-collection-list{--cl-ink:#18364f;--cl-accent:#24627b;--cl-soft:#edf5f9;--cl-rule:#c9d7df}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-layout{font-size:11px;line-height:1.3;color:var(--cl-ink);font-variant-numeric:tabular-nums;min-width:0}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-layout h3,.ag-sheet-layer .ag-sheet-collection-list .ag-cl-layout h4{margin:0;color:var(--cl-ink);font-weight:800;break-after:avoid}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-items,.ag-sheet-layer .ag-sheet-collection-list .ag-cl-ledger{width:100%;table-layout:fixed;border-collapse:collapse;min-width:0;font-size:inherit;margin:0}
+.ag-sheet-layer .ag-sheet-collection-list :is(.ag-cl-items,.ag-cl-ledger) :is(th,td){padding:4px 6px;line-height:1.25;vertical-align:top;border-bottom:1px solid var(--cl-rule);overflow-wrap:anywhere}
+.ag-sheet-layer .ag-sheet-collection-list :is(.ag-cl-items,.ag-cl-ledger) th{text-align:left;font-weight:850;background:var(--cl-soft);color:var(--cl-ink)}
+.ag-sheet-layer .ag-sheet-collection-list :is(.ag-cl-items,.ag-cl-ledger) .ag-r{text-align:right;font-variant-numeric:tabular-nums}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-items td strong{font-weight:700}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-items td small{font-size:inherit;display:inline;color:#566474}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-items td:last-child{font-weight:800}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-status{font-weight:750;display:inline-block;padding:1px 4px;border-radius:3px;border:1px solid var(--cl-rule);background:#fff;color:var(--cl-ink);font-size:.9em;overflow-wrap:anywhere}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-status[data-status="Unpaid"]{color:#9b392e;border-color:#e3b4a9}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-status[data-status="Partial"]{color:#976010;border-color:#e3c589}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-status[data-status="Paid / closed"]{color:#276d45;border-color:#a5c8af}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-status[data-status="Cancelled"]{color:#8e3535;border-color:#c78f8f}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-identity{display:flex;flex-wrap:wrap;gap:3px 8px;align-items:center;min-width:0}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-identity>strong{font-size:1.13em;flex:1 0 100%;line-height:1.2;overflow-wrap:anywhere}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-identity>span:not(.ag-cl-status){font-size:.93em;color:#465969;overflow-wrap:anywhere}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-amounts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0!important;min-width:0}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-amounts>div{min-width:0;display:flex;flex-direction:column;gap:3px}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-amounts dt{font-size:.88em;color:#43596c;font-weight:650}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-amounts dd{margin:0;font-size:1.12em;font-weight:850;color:var(--cl-ink);overflow-wrap:anywhere}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-amounts>div:nth-child(3) dd{color:#9e422f}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-totals{display:grid;grid-template-columns:minmax(100px,.6fr) minmax(0,2fr);gap:9px;align-items:center;padding:9px 10px;background:var(--cl-soft);border-top:2px solid var(--cl-accent);margin:10px 0;break-inside:avoid}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-totals h3{font-size:12px}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-preview-note{margin:4px 0 8px;color:#586c7e;font-size:10px;border-left:3px solid var(--cl-accent);padding:2px 6px}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-missing{margin:4px 0;color:#657789;font-size:.92em}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-register th:nth-child(1){width:4%!important;word-break:normal!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-register th:nth-child(2){width:13%!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-register th:nth-child(3){width:10%!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-register th:nth-child(4){width:10%!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-register th:nth-child(5),.ag-sheet-layer .ag-sheet-collection-list .ag-cl-register th:nth-child(6),.ag-sheet-layer .ag-sheet-collection-list .ag-cl-register th:nth-child(7){width:10%!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-register th:nth-child(8){width:11%!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-register th:nth-child(9){width:10%!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-register th:nth-child(10){width:12%!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-register tbody tr:not(.ag-sheet-collection-item-line):not(.ag-sheet-collection-item-head) td:nth-child(3){white-space:normal!important;overflow-wrap:normal!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-register .ag-sheet-collection-item-line td.ag-r{white-space:nowrap!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-register .ag-sheet-collection-item-head{break-after:avoid}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-register td:first-child{word-break:normal}
+
+/* 1: Full-width report, centred business identity, traditional register. */
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-1 .ag-sheet-head{grid-template-columns:1fr!important;gap:6px!important;text-align:center;border-bottom:2px solid #24627b!important}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-1 .ag-sheet-shop{justify-content:center!important;align-items:center!important}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-1 .ag-sheet-shop>div{flex:0 1 auto}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-1 .ag-sheet-licences{justify-content:center}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-1 .ag-sheet-title{text-align:center!important;max-width:none!important;width:100%!important}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-1 .ag-sheet-title h2{font-size:17px!important}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-1 .ag-sheet-party{border-radius:0!important;background:#fff!important;border-width:1px 0!important}
+
+/* 2: Each bill has its own boxed identity, four amounts and item table. */
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-2{--cl-accent:#356e51;--cl-soft:#eaf4ed;--cl-rule:#c8dfce;--cl-ink:#244b35}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-2 .ag-sheet-head{grid-template-columns:minmax(0,1fr) minmax(0,.6fr)!important;border:0!important;border-bottom:3px solid var(--cl-accent)!important}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-2 .ag-sheet-party{background:var(--cl-soft)!important;border-radius:9px!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-invoice-card{border:1px solid var(--cl-rule);border-radius:6px;margin:8px 0;overflow:visible}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-invoice-card>header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.9fr);gap:8px;padding:8px 9px;background:var(--cl-soft);border-bottom:1px solid var(--cl-rule);break-after:avoid}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-invoice-card .ag-cl-items th{background:#fff}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-invoice-card .ag-cl-items tr:last-child td{border-bottom:0}
+
+/* 3: Monochrome, dense five-column chronological ledger with inline item lists. */
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-3{--cl-accent:#334155;--cl-soft:#eff1f4;--cl-rule:#cbd2d8;--cl-ink:#263443}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-3 .ag-sheet-head{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)!important;border-bottom:1px solid #56616d!important}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-3 .ag-sheet-party{border:0!important;border-bottom:1px solid #929da7!important;border-radius:0!important;background:white!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-ledger>thead th:first-child{width:41%}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-ledger>thead th:not(:first-child){width:14.75%;text-align:right}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-ledger-main>td{border-top:1px solid #81909d;border-bottom:0;background:#f1f3f4;font-weight:800}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-ledger-detail>td{padding:4px 9px 7px 23px;border-bottom:1px solid #aab7c1}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-ledger-detail .ag-cl-items th{background:white;border-bottom:1px dashed #b5bec7;font-weight:650}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-ledger-detail .ag-cl-items td{padding:2px 4px;border:0}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-layout-3 .ag-cl-status{border:0;background:transparent;padding:0}
+
+/* 4: Side-by-side invoice details and products; each amount is clearly labelled. */
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-4{--cl-accent:#805c33;--cl-soft:#f9f1e4;--cl-rule:#dfd0b6;--cl-ink:#594022}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-4 .ag-sheet-head{grid-template-columns:minmax(0,1fr) minmax(165px,28%)!important;border:0!important;border-left:5px solid var(--cl-accent)!important;padding:8px!important;background:#fffaf1}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-4 .ag-sheet-party{border:1px solid var(--cl-rule)!important;border-radius:0!important;background:#fff!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-split{display:grid;grid-template-columns:minmax(175px,.85fr) minmax(0,1.7fr);border:1px solid var(--cl-rule);margin:7px 0;min-width:0;align-items:start}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-split>header{padding:8px;background:var(--cl-soft);border-right:1px solid var(--cl-rule)}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-split .ag-cl-amounts{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;margin-top:7px!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-split>div{min-width:0;padding:5px}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-split .ag-cl-items th{background:#fffaf2}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-split .ag-cl-items tbody tr:last-child td{border-bottom:0}
+
+/* 5: Financial register followed by an item annexure, linked to every invoice. */
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-5{--cl-accent:#3c548b;--cl-soft:#e8eefb;--cl-rule:#cad5e8;--cl-ink:#293b67}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-5 .ag-sheet-head{grid-template-columns:minmax(0,1fr) minmax(170px,34%)!important;border:0!important;border-bottom:4px solid var(--cl-accent)!important}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-5 .ag-sheet-title{background:var(--cl-soft)!important;border-radius:4px;padding:7px!important}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-design-5 .ag-sheet-party{border:1px solid var(--cl-rule)!important;background:#f7f9fe!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-section-title{padding:6px 8px;background:var(--cl-accent);color:white!important;font-size:12px}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-layout-5 .ag-cl-register{margin:0 0 9px!important}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-annex{margin:5px 0;border-bottom:1px solid var(--cl-rule)}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-annex>h4{padding:4px 6px;background:var(--cl-soft);border-left:3px solid var(--cl-accent);font-size:11px}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-annex .ag-cl-items th{background:white;border-bottom:1px solid var(--cl-rule)}
+.ag-sheet-layer .ag-sheet-collection-list[data-accent="teal"]{--cl-accent:#187a73}
+.ag-sheet-layer .ag-sheet-collection-list[data-accent="navy"]{--cl-accent:#253d6f}
+.ag-sheet-layer .ag-sheet-collection-list[data-accent="black"]{--cl-accent:#262626}
+.ag-sheet-layer .ag-sheet-collection-list[data-accent="maroon"]{--cl-accent:#8c374e}
+.ag-sheet-layer .ag-sheet-collection-list[data-accent="green"]{--cl-accent:#2b7554}
+.ag-sheet-layer .ag-sheet-collection-list[data-accent="slate"]{--cl-accent:#516779}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-a5 .ag-cl-layout{font-size:9px}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-a5 .ag-cl-split{grid-template-columns:minmax(0,1fr) minmax(0,1.65fr)}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-a5 .ag-cl-amounts{gap:3px}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-a5 :is(.ag-cl-items,.ag-cl-ledger) :is(td,th){padding:3px 4px}
+.ag-sheet-layer .ag-sheet-collection-list.ag-sheet-a5 .ag-cl-invoice-card>header{padding:5px 6px}
+.ag-sheet-layer .ag-sheet-all-designs.ag-cl-compare{width:100%;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:13px;padding:12px}
+.ag-sheet-layer .ag-cl-compare .ag-sheet-design-card{min-width:0;padding:12px;text-align:left}
+.ag-sheet-layer .ag-cl-design-description{display:block;margin:3px 0 5px;font-size:12px;font-weight:600;color:#50677a}
+.ag-sheet-layer .ag-cl-compare .ag-sheet-design-preview{display:block;zoom:.76;max-width:100%;overflow:hidden;margin-top:6px}
+.ag-sheet-layer .ag-cl-compare .ag-sheet-design-preview>.ag-sheet-collection-list{width:100%!important;min-width:0!important;max-width:100%!important;min-height:0!important;padding:14px!important;box-shadow:none!important;border:1px solid #dae1e7;border-radius:3px!important}
+@media print{
+ .ag-sheet-layer .ag-sheet-collection-list .ag-cl-layout{font-size:8.5pt;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .ag-sheet-layer .ag-sheet-collection-list.ag-sheet-a5 .ag-cl-layout{font-size:7pt}
+ .ag-sheet-layer .ag-sheet-collection-list :is(.ag-cl-register,.ag-cl-items,.ag-cl-ledger) thead{display:table-header-group!important}
+ .ag-sheet-layer .ag-sheet-collection-list :is(.ag-cl-register,.ag-cl-items,.ag-cl-ledger) tr{break-inside:avoid!important}
+ .ag-sheet-layer .ag-sheet-collection-list :is(.ag-cl-invoice-card,.ag-cl-split,.ag-cl-annex){break-inside:auto}
+ .ag-sheet-layer .ag-sheet-collection-list :is(.ag-cl-invoice-card>header,.ag-cl-ledger-main,.ag-cl-annex>h4){break-after:avoid}
+ .ag-sheet-layer .ag-sheet-collection-list .ag-cl-split{display:block}
+ .ag-sheet-layer .ag-sheet-collection-list .ag-cl-split>header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;border-right:0;border-bottom:1px solid var(--cl-rule);break-after:avoid}
+ /* Short bills retain the two-column structure; long tables can flow across pages. */
+ .ag-sheet-layer .ag-sheet-collection-list .ag-cl-split:not(:has(.ag-cl-items tbody tr:nth-child(9))){display:grid;break-inside:avoid}
+ .ag-sheet-layer .ag-sheet-collection-list .ag-cl-split:not(:has(.ag-cl-items tbody tr:nth-child(9)))>header{display:block;border-right:1px solid var(--cl-rule);border-bottom:0}
+ .ag-sheet-layer .ag-sheet-collection-list .ag-cl-preview-note{display:none!important}
+}
+/* Actual line rows (not a nested table) let even very long ledger bills paginate. */
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-ledger-item-head>td{font-weight:800;font-size:.92em;background:#fff;border-bottom:1px dashed #bac4cc;break-after:avoid}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-ledger-item>td{padding:2px 5px;border-bottom:1px dotted #d1d7dc}
+.ag-sheet-layer .ag-sheet-collection-list :is(.ag-cl-ledger-item-head,.ag-cl-ledger-item)>td:first-child{padding-left:16px}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-ledger-item>td small{font-size:inherit;display:inline;color:#566474}
+.ag-sheet-layer .ag-sheet-collection-list .ag-cl-ledger-item>td:last-child{font-weight:800}

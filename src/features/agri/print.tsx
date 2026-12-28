@@ -21,6 +21,7 @@ import { DEMO_BANK, DEMO_QR_DATA, DEMO_PAYMENT_LABEL } from "./invoice-bank-demo
 import { invoiceBatchPreview, type InvoiceLayoutOptions } from "./invoice-pdf";
 import { PRINT_DESIGNS,PRINT_DESIGN_LABELS,invoiceDesignNumber } from "./invoice-designs";
 import { gReferenceSyntax } from "./ginvoice";
+import {CollectionPrintLayout,COLLECTION_PRINT_DESIGNS,COLLECTION_PRINT_LABELS,COLLECTION_PRINT_DESCRIPTIONS,collectionPrintDesign} from "./collection-print-layout";
 export { PRINT_DESIGNS } from "./invoice-designs";
 
 /**
@@ -364,7 +365,7 @@ export const statementDoc = (store: Store, side: "customer" | "supplier", name: 
 const SIZES = ["A4", "A5", "Thermal 3 inch"];
 
 /** One printed page: an invoice, voucher, statement or list. */
-function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store: Store; size: string; design?: string; options?: PrintOptions }) {
+function SheetPage({ doc, store, size, design, options, comparisonPreview=false }: { doc: PrintDoc; store: Store; size: string; design?: string; options?: PrintOptions; comparisonPreview?:boolean }) {
   const originalShop=shopOf(store); const shop:Row|undefined=options?.demoBank?{...(originalShop??{id:"demo-print-shop"}),...DEMO_BANK,bankQr:DEMO_QR_DATA}:originalShop;
   const printAddress=text(shop?.gstAddress||shop?.registeredAddress)||[shop?.address,shop?.town,shop?.district,shop?.state,shop?.pin].map(text).filter(Boolean).join(", ");
   const licence = (word: string) => text((store.licences ?? []).find((row) => text(row.name).includes(word))?.number);
@@ -373,7 +374,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
     ["Insecticide licence", text(shop?.insecticideLicence) || licence("Insecticide")],
     ["Seed licence", text(shop?.seedLicence) || licence("Seed")],
   ].filter(([, value]) => value);
-  const designNo = String(invoiceDesignNumber(design||shop?.printDesign));
+  const designNo = String(invoiceDesignNumber(doc.collectionList?collectionPrintDesign(design||shop?.printDesign):design||shop?.printDesign));
   const cfg = (store.settings ?? [])[0] ?? {} as Row;
   const show = (key:string,opt?:boolean)=>opt===undefined?cfg[key]!==false:opt;
   const cancelled = /cancelled/i.test(doc.title);
@@ -620,7 +621,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
 
       {doc.collectionList&&bankBlock}
       {doc.farmerBills&&<FarmerAllBillsSheet report={doc.farmerBills}/>}
-      {doc.table && (
+      {doc.collectionList&&doc.table?<CollectionPrintLayout doc={doc} design={design} options={options} preview={comparisonPreview}/>:doc.table && (
         <table className="ag-sheet-table">
           <thead>
             <tr>
@@ -640,10 +641,7 @@ function SheetPage({ doc, store, size, design, options }: { doc: PrintDoc; store
                   </td>
                 ))}
               </tr>
-              {doc.collectionList&&(doc.collectionItems?.[rowIndex]?.length?<Fragment>
-                <tr className="ag-sheet-collection-item-head"><td colSpan={4}><b>Item name · {doc.collectionItems[rowIndex].length} {doc.collectionItems[rowIndex].length===1?"item":"items"}</b></td><td colSpan={2} className="ag-r">Qty</td><td colSpan={2} className="ag-r">Rate</td><td colSpan={2} className="ag-r">Item amount</td></tr>
-                {doc.collectionItems[rowIndex].map(item=><tr className="ag-sheet-collection-item-line" key={item.index}><td colSpan={4}><strong>{item.product}</strong>{options?.collectionShowBatch&&<small> · Batch: {item.batch||"Not recorded"}</small>}{options?.collectionShowMfg&&<small> · Mfg: {item.mfg?date(item.mfg)||item.mfg:"Not recorded"}</small>}{options?.collectionShowExpiry&&<small> · Expiry: {item.expiry?date(item.expiry)||item.expiry:"Not recorded"}</small>}{options?.collectionShowCompany&&<small> · Company: {item.company||"Not recorded"}</small>}</td><td colSpan={2} className="ag-r">{item.quantity===null?"—":item.quantity}{options?.collectionShowUnit?" "+(item.unit||"(unit not recorded)"):""}</td><td colSpan={2} className="ag-r">{item.rate===null?"—":money(item.rate)}</td><td colSpan={2} className="ag-r">{item.amount===null?"—":money(item.amount)}</td></tr>)}
-                </Fragment>:<tr className="ag-sheet-collection-items"><td colSpan={doc.table!.head.length}><small>Item details not recorded · {cells[1]}</small></td></tr>)}
+
               </Fragment>
             ))}
           </tbody>
@@ -708,7 +706,9 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
   const receiptPrint=Boolean(docs[0]?.paymentReceipt);
   const wideGrid=!!docs[0]?.table&&docs[0].table.head.length>9;
   const regularSize=text(cfg.printPaperSize)||text(shop?.invoiceSize)||"A4"; const thermalDefault=cfg.printDefaultPrinter==="thermal"||regularSize.startsWith("Thermal"); const [size, setSize] = useState(collectionList&&regularSize==="A5"?"A5":wideGrid?"A4":thermalDefault?"Thermal 3 inch":regularSize==="A5"?"A5":"A4"); const thermalMm=text(cfg.printThermalWidth)==="2 inch"?58:text(cfg.printThermalWidth)==="4 inch"?104:80;
-  const [design, setDesign] = useState(text(shop?.printDesign) || "Design 1 - Classic");
+  const [design, setDesign] = useState(collectionList?collectionPrintDesign(shop?.printDesign):text(shop?.printDesign) || "Design 1 - Classic");
+  const designChoices=collectionList?COLLECTION_PRINT_DESIGNS:PRINT_DESIGNS;
+  const designLabels=collectionList?COLLECTION_PRINT_LABELS:PRINT_DESIGN_LABELS;
   const [showAll, setShowAll] = useState(false);
   const [editOpen,setEditOpen]=useState(false);
   const [editorTab,setEditorTab]=useState<"layout"|"details">("layout");
@@ -764,7 +764,7 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
         </div>
         <label className="ag-print-design-field"><span>Print design</span>
           <select aria-label="Print design" className="ag-print-design-select" value={design} onChange={(e) => {setDesign(e.target.value);setShowAll(false);}}>
-            {PRINT_DESIGNS.map((option, i) => <option key={option} value={option}>{PRINT_DESIGN_LABELS[i]}</option>)}
+            {designChoices.map((option, i) => <option key={option} value={option}>{designLabels[i]}</option>)}
           </select>
         </label>
         {receiptPrint&&<label className="ag-pr-language"><span>Language</span><select aria-label="Receipt print language" value={options.receiptLanguage||"en"} onChange={e=>setOpt({receiptLanguage:e.target.value as ReceiptLanguage})}>{RECEIPT_LANGUAGES.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>}
@@ -783,7 +783,7 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
       {editOpen&&<aside className="ag-print-editor" aria-label="Print edit options">
         <div className="ag-print-editor-head"><div><b>Customize print</b><small>Changes are applied to this document.</small></div><button type="button" className="ag-btn ag-btn-soft" onClick={()=>setOptions(initialOptions())}>Reset</button><button type="button" className="ag-btn ag-btn-primary" onClick={()=>setEditOpen(false)}>Done</button></div>
         <nav className="ag-print-editor-tabs" aria-label="Print settings sections"><button type="button" aria-pressed={editorTab==="layout"} onClick={()=>setEditorTab("layout")}>Layout & color</button><button type="button" aria-pressed={editorTab==="details"} onClick={()=>setEditorTab("details")}>Details & footer</button></nav>
-        {editorTab==="layout"?<div className="ag-print-editor-layout"><h4>Choose invoice design</h4>{receiptPrint&&<label className="ag-pr-language"><span>Receipt language</span><select aria-label="Edit receipt print language" value={options.receiptLanguage||"en"} onChange={e=>setOpt({receiptLanguage:e.target.value as ReceiptLanguage})}>{RECEIPT_LANGUAGES.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>}<label className="ag-print-logo-size ag-print-orientation">Paper orientation<select aria-label="Paper orientation" disabled={collectionList} value={options.orientation} onChange={e=>setOpt({orientation:e.target.value as "portrait"|"landscape"})}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label><div className="ag-print-theme-grid">{PRINT_DESIGNS.map((key,i)=><button type="button" key={key} className={`ag-print-theme-thumb ag-print-thumb-${i+1}${design===key?" ag-on":""}`} aria-pressed={design===key} onClick={()=>setDesign(key)}><span className="ag-print-thumb-paper" aria-hidden="true"><i/><em/><span/><span/><span/><b/></span><strong>{PRINT_DESIGN_LABELS[i]}</strong>{design===key&&<small>✓ Selected</small>}</button>)}</div>
+        {editorTab==="layout"?<div className="ag-print-editor-layout"><h4>{collectionList?"Choose bill list layout":"Choose invoice design"}</h4>{receiptPrint&&<label className="ag-pr-language"><span>Receipt language</span><select aria-label="Edit receipt print language" value={options.receiptLanguage||"en"} onChange={e=>setOpt({receiptLanguage:e.target.value as ReceiptLanguage})}>{RECEIPT_LANGUAGES.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>}<label className="ag-print-logo-size ag-print-orientation">Paper orientation<select aria-label="Paper orientation" disabled={collectionList} value={options.orientation} onChange={e=>setOpt({orientation:e.target.value as "portrait"|"landscape"})}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label><div className="ag-print-theme-grid">{designChoices.map((key,i)=><button type="button" key={key} className={`ag-print-theme-thumb ag-print-thumb-${i+1}${design===key?" ag-on":""}`} aria-pressed={design===key} onClick={()=>setDesign(key)}><span className="ag-print-thumb-paper" aria-hidden="true"><i/><em/><span/><span/><span/><b/></span><strong>{designLabels[i]}</strong>{design===key&&<small>✓ Selected</small>}</button>)}</div>
         <h4>Change accent color</h4><div className="ag-print-colors">{["default","teal","navy","black","maroon","green","slate"].map(color=><button type="button" key={color} className={`ag-print-color ag-print-color-${color}`} aria-label={color==="default"?"Design default color":color+" accent"} aria-pressed={(options.accentColor||"default")===color} onClick={()=>setOpt({accentColor:color})}>{(options.accentColor||"default")===color?"✓":color==="default"?"Default":""}</button>)}</div><p className="ag-print-editor-note">Paper size can be changed above. Preview and downloaded PDF use the selected layout.</p></div>:
         <div className="ag-print-editor-details">{demoBank&&<p className="ag-demo-bank-warning">{receiptPrint||collectionList?"Test bank details and a non-payable QR. Real settings are not changed.":"Test bank details and a non-payable QR. Real settings are not changed."}</p>}<section><h4>Company information / header</h4>{([["showLogo","Logo"],["showAddress","Shop address"],["showPhone","Phone"],["showEmail","Email"],["showLicences","Licences"],["showGstin","GSTIN"]] as const).filter(([key])=>key!=="showGstin"||showGstControls).map(([key,label])=><label key={key}><input type="checkbox" checked={options[key]!==false} onChange={e=>setOpt({[key]:e.target.checked})}/>{label}</label>)}<label className="ag-print-logo-size">Logo size<select aria-label="Logo size" value={options.logoSize} onChange={e=>setOpt({logoSize:e.target.value})} disabled={options.showLogo===false}><option value="48">Small</option><option value="72">Medium</option><option value="96">Large</option></select></label><label className="ag-print-logo-size">Company name size<select aria-label="Company name size" value={options.companyTextSize} onChange={e=>setOpt({companyTextSize:e.target.value})}><option>Small</option><option>Medium</option><option>Large</option></select></label></section>{!collectionList&&<section><h4>Copies & item table</h4><label className="ag-print-logo-size">Copies<select aria-label="Invoice copies" value={options.copies||""} onChange={e=>setOpt({copies:e.target.value})}><option value="">Existing invoice</option><option>Original</option><option>Duplicate</option><option>Original + Duplicate</option><option>Triplicate</option></select></label>{([["showHsn","HSN details"],["showTaxBreakdown","GST breakdown"],["showQuantityTotal","Total item quantity"]] as const).filter(([key])=>!relatedDocs&&(key==="showQuantityTotal"||showGstControls)).map(([key,label])=><label key={key}><input type="checkbox" checked={options[key]!==false} onChange={e=>setOpt({[key]:e.target.checked})}/>{label}</label>)}</section>}
         <section><h4>{relatedDocs?"Document footer":"Payments & footer"}</h4>{([["showBank","Bank details"],["showBankQr","Payment QR"],["showLedger","Previous / current balance"],["showSignature","Authorised signature"],["showTerms","Terms & conditions"],["showReceived","Received amount"],["showBalance","Balance due"],["showPaymentMode","Payment mode"],["showDescription","Remarks / description"],["showPageNumbers","Page numbers"]] as const).filter(([key])=>!relatedDocs||(receiptPrint||collectionList)&&["showBank","showBankQr"].includes(key)||(!collectionList&&["showSignature","showPageNumbers"].includes(key))||key==="showDescription").map(([key,label])=><label key={key}><input type="checkbox" checked={options[key]!==false} onChange={e=>setOpt({[key]:e.target.checked})}/>{label}</label>)}{(receiptPrint||collectionList)&&options.showBank!==false&&!demoBank&&!receiptBankFields(shop,doc.paymentReceipt?.firmId||doc.collectionFirmId||"main").length?<small className="ag-print-editor-note">No bank details configured for this firm. Set them in Shop Profile or use Test bank & QR for preview.</small>:!relatedDocs&&options.showBankQr!==false&&!demoBank&&!shop?.bankQr&&<small className="ag-print-editor-note">Upload a bank QR in Shop Profile for the downloadable PDF.</small>}{!collectionList&&<label className="ag-print-edit-terms">Signature label<input aria-label="Signature label" value={options.signatureText??""} onChange={e=>setOpt({signatureText:e.target.value})}/></label>}</section>
@@ -793,11 +793,11 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
 
       <div className={`ag-sheet-scroll${renderedPdf&&!showAll?" ag-pdf-preview-scroll":""}`}>
         {showAll ? (
-          <div className="ag-sheet-all-designs">
-            {PRINT_DESIGNS.map((option) => (
+          <div className={`ag-sheet-all-designs${collectionList?" ag-cl-compare":""}`}>
+            {designChoices.map((option,i) => (
               <button key={option} type="button" className={`ag-sheet-design-card${design === option ? " ag-on" : ""}`} onClick={() => { setDesign(option); setShowAll(false); }}>
-                <b>{PRINT_DESIGN_LABELS[invoiceDesignNumber(option)-1]}{design===option?" ✓ selected":""}</b>
-                <span className="ag-sheet-design-preview">{comparison[option]?<div role="img" aria-label={PRINT_DESIGN_LABELS[invoiceDesignNumber(option)-1]+" preview"} className="ag-design-pdf-thumb" dangerouslySetInnerHTML={{__html:comparison[option]}}/>:<SheetPage doc={doc} store={store} size={size} design={option} options={options}/>}</span>
+                <b>{designLabels[i]}{design===option?" ✓ selected":""}</b>
+                {collectionList&&<small className="ag-cl-design-description">{COLLECTION_PRINT_DESCRIPTIONS[i]}</small>}<span className="ag-sheet-design-preview">{comparison[option]?<div role="img" aria-label={PRINT_DESIGN_LABELS[invoiceDesignNumber(option)-1]+" preview"} className="ag-design-pdf-thumb" dangerouslySetInnerHTML={{__html:comparison[option]}}/>:<SheetPage doc={doc} store={store} size={size} design={option} options={options} comparisonPreview={collectionList}/>}</span>
               </button>
             ))}
           </div>
