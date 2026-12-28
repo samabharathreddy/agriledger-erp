@@ -223,10 +223,18 @@ export function collectionGridInterestEstimate(row:CollectionBillRow,input:Colle
  * unreconciled history retain the clearly labelled current-principal estimate;
  * never double-count a previously assessed interval. */
 export function collectionGridInterestQuote(row:CollectionBillRow,input:CollectionInterestInput,today:string,bill:Row|undefined,customer:Row,receipts:Row[],settlements:Row[],products:Row[]){
+ const imported=bill?.sourceImport===true;
+ const assessments=settlements.filter(s=>s.customer===customer.name&&(text(s.firmId)||"main")===(text(customer.firmId)||"main")&&s.status!=="Reversed"&&s.status!=="Cancelled"&&num(s.interest)>0&&isValidLedgerDate(s.date)&&(imported?text(s.date)>=row.date:text(s.date)>row.date)&&(!Array.isArray(s.interestBillBreakdown)||(s.interestBillBreakdown as {id:string;interest:number}[]).some(q=>q.id===row.id&&num(q.interest)>0)));
+ const last=assessments.map(s=>text(s.date)).sort().at(-1);
  const base=collectionGridInterestEstimate(row,input,today);
- const previous=settlements.some(s=>s.customer===customer.name&&(text(s.firmId)||"main")===(text(customer.firmId)||"main")&&s.status!=="Reversed"&&s.status!=="Cancelled"&&num(s.interest)>0&&isValidLedgerDate(s.date)&&text(s.date)>row.date&&(!Array.isArray(s.interestBillBreakdown)||(s.interestBillBreakdown as {id:string;interest:number}[]).some(q=>q.id===row.id&&num(q.interest)>0)));
- if(previous)return {...base,amount:null,problem:"Already assessed; review later period",label:"Review"};
  const label=row.category==="Mixed"||row.category==="Unclassified"?"Manual whole-bill estimate":input.mode==="fixed"?"Fixed quote":"Current due estimate";
+ if(last){
+   if(!imported||last>today||last.slice(0,4)===today.slice(0,4))return {...base,amount:null,problem:imported?"Interest already assessed this year or on a later date. Collect existing dues only.":"Already assessed; review later period",label:"Review"};
+   // After a new calendar year, use only the remaining recorded principal
+   // from the last assessment date. Never charge interest on interest.
+   const next=collectionGridInterestEstimate({...row,date:last},input,today);
+   return {...next,label};
+ }
  if(base.amount===null||!bill||input.mode==="fixed")return {...base,label};
  const quote=pendingBillInterest([bill],receipts,settlements,{rate:Number(input.value),period:input.mode==="annual"?"Annual":"Monthly",start:row.date,end:today,scope:"all",season:"All seasons"},today,customer,products);
  const result=quote.rows.find(r=>r.id===row.id);

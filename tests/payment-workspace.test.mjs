@@ -459,3 +459,16 @@ test("Collection cards use plain season labels and cash lent honors the historic
  assert.deepEqual(collectionCashLentVouchers(loans,customer,"main",undefined,"ODCMS").map(v=>v.id),["a"]);
  assert.deepEqual(collectionCashLentVouchers(loans,customer,"main",undefined,"Main").map(v=>v.id),["b"]);
 });
+
+test("imported bills never get a duplicate interest charge in same calendar year; next year starts after last assessment",async()=>{
+ const {collectionGridInterestQuote}=await import("../src/features/agri/payment-workspace.ts");
+ const b=bill("f","P-1","2026-01-01",10000,2000,{sourceImport:true,sourceTotal:10000,sourceDue:8000});
+ const c={id:"c",name:"QA",firmId:"main"},r=collectionWorkspaceRows([b],receiptAllocationPreview([b],8000,0),true,"Rabi 2026-27")[0];
+ const old={id:"i",customer:"QA",firmId:"main",date:"2026-12-01",interest:100,interestBillBreakdown:[{id:"f",interest:100}],status:"Posted"};
+ const rate={mode:"monthly",value:"2"};
+ assert.equal(collectionGridInterestQuote(r,rate,"2026-12-29",b,c,[],[old],[]).amount,null);
+ assert.equal(collectionGridInterestQuote(r,rate,"2027-01-01",b,c,[],[old],[]).amount,165.33);
+ assert.equal(collectionGridInterestQuote(r,rate,"2027-01-01",b,c,[],[old],[]).days,31);
+ assert.equal(collectionGridInterestQuote(r,{mode:"fixed",value:"20"},"2026-12-01",b,c,[],[old],[]).amount,null);
+ assert.ok(collectionGridInterestQuote(r,rate,"2026-12-29",b,c,[],[{...old,status:"Reversed"}],[]).amount>0);
+});
