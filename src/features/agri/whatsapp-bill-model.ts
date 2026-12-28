@@ -1,3 +1,4 @@
+import {historicalSourcePreviousBillDue,historicalSourceBillSnapshotDue,historicalSourceOpenBillDue} from "./historical-firm-balance";
 import { cropAllocationIndex } from "./paddy-settlement";
 import { invoiceCashReceived, invoiceAccountAfter, ledgerBill } from "./farmer-ledger-model";
 import {hasActiveRateCorrections,invoiceRateSummary,date,dueOf,lineTax,lineTaxable,linesOf,money,num,text,totalsOf} from "./format";
@@ -42,7 +43,8 @@ export function buildWaBill(row:Row,store:Store){
   const cancelled=row.status==="Cancelled",paid=historical?ledgerBill(row).settled:invoiceCashReceived(row),returns=Math.max(0,num(row.returnedAmount)),due=dueOf(row);
   // Previous balance is an invoice-time snapshot, not today's sum of other
   // invoices. For legacy records without that snapshot, report it as unknown.
-  const previous=row.previousBalance==null||text(row.previousBalance).trim()===""?null:num(row.previousBalance);
+  const previous=historical?historicalSourcePreviousBillDue(row):row.previousBalance==null||text(row.previousBalance).trim()===""?null:num(row.previousBalance);
+  const sourceOpenDue=historical&&party?historicalSourceOpenBillDue(store,party,text(row.sourceFirm)):null;
   const gst=!historical&&(t.tax!==0||row.gstEnabled!==false&&linesOf(row).some(l=>num(l.gst)>0));
   const discount=num(row.discount),freight=num(row.freight),interest=row.interestIncluded===true?num(row.interest):0;
   const rounding=round(t.total-(t.taxable+t.tax-discount+freight+interest));
@@ -65,7 +67,7 @@ export function buildWaBill(row:Row,store:Store){
     shop:text(shop.shopName||shop.name)||"Your shop",shopPhone:config.printShowPhone!==false?text(shop.phone):"",shopGstin:gst&&config.printShowGstin!==false?text(shop.gstin):"",shopAddress:config.printShowAddress===false?"":text(shop.gstAddress||shop.address)||parts([shop.town,shop.district,shop.state,shop.pin]).join(", "),
     logo:config.printShowLogo===false?"":dataImage(shop.logo),bank,bankQr:cancelled||due<=0?"":dataImage(shop.bankQr),showHsn:config.printShowHsn!==false,
     status:cancelled?"CANCELLED":due>0?(paid>0||returns>0?"PARTIAL":"DUE"):"SETTLED",
-    historical,cancelled,gst,details,breakdown,total:t.total,paid,cropAdjusted,moneyReceived:Math.max(0,round(paid-cropAdjusted)),returns,due,previous,previousPlusBill:previous===null?null:round(previous+t.total),advanceApplied:historical?0:num(row.advanceApplied),settlementDiscount:historical?0:num(row.settlementDiscount),settlementWriteOff:historical?0:num(row.settlementWriteOff),totalDue:cancelled?null:invoiceAccountAfter(row),
+    historical,cancelled,gst,details,breakdown,total:t.total,paid,cropAdjusted,moneyReceived:Math.max(0,round(paid-cropAdjusted)),returns,due,previous,previousPlusBill:previous===null?null:round(previous+t.total),advanceApplied:historical?0:num(row.advanceApplied),settlementDiscount:historical?0:num(row.settlementDiscount),settlementWriteOff:historical?0:num(row.settlementWriteOff),totalDue:cancelled?null:historical?historicalSourceBillSnapshotDue(row):invoiceAccountAfter(row),sourceOpenDue,
     paymentMode:historical?"":text(row.payMode),correctionNotice:invoiceRateSummary(row),note:[historical?"TEST PREVIEW - recorded settlement may include non-cash adjustments. Not sent.":"",invoiceRateSummary(row),text(row.notes)].filter(Boolean).join(" "),terms:config.printShowTerms!==false?text(shop.terms):"",
   };
 }
@@ -81,19 +83,20 @@ export function waMessage(b:WaBill,_format:WaFormat="Message Only"){
     b.correctionNotice||"",
     ...b.breakdown.filter(x=>x.label!=="Subtotal"&&x.label!=="Taxable value").map(({label,amount})=>`${label}: ${money(amount)}`),
     `Current bill amount: *${money(b.total)}*`,
-    ...(!b.cancelled?[b.previous!==null?`Previous balance at billing: ${money(b.previous)}`:"Previous balance: Not recorded"]:[]),
+    ...(!b.cancelled?[b.historical?`Previous bill principal (this firm): ${b.previous===null?"Not recorded":money(b.previous)}`:b.previous!==null?`Previous balance at billing: ${money(b.previous)}`:"Previous balance: Not recorded"]:[]),
     `${b.historical?"Recorded settled":"Received"}: ${money(b.moneyReceived)}${b.paymentMode&&!b.cropAdjusted?` (${b.paymentMode})`:""}`,...(b.cropAdjusted?[`Crop purchase adjustment: ${money(b.cropAdjusted)}`]:[]),
     b.advanceApplied?`Advance applied: ${money(b.advanceApplied)}`:"",
     b.settlementDiscount?`Settlement discount: ${money(b.settlementDiscount)}`:"",
     b.settlementWriteOff?`Written off: ${money(b.settlementWriteOff)}`:"",
     b.returns?`Returns / credit notes: ${money(b.returns)}`:"",
     b.cancelled?"Cancelled invoice — no payment due":`*Current invoice balance: ${money(b.due)}*`,
-    !b.cancelled?(b.totalDue===null?"Total due: Not available (previous balance not recorded)":`*${b.totalDue<0?"Advance credit":"Total due"}: ${money(Math.abs(b.totalDue))}* (includes previous balance at billing)`):"",
+    b.historical&&!b.cancelled&&b.sourceOpenDue!==null?`Recorded unpaid bills now (this firm): ${money(b.sourceOpenDue)}`:"",
+    !b.cancelled?(b.historical?`*Bill principal incl. previous: ${b.totalDue===null?"Not available":money(b.totalDue)}* (billing snapshot, not current account)`:b.totalDue===null?"Total due: Not available (previous balance not recorded)":`*${b.totalDue<0?"Advance credit":"Total due"}: ${money(Math.abs(b.totalDue))}* (includes previous balance at billing)`):"",
     b.shopPhone?`Shop contact: ${b.shopPhone}`:"","Thank you!"];
   return lines.filter(Boolean).join("\n");
 }
 export function waCaption(b:WaBill,format:WaFormat){
-  return [`*${b.shop}*`,...(b.historical?["TEST PREVIEW - not sent"]:[]),`Namaste ${b.customerName},`,`${format} · ${b.number} · ${b.date}`,`Current bill amount: ${money(b.total)}`,...(b.cancelled?["CANCELLED — DO NOT PAY"]:[`Previous balance at billing: ${b.previous===null?"Not recorded":money(b.previous)}`,`${b.historical?"Recorded settled":"Received"}: ${money(b.moneyReceived)}`,...(b.cropAdjusted?[`Crop purchase adjustment: ${money(b.cropAdjusted)}`]:[]),...(b.advanceApplied?[`Advance applied: ${money(b.advanceApplied)}`]:[]),...(b.settlementDiscount?[`Settlement discount: ${money(b.settlementDiscount)}`]:[]),...(b.settlementWriteOff?[`Written off: ${money(b.settlementWriteOff)}`]:[]),...(b.returns?[`Returns / credit notes: ${money(b.returns)}`]:[]),`Current bill due: ${money(b.due)}`,`*Total due: ${b.totalDue===null?"Not available":money(Math.abs(b.totalDue))}* (includes previous balance at billing)`]),"Please find your bill attached. Thank you!"].join("\n");
+  return [`*${b.shop}*`,...(b.historical?["TEST PREVIEW - not sent"]:[]),`Namaste ${b.customerName},`,`${format} · ${b.number} · ${b.date}`,`Current bill amount: ${money(b.total)}`,...(b.cancelled?["CANCELLED — DO NOT PAY"]:[`${b.historical?"Previous bill principal (this firm)":"Previous balance at billing"}: ${b.previous===null?"Not recorded":money(b.previous)}`,`${b.historical?"Recorded settled":"Received"}: ${money(b.moneyReceived)}`,...(b.cropAdjusted?[`Crop purchase adjustment: ${money(b.cropAdjusted)}`]:[]),...(b.advanceApplied?[`Advance applied: ${money(b.advanceApplied)}`]:[]),...(b.settlementDiscount?[`Settlement discount: ${money(b.settlementDiscount)}`]:[]),...(b.settlementWriteOff?[`Written off: ${money(b.settlementWriteOff)}`]:[]),...(b.returns?[`Returns / credit notes: ${money(b.returns)}`]:[]),`Current bill due: ${money(b.due)}`,...(b.historical&&b.sourceOpenDue!==null?[`Recorded unpaid bills now (this firm): ${money(b.sourceOpenDue)}`]:[]),b.historical?`*Bill principal incl. previous: ${b.totalDue===null?"Not available":money(b.totalDue)}* (billing snapshot, not current account)`:`*Total due: ${b.totalDue===null?"Not available":money(Math.abs(b.totalDue))}* (includes previous balance at billing)`]),"Please find your bill attached. Thank you!"].join("\n");
 }
 const escape=(s:unknown)=>text(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]??c));
 const WIDE=/[\u0900-\u0dff\u2e80-\u9fff\uff00-\uffef]/u;
@@ -161,7 +164,7 @@ export function waArtwork(b:WaBill,format:WaImageFormat):WaArtworkPage[]{
     y+=customerH+15;
     if(b.cancelled){box(pad,y,inner,38,"#fbe7e7",s.radius);txt("CANCELLED — DO NOT PAY",w/2,y+25,compact?16:20,700,"#a12626","middle");y+=50;}
     if(ledger&&!b.cancelled){
-      const values=[["Previous",b.previous===null?"Not recorded":money(b.previous)],["Current bill",money(b.total)],[b.totalDue!==null&&b.totalDue<0?"Advance credit":"Total due",b.totalDue===null?"Not available":money(Math.abs(b.totalDue))]];
+      const values=[[b.historical?"Prior bill principal":"Previous",b.previous===null?"Not recorded":money(b.previous)],["Current bill",money(b.total)],[b.totalDue!==null&&b.totalDue<0?"Advance credit":b.historical?"Bill principal":"Total due",b.totalDue===null?"Not available":money(Math.abs(b.totalDue))]];
       let bx=pad;
       for(const [label,v] of values){const bw=(inner-16)/3;box(bx,y,bw,74,"#ffffff",10,"#b9d5dd");txt(label.toUpperCase(),bx+10,y+25,13,700,s.muted);txt(v,bx+10,y+51,19,700,s.ink,"start",bw-20);bx+=bw+8;}
       txt("Balance at time of billing (not today’s running ledger)",pad,y+94,14,400,s.muted);y+=109;
@@ -193,7 +196,8 @@ export function waArtwork(b:WaBill,format:WaImageFormat):WaArtworkPage[]{
     };
     for(const row of b.breakdown)moneyRow(row.label,money(row.amount));
     moneyRow("Current bill amount",money(b.total),true);
-    if(!b.cancelled)moneyRow("Previous balance at billing",b.previous===null?"Not recorded":money(b.previous));
+    if(b.historical&&!b.cancelled&&b.sourceOpenDue!==null)moneyRow("Unpaid bills now (this firm)",money(b.sourceOpenDue));
+    if(!b.cancelled)moneyRow(b.historical?"Previous bill principal":"Previous balance at billing",b.previous===null?"Not recorded":money(b.previous));
     moneyRow(b.historical?"Recorded settled":"Received",money(b.moneyReceived));if(b.cropAdjusted)moneyRow("Crop purchase adjustment",money(b.cropAdjusted));
     if(b.advanceApplied)moneyRow("Advance applied",money(b.advanceApplied));
     if(b.settlementDiscount)moneyRow("Settlement discount",money(b.settlementDiscount));
@@ -202,9 +206,9 @@ export function waArtwork(b:WaBill,format:WaImageFormat):WaArtworkPage[]{
     if(b.paymentMode){const ml=wrap("Payment: "+b.paymentMode,inner-24,compact?13:16);box(pad,y,inner,15+ml.length*22,s.paper,s.radius);list(ml,pad+12,y+21,compact?13:16);y+=17+ml.length*22;}
     if(!b.cancelled)moneyRow("Current bill due",money(b.due));
     box(pad,y+4,inner,compact?82:96,b.cancelled?"#a52d2d":(b.totalDue??b.due)>0?s.hero:s.accent,s.radius);
-    txt(b.cancelled?"CANCELLED":"TOTAL DUE",pad+14,y+26,compact?12:15,700,"#fff");
+    txt(b.cancelled?"CANCELLED":b.historical?"BILL PRINCIPAL SNAPSHOT":"TOTAL DUE",pad+14,y+26,compact?12:15,700,"#fff");
     txt(b.cancelled?"DO NOT PAY":b.totalDue===null?"Not available":money(Math.abs(b.totalDue)),pad+14,y+(compact?51:61),compact?23:30,700,"#fff","start",inner-28);
-    if(!b.cancelled)txt(b.totalDue===null?"Previous balance was not recorded":"Includes previous balance at billing",pad+14,y+(compact?72:85),compact?11:13,500,"#fff","start",inner-28);
+    if(!b.cancelled)txt(b.historical?"This firm only · excludes account adjustments":b.totalDue===null?"Previous balance was not recorded":"Includes previous balance at billing",pad+14,y+(compact?72:85),compact?11:13,500,"#fff","start",inner-28);
     y+=compact?101:116;
     if((b.bank.length||b.bankQr)&&index===groups.length-1){
       const qr=compact?84:104,shift=b.bankQr?qr+13:0;

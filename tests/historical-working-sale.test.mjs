@@ -44,3 +44,16 @@ test("duplicate imported invoice creates a new unsigned no-payment draft; no ori
  assert.equal(draft.id,undefined);assert.equal(draft.no,undefined);assert.equal(draft.editingInvoiceId,undefined);assert.equal(JSON.stringify(s),original);
  assert.equal(historicalDuplicateDraft(s,"old","other",now),null);
 });
+test("multiple source firms never share an unallocated account advance; retain both independent snapshots",async()=>{
+ const s=opening(), other={...base["sales-invoices"][0],id:"otherbill",no:"ODCMS1",sourceFirm:"ODCMS",sourceTotal:600,sourceDue:600};
+ const multi={...s,customers:[{...s.customers[0],balance:-100}], "sales-invoices":[...s["sales-invoices"],other]};
+ const p=planHistoricalWorkingSale(multi,req(),now);
+ assert.equal(p.problem,"");assert.equal(p.rows[0].previousBalance,-100);assert.equal(p.rows[0].sourcePreviousBillDue,1000);assert.equal(p.rows[0].advanceApplied,0);assert.equal(p.rows[0].sourceDue,200);
+ const n=post(multi);assert.equal(n.customers[0].balance,100);assert.equal(dueOf(n["sales-invoices"][0]),200);assert.equal(dueOf(n["sales-invoices"].find(r=>r.id==="otherbill")),600);
+});
+test("same-source bill principal snapshot accumulates each category exactly; aggregate snapshot remains separate",()=>{
+ const s=opening(), other={...base["sales-invoices"][0],id:"otherbill",no:"ODCMS1",sourceFirm:"ODCMS",sourceTotal:600,sourceDue:600};
+ const multi={...s,customers:[{...s.customers[0],balance:1600}], "sales-invoices":[...s["sales-invoices"],other]};
+ const p=planHistoricalWorkingSale(multi,req([row("a",2,75),row("b",3,0)]),now);
+ assert.equal(p.problem,"");assert.deepEqual(p.rows.map(r=>r.sourcePreviousBillDue),[1000,1125]);assert.deepEqual(p.rows.map(r=>r.previousBalance),[1600,1725]);
+});

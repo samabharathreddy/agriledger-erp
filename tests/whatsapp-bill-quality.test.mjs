@@ -90,3 +90,11 @@ test("imported WhatsApp local review uses exact source firm, source amounts and 
  assert.ok(waMessage(b).includes("Recorded settled"));assert.ok(waCaption(b,"Photo Bill").includes("TEST PREVIEW"));assert.ok(!waMessage(b).includes("Round-off"));
  for(const layout of ["Photo Bill","Ledger Bill","Compact Receipt"]){const art=waArtwork(b,layout)[0].svg;assert.ok(art.includes("ODCMS"));assert.ok(art.includes("TEST PREVIEW"));assert.ok(art.includes("Recorded settled"));}
 });
+
+test("imported ODCMS invoice must not describe the combined farmer balance as this source firm's debt",()=>{
+ const source={...row,sourceImport:true,historicalWorkingSale:true,sourceFirm:"ODCMS",sourceTotal:330,sourceTaxable:330,sourceTax:0,sourceDue:330,historicalPaymentApplied:330,paid:0,returnedAmount:0,previousBalance:484654,lines:[{product:"UREA",qty:1,rate:330,sourceAmount:330,sourceTax:0}]};
+ const sri={...source,id:"sri",sourceFirm:"Sri",sourceTotal:484654,sourceDue:484654,historicalPaymentApplied:0};
+ const snapshot={...store,customers:[{id:"party",name:source.customer,sourceImport:true,balance:484654}], "sales-invoices":[source,sri]};
+ const b=buildWaBill(source,snapshot);assert.equal(b.previous,null);assert.equal(b.totalDue,null);assert.equal(b.sourceOpenDue,0);assert.doesNotMatch(waMessage(b),/4,84,654/);assert.match(waMessage(b),/Recorded unpaid bills now \(this firm\): ₹ 0/);
+ const verified=buildWaBill({...source,sourcePreviousBillDue:0},snapshot);assert.equal(verified.totalDue,0);assert.equal(verified.previous,0);
+});

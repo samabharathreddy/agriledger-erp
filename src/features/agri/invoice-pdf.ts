@@ -1,3 +1,4 @@
+import {historicalSourcePreviousBillDue,historicalSourceOpenBillDue} from "./historical-firm-balance";
 import {invoicePaymentStatus} from "./imported-invoice-status";
 import {historicalCancellationOf} from "./historical-cancel";
 import {ledgerBill} from "./farmer-ledger-model";
@@ -212,10 +213,13 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
   }
 
   const historical=row.sourceImport===true,cancellation=historicalCancellationOf(row);
+  const sourceParty=historical?(store.customers??[]).filter(c=>c.sourceImport===true&&c.name===row.customer&&(text(c.firmId)||"main")===(text(row.firmId)||"main")):[];
+  const sourceOpenDue=sourceParty.length===1?historicalSourceOpenBillDue(store,sourceParty[0],text(row.sourceFirm)):null;
+  const sourcePrev=historical?historicalSourcePreviousBillDue(row):null;
   if(historical){
     // Same invoice renderer and five layouts, without borrowing another firm's details or issuing a fresh invoice.
     const sourceFirm=text(row.sourceFirm)||"Source firm not recorded";
-    const matched=(store.customers??[]).filter(c=>c.sourceImport===true&&c.name===row.customer);
+    const matched=sourceParty;
     const farmer=matched.length===1?matched[0]:undefined;
     const mapped=sourcePrintShop(row,store);
     row={...row,status:invoicePaymentStatus(row),payMode:invoicePaymentStatus(row)==="Partial"?"Part-paid":invoicePaymentStatus(row),gstEnabled:false,notes:[text(row.notes),cancellation?"Cancelled in working copy - "+isoDate(cancellation.date)+". Reason: "+cancellation.reason+". Settlement: "+cancellation.mode+(cancellation.refundReference?". Test refund reference: "+cancellation.refundReference:""):"", "Imported bill - historical reference only. Not a newly issued tax invoice."].filter(Boolean).join(" | ")};
@@ -247,7 +251,7 @@ function renderInvoice(row:Row,store:Store,logo:LogoImage|undefined,paper:Invoic
   const licences=[["Fertilizer licence",licence("fertilizerLicence","fertilizer")],["Insecticide licence",licence("insecticideLicence","insecticide")],["Seed licence",licence("seedLicence","seed")]].filter(x=>x[1]&&show("showLicences","printShowLicences"));
   const name=text(row.billTo||row.customer), cancelled=row.status==="Cancelled", gst=row.gstEnabled!==false, totals=totalsOf(row), unpaid=dueOf(row);
   const prev=showLedger?(row.previousBalance!=null?num(row.previousBalance):Math.max(0,num(buyer?.balance)-unpaid)):0;
-  const sourceAccountRows:[string,string,boolean?][]=historical?[["Previous balance at billing",row.previousBalance==null?"Not recorded":rs(num(row.previousBalance))],["Current bill amount",rs(totals.total),true],["Current bill due",cancelled?"NOT DUE":rs(unpaid),true],["Farmer account (all firms)",buyer&&typeof buyer.balance==="number"?rs(Math.abs(num(buyer.balance)))+(num(buyer.balance)<0?" Cr":" due"):"Not recorded",true]]:[];
+  const sourceAccountRows:[string,string,boolean?][]=historical?[["Previous balance at billing (firm bills)",sourcePrev===null?"Not recorded":rs(sourcePrev)],["Current bill amount",rs(totals.total),true],["Current bill due",cancelled?"NOT DUE":rs(unpaid),true],["Recorded unpaid bills (this firm)",sourceOpenDue===null?"Not recorded":rs(sourceOpenDue),true],["Farmer account (all firms)",buyer&&typeof buyer.balance==="number"?rs(Math.abs(num(buyer.balance)))+(num(buyer.balance)<0?" Cr":" due"):"Not recorded",true]]:[];
   const cancellationTotals:[string,string,boolean?][]=cancellation?[["Balance removed",rs(cancellation.dueBefore)],["Account credit added",rs(cancellation.creditAmount)],["Test refund recorded",rs(cancellation.refundAmount)],["Account after cancellation",rs(Math.abs(cancellation.balanceAfter))+(cancellation.balanceAfter<0?" Cr":" due"),true]]:[];
   const waPrev=row.previousBalance==null||text(row.previousBalance).trim()===""?null:num(row.previousBalance);
   const waLedger:[string,string,boolean?][]=cancelled?[]:[["Previous at billing",waPrev===null?"Not recorded":rs(waPrev)],[(invoiceAccountAfter(row)??0)<0?"Advance credit (snapshot)":"Total due (snapshot)",waPrev===null?"Not available":rs(Math.abs(invoiceAccountAfter(row)??0)),true]];
