@@ -21,7 +21,7 @@ import { dailySalesSummary, postedSalesRows } from "./invoice-grid-utils";
 import { ArrowDown, ArrowDownRight, ChartColumn, ChartPie, Check, List, LocateFixed, Sunset, TriangleAlert, ArrowRight, ArrowUpRight, Banknote, Bell, CalendarDays, ChevronDown, Cloud, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, GripVertical, HandCoins, Landmark, Layers, LayoutGrid, MapPin, Minus, PackagePlus, PartyPopper, Plus, Printer, Search, ShoppingBag, Sprout, Store, ArrowUp, Sun, Sunrise, Tags, Trash2, TrendingUp, Truck, Umbrella, Users, Wallet, Zap } from "lucide-react";
 import { SmallCalendar } from "./new-farmer";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, sum, text, todayIso, totalsOf, uid, productInvoiceAmount, invoiceEmbeddedInterest } from "./format";
+import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, sum, text, todayIso, totalsOf, uid, productInvoiceAmount, netImportedProductInvoiceAmount, invoiceEmbeddedInterest } from "./format";
 import { CATEGORIES, PAY_MODES } from "./modules";
 import { buildDoc, statementDoc, statementEntries } from "./print";
 import type { ScreenProps } from "./shell";
@@ -403,7 +403,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const monthStart = viewDate.slice(0,8)+"01";
   const inMonth = (r:Row)=>text(r.date)>=monthStart && text(r.date)<=viewDate;
   const monthInvoices=invoices.filter(inMonth);
-  const monthSales=sum(monthInvoices,productInvoiceAmount);
+  const monthSales=sum(monthInvoices,api.bulkTest?netImportedProductInvoiceAmount:productInvoiceAmount);
   const monthSalesNoGst=sum(monthInvoices,r=>productInvoiceAmount(r)-totalsOf(r).tax);
   const monthReceipts=receipts.filter(inMonth);
   const monthCollected=sum(monthReceipts,productReceiptAmount);

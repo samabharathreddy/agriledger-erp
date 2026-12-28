@@ -125,6 +125,10 @@ export const productInvoiceAmount = (row: Record<string, unknown>): number =>
   row.sourceImport!==true && row.interestIncluded===true && num(row.interest)>0
     ? totalsOf({...row,interest:0}).total
     : totalsOf(row).total;
+/** Imported net product sales, grouped by original invoice date. The linked
+ * credit note remains a separate return/cashbook record. */
+export const netImportedProductInvoiceAmount = (row:Record<string,unknown>):number =>
+  row.sourceImport===true?Math.max(0,Math.round((productInvoiceAmount(row)-Math.max(0,num(row.returnedAmount)))*100)/100):productInvoiceAmount(row);
 export const invoiceEmbeddedInterest = (row: Record<string, unknown>): number =>
   Math.max(0,Math.round((totalsOf(row).total-productInvoiceAmount(row))*100)/100);
 

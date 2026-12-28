@@ -25,3 +25,8 @@ test("Draft change keeps sales module unchanged; scoped cache preserves array id
 test("Bounded pages expose all records including final partial page",()=>{
  const rows=Array.from({length:17808},(_,i)=>i); const page=boundedPage(rows,9999,50);assert.equal(page.pages,357);assert.equal(page.rows.length,8);assert.equal(page.rows.at(-1),17807);assert.equal(page.total,17808);
 });
+test("imported chart index uses net product sales after return, without changing the original row or count",()=>{
+ const a={id:"a",no:"F1",date:"2026-12-29",status:"Paid",sourceImport:true,sourceTotal:330,sourceDue:0,paid:330,returnedAmount:330,customer:"QA",lines:[{product:"Urea",qty:1,rate:330,gst:0}]};
+ const b={...a,id:"b",sourceTotal:1000,returnedAmount:100};
+ const idx=buildSalesIndex([a,b],[]);assert.equal(idx.salesByDay.get(a.date),900);assert.equal(idx.rowsByDay.get(a.date).length,2);assert.equal(a.returnedAmount,330);
+});

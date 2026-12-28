@@ -1,5 +1,5 @@
 import { invoiceCashReceived,ledgerBill } from "./farmer-ledger-model";
-import { dueOf, linesOf, live, num, sum, text, totalsOf, productInvoiceAmount, invoiceEmbeddedInterest } from "./format";
+import { dueOf, linesOf, live, num, sum, text, totalsOf, productInvoiceAmount, netImportedProductInvoiceAmount, invoiceEmbeddedInterest } from "./format";
 import type { Row } from "./types";
 
 export const isSplitPayment = (value: unknown) => /^split(?:\s|\(|$)/i.test(text(value));
@@ -152,7 +152,7 @@ export function postedSalesRows(rows:Row[]):Row[]{
 export function dailySalesSummary(rows:Row[],isoDay:string,firmId="main"){
  const active=postedSalesRows(rows.filter(r=>text(r.date).slice(0,10)===isoDay&&(text(r.firmId)||"main")===firmId));
  const net=(r:Row)=>r.sourceImport===true?ledgerBill(r).billed:totalsOf(r).total;
- const productNet=(r:Row)=>r.sourceImport===true?Math.max(0,productInvoiceAmount(r)-ledgerBill(r).returned):productInvoiceAmount(r);
+ const productNet=netImportedProductInvoiceAmount;
  return {rows:active,count:active.length,amount:sum(active,productNet),invoiceAmount:sum(active,net),returned:sum(active,r=>r.sourceImport===true?ledgerBill(r).returned:0),fullyReturned:active.filter(r=>r.sourceImport===true&&ledgerBill(r).gross>0&&ledgerBill(r).billed===0).length,interestIncludedAmount:sum(active,invoiceEmbeddedInterest),received:sum(active,r=>Math.min(invoiceCashReceived(r),net(r))),due:sum(active,dueOf)};
 }
 export function todayActiveInvoiceCount(rows:Row[],isoDay:string,firmId="main"):number{
