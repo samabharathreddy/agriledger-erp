@@ -92,7 +92,10 @@ test("Part interest payment carries forward and later allocation cannot be rever
  assert.equal(dueOf(get(undone1,"sri")),100);
 });
 
-test("Imported digital receipts require a transaction reference and duplicate checking remains active",()=>{
- for(const mode of ["UPI","Card","Bank transfer","Cheque"]){const r=request(10,{mode,reference:" "});assert.match(historicalPaymentProblem(st,r,now),/transaction reference/);assert.equal(postHistoricalPayment(st,r,"QA",at,now),st);}
- assert.equal(historicalPaymentProblem(st,request(10,{mode:"Cash",reference:""}),now),"");
+test("Imported digital reference is optional; similar missing-reference receipts require explicit confirmation",()=>{
+ const r=request(10,{mode:"UPI",reference:""});assert.equal(historicalPaymentProblem(st,r,now),"");const first=postHistoricalPayment(st,r,"QA",at,now);
+ const again=request(10,{id:"test-p2",no:"RC-0002",mode:"UPI",reference:""});assert.match(historicalPaymentProblem(first,again,now),/Similar payment/);assert.equal(postHistoricalPayment(first,again,"QA",at,now),first);
+ assert.equal(historicalPaymentProblem(first,{...again,historicalRepeatConfirmed:true},now),"");
+ const actual=postHistoricalPayment(first,{...again,historicalRepeatConfirmed:true},"QA",at,now);assert.equal(actual.customers[0].balance,130);
+ assert.equal(historicalPaymentProblem(first,{...again,amount:11},now),"");
 });
