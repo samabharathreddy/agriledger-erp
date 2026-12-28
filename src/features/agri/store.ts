@@ -1,3 +1,4 @@
+import {postHistoricalWorkingSale,type HistoricalWorkingSaleRequest} from "./historical-working-sale";
 import {applyHistoricalStockMovement,historicalStockChangePlan,HISTORICAL_STOCK_OPENINGS,HISTORICAL_STOCK_MOVEMENTS,HISTORICAL_STOCK_ADJUSTMENT,applyHistoricalStockOpening,applyHistoricalStockAdjustment,type HistoricalStockChange} from "./historical-stock";
 import {postHistoricalPayment,reverseHistoricalReceipt} from "./historical-payment";
 import {applyHistoricalCancellation,type HistoricalCancelRequest} from "./historical-cancel";
@@ -818,6 +819,7 @@ export function useAgriStore(): AgriStore {
     ]);
     setStore((current) => {
       if(moduleId===AUDIT_ARCHIVE||moduleId===HISTORICAL_STOCK_MOVEMENTS)return current;
+      if(moduleId==="historical-working-sale")return savedBulk.current?postHistoricalWorkingSale(current,input as unknown as HistoricalWorkingSaleRequest,personOf(current),stamp()):current;
       if(moduleId===HISTORICAL_STOCK_OPENINGS)return savedBulk.current?applyHistoricalStockOpening(current,input as unknown as Parameters<typeof applyHistoricalStockOpening>[1],personOf(current),stamp()):current;
       if(moduleId===HISTORICAL_STOCK_ADJUSTMENT)return savedBulk.current?applyHistoricalStockAdjustment(current,input as unknown as Parameters<typeof applyHistoricalStockAdjustment>[1],personOf(current),stamp()):current;
       if(moduleId==="receipts"&&input.historicalTest===true)return savedBulk.current?postHistoricalPayment(current,input,personOf(current),stamp()):current;

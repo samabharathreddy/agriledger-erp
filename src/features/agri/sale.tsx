@@ -1,3 +1,4 @@
+import {historicalWorkingSaleCatalog,planHistoricalWorkingSale,type HistoricalWorkingSaleRequest} from "./historical-working-sale";
 import {historicalEditInput,historicalEditPlan,billEditUnitPrice,type BillEditFinancialField,type HistoricalItemField} from "./historical-bill-edit";
 import {hasInvoiceReturn} from "./invoice-return-status";
 import {historicalInvoiceDoc} from "./historical-invoice-doc";
@@ -51,6 +52,7 @@ interface Item {
 /** One open bill. Several can be open at once, each in its own tab. */
 interface Bill {
   id: string;
+  historicalSourceFirm?: string;
   date: string;
   dateManuallySelected?:boolean;
   seasonSeries?: string;
@@ -188,11 +190,13 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   const { store } = api;
   const shop = (store.shop ?? [])[0];
   const homeState = text(shop?.state) || "Telangana";
-  const products = useMemo(() => (store.products ?? []).filter((p) => p.status !== "Stopped"), [store.products]);
   const customers = store.customers ?? [];
   const gridPreferenceKey = `agriledger-counter-grid-v1:${(api.firmId||"main")==="main"?(text(shop?.id)||"main"):api.firmId}`;
   const savedGridPreferences=()=>{try{return normalizedSaleGridFields(JSON.parse(window.localStorage.getItem(gridPreferenceKey)||"null"))}catch{return standardSaleGridFields()}};
   const invoices = store["sales-invoices"] ?? [];
+  const workingSale=!!api.bulkTest&&!historicalRow;
+  const workingSources=useMemo(()=>[...new Set(invoices.filter(r=>r.sourceImport===true&&text(r.sourceFirm)).map(r=>text(r.sourceFirm)))].sort((a,b)=>a.localeCompare(b)),[invoices]);
+  const defaultWorkingSource=workingSources.find(v=>/sri venkateswara/i.test(v))??workingSources[0]??"";
   const numberSource=useMemo(()=>Object.freeze([...invoices,...(store["sale-number-openings"]??[]),...(store["sale-number-history"]??[])]),[invoices,store["sale-number-openings"],store["sale-number-history"]]);
   let bills = (store[OPEN] ?? []) as unknown as Bill[];
   const latestBills=useRef(bills); latestBills.current=bills;
@@ -207,6 +211,8 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   const [batchPick, setBatchPick] = useState<{ name: string; qtys: Record<string, number> } | null>(null);
   const [error, setError] = useState("");
   const savingBill = useRef("");
+  const [workingSalePending,setWorkingSalePending]=useState<{id:string;ids:string[];print:boolean;customer:string;total:number}|null>(null);
+  const latestWorkingStore=useRef(store); latestWorkingStore.current=store;
   const [farmerOpen, setFarmerOpen] = useState(false);
   const [farmerQuery, setFarmerQuery] = useState("");
   const [farmerLimit,setFarmerLimit]=useState(60);
@@ -284,6 +290,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
 
   const blank = (customer = "Walk-in customer"): Bill => ({
     id: uid(),
+    ...(workingSale?{historicalSourceFirm:defaultWorkingSource}:{}),
     date: todayIso(),
     customer,
     billTo: "",
@@ -363,6 +370,10 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   // New Sale always opens on the old Sale Bill screen. A G-Invoice tab kept
   // open in the background never becomes the default screen.
   const bill = bills.find((entry) => entry.id === activeId && !entry.held) ?? bills.find((entry) => !entry.held && entry.billKind !== "g-invoice" && !entry.editingInvoiceId) ?? bills.find(entry=>!entry.held) ?? bills[0];
+  const selectedWorkingSource=workingSources.includes(text(bill?.historicalSourceFirm))?text(bill?.historicalSourceFirm):defaultWorkingSource;
+  const workingCatalog=useMemo(()=>workingSale?historicalWorkingSaleCatalog(store,api.firmId||"main",selectedWorkingSource):null,[workingSale,store,api.firmId,selectedWorkingSource]);
+  const products=useMemo(()=>workingCatalog?.products??(store.products??[]).filter(p=>p.status!=="Stopped"),[workingCatalog,store.products]);
+  const saleBatches=workingCatalog?.batches??(store.batches??[]);
   const set = (change: Partial<Bill>) => {
     if(historicalRow){
       if(!canEditHistorical)return;
@@ -400,16 +411,16 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     </button>
   ));
   const batchesOf = (name: string) =>
-    (store.batches ?? [])
+    saleBatches
       .filter((b) => b.product === name && num(b.qty) > 0 && daysUntil(b.expiryDate) >= 0)
       .sort((a, b) => daysUntil(a.expiryDate) - daysUntil(b.expiryDate));
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const batchIndex=new Map<string,unknown[]>();
-    for(const b of store.batches??[]){const key=text(b.product);batchIndex.set(key,[...(batchIndex.get(key)??[]),b.batchNo,b.lotNo,b.expiryDate,b.mfgDate,b.rack]);}
+    for(const b of saleBatches){const key=text(b.product);batchIndex.set(key,[...(batchIndex.get(key)??[]),b.batchNo,b.lotNo,b.expiryDate,b.mfgDate,b.rack]);}
     return products.filter(p => (category === "All" || saleProductCategory(p.category) === category) && productSearchMatches(needle,p,batchIndex.get(text(p.name))));
-  }, [products, query, category, store.batches]);
+  }, [products, query, category, saleBatches]);
 
   const today = todayIso();
   const billTimeLive = Boolean(bill)&&saleBillUsesLiveTime(bill,today);
@@ -445,6 +456,20 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  useEffect(()=>{
+    if(!workingSalePending)return;
+    const posted=workingSalePending.ids.map(id=>(store["sales-invoices"]??[]).find(r=>r.id===id&&r.historicalWorkingSale===true));
+    if(posted.every(Boolean)){
+      const rest=latestBills.current.filter(b=>b.id!==workingSalePending.id);const next=rest.some(b=>!b.held)?rest:[...rest,blank()];
+      write(next);setActiveId(next.find(b=>!b.held)!.id);setWorkingSalePending(null);savingBill.current="";
+      notify(posted.length+" bill(s) saved · "+workingSalePending.customer+" · "+money(workingSalePending.total));
+      if(workingSalePending.print){const docs=posted.flatMap(r=>r?[historicalInvoiceDoc(r,store)]:[]).filter((d):d is PrintDoc=>Boolean(d));if(docs.length)ui.print(docs);}
+      return;
+    }
+    const timer=window.setTimeout(()=>{const exists=workingSalePending.ids.every(id=>(latestWorkingStore.current["sales-invoices"]??[]).some(r=>r.id===id&&r.historicalWorkingSale===true));if(!exists){savingBill.current="";setWorkingSalePending(null);setError("Bill not saved. Review the latest farmer balance and stock.");notify("Bill not saved. Review the latest farmer balance and stock.");}},2500);
+    return ()=>window.clearTimeout(timer);
+  },[store,workingSalePending]);
+
   if (!bill) return <p className="ag-loading">Opening a new bill…</p>;
 
   const items = bill.items;
@@ -453,7 +478,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   const productRemaining=(name:string)=>remainingSaleStock(find(name)?.stock,name,items,originalLines);
   const batchRemaining=(batch:Row)=>Math.min(productRemaining(text(batch.product)),remainingSaleStock(batch.qty,text(batch.product),items,originalLines,text(batch.batchNo)));
   const availableBatches=(name:string)=>batchesOf(name).filter(b=>batchRemaining(b)>0);
-  const hasBatchMaster=(name:string)=>(store.batches??[]).some(b=>b.product===name);
+  const hasBatchMaster=(name:string)=>saleBatches.some(b=>b.product===name);
   const sellableRemaining=(name:string)=>sellableSaleQuantity(productRemaining(name),availableBatches(name).map(batchRemaining),hasBatchMaster(name));
   const draftLowStock=products.filter(p=>items.some(i=>i.product===p.name)&&num(p.reorder)>0).map(p=>({name:text(p.name),remaining:sellableRemaining(text(p.name)),reorder:num(p.reorder),unit:text(p.unit)||"units"})).filter(p=>p.remaining<=p.reorder);
   const party = customers.find((c) => c.name === bill.customer);
@@ -536,7 +561,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   /* ---------- Editing ---------- */
   /** Batch details that fill in on their own when a batch is picked. */
   const fromBatch = (name: string, batchNo: string) => {
-    const batch = (store.batches ?? []).find((b) => b.product === name && b.batchNo === batchNo);
+    const batch = saleBatches.find((b) => b.product === name && b.batchNo === batchNo);
     return batch ? { exp: text(batch.expiryDate), mfg: text(batch.mfgDate), lot: text(batch.lotNo) } : {exp:"",mfg:"",lot:""};
   };
   const finishProductAdd = () => { setFinderOpen(false); setQuery(""); searchRef.current?.blur(); };
@@ -548,9 +573,9 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     const next = [...items];
     picks.forEach(({ batch, qty }) => {
       const batchNo = text(batch.batchNo);
-      const index = next.findIndex((item) => item.product === name && item.batch === batchNo);
+      const index = next.findIndex((item) => item.product === name && item.batch === batchNo&&(!workingSale||item.unit===text(batch.unit)));
       if (index >= 0) next[index] = { ...next[index], qty: num(next[index].qty) + qty };
-      else next.push({ product: name, cases: "", batch: batchNo, company: text(product.brand), qty, unit: text(product.unit) || "Piece", price: num(product.sellPrice), gst: num(product.gst), ...fromBatch(name, batchNo) });
+      else next.push({ product: name, cases: "", batch: batchNo, company: text(product.brand), qty, unit: workingSale?text(batch.unit):text(product.unit)||"Piece", price: workingSale?num(batch.sellPrice):num(product.sellPrice), gst: workingSale?num(batch.gst):num(product.gst), ...fromBatch(name, batchNo) });
     });
     set({ items: next });
     finishProductAdd();
@@ -562,7 +587,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     if (!product) {notify("Product unavailable. Search again.");return;}
     if(productRemaining(name)<=0){notify(`${name}: no additional stock is available.`);return;}
     const batches = availableBatches(name);
-    if(!batches.length&&(store.batches??[]).some(b=>b.product===name)){notify(`${name}: no unexpired batch stock remains for this bill.`);return;}
+    if(!batches.length&&saleBatches.some(b=>b.product===name)){notify(`${name}: no unexpired batch stock remains for this bill.`);return;}
     // One product can sit in several batches with different Mfg/Exp dates:
     // open the batch popup so each batch and its qty is chosen separately.
     if (batches.length > 1) {
@@ -586,7 +611,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   const changeQuantity=(index:number,quantity:number)=>{
     const item=items[index];if(!item)return;
     const maxProduct=productRemaining(item.product)+num(item.qty);
-    const batch=(store.batches??[]).find(b=>b.product===item.product&&b.batchNo===item.batch);
+    const batch=saleBatches.find(b=>b.product===item.product&&b.batchNo===item.batch&&(!workingSale||text(b.unit)===item.unit));
     const maxBatch=batch?remainingSaleStock(batch.qty,item.product,items,originalLines,item.batch)+num(item.qty):maxProduct;
     const max=Math.min(maxProduct,maxBatch);
     if(quantity>max+1e-6){notify(`Only ${max} available for ${item.product}${item.batch?` · Batch ${item.batch}`:""}. Reduce quantity.`);return;}
@@ -636,21 +661,21 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     if(editingRow&&receiptLinksBill(store,editingRow))return "This bill has linked receipts. Reverse the relevant receipt before editing its financial details.";
     if(editingRow&&(num(editingRow.returnedAmount)>0||linkedReturns(store,editingRow).length>0))return "This invoice has linked returns. Open the original invoice and review its returns before making changes.";
     const masterProblem=saleMasterProblem(products,customers,bill.customer,items);if(masterProblem)return masterProblem;
-    const postingIssue=saleFarmerPostingProblem(store,bill.customer,api.firmId||"main")||(editingRow?saleFarmerPostingProblem(store,editingRow.customer,api.firmId||"main"):null);
+    const postingIssue=workingSale?(party?.sourceImport!==true?"Select an existing farmer for this working account.":gInvoice?"Use the normal Sale Bill for this working account.":num(interestAmt)>0?"Record interest separately in Collect Payment.":""):saleFarmerPostingProblem(store,bill.customer,api.firmId||"main")||(editingRow?saleFarmerPostingProblem(store,editingRow.customer,api.firmId||"main"):null);
     if(postingIssue)return postingIssue;
     const valueProblem=saleLineValueProblem(items,num(bill.discountValue),bill.discountKind,gross);if(valueProblem)return valueProblem;
     const interestProblem=saleInterestProblem(bill.interestKind,Number(bill.interest??0));if(interestProblem)return interestProblem;
     if(tenderProblem)return tenderProblem;
     if(!editingRow&&gstEnabled&&!saleGstinValid(shop?.gstin))return "Shop GSTIN is missing or invalid. Turn off GST for a non-GST bill or complete Shop Profile.";
-    const batchSafety=saleBatchSafetyProblem(store.batches??[],items,originalLines,today);if(batchSafety)return batchSafety;
+    const batchSafety=saleBatchSafetyProblem(saleBatches,items,originalLines,today);if(batchSafety)return batchSafety;
     if(editingRow&&total<num(editingRow.paid))return "The new total is less than the amount already paid. Record a refund or return first.";
     if(editingRow&&bill.customer!==text(editingRow.customer)&&(num(editingRow.paid)>0||(store.receipts??[]).some(r=>r.againstInvoice===editingRow.no)))return "This bill has payments. Keep the original farmer to preserve payment history.";
     if (!editingRow && parts.some(part => part.no.length > 16)) return "Invoice numbering series has reached its 16-character limit. Contact the shop administrator before saving.";
     if (items.some((item) => num(item.qty) <= 0)) return "Quantity must be more than zero on every line.";
     const noBatch = items.find((item) => !text(item.batch).trim());
-    if (noBatch) return `Batch no. is missing for ${noBatch.product}. Select or type the batch no. in its row.`;
+    if (noBatch&&!workingSale) return `Batch no. is missing for ${noBatch.product}. Select or type the batch no. in its row.`;
     if (overStock.length && (api.store.settings ?? [])[0]?.stopNegativeStock !== false) return `Only ${num(find(overStock[0].product)?.stock)} of ${overStock[0].product} in stock. Reduce the quantity.`;
-    if((api.store.settings??[])[0]?.stopNegativeStock!==false){const batchProblem=saleBatchStockProblem(store.batches??[],items,originalLines);if(batchProblem)return batchProblem;}
+    if((api.store.settings??[])[0]?.stopNegativeStock!==false){const batchProblem=saleBatchStockProblem(saleBatches,items,originalLines);if(batchProblem)return batchProblem;}
     if (expiredLine) return `${expiredLine.product} has an expiry date in the past. Expired stock cannot be sold.`;
     if (aboveMrp.length) return `${aboveMrp[0].product} is priced above its MRP of ${money(find(aboveMrp[0].product)?.mrp)}. Selling above MRP is not allowed.`;
     if (balance > 0 && walkIn) return "Choose a named customer to leave a balance on credit.";
@@ -714,6 +739,14 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
       notes: (bill.description ?? "").trim(),
       billImage: bill.imageData||"", billImageName: bill.imageName||"",
     }));
+    if(workingSale){
+      const req:HistoricalWorkingSaleRequest={id:bill.id,customerId:party!.id,firmId:api.firmId||"main",sourceFirm:selectedWorkingSource,rows};
+      const plan=planHistoricalWorkingSale(store,req);
+      if(plan.problem){savingBill.current="";setError(plan.problem);notify(plan.problem);return;}
+      setWorkingSalePending({id:bill.id,ids:rows.map(r=>r.id),print:thenPrint,customer:bill.customer,total});
+      api.create("historical-working-sale",{...req});
+      return;
+    }
     if(editingRow&&(num(editingRow.advanceApplied)>0||num(editingRow.settlementDiscount)+num(editingRow.settlementWriteOff)>0)&&(text(editingRow.customer)!==bill.customer||totalsOf(editingRow).total!==total)){notify("Bill has applied advance or settlement adjustments. Reverse the relevant transaction before changing amounts or farmer.");return;}
     if(editingRow){const updated={...rows[0],id:editingRow.id,no:editingRow.no,paid:num(editingRow.paid),cashAtBilling:editingRow.cashAtBilling,advanceApplied:editingRow.advanceApplied,settlementDiscount:editingRow.settlementDiscount,settlementWriteOff:editingRow.settlementWriteOff,payMode:editingRow.payMode,payments:editingRow.payments,previousBalance:editingRow.previousBalance,status:total<=num(editingRow.paid)?"Paid":num(editingRow.paid)>0?"Partial":"Credit"};api.update("sales-invoices",updated,"Invoice edited");rows[0]=updated;}else rows.forEach((row) => api.create("sales-invoices", row));
     if (gInvoice && !editingRow) {
@@ -840,7 +873,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   };
   const weightKg = items.reduce((sum,i)=>{const pack=text(find(i.product)?.packSize).match(/([\d.]+)\s*(kg|g)\b/i);return sum+(pack?num(pack[1])*num(i.qty)*(pack[2].toLowerCase()==="g"?.001:1):0)},0);
   const globalNeedle=globalQuery.trim().toLowerCase();
-  const globalProducts=globalNeedle?products.filter(row=>productSearchMatches(globalNeedle,row,(store.batches??[]).filter(b=>b.product===row.name).flatMap(b=>[b.batchNo,b.lotNo,b.rack]))).slice(0,6):[];
+  const globalProducts=globalNeedle?products.filter(row=>productSearchMatches(globalNeedle,row,saleBatches.filter(b=>b.product===row.name).flatMap(b=>[b.batchNo,b.lotNo,b.rack]))).slice(0,6):[];
   const globalFarmers=globalNeedle?customers.filter(row=>farmerSearchMatches(globalNeedle,row)).slice(0,6):[];
   const globalInvoices=globalNeedle?invoices.filter(row=>invoiceSearchMatches(globalNeedle,row)).slice(0,6):[];
   const gridExtras = !showBrandColumn || !showPackColumn || !showBatchColumn || !showDiscountColumn || ["cases","lot","expiry","mfg","unit","tax","category","code","description","hsn","stock","purchaseRate"].some(key => Boolean(extra[key as keyof typeof extra]));
@@ -857,8 +890,9 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
       logo,location:[text(profile?.town),text(profile?.state)].filter(Boolean).join(" · "),
       description:[f.id===billingFirmId?"Currently billing here":"Switch billing firm",text(profile?.town),text(profile?.state)].filter(Boolean).join(" · "),icon:<span className={`ag-billing-firm-icon ag-billing-firm-tone-${index%4}`}><Building2 size={16}/>{logo&&<img src={logo} alt="" onError={e=>{e.currentTarget.style.visibility="hidden"}}/>}</span>};
   });
-  const currentBillingFirm=imported?{value:billingFirmId,label:text(historicalRow?.sourceFirm)||"Source firm not recorded",location:"",logo:""}:billingFirms.find(f=>f.value===billingFirmId);
+  const currentBillingFirm=workingSale?{value:selectedWorkingSource,label:selectedWorkingSource||"Select billing firm",location:"",logo:""}:imported?{value:billingFirmId,label:text(historicalRow?.sourceFirm)||"Source firm not recorded",location:"",logo:""}:billingFirms.find(f=>f.value===billingFirmId);
   const switchBillingFirm=(id:string)=>{
+    if(workingSale){if(!workingSources.includes(id)||id===selectedWorkingSource)return;if(bill.items.length){const fresh={...blank(bill.customer),historicalSourceFirm:id};write([...bills,fresh]);setActiveId(fresh.id);notify("New bill opened for "+id);}else set({historicalSourceFirm:id});return;}
     if(id==="manage-firms"){go("customers");return;}
     if(id==="add-firm"){setAddFirmOpen(true);return;}
     const target=billingFirms.find(f=>f.value===id);
@@ -1126,7 +1160,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
 
           {!gInvoice && <div className="ag-muse-invoice">
             <h2><span className="ag-muse-icon purple"><NotebookText size={17}/></span> Invoice Details <span className="ag-grow"/><small title={seriesCaption}>{seriesCaption}</small></h2>
-            <div className="ag-sale-firm-picker"><button type="button" className="ag-sale-firm-avatar" title={currentBillingFirm?.logo?"Open shop profile":"Add shop logo in Shop Profile"} aria-label="Open shop profile for firm logo" onClick={()=>go("shop")}><Building2 size={24}/>{currentBillingFirm?.logo&&<img src={currentBillingFirm.logo} alt={`${currentBillingFirm.label} logo`} onError={e=>{e.currentTarget.style.visibility="hidden"}}/>}</button><div className="ag-sale-firm-copy"><div className="ag-sale-firm-kicker"><small>Billing firm <span className="ag-sale-required" aria-hidden="true">*</span></small><div className="ag-sale-firm-location" title={currentBillingFirm?.location||"Set shop address in Shop Profile"}><MapPin size={11}/><span>{currentBillingFirm?.location||"Address not set"}</span></div><span><i/> Active</span></div><MuseSelect label="Select billing firm" title="Choose billing firm" value={billingFirmId} displayLabel={imported?text(historicalRow?.sourceFirm)||"Source firm not recorded":undefined} options={[...billingFirms,{value:"add-firm",label:"Add new firm",description:"Create a separate shop and start billing there",icon:<Plus size={16}/>},{value:"manage-firms",label:"Manage firms",description:"Add or manage your shops in Farmers Ledger",icon:<Settings size={16}/>}]} width={340} popupClassName="ag-sale-firm-pop" showOptionIconInTrigger={false} onChange={switchBillingFirm}/></div></div><label>Invoice number <span className="ag-sale-required" aria-hidden="true">*</span></label>
+            <div className="ag-sale-firm-picker"><button type="button" className="ag-sale-firm-avatar" title={currentBillingFirm?.logo?"Open shop profile":"Add shop logo in Shop Profile"} aria-label="Open shop profile for firm logo" onClick={()=>go("shop")}><Building2 size={24}/>{currentBillingFirm?.logo&&<img src={currentBillingFirm.logo} alt={`${currentBillingFirm.label} logo`} onError={e=>{e.currentTarget.style.visibility="hidden"}}/>}</button><div className="ag-sale-firm-copy"><div className="ag-sale-firm-kicker"><small>Billing firm <span className="ag-sale-required" aria-hidden="true">*</span></small><div className="ag-sale-firm-location" title={currentBillingFirm?.location||"Set shop address in Shop Profile"}><MapPin size={11}/><span>{currentBillingFirm?.location||"Address not set"}</span></div><span><i/> Active</span></div><MuseSelect label="Select billing firm" title="Choose billing firm" value={workingSale?selectedWorkingSource:billingFirmId} displayLabel={imported?text(historicalRow?.sourceFirm)||"Source firm not recorded":undefined} options={workingSale?workingSources.map(value=>({value,label:value})):[...billingFirms,{value:"add-firm",label:"Add new firm",description:"Create a separate shop and start billing there",icon:<Plus size={16}/>},{value:"manage-firms",label:"Manage firms",description:"Add or manage your shops in Farmers Ledger",icon:<Settings size={16}/>}]} width={340} popupClassName="ag-sale-firm-pop" showOptionIconInTrigger={false} onChange={switchBillingFirm}/></div></div><label>Invoice number <span className="ag-sale-required" aria-hidden="true">*</span></label>
             {editingRow?<div className="ag-muse-number ag-sale-saved-number"><b title="Existing saved invoice number">{text(editingRow.no)}</b></div>:<div className="ag-muse-number ag-sale-invoice-chip-row" role="group" aria-label="Invoice series and category numbers">
               <div className="ag-sale-season-select"><MuseSelect label="Invoice season" title="Invoice numbering season" value={bill.seasonSeries||"auto"} options={seasonOptions} displayLabel={seasonSeries} showOptionIconInTrigger={false} popupClassName="ag-sale-season-pop" onChange={v=>{set({seasonSeries:v==="auto"?undefined:v});notify(`Invoice season changed to ${v==="auto"?effectiveCounterSeason(bill.date):v}`);}} width={300}/></div>
               {seriesChips.map(chip=><b key={chip.letter} className={`ag-sale-series-chip ag-series-${chip.letter} ${chip.active?"ag-series-active":""}`} aria-label={`${chip.full}${chip.active?", selected for this sale":", next invoice number"}`} title={`${chip.full}${chip.active&&chip.amount!==undefined?" · "+money(chip.amount):" · Next available number"}`}>
@@ -1262,7 +1296,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
                     <li className="ag-bl-productlist-head" aria-hidden="true"><span>Product</span><span>Company</span><span>Batch · Expiry</span><span>Stock</span><span>Purchase rate</span><span>Sale rate</span></li>
                     {shown.map((product) => {
                       const name=text(product.name), kind=kindOf(name), available=sellableRemaining(name), batches=availableBatches(name), firstBatch=batches[0];
-                      const hasBatchRecords=(store.batches??[]).some(b=>b.product===name);
+                      const hasBatchRecords=saleBatches.some(b=>b.product===name);
                       const none=available<=0||(hasBatchRecords&&!batches.length);
                       const inBillQty=items.filter(item=>item.product===name).reduce((sum,item)=>sum+num(item.qty),0);
                       const batchText=firstBatch?date(firstBatch.expiryDate):"—";
@@ -1272,7 +1306,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
                         <span className="ag-two ag-sale-picker-company"><b>{text(product.brand)||"—"}</b><small>{kind}</small></span>
                         <span className="ag-two ag-sale-picker-batch">{batches.length>1?<><b className="ag-sale-batch-count"><Layers size={15}/> {batches.length} batches</b><small className={expiryDays<=60?"ag-tone-warn":""}>Exp from {batchText} · tap to choose</small></>:firstBatch?<><b>{text(firstBatch.batchNo)}</b><small className={expiryDays<=60?"ag-tone-warn":""}>Exp {batchText}</small></>:<><b>{hasBatchRecords?"No eligible batch":"Enter batch"}</b><small>{hasBatchRecords?"Expired / used":"In bill grid"}</small></>}</span>
                         <span className={`ag-sale-stock-pill ${none?"ag-stock-none":available<=num(product.reorder)?"ag-stock-low":"ag-stock-ok"}`} title={none?"No stock available to sell":available<=num(product.reorder)?"At or below reorder level":"Stock available"}>
-                          <strong className="ag-sale-stock-number">{none?0:available}</strong><span className="ag-sale-stock-caption">{none?"Unavailable":available<=num(product.reorder)?"Low stock":"In stock"}</span>
+                          <strong className="ag-sale-stock-number">{none?0:available}</strong><span className="ag-sale-stock-caption">{none?(workingSale&&product.openingRequired?"Opening stock needed":"Unavailable"):available<=num(product.reorder)?"Low stock":"In stock"}</span>
                         </span>
                         <span className="ag-two ag-r ag-bl-rate-purchase"><b className="ag-num">{money(product.purchasePrice)}</b></span>
                         <span className="ag-two ag-r ag-bl-rate-sale"><b className="ag-num">{money(product.sellPrice)}</b>{inBillQty>0&&<small>{inBillQty} in draft</small>}</span>
@@ -1394,7 +1428,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
                     <td className={short ? "ag-bl-cell-bad" : ""}>
                       <span className="ag-qty-stepper" onClick={() => setFinderOpen(false)} onFocus={() => setFinderOpen(false)}>
                         <button type="button" aria-label={`Decrease qty of ${item.product}`} data-historical-edit={canEditHistorical?true:undefined} onClick={() => historicalRow?editFinancialField(index,"qty",String(Math.max(1,num(item.qty)-1))):changeQuantity(index, Math.max(0,num(item.qty)-1))}><Minus size={12} /></button>
-                        <input aria-label={`Qty of ${item.product}`} className="ag-bl-strong" type="number" inputMode="decimal" min="0" value={historicalEditing?historicalDraft?.items[index]?.qty??item.qty:item.qty} data-historical-edit={canEditHistorical?true:undefined} onFocus={event=>{event.currentTarget.dataset.prevQty=event.currentTarget.value;}} onChange={(event) => historicalRow?editFinancialField(index,"qty",event.target.value):patch(index, { qty: num(event.target.value) })} onBlur={event=>{if(!historicalRow&&event.currentTarget.dataset.prevQty!==event.currentTarget.value){const problem=saleBatchStockProblem(store.batches??[],items,originalLines);if(problem)notify(problem);else if(num(event.currentTarget.value)<=0)notify("Quantity must be greater than zero.");else if(items.filter(i=>i.product===item.product).reduce((n,i)=>n+num(i.qty),0)>num(find(item.product)?.stock)+originalLines.filter(l=>l.product===item.product).reduce((n,l)=>n+num(l.qty),0))notify(`Quantity exceeds available stock for ${item.product}. Reduce quantity.`);else notify(`${item.product} quantity updated to ${event.currentTarget.value}`);}}} />
+                        <input aria-label={`Qty of ${item.product}`} className="ag-bl-strong" type="number" inputMode="decimal" min="0" value={historicalEditing?historicalDraft?.items[index]?.qty??item.qty:item.qty} data-historical-edit={canEditHistorical?true:undefined} onFocus={event=>{event.currentTarget.dataset.prevQty=event.currentTarget.value;}} onChange={(event) => historicalRow?editFinancialField(index,"qty",event.target.value):patch(index, { qty: num(event.target.value) })} onBlur={event=>{if(!historicalRow&&event.currentTarget.dataset.prevQty!==event.currentTarget.value){const problem=saleBatchStockProblem(saleBatches,items,originalLines);if(problem)notify(problem);else if(num(event.currentTarget.value)<=0)notify("Quantity must be greater than zero.");else if(items.filter(i=>i.product===item.product).reduce((n,i)=>n+num(i.qty),0)>num(find(item.product)?.stock)+originalLines.filter(l=>l.product===item.product).reduce((n,l)=>n+num(l.qty),0))notify(`Quantity exceeds available stock for ${item.product}. Reduce quantity.`);else notify(`${item.product} quantity updated to ${event.currentTarget.value}`);}}} />
                         <button type="button" aria-label={`Increase qty of ${item.product}`} data-historical-edit={canEditHistorical?true:undefined} onClick={() => historicalRow?editFinancialField(index,"qty",String(num(item.qty)+1)):changeQuantity(index,num(item.qty)+1)}><Plus size={12} /></button>
                       </span>
                     </td>
