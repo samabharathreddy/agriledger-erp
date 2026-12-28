@@ -1,3 +1,4 @@
+import {historicalDigitalReferenceTaken} from "./historical-money-reference";
 import { dueOf, nextNumber, num, text } from "./format";
 import {openInterestCharges,interestDueByInvoice} from "./interest-payments";
 import type { Row, Store } from "./types";
@@ -11,6 +12,7 @@ export const receiptTargetBills=(store:Store,customer:unknown,firm:string)=>{
 };
 export const normalizedReference=(r:unknown)=>text(r).trim().toUpperCase().replace(/\s+/g,"");
 export function duplicatePaymentReference(store:Store,row:Row){
+ if(row.historicalTest===true&&historicalDigitalReferenceTaken(store,receiptFirm(row),row.mode,row.reference,row.id))return true;
  const ref=normalizedReference(row.reference);
  return row.mode!=="Cash"&&ref!==""&&(store.receipts??[]).some(r=>r.id!==row.id&&r.sourceImport!==true&&r.status!=="Reversed"&&r.status!=="Cancelled"&&receiptFirm(r)===receiptFirm(row)&&r.mode===row.mode&&normalizedReference(r.reference)===ref);
 }

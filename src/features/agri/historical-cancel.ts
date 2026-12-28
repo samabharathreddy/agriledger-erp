@@ -1,3 +1,4 @@
+import {historicalDigitalReferenceTaken} from "./historical-money-reference";
 import { linesOf, money, num, text, todayIso, totalsOf, uid } from "./format";
 import { allocateReturned, linkedReturns, returnFirmKey, roundMoney,recordedCropAllocation,returnedGoodsSaleableProblem } from "./return-plan";
 import { historicalStockChangePlan, applyHistoricalStockMovement } from "./historical-stock";
@@ -79,7 +80,7 @@ export function historicalCancellationPlan(store:Store,request:HistoricalCancelR
  if(refund>0&&recordedCropAllocation(store,row)>0)return resultError("This bill includes a non-cash crop adjustment. Choose Adjust in ledger, or reverse the linked crop receipt first.");
  if(refund>0&&(mode==="UPI refund"||mode==="Bank refund")&&!reference)return resultError("Enter the test refund reference.");
  if(reference.length>120)return resultError("Refund reference must be up to 120 characters.");
- if(refund>0&&reference&&refundReferenceTaken(store,row,reference))return resultError("That refund reference is already recorded for this source firm.");
+ if(refund>0&&reference&&(refundReferenceTaken(store,row,reference)||historicalDigitalReferenceTaken(store,returnFirmKey(row),mode,reference,request.id)))return resultError("That refund reference is already recorded for this source firm.");
  const ledgerAmount=roundMoney(due+credit),balanceBefore=num(customer.balance),balanceAfter=roundMoney(balanceBefore-ledgerAmount);
  const sold=linesOf(row),prior=a.prior??[];
  const allocation=allocateReturned(sold,prior.flatMap(linesOf),undefined,true);

@@ -1,3 +1,4 @@
+import {historicalDigitalReferenceTaken} from "./historical-money-reference";
 import { money,nextNumber, num, text, todayIso } from "./format";
 import { normalizedReference, receiptAttachments, type ReceiptAttachment } from "./payment-receipt";
 import type { Row, Store } from "./types";
@@ -312,6 +313,7 @@ export function shipmentUpdateProblem(s: Store, prior: Row, next: Row, today = t
     !docsOk(payment.attachments)
   )
     return "Record actual received money within confirmed mill balance, with date and reference.";
+  if(prior.historicalTest===true&&historicalDigitalReferenceTaken(s,firm,payment.mode,payment.reference,payment.id))return "Duplicate mill payment reference.";
   if (
     (s[SHIPMENTS] ?? []).some(
       (v) =>

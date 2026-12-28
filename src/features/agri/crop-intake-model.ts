@@ -1,3 +1,4 @@
+import {historicalDigitalReferenceTaken} from "./historical-money-reference";
 import {historicalGrossCollectableBalance,historicalSourceCredits} from "./historical-firm-balance";
 import {historicalLoanMatches,historicalLoanStates} from "./historical-loan";
 import {loanState} from "./loan-repayment";
@@ -393,6 +394,7 @@ export function cropPayoutUpdateProblem(s: Store, prior: Row, next: Row, today =
         new Set(p.attachments.map((a) => a.id)).size !== p.attachments.length))
   )
     return "Enter an actual payout within the balance remaining after reserving farmer dues.";
+  if(prior.historicalTest===true&&historicalDigitalReferenceTaken(s,firmOf(prior),p.mode,p.reference,p.id))return "Payout reference is already recorded.";
   if (
     (p.mode !== "Cash" &&
       (s.receipts ?? []).some((v) => {

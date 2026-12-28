@@ -1,3 +1,4 @@
+import {historicalDigitalReferenceTaken} from "./historical-money-reference";
 import {money,num,text,todayIso,nextNumber} from "./format";
 import {cashLentTermsProblem} from "./cash-lent-model";
 import {receiptFirm,paymentModes} from "./payment-receipt";
@@ -17,6 +18,7 @@ export function historicalLoanProblem(store:Store,row:Row,now=todayIso()){
  if(!isValidLedgerDate(row.date)||text(row.date)>now)return "Enter a valid loan date.";
  const terms=cashLentTermsProblem(row,now);if(terms)return terms;
  if(!paymentModes.includes(text(row.mode)))return "Choose a payment method.";
+ if(historicalDigitalReferenceTaken(store,receiptFirm(row),row.mode,row.reference,row.id))return "This money reference is already recorded.";
  if(row.mode!=="Cash"&&text(row.reference).trim()&&(store["cash-advances"]??[]).some(r=>r.status!=="Cancelled"&&r.status!=="Reversed"&&receiptFirm(r)===receiptFirm(row)&&r.mode===row.mode&&text(r.reference).trim().toUpperCase()===text(row.reference).trim().toUpperCase()))return "This loan payment reference is already recorded.";
  if(!Number.isSafeInteger(Math.round((num(c.balance)+num(row.amount))*100)))return "Account amount is too large.";
  if((store.receipts??[]).some(r=>r.historicalTest===true&&r.historicalCustomerId===c.id&&text(r.date)>=text(row.date)&&num(r.otherDuePaid)>0&&!r.loanPosting))return "An account adjustment already exists after this loan date. Use the actual date after reviewing it.";

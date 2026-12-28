@@ -1,3 +1,4 @@
+import {historicalDigitalReferenceTaken} from "./historical-money-reference";
 import {historicalCreditUsedByBill} from "./historical-firm-balance";
 import {historicalStockChangePlan,type HistoricalStockChange} from "./historical-stock";
 import { dueOf, hasActiveRateCorrections, linesOf, lineTaxable, lineTax, num, text, todayIso, totalsOf } from "./format";
@@ -233,6 +234,7 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
     if(settlement.refundAmount>0&&recordedCropAllocation(store,invoice)>0)errors.refundMode="This bill includes a non-cash crop adjustment. Carry the refund as account credit, or reverse the linked crop adjustment first.";
     const refundReference=text(draft.refundReference).trim();
     if(requireDetails&&settlement.refundAmount>0&&mode!=="Cash refund"&&!refundReference)errors.refundReference="Enter the refund transaction reference.";
+    if(requireDetails&&settlement.refundAmount>0&&refundReference&&historicalDigitalReferenceTaken(store,returnFirmKey(invoice),mode,refundReference,text(draft.id)))errors.refundReference="This refund reference is already recorded.";
     if(requireDetails&&settlement.refundAmount>0&&refundReference&&[...(store["sales-returns"]??[]),...(store["sales-invoices"]??[])].some(r=>r.id!==draft.id&&r.status!=="Reversed"&&returnFirmKey(r)===returnFirmKey(invoice)&&text(r.sourceFirm)===text(invoice.sourceFirm)&&((num(r.refundAmount)>0&&text(r.refundReference).trim().toLowerCase()===refundReference.toLowerCase())||(r.historicalCancellation&&typeof r.historicalCancellation==="object"&&num((r.historicalCancellation as Row).refundAmount)>0&&text((r.historicalCancellation as Row).refundReference).trim().toLowerCase()===refundReference.toLowerCase()))))errors.refundReference="This refund reference is already recorded for the source firm.";
     if(validateStock&&draft.restock){
      const stockProblem=historicalRestockProblem(store,invoice,lines);
