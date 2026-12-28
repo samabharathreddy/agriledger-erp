@@ -1,3 +1,4 @@
+import {historicalGstReport} from "./historical-gst-report";
 import {historicalSalesReport} from "./historical-sales-report";
 import {historicalReceiptSourceLabel} from "./receipt-print-model";
 import {historicalCancellationCashbookEntries} from "./historical-cancel";
@@ -1057,7 +1058,18 @@ const byRate = (rows: Row[]) => {
   return map;
 };
 
-export function GstSummary({ api }: ScreenProps) {
+function ImportedGstSummary({api}:ScreenProps){
+ const [month,setMonth]=useState("all"),[source,setSource]=useState("");
+ const report=historicalGstReport(api.store,api.firmId||"main",source,month);
+ const amount=(n:number|null)=>n===null?"Not recorded":money(n);
+ const exportCsv=()=>{const rows=[["Imported source review only — not a GST filing"],["Source firm","Date","Document","Type","Taxable value","Recorded GST","Invoice value"],...report.records.map(r=>[r.firm,r.date,r.no,r.type,r.taxable??"Not recorded",r.tax??"Not recorded",r.total])];const blob=new Blob([rows.map(row=>row.map(safeCsvCell).join(",")).join("\n")],{type:"text/csv"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="imported-gst-review-"+month+".csv";a.click();URL.revokeObjectURL(a.href);};
+ return <><header className="ag-page-head"><div><h1>GST summary</h1><p>Imported source GST review · invoice and return totals, not a GST return.</p></div><span style={{display:"flex",gap:8,flexWrap:"wrap"}}><input type="month" aria-label="GST month" value={month==="all"?"":month} onChange={e=>setMonth(e.target.value||"all")}/><button className="ag-btn ag-btn-soft" onClick={()=>setMonth("all")}>All months</button><select aria-label="GST source firm" value={source} onChange={e=>setSource(e.target.value)}><option value="">All source firms</option>{report.firms.map(f=><option key={f} value={f}>{f}</option>)}</select><button className="ag-btn ag-btn-soft" onClick={exportCsv}>Export CSV</button><PrintPageButton/></span></header>
+ <Stats stats={[{label:"Recorded sales GST · net",value:money(report.tax),note:report.unknown?report.unknown+" records have missing source tax values":"After recorded returns"},{label:"Purchase GST / input credit",value:"Not verified",note:"Requires source purchase and tax records"},{label:"GST payable / credit",value:"Not verified",note:"Source firm and tax split need confirmation"}]}/>
+ <section className="ag-card"><p className="ag-footnote">Original invoice GST is shown as recorded, not assumed to be CGST/SGST or IGST. Returns appear on their actual return dates. Purchase GST and payable tax are not calculated from unrelated demo records. Verify tax documents and firm GSTIN before filing.</p></section>
+ <section className="ag-card ag-table-card"><header className="ag-card-head ag-card-head-pad"><h2>Source invoice and return tax values · {report.records.length}</h2></header><div className="ag-table-scroll"><table className="ag-table"><thead><tr><th>Firm</th><th>Date</th><th>Document</th><th>Type</th><th className="ag-r">Recorded taxable value</th><th className="ag-r">Recorded GST</th><th className="ag-r">Bill amount</th></tr></thead><tbody>{report.records.map(r=><tr key={r.id}><td>{r.firm}</td><td>{date(r.date)}</td><td>{r.no}</td><td>{r.type}</td><td className="ag-r ag-num">{amount(r.taxable)}</td><td className="ag-r ag-num">{amount(r.tax)}</td><td className="ag-r ag-num">{money(r.total)}</td></tr>)}</tbody><tfoot><tr><th colSpan={4}>Recorded totals</th><th className="ag-r">{money(report.taxable)}</th><th className="ag-r">{money(report.tax)}</th><th className="ag-r">{money(report.total)}</th></tr></tfoot></table></div></section></>;
+}
+export function GstSummary(props:ScreenProps) {return props.api.bulkTest?<ImportedGstSummary {...props}/>:<NativeGstSummary {...props}/>;}
+function NativeGstSummary({ api }: ScreenProps) {
   const { store } = api;
   const [month, setMonth] = useState("all");
   const inMonth = (row: Row) => month === "all" || text(row.date).startsWith(month);

@@ -90,3 +90,21 @@ test("imported loan/interest financial reports count explicit working allocation
  assert.equal(f.billAssessed,30);assert.equal(f.billInterest.total,30);assert.equal(f.billInterest.monetary,30);assert.equal(f.billInterestRemaining,0);
  const undone=reverseHistoricalReceipt(s,s.receipts[0],"QA",today+"T01:00:00Z");assert.equal(financeReport(undone,"main","","",true).billInterest.total,0);
 });
+
+test("imported GST report uses source aggregates, exact linked returns and dates, and never fabricates tax splits or purchase credits",async()=>{
+ const {historicalGstReport}=await import("../src/features/agri/historical-gst-report.ts");
+ const b={...bill,id:"imported",sourceImport:true,sourceFirm:"Sri",sourceTotal:1050,sourceTaxable:1000,sourceTax:50,sourceDue:1050,date:"2026-11-15",lines:[{product:"A",qty:10,rate:105,gst:0,sourceAmount:1050,sourceTax:0}]};
+ const r={id:"return",historicalReturn:true,invoiceId:b.id,invoiceNo:b.no,sourceFirm:"Sri",firmId:"main",date:"2026-12-02",no:"SR-1",status:"Adjusted",lines:[{product:"A",qty:1,rate:100,gst:5,sourceAmount:105,sourceTax:5}],interestIncluded:true,roundOffOn:false};
+ const s={"sales-invoices":[b,{...b,id:"odcms",sourceFirm:"ODCMS"},{...b,id:"native",sourceImport:false},{...b,id:"cancel",status:"Cancelled"}],"sales-returns":[r],"purchase-bills":[{id:"demo-purchase",amount:40000}]};
+ const all=historicalGstReport(s,"main");assert.equal(all.tax,95);assert.equal(all.taxable,1900);assert.equal(all.total,1995);assert.equal(all.records.length,3);
+ assert.equal(historicalGstReport(s,"main","Sri","2026-11").tax,50);assert.equal(historicalGstReport(s,"main","Sri","2026-12").tax,-5);assert.equal(historicalGstReport(s,"main","ODCMS").tax,50);assert.equal(historicalGstReport(s,"other").tax,0);
+});
+
+test("all-firm category breakdown equals separate source-firm category totals even for identical products",async()=>{
+ const {historicalSalesReport}=await import("../src/features/agri/historical-sales-report.ts");
+ const mk=(id,no,sourceFirm,amount)=>({id,no,sourceImport:true,sourceFirm,firmId:"main",customer:"QA",sourceTotal:amount,sourceTaxable:amount,sourceTax:0,sourceDue:amount,paid:0,date:prior,lines:[{product:"UREA",qty:1,rate:amount,gst:0,sourceAmount:amount,sourceTax:0}]});
+ const s={"sales-invoices":[mk("a","123","Sri Venkateswara",100),mk("b","ODCMS123","ODCMS",200)]};
+ const all=historicalSalesReport(s,"main"),a=historicalSalesReport(s,"main","Sri Venkateswara"),b=historicalSalesReport(s,"main","ODCMS");
+ for(const c of all.categories)assert.equal(c.value,a.categories.find(x=>x.category===c.category).value+b.categories.find(x=>x.category===c.category).value);
+ assert.equal(all.categories.find(x=>x.category==="Fertilizer").value,200);
+});
