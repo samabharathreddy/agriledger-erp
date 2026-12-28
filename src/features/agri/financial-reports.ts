@@ -32,7 +32,7 @@ export type LoanBalance={id:string;party:string;reference:string;date:string;giv
  * Outstanding figures always use current active posting history, not a period closing balance.
  * Review rows are excluded from verified income/remaining when their links are ambiguous.
  */
-export function financeReport(store:Store,firm:string,from="",to=""){
+export function financeReport(store:Store,firm:string,from="",to="",history=false){
  const inPeriod=(d:string)=>validDay(d)&&(!from||d>=from)&&(!to||d<=to);
  const review:FinanceReview[]=[];
  const seenReview=new Set<string>();
@@ -42,7 +42,10 @@ export function financeReport(store:Store,firm:string,from="",to=""){
    const value=cents(amount);
    review.push({kind,id,date:text(r.date),party:text(r.customer)||"Unassigned",reference:text(r.no)||r.id,amount:value===null?null:rupees(value),reason});
  };
- const scoped=(name:string)=> (store[name]??[]).filter(r=>receiptFirm(r)===firm);
+ const scoped=(name:string)=> (store[name]??[]).filter(r=>receiptFirm(r)===firm&&(!history||r.sourceImport===true||r.historicalTest===true));
+ const historicalParty=(r:Row)=>scoped("customers").find(c=>c.sourceImport===true&&c.id===r.historicalCustomerId&&c.name===r.customer);
+ const matchesPosting=(a:Row,b:Row)=>sameParty(a,b)&&(!history||(a.historicalTest===true&&b.historicalTest===true&&a.historicalCustomerId===b.historicalCustomerId&&!!historicalParty(a)));
+ const matchesLoan=(r:Row,l:Row)=>matchesPosting(r,l)&&(!history||text(r.historicalSourceFirm)===text(l.sourceFirm));
  const uniqueActive=(name:string,kind:string,excluded?:Set<string>)=>{
    const rows=scoped(name).filter(r=>active(r)&&!(excluded?.has(r.id)));
    const counts=new Map<string,number>();for(const r of rows)counts.set(r.id,(counts.get(r.id)??0)+1);
@@ -87,12 +90,12 @@ export function financeReport(store:Store,firm:string,from="",to=""){
    }
    const seen=new Set<string>(), pending:BillCharge[]=[];
    let bad=false;
-   for(const x of s.interestBillBreakdown as {id?:unknown;no?:unknown;interest?:unknown}[]){
+   for(const x of s.interestBillBreakdown as {id?:unknown;no?:unknown;interest?:unknown;sourceFirm?:unknown}[]){
      if(!x||typeof x!=="object"){bad=true;break;}
      const p=cents(x.interest);
      if(p===0)continue;
      const id=text(x.id),b=billMap.get(id);
-     if(p===null||!id||seen.has(id)||!b||b.sourceImport===true||!sameParty(s,b)){bad=true;break;}
+     if(p===null||!id||seen.has(id)||!b||!sameParty(s,b)||(history?b.sourceImport!==true||s.historicalTest!==true||!historicalParty(s)||text(x.sourceFirm)!==text(b.sourceFirm):b.sourceImport===true)){bad=true;break;}
      seen.add(id);const k=key(s.id,id);pending.push({settlement:s,invoice:b,amount:p,key:k});
    }
    if(bad||pending.reduce((n,c)=>n+c.amount,0)!==amount){addReview("Interest assessment",s,"Bill links or assessment amounts do not reconcile.",s.interest);continue;}
@@ -106,7 +109,7 @@ export function financeReport(store:Store,firm:string,from="",to=""){
    if(amount===null||!validDay(text(r.date))){addReview("Payment",r,"Invalid amount or date; posting not included.");continue;}
    const loan=loanPostingOf(r);
    if(loan){
-     if(!loanIds.has(loan.loanId)||!sameParty(r,loanIds.get(loan.loanId)!))addReview("Loan repayment",r,"Loan receipt is not linked to an active loan in this firm.");
+     if(!loanIds.has(loan.loanId)||!matchesLoan(r,loanIds.get(loan.loanId)!))addReview("Loan repayment",r,"Loan receipt is not linked to an active loan in this firm.");
      if(Array.isArray(r.postedInterestAllocations)&&r.postedInterestAllocations.length)addReview("Loan repayment",r,"Loan receipt contains bill interest links; review duplicate allocation.");
      continue;
    }
@@ -117,7 +120,7 @@ export function financeReport(store:Store,firm:string,from="",to=""){
      for(const x of links){
        if(!x||typeof x!=="object"){bad=true;break;}
        const k=key(text(x.settlementId),text(x.invoiceId)),charge=charges.get(k),v=cents(x.amount);
-       if(!charge||!sameParty(r,charge.settlement)||v===null||v<=0||seen.has(k)||text(r.date)<text(charge.settlement.date)){bad=true;break;}
+       if(!charge||!matchesPosting(r,charge.settlement)||v===null||v<=0||seen.has(k)||text(r.date)<text(charge.settlement.date)){bad=true;break;}
        seen.add(k);p.push({k,amount:v});
      }
      const allocated=p.reduce((n,x)=>n+x.amount,0);
@@ -126,13 +129,13 @@ export function financeReport(store:Store,firm:string,from="",to=""){
      for(const field of ["otherDuePaid","unappliedAdvance"]){if(r[field]!==undefined){const v=cents(r[field]);if(v===null){bad=true;break;}other+=v;}}
      if(bad||allocated+other>amount||r.interestPaid!==undefined&&cents(r.interestPaid)!==allocated){
        addReview("Bill interest payment",r,"Interest links, tender amount or receipt split do not reconcile.");
-       for(const x of links){const k=key(text(x?.settlementId),text(x?.invoiceId)),c=charges.get(k);if(c&&sameParty(r,c.settlement))uncertainChargeKeys.add(k);}
+       for(const x of links){const k=key(text(x?.settlementId),text(x?.invoiceId)),c=charges.get(k);if(c&&matchesPosting(r,c.settlement))uncertainChargeKeys.add(k);}
        continue;
      }
      for(const x of p){const list=receiptsByCharge.get(x.k)??[];list.push({row:r,amount:x.amount});receiptsByCharge.set(x.k,list);}
    }else if(num(r.interestPaid)>0){
      addReview("Interest payment",r,"Interest received is not linked to an assessment.",r.interestPaid);
-     for(const [k,c] of charges)if(sameParty(r,c.settlement)&&text(c.settlement.date)<=text(r.date))uncertainChargeKeys.add(k);
+     for(const [k,c] of charges)if(matchesPosting(r,c.settlement)&&text(c.settlement.date)<=text(r.date))uncertainChargeKeys.add(k);
    }
    if(num(r.otherDuePaid)>0)addReview("Unallocated receipt",r,"Opening/other due allocation is not verified as principal or interest.",r.otherDuePaid);
    else if(!Array.isArray(r.postedAllocations)&&!text(r.againstInvoice)&&amount>0)addReview("Unallocated receipt",r,"Receipt has no explicit bill or loan allocation.");
@@ -161,7 +164,7 @@ export function financeReport(store:Store,firm:string,from="",to=""){
      unverifiedLoans++;continue;
    }
    loanGivenLifetime+=given;if(inPeriod(date)){loanGiven+=given;addPosting(l,text(l.no)||l.id,"Loan disbursement",given);}
-   const related=(partyReceipts.get(text(l.customer))??[]).filter(r=>loanPostingOf(r)?.loanId===l.id).slice().reverse();
+   const related=(partyReceipts.get(text(l.customer))??[]).filter(r=>loanPostingOf(r)?.loanId===l.id&&matchesLoan(r,l)).slice().reverse();
    let principal=given,interest=0,assessed=0,recovered=0,collected=0,last=date,bad="";
    const records:{r:Row;p:LoanPosting;principal:number;interest:number;charge:number}[]=[];
    for(const r of related){
@@ -191,18 +194,19 @@ export function financeReport(store:Store,firm:string,from="",to=""){
  // Check the residual account balance as well as individual loan snapshots.
  // A smaller residual may mean a prior adjustment was never linked to the loan.
  const loanByParty=new Map<string,LoanBalance[]>();
- for(const l of loanBalances){const arr=loanByParty.get(l.party)??[];arr.push(l);loanByParty.set(l.party,arr);}
- const customers=scoped("customers").filter(r=>active(r)&&r.sourceImport!==true);
+ for(const l of loanBalances){const account=history?text(loanIds.get(l.id)?.historicalCustomerId):l.party;const arr=loanByParty.get(account)??[];arr.push(l);loanByParty.set(account,arr);}
+ const customers=scoped("customers").filter(r=>active(r)&&(history?r.sourceImport===true:r.sourceImport!==true));
  const billDueByParty=new Map<string,number>();
- for(const b of invoices){if(b.sourceImport===true)continue;const n=text(b.customer);billDueByParty.set(n,(billDueByParty.get(n)??0)+Math.round(dueOf(b)*100));}
+ for(const b of invoices){if(history?b.sourceImport!==true:b.sourceImport===true)continue;const n=text(b.customer);billDueByParty.set(n,(billDueByParty.get(n)??0)+Math.round(dueOf(b)*100));}
  const interestByParty=new Map<string,number>();
  for(const b of currentChargeBalances)interestByParty.set(b.party,(interestByParty.get(b.party)??0)+Math.round(b.remaining*100));
  for(const [party,items] of loanByParty){
-   const candidates=customers.filter(c=>text(c.name)===party);
+   const candidates=customers.filter(c=>history?c.id===party:text(c.name)===party);
    const verified=items.filter(x=>x.remaining!==null&&x.interestRemaining!==null);
    if(!verified.length)continue;
    const account=candidates.length===1?Number(candidates[0].balance):NaN;
-   const residual=Math.round(account*100)-(billDueByParty.get(party)??0)-(interestByParty.get(party)??0);
+   const accountName=history?text(candidates[0]?.name):party;
+   const residual=Math.round(account*100)-(billDueByParty.get(accountName)??0)-(interestByParty.get(accountName)??0);
    const outstanding=verified.reduce((n,x)=>n+Math.round((x.remaining!+x.interestRemaining!)*100),0);
    if(!Number.isFinite(account)||residual+.5<outstanding){
      for(const item of verified){

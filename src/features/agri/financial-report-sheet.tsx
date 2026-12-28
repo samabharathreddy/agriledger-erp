@@ -25,7 +25,7 @@ export function FinancialReportSheet({store,firm,shop,history}:{store:Store;firm
  const [customFrom,setCustomFrom]=useState(""),[customTo,setCustomTo]=useState("");
  const today=todayIso(),from=range==="month"?today.slice(0,8)+"01":range==="custom"?customFrom:"",to=range==="month"?today:range==="custom"?customTo:"";
  const invalid=range==="custom"&&!!from&&!!to&&from>to;
- const report=useMemo(()=>financeReport(store,firm,from,to),[store,firm,from,to]);
+ const report=useMemo(()=>financeReport(store,firm,from,to,!!history),[store,firm,from,to,history]);
  const interestReceived=report.billInterest.total+report.loanInterest.total;
  const cash=report.billInterest.monetary+report.loanInterest.monetary;
  const nonCash=report.billInterest.nonCash+report.loanInterest.nonCash;
@@ -34,7 +34,7 @@ export function FinancialReportSheet({store,firm,shop,history}:{store:Store;firm
  const tabItems=[["loans","Loan balances",report.loanBalances.length],["interest","Bill interest balances",report.billBalances.length],["postings","Period postings",report.postings.length],["review","Needs review",report.review.length],["reversals","Reversals",report.reversals.length]] as const;
  return <section className="ag-fin-report" aria-label="Loan and interest reports">
  <header className="ag-fin-header"><div><span><Landmark size={16}/> {shop||"Active firm"}</span><h2>Cash loans &amp; interest</h2><p>Principal and interest are separate from product sales revenue.</p></div><span className="ag-fin-badge">Read-only report</span></header>
- {history&&<div className="ag-fin-alert"><CircleAlert size={16}/> Old Data: imported records cannot establish loan or interest allocation. Review them separately before posting money.</div>}
+ {history&&<div className="ag-fin-alert"><CircleAlert size={16}/> Imported source receipts without links need review. New working-account loan and interest postings are included when they have exact allocations.</div>}
  <div className="ag-fin-filters ag-noprint"><div className="ag-tabs" role="group" aria-label="Financial activity period">{([["all","All time"],["month","This month"],["custom","Custom dates"]] as const).map(([k,l])=><button type="button" key={k} aria-pressed={k===range} className={k===range?"ag-on":""} onClick={()=>setRange(k)}>{l}</button>)}</div>
  {range==="custom"&&<div className="ag-fin-dates"><label>From <input type="date" value={customFrom} aria-label="Financial report from date" onChange={e=>setCustomFrom(e.target.value)}/></label><label>To <input type="date" value={customTo} aria-label="Financial report to date" onChange={e=>setCustomTo(e.target.value)}/></label></div>}
  <span><CalendarDays size={14}/> {from?date(from):"Beginning"} – {to?date(to):"Latest recorded"}</span></div>

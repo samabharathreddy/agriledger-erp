@@ -75,3 +75,18 @@ test("imported product report matches net invoice balances, preserves source fir
  assert.equal(r.modes.get("Partial"),900);assert.equal(r.modes.get("Paid"),500);
  assert.equal(historicalSalesReport(s,"main","ODCMS").totals.billed,500);
 });
+
+test("imported loan/interest financial reports count explicit working allocations and exclude sample data and unallocated archive",async()=>{
+ const {postHistoricalLoan}=await import("../src/features/agri/historical-loan.ts");
+ const {postHistoricalPayment,reverseHistoricalReceipt}=await import("../src/features/agri/historical-payment.ts");
+ const ib={...bill,sourceImport:true,sourceFirm:"ODCMS",sourceTotal:10000,sourceDue:10000,sourceTaxable:10000,sourceTax:0};
+ const base={customers:[{id:"c",name:"QA",firmId:"main",sourceImport:true,balance:10000},{id:"sample",name:"QA",firmId:"main",balance:20000}],"sales-invoices":[ib,{...bill,id:"sample-bill"}],"cash-advances":[{...loan,id:"sample-loan",amount:999}],receipts:[],settlements:[]};
+ const lent=postHistoricalLoan(base,{...loan,id:"old-loan",amount:1000,historicalTest:true,historicalCustomerId:"c",sourceFirm:"ODCMS",reason:"QA"},"QA",today+"T00:00:00Z");
+ const paid=postLoanReceipt(lent,{...receipt("old-pay",100),loanId:"old-loan",historicalTest:true,historicalCustomerId:"c",historicalSourceFirm:"ODCMS"});
+ const r=financeReport(paid,"main","","",true);assert.equal(r.loanGiven,1000);assert.equal(r.loanInterest.monetary,20);assert.equal(r.loanPrincipalRecovered,80);assert.equal(r.loanRemaining,920);assert.equal(r.unverifiedLoans,0);
+ const bb={...base,customers:[base.customers[0]],"cash-advances":[]};
+ const s=postHistoricalPayment(bb,{id:"i",no:"RC-1",customer:"QA",firmId:"main",historicalTest:true,historicalCustomerId:"c",historicalSourceFirm:"ODCMS",amount:100,date:today,mode:"Cash",scopedBillIds:["b"],collectionInterestEntries:[{invoiceId:"b",mode:"fixed",value:"30",due:10000,amount:30}]},"QA",today+"T00:00:00Z");
+ const f=financeReport(s,"main","","",true);
+ assert.equal(f.billAssessed,30);assert.equal(f.billInterest.total,30);assert.equal(f.billInterest.monetary,30);assert.equal(f.billInterestRemaining,0);
+ const undone=reverseHistoricalReceipt(s,s.receipts[0],"QA",today+"T01:00:00Z");assert.equal(financeReport(undone,"main","","",true).billInterest.total,0);
+});
