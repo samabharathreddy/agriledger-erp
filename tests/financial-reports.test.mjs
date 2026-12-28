@@ -108,3 +108,9 @@ test("all-firm category breakdown equals separate source-firm category totals ev
  for(const c of all.categories)assert.equal(c.value,a.categories.find(x=>x.category===c.category).value+b.categories.find(x=>x.category===c.category).value);
  assert.equal(all.categories.find(x=>x.category==="Fertilizer").value,200);
 });
+
+test("source GST totals flag unexplained bill/taxable/tax differences without treating them as collected tax",async()=>{
+ const {historicalGstReport}=await import("../src/features/agri/historical-gst-report.ts");
+ const s={"sales-invoices":[{...bill,sourceImport:true,sourceFirm:"ODCMS",sourceTotal:1050,sourceTaxable:1000,sourceTax:0}]};
+ const r=historicalGstReport(s,"main");assert.equal(r.tax,0);assert.equal(r.difference,50);assert.equal(r.differenceCount,1);assert.equal(r.records[0].difference,50);
+});

@@ -21,6 +21,8 @@ export function historicalGstReport(store:Store,firm:string,source="",month="all
    records.push({id:r.id,no:text(r.no),date:text(r.date),firm:text(r.sourceFirm),type:"Return",taxable:verified?-round(lines.reduce((n,l)=>n+lineTaxable(l),0)):null,tax:verified?-round(lines.reduce((n,l)=>n+lineTax(l),0)):null,total:-totalsOf(r).total});
   }
  }
+ const rows=records.map(r=>({...r,difference:r.tax===null||r.taxable===null?null:round(r.total-r.taxable-r.tax)}));
  const sum=(k:"tax"|"taxable"|"total")=>round(records.reduce((n,r)=>n+(r[k]??0),0));
- return {firms,records:records.sort((a,b)=>b.date.localeCompare(a.date)||a.no.localeCompare(b.no)),taxable:sum("taxable"),tax:sum("tax"),total:sum("total"),unknown:records.filter(r=>r.tax===null||r.taxable===null).length};
+ const differences=rows.filter(r=>r.difference!==null&&Math.abs(r.difference)>.005);
+ return {firms,difference:round(differences.reduce((n,r)=>n+r.difference!,0)),differenceCount:differences.length,records:rows.sort((a,b)=>b.date.localeCompare(a.date)||a.no.localeCompare(b.no)),taxable:sum("taxable"),tax:sum("tax"),total:sum("total"),unknown:records.filter(r=>r.tax===null||r.taxable===null).length};
 }
