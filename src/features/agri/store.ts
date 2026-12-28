@@ -1,3 +1,4 @@
+import {applyHistoricalBillEdit,type HistoricalBillEditRequest} from "./historical-bill-edit";
 import {AUDIT_ARCHIVE,preserveAuditDeletion,saleAuditDetails} from "./audit-history-model";
 import { postPurchaseBill, purchasePaymentProblem } from "./purchase-bill-model";
 import {applyRateCorrection,reverseRateCorrection,type RateCorrectionRequest} from "./invoice-rate-correction";
@@ -871,6 +872,7 @@ export function useAgriStore(): AgriStore {
         // Only verified contact/agronomic metadata may be edited in the local
         // historical working copy. Keep the invoice linkage, original balance,
         // source identity, and financial postings untouched.
+        if(moduleId==="sales-invoices"&&note==="Historical bill details edited"&&row.historicalEditRequest&&returnFirmKey(before)===returnFirmKey(row))return applyHistoricalBillEdit(current,row.historicalEditRequest as HistoricalBillEditRequest,personOf(current),stamp());
         if(moduleId!=="customers" || note!=="Historical farmer profile edited" || returnFirmKey(before)!==returnFirmKey(row))return current;
         return editHistoricalFarmerProfile(current,row);
       }

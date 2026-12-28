@@ -1,0 +1,22 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {registerHooks} from "node:module";
+registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return n(s+".ts",c);throw e}}});
+const {historicalEditInput,historicalEditPlan,applyHistoricalBillEdit}=await import("../src/features/agri/historical-bill-edit.ts");
+const {dueOf,totalsOf}=await import("../src/features/agri/format.ts");
+const row={id:"historical-bill",firmId:"main",sourceImport:true,sourceFirm:"ODCMS",no:"OLD-1",date:"2026-12-25",customer:"QA",sourceTotal:800,sourceTaxable:800,sourceTax:0,sourceDue:600,paid:200,status:"Partial",lines:[{product:"QA Seed",batch:"A",qty:2,rate:400,gst:0,sourceAmount:800,sourceTax:0}]};
+const store={"sales-invoices":[row],customers:[{id:"f",name:"QA",balance:600,sourceImport:true}]};
+test("Imported details can be edited with a reason; source money, identity, stock and ledger stay unchanged",()=>{
+ const request=historicalEditInput(row,"qa-correction");request.reason="Correct batch label";request.items[0].batch="B";request.biller="QA staff";request.notes="Checked physical batch";request.time="11:45";
+ const source=JSON.stringify(store);const result=applyHistoricalBillEdit(store,request,"Owner","2026-12-28T17:00:00Z");const saved=result["sales-invoices"][0];
+ assert.equal(saved.lines[0].batch,"B");assert.equal(saved.biller,"QA staff");assert.equal(totalsOf(saved).total,800);assert.equal(dueOf(saved),600);assert.equal(saved.paid,200);assert.equal(saved.no,row.no);assert.equal(saved.customer,row.customer);assert.equal(result.customers,store.customers);assert.equal(saved.originalImportedDetails.items[0].batch,"A");assert.match(saved.history[0].details.join(" "),/Batch: A → B/);assert.match(saved.history[0].details.join(" "),/Financial values unchanged/);assert.equal(JSON.stringify(store),source);
+ assert.equal(applyHistoricalBillEdit(result,request,"Owner","2026-12-28T17:00:00Z"),result);
+});
+test("Linked return locks batch identity but allows notes; reject bad date, no reason, wrong firm and stale editing",()=>{
+ const returned={...row,returnedAmount:400,historicalReturnDueReduction:400};
+ const s={...store,"sales-invoices":[returned],"sales-returns":[{id:"ret",invoiceId:row.id,status:"Adjusted"}]};
+ let req=historicalEditInput(returned,"qa2");req.reason="Correct notes";req.items[0].batch="B";assert.match(historicalEditPlan(s,req).problem,/locked/);
+ req.items[0].batch="A";req.notes="Returned one bag";const next=applyHistoricalBillEdit(s,req,"QA","2026-12-28T17:00:00Z");assert.equal(dueOf(next["sales-invoices"][0]),200);assert.equal(next["sales-invoices"][0].returnedAmount,400);assert.equal(next["sales-returns"],s["sales-returns"]);
+ req=historicalEditInput(row,"qa3");req.notes="New";assert.ok(historicalEditPlan(store,req).problem);req.reason="QA";req.firmId="other";assert.ok(historicalEditPlan(store,req).problem);
+ req.firmId="main";req.items[0].mfg="bad";assert.ok(historicalEditPlan(store,req).problem);
+});
