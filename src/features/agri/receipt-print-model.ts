@@ -30,7 +30,7 @@ export function receiptPostedDate(row:Row){
  return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(raw));
 }
 export type ReceiptPrintData={
- firmId:string;amount:number;mode:string;reference:string;time:string;recordedDate:string;reversed:boolean;documents:number;snapshot:boolean;loanNo?:string;historicalTest?:boolean;
+ firmId:string;amount:number;mode:string;reference:string;time:string;recordedDate:string;backdatedAccountSnapshot?:boolean;reversed:boolean;documents:number;snapshot:boolean;loanNo?:string;historicalTest?:boolean;
  previous?:number;interestCharged?:number;totalPayable?:number;principalPaid?:number;interestPaid?:number;otherPaid?:number;advance?:number;remaining?:number;remainingInterest?:number;seasonDiscount?:number;seasonWriteOff?:number;seasonPromiseDate?:string;seasonDiscountAllocations?:{no:string;amount:number;dueAfter:number}[];
  allocations:{no:string;principal:number|null;interest:number|null;total:number;kind?:"other"|"advance"}[];
 };
@@ -59,7 +59,7 @@ export function receiptPrintData(row:Row):ReceiptPrintData{
  if(!known&&!allocations.length&&Array.isArray(row.ledgerAllocation))for(const a of row.ledgerAllocation){if(a&&num(a.amount)>0)allocations.push({no:text(a.no)||"—",principal:null,interest:null,total:num(a.amount)});}
  if(known&&num(row.otherDuePaid)>0)allocations.push({no:"",kind:"other",principal:null,interest:null,total:num(row.otherDuePaid)});
  if(known&&num(row.unappliedAdvance)>0)allocations.push({no:"",kind:"advance",principal:null,interest:null,total:num(row.unappliedAdvance)});
- return {historicalTest:row.historicalTest===true,firmId:text(row.firmId)||"main",amount:num(row.amount),mode:text(row.mode),reference:text(row.reference),time:receiptPrintTime(row),recordedDate:receiptPostedDate(row),reversed:row.status==="Reversed",documents:Array.isArray(row.attachments)?row.attachments.length:0,snapshot:known,...(season?{seasonDiscount:num(season.discount),seasonWriteOff:num(season.writtenOff),seasonPromiseDate:text(season.promiseDate),seasonDiscountAllocations:Array.isArray(row.seasonDiscountAllocations)?row.seasonDiscountAllocations.map(a=>({no:text(a.no)+(text(a.sourceFirm)?" · "+text(a.sourceFirm):""),amount:num(a.amount),dueAfter:num(a.dueAfter)})):[]} : {}),...(known?{previous:num(row.balanceBefore),interestCharged:exact("assessmentInterest"),totalPayable:exact("totalDueBefore"),principalPaid:exact("principalPaid"),interestPaid:exact("interestPaid"),otherPaid:exact("otherDuePaid"),advance:exact("unappliedAdvance"),remaining:num(row.balanceAfter),...(typeof row.interestDueAfter==="number"?{remainingInterest:num(row.interestDueAfter)}:{})}:{}),allocations};
+ return {historicalTest:row.historicalTest===true,backdatedAccountSnapshot:row.historicalTest===true&&known&&!!receiptPostedDate(row)&&receiptPostedDate(row)>text(row.date),firmId:text(row.firmId)||"main",amount:num(row.amount),mode:text(row.mode),reference:text(row.reference),time:receiptPrintTime(row),recordedDate:receiptPostedDate(row),reversed:row.status==="Reversed",documents:Array.isArray(row.attachments)?row.attachments.length:0,snapshot:known,...(season?{seasonDiscount:num(season.discount),seasonWriteOff:num(season.writtenOff),seasonPromiseDate:text(season.promiseDate),seasonDiscountAllocations:Array.isArray(row.seasonDiscountAllocations)?row.seasonDiscountAllocations.map(a=>({no:text(a.no)+(text(a.sourceFirm)?" · "+text(a.sourceFirm):""),amount:num(a.amount),dueAfter:num(a.dueAfter)})):[]} : {}),...(known?{previous:num(row.balanceBefore),interestCharged:exact("assessmentInterest"),totalPayable:exact("totalDueBefore"),principalPaid:exact("principalPaid"),interestPaid:exact("interestPaid"),otherPaid:exact("otherDuePaid"),advance:exact("unappliedAdvance"),remaining:num(row.balanceAfter),...(typeof row.interestDueAfter==="number"?{remainingInterest:num(row.interestDueAfter)}:{})}:{}),allocations};
 }
 export function receiptSignedAmount(value:number|undefined,lang:ReceiptLanguage){return value===undefined?"—":value<0?money(-value)+" "+receiptLabel("credit",lang):money(value);}
 
@@ -81,4 +81,9 @@ export function receiptPrintQr(shop:Row|undefined,firmId:string,options:{show:bo
  if(options.demo)return options.demoQr;
  if(!options.allowReal||!(options.outstanding>0)||!shop||(text(shop.firmId)||"main")!==firmId)return "";
  return privateRasterImage(shop.bankQr);
+}
+
+export function receiptBalanceContext(lang:ReceiptLanguage){
+ const notes={en:"Account balances are as recorded when this receipt was entered, not as of the earlier payment date.",te:"ఖాతా బాకీలు ఈ రసీదు నమోదు చేసిన సమయానికి సంబంధించినవి; పాత చెల్లింపు తేదీకి సంబంధించినవి కావు.",hi:"खाते की शेष राशि इस रसीद को दर्ज करने के समय की है, पिछली भुगतान तिथि की नहीं।",kn:"ಖಾತೆಯ ಬಾಕಿ ಈ ರಸೀದಿಯನ್ನು ದಾಖಲಿಸಿದ ಸಮಯದ್ದಾಗಿದೆ, ಹಿಂದಿನ ಪಾವತಿ ದಿನಾಂಕದ್ದಲ್ಲ.",ta:"கணக்கு நிலுவைகள் இந்த ரசீது பதிவு செய்யப்பட்ட நேரத்திற்கானவை, முந்தைய பணம் செலுத்திய தேதிக்கானவை அல்ல.",mr:"खात्याची शिल्लक ही पावती नोंदवली तेव्हाची आहे, आधीच्या भरणा तारखेची नाही."};
+ return lang==="en-te"?notes.en+" / "+notes.te:notes[lang];
 }

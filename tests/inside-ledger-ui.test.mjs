@@ -202,3 +202,8 @@ test("Historical category drill-down follows confirmed series and preserves orig
  assert.equal(ledgerCategoryItems(sales,index,"Pesticide").reduce((n,r)=>n+r.amount,0),400);
  assert.equal(ledgerCategoryItems(sales,index,"Fertilizer")[0].sourceCategory,"Pesticide");
 });
+
+test("backdated imported receipt ledger keeps payment date and separately labels the recorded time",()=>{
+ const d=insideLedgerDate("2026-12-28",{id:"r",historicalTest:true,postedAt:"2026-12-28T21:25:00Z"});
+ assert.equal(d.date,"28 Dec 2026");assert.match(d.subtitle,/Recorded 29 Dec 2026 · 2:55 am/);
+});

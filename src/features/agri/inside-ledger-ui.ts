@@ -25,9 +25,11 @@ export const insideEntryMatches=(entry:FilterEntry,key:string)=>key==="all"||(ke
 export function insideLedgerDate(value:unknown,row?:Row){
   const valid=isValidLedgerDate(value);
   const posted=ledgerPostingTime(row);
+  const recordedDay=posted===null?"":new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(posted));
+  const clock=posted===null?"":stampText(new Date(posted).toISOString()).split(", ").slice(-1)[0];
   return {
     date:valid?date(value):"Date unavailable",
-    subtitle:posted!==null?stampText(new Date(posted).toISOString()).split(", ").slice(-1)[0]:valid?new Date(value+"T00:00:00Z").toLocaleDateString("en-IN",{weekday:"short",timeZone:"UTC"}):"Not recorded",
+    subtitle:posted!==null?(row?.historicalTest===true&&valid&&recordedDay!==value?"Recorded "+date(recordedDay)+" · "+clock:clock):valid?new Date(value+"T00:00:00Z").toLocaleDateString("en-IN",{weekday:"short",timeZone:"UTC"}):"Not recorded",
   };
 }
 

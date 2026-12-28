@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {registerHooks} from "node:module";
 registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return n(s+".ts",c);throw e}}});
-const {receiptPrintData,receiptPrintTime,receiptLabel,RECEIPT_LANGUAGES,receiptSignedAmount}=await import("../src/features/agri/receipt-print-model.ts");
+const {receiptPrintData,receiptPrintTime,receiptLabel,receiptBalanceContext,RECEIPT_LANGUAGES,receiptSignedAmount}=await import("../src/features/agri/receipt-print-model.ts");
 test("receipt print uses original time, exact allocations and balance snapshot, which tally",()=>{
  const r={id:"r",no:"RC-0112",postedAt:"2026-12-27T18:00:01Z",date:"2026-12-27",amount:5000,mode:"Cash",reference:"",balanceBefore:6070,assessmentInterest:16.8,totalDueBefore:6086.8,principalPaid:4983.2,interestPaid:16.8,otherDuePaid:0,balanceAfter:1086.8,interestDueAfter:0,postedAllocations:[{invoiceId:"first",no:"INV-0182",amount:4200},{invoiceId:"next",no:"F-0059",amount:783.2}],postedInterestAllocations:[{invoiceId:"first",no:"INV-0182",amount:16.8}]};
  const p=receiptPrintData(r);
@@ -51,4 +51,11 @@ test("imported payment receipt header follows the source firm and never assumes 
  assert.equal(historicalReceiptSourceLabel({id:"r",historicalTest:true,postedAllocations:[{sourceFirm:"ODCMS"},{sourceFirm:"Sri Venkateswara"}]}),"Multiple source firms");
  assert.equal(historicalReceiptSourceLabel({id:"r",historicalTest:true}),"Imported working copy");
  assert.equal(historicalReceiptSourceLabel({id:"r",firmId:"main"}),undefined);
+});
+
+test("backdated imported receipt labels balances as entry-date snapshots, not prior-day running balances",()=>{
+ const r={id:"backdated",historicalTest:true,date:"2026-12-28",postedAt:"2026-12-28T21:25:00Z",balanceBefore:484654,balanceAfter:484574,amount:100};
+ assert.equal(receiptPrintData(r).backdatedAccountSnapshot,true);
+ assert.equal(receiptPrintData({...r,date:"2026-12-29"}).backdatedAccountSnapshot,false);
+ assert.match(receiptBalanceContext("en"),/when this receipt was entered/);for(const [lang] of RECEIPT_LANGUAGES)assert.ok(receiptBalanceContext(lang));
 });
