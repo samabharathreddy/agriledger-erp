@@ -123,3 +123,17 @@ export function historicalWorkingSaleCatalog(store:Store,firmId:string,sourceFir
  }
  return {products:[...products.values()],batches};
 }
+
+/** Reuse item quantities only, never source identity, payment status, older dates,
+ * expired batches, returns, or archived tax amounts as a newly posted transaction. */
+export function historicalDuplicateDraft(store:Store,invoiceId:string,firmId:string,now=todayIso()){
+ const row=(store["sales-invoices"]??[]).find(r=>r.id===invoiceId&&r.sourceImport===true&&receiptFirm(r)===firmId);
+ if(!row||!text(row.sourceFirm)||!text(row.customer))return null;
+ const sourceFirm=text(row.sourceFirm),catalog=historicalWorkingSaleCatalog(store,firmId,sourceFirm,now);
+ return {customer:text(row.customer),historicalSourceFirm:sourceFirm,date:now,payMode:"Credit",received:0,
+  items:linesOf(row).filter(l=>text(l.product)&&num(l.qty)>0).map(l=>{
+   const batches=catalog.batches.filter(b=>b.product===l.product&&text(b.unit)===text(l.unit)&&num(b.qty)>=num(l.qty)&&!b.openingRequired&&(!text(b.expiryDate)||text(b.expiryDate)>=now));
+   const batch=batches.find(b=>b.batchNo===l.batch)??(batches.length===1?batches[0]:undefined);
+   return {product:l.product,cases:"" as const,batch:text(batch?.batchNo),lot:text(batch?.lotNo),exp:text(batch?.expiryDate),mfg:text(batch?.mfgDate),company:text(l.company),qty:num(l.qty),unit:text(l.unit),price:l.sourceAmount!==undefined?round(num(l.sourceAmount)/num(l.qty)):round(num(l.rate)*(1+num(l.gst)/100)),gst:num(l.gst)};
+  })};
+}

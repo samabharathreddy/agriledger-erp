@@ -144,7 +144,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
           {label:"Payment History",icon:HandCoins,onSelect:()=>ui.print(historicalInvoiceDoc(row,api.store,"payment"))},
           {label:"Cancel Invoice",icon:Ban,danger:true,divider:true,onSelect:()=>cancelled?notify("This imported invoice is already cancelled."):ctx.cancelHistoricalInvoice?ctx.cancelHistoricalInvoice():go("sales-invoices",false,{historicalCancelInvoiceId:row.id})},
           {label:"Delete",icon:Trash2,danger:true,onSelect:()=>notify("Imported invoices are retained for audit. Use Cancel Invoice to reverse the working balance.")},
-          {label:"Duplicate",icon:Copy,onSelect:historical("Duplicate invoice")},
+          {label:"Duplicate",icon:Copy,onSelect:()=>go("new-sale",false,{historicalDuplicateInvoiceId:row.id})},
           {label:"Open PDF",icon:FileDown,onSelect:printSource},
           {label:"Preview",icon:Eye,onSelect:ctx.previewInvoice??printSource},
           {label:"Print",icon:Printer,onSelect:printSource},

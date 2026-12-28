@@ -33,3 +33,14 @@ test("imported workspace draft tabs exclude unrelated sample farmers and stale n
  assert.equal(historicalOpenDraftBelongs(base,{customer:"Walk-in customer",items:[]}),true);
  assert.equal(historicalOpenDraftBelongs(base,{...valid,historicalSourceFirm:"Other"}),false);
 });
+
+test("duplicate imported invoice creates a new unsigned no-payment draft; no original identity, tax snapshots or expiry copied",async()=>{
+ const {historicalDuplicateDraft}=await import("../src/features/agri/historical-working-sale.ts");
+ const source={...base["sales-invoices"][0],paid:1000,status:"Paid",date:"2024-01-01",lines:[{...line,qty:2,sourceAmount:200,expiry:"2024-02-01"}]};
+ const s={...base,"sales-invoices":[source]};
+ const original=JSON.stringify(s),draft=historicalDuplicateDraft(s,"old","main",now);
+ assert.equal(draft.customer,"QA Farmer");assert.equal(draft.historicalSourceFirm,"Sri");assert.equal(draft.date,now);assert.equal(draft.received,0);assert.equal(draft.payMode,"Credit");
+ assert.equal(draft.items[0].qty,2);assert.equal(draft.items[0].price,100);assert.equal(draft.items[0].batch,"");assert.equal(draft.items[0].exp,"");assert.equal(draft.items[0].sourceAmount,undefined);
+ assert.equal(draft.id,undefined);assert.equal(draft.no,undefined);assert.equal(draft.editingInvoiceId,undefined);assert.equal(JSON.stringify(s),original);
+ assert.equal(historicalDuplicateDraft(s,"old","other",now),null);
+});

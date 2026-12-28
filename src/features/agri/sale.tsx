@@ -1,4 +1,4 @@
-import {historicalWorkingSaleCatalog,historicalOpenDraftBelongs,planHistoricalWorkingSale,type HistoricalWorkingSaleRequest} from "./historical-working-sale";
+import {historicalWorkingSaleCatalog,historicalOpenDraftBelongs,historicalDuplicateDraft,planHistoricalWorkingSale,type HistoricalWorkingSaleRequest} from "./historical-working-sale";
 import {historicalEditInput,historicalEditPlan,billEditUnitPrice,type BillEditFinancialField,type HistoricalItemField} from "./historical-bill-edit";
 import {hasInvoiceReturn} from "./invoice-return-status";
 import {historicalInvoiceDoc} from "./historical-invoice-doc";
@@ -183,7 +183,7 @@ export function SaleBill(props:ScreenProps) {
   const editId=text(props.prefill?.editInvoiceId);
   const posted=editId?(props.api.store["sales-invoices"]??[]).find(r=>r.id===editId&&r.sourceImport!==true&&r.status!=="Cancelled"):undefined;
   const protectedRow=posted&&(receiptLinksBill(props.api.store,posted)||hasInvoiceReturn(posted,props.api.store)||invoiceRateCorrections(posted).length||num(posted.advanceApplied)>0||num(posted.settlementDiscount)+num(posted.settlementWriteOff)>0)?posted:undefined;
-  return <SaleBillEditor key={id||protectedRow?.id||"new-sale"} {...props} historicalRow={row??protectedRow}/>;
+  return <SaleBillEditor key={id||protectedRow?.id||text(props.prefill?.historicalDuplicateInvoiceId)||"new-sale"} {...props} historicalRow={row??protectedRow}/>;
 }
 function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenProps & {historicalRow?:Row}) {
   const returnToInvoices=()=>go("sales-invoices",false,invoiceReturnPrefill(prefill));
@@ -340,7 +340,15 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     started.current = true;
     const wanted = text(prefill?.customer);
     const editing = invoices.find(row=>row.id===text(prefill?.editInvoiceId)&&row.sourceImport!==true&&row.status!=="Cancelled"&&!num(row.returnedAmount));
-    if (editing) {
+    const duplicateId=text(prefill?.historicalDuplicateInvoiceId);
+    if(duplicateId&&workingSale){
+      const copy=historicalDuplicateDraft(store,duplicateId,api.firmId||"main");
+      if(!copy||!copy.items.length){notify("No recorded items to copy to a new bill.");if(!bills.length){const first=blank();write([first]);setActiveId(first.id);}return;}
+      const draft:Bill={...blank(copy.customer),...copy};
+      const rest=bills.filter(b=>b.items.length||b.editingInvoiceId||b.held);
+      write([...rest,draft]);setActiveId(draft.id);
+      notify("Duplicate draft opened. Review current batches, price and stock before saving.");
+    } else if (editing) {
       const existing=bills.find(entry=>entry.editingInvoiceId===editing.id);
       if(existing){if(existing.held)write(bills.map(entry=>entry.id===existing.id?{...entry,held:false}:entry));setActiveId(existing.id);return;}
       const draft:Bill={...blank(text(editing.customer)||undefined),editingInvoiceId:editing.id,date:text(editing.date).slice(0,10)||todayIso(),time:text(editing.time)||istTime(),timeManuallySelected:true,phone:text(editing.phone),billTo:text(editing.billTo),biller:text(editing.biller),copies:text(editing.copies)||"Original",saleType:text(editing.saleType)||"Retail",place:text(editing.placeOfSupply)||homeState,description:text(editing.notes),imageName:text(editing.billImageName),imageData:text(editing.billImage),gstEnabled:editing.gstEnabled!==false,discountKind:"₹",discountValue:num(editing.discount),freight:num(editing.freight),interest:editing.interestIncluded===true?num(editing.interest):0,interestKind:editing.interestIncluded===true?"₹":"NONE",roundOffOn:editing.roundOffOn!==false,payMode:text(editing.payMode)||"Cash",received:num(editing.paid),items:linesOf(editing).map(line=>({product:line.product,cases:num(line.cases)||"",batch:text(line.batch),lot:text(line.lot),exp:text(line.expiry),mfg:text(line.mfg),company:text(line.company),qty:num(line.qty),unit:text(line.unit)||"Piece",price:typeof line.listedUnitPrice==="number"&&typeof line.discountPercent==="number"?line.listedUnitPrice:num(line.rate)*(1+(editing.gstEnabled===false?0:num(line.gst))/100),discount:typeof line.listedUnitPrice==="number"?num(line.discountPercent):0,description:text(line.description),gst:num(line.gst)}))};
