@@ -20,3 +20,8 @@ test("Bulk fixture uses source dates and exact cents, no fake invoice numbers or
  const out=overlayBulkTestData(base,data);assert.equal(out.customers.length,2);assert.equal(out["sales-invoices"].length,4);assert.equal(out.receipts.length,0);assert.deepEqual(out.products,base.products);assert.equal(base.customers[0].id,"demo");
 });
 test("Date variants, missing dates and incomplete source set",()=>{assert.equal(sourceDate("25 Dec 2026"),"2026-12-25");assert.equal(sourceDate("2026-12-25"),"2026-12-25");assert.equal(sourceDate("31/02/2026"),"");assert.equal(buildBulkTestData(files.slice(0,2)),null)});
+
+test("new imported projection never inherits active-firm demo operational transactions",()=>{
+ const base={"crop-intakes":[{id:"demo",firmId:"main"},{id:"other",firmId:"other"}],"audit-archived-records":[{id:"demo"}],"purchase-bills":[{id:"sample"}],customers:[]};
+ const out=overlayBulkTestData(base,{customers:[],invoices:[],invalidDates:0,unmatchedSales:0,sourceCount:0});assert.deepEqual(out["crop-intakes"],[{id:"other",firmId:"other"}]);assert.deepEqual(out["audit-archived-records"],[]);assert.deepEqual(out["purchase-bills"],[]);assert.equal(base["crop-intakes"].length,2);
+});

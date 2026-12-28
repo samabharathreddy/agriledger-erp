@@ -7,7 +7,7 @@ import { Modal } from "./ui";
 
 const isChange=(x:AuditEvent)=>!/^(created|new bill)$/i.test(x.action);
 export function AuditHistory({api}:ScreenProps){
- const events=useMemo(()=>auditEvents(api.store,api.firmId||"main"),[api.store,api.firmId]);
+ const events=useMemo(()=>auditEvents(api.store,api.firmId||"main",api.bulkTest===true),[api.store,api.firmId,api.bulkTest]);
  const [query,setQuery]=useState(""),[module,setModule]=useState("all"),[action,setAction]=useState("changes"),[sourceFirm,setSourceFirm]=useState("all"),[from,setFrom]=useState(""),[to,setTo]=useState(""),[perPage,setPerPage]=useState(20),[page,setPage]=useState(1),[selected,setSelected]=useState<AuditEvent|null>(null);
  const firms=useMemo(()=>[...new Set(events.map(e=>e.firm))].sort(),[events]);
  const filtered=useMemo(()=>events.filter(e=>{

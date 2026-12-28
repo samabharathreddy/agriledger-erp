@@ -26,3 +26,8 @@ test("Deleted record history is preserved without source mutation or cross-firm 
  assert.equal(updated[AUDIT_ARCHIVE].length,1);assert.equal(updated[AUDIT_ARCHIVE][0].billImage,undefined);assert.equal(auditEvents(updated,"main").length,0);
  const events=auditEvents(updated,"firm-2");assert.equal(events.length,2);assert.equal(events[0].action,"Deleted");assert.equal(events[0].deleted,true);assert.equal(events[0].ref,"X1");assert.equal(store[AUDIT_ARCHIVE],undefined);
 });
+
+test("imported audit shows receipt reversals but excludes unrelated demo farmer actions",()=>{
+ const h=[{what:"Reversed",at:"2026-12-28T00:00:00Z"}];const store={customers:[{id:"md",name:"Imported Farmer",sourceImport:true}], "crop-intakes":[{id:"demo",customer:"Demo Farmer",history:h},{id:"imported",customer:"Imported Farmer",history:h}], "receipt-reversals":[{id:"r",no:"RC-1",customer:"Imported Farmer",historicalTest:true,history:h}]};
+ const events=auditEvents(store,"main",true);assert.deepEqual(events.map(v=>v.ref).sort(),["RC-1","imported"]);assert.ok(events.some(e=>e.module==="receipt-reversals"));assert.equal(auditEvents(store,"main").some(e=>e.ref==="RC-1"),false);
+});

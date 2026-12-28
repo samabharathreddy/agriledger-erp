@@ -110,5 +110,5 @@ export function applyHistoricalCancellation(store:Store,request:HistoricalCancel
 
 /** Local test cashbook records a simulated refund, never a real outgoing transaction. */
 export function historicalCancellationCashbookEntries(store:Store){
- return (store["sales-invoices"]??[]).flatMap(row=>{const c=historicalCancellationOf(row);return c&&c.refundAmount>0?[{id:`cancel-refund-${c.id}`,date:c.date,what:`Test cancellation refund to ${text(row.customer)}`,ref:[text(row.no),c.refundReference].filter(Boolean).join(" · "),mode:c.mode==="Cash refund"?"Cash":c.mode==="UPI refund"?"UPI":"Bank transfer",moneyIn:0,moneyOut:c.refundAmount}]:[];});
+ return (store["sales-invoices"]??[]).flatMap(row=>{const c=historicalCancellationOf(row);return c&&c.refundAmount>0?[{id:`cancel-refund-${c.id}`,date:c.date,what:`Test cancellation refund to ${text(row.customer)} · ${c.sourceFirm||"Source firm not recorded"}`,ref:[text(row.no),c.refundReference].filter(Boolean).join(" · "),mode:c.mode==="Cash refund"?"Cash":c.mode==="UPI refund"?"UPI":"Bank transfer",moneyIn:0,moneyOut:c.refundAmount}]:[];});
 }
