@@ -1111,14 +1111,14 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
               <div className="ag-sale-insights-head"><span><Wallet size={16}/> Contact &amp; account</span><small>{walkIn?"Select a farmer for credit details":"Live farmer ledger"}</small></div>
               <div className="ag-sale-insight-cards">
                 <article className="ag-sale-insight ag-sale-insight-contact">
-                  {farmerPhone ? <a className="ag-sale-whatsapp-link" href={`https://wa.me/${farmerPhone.digits}`} target="_blank" rel="noopener noreferrer" title="Open a WhatsApp chat; no message sent" aria-label="Open farmer WhatsApp chat"><svg width={24} height={24} viewBox="0 0 32 32" aria-hidden="true" className="ag-sale-wa-mark">
+                  {farmerPhone&&!imported ? <a className="ag-sale-whatsapp-link" href={`https://wa.me/${farmerPhone.digits}`} target="_blank" rel="noopener noreferrer" title="Open a WhatsApp chat; no message sent" aria-label="Open farmer WhatsApp chat"><svg width={24} height={24} viewBox="0 0 32 32" aria-hidden="true" className="ag-sale-wa-mark">
       <path fill="mediumseagreen" d="M16 2a13.9 13.9 0 0 0-12 21.1L2.6 30l7.1-1.9A14 14 0 1 0 16 2Z"/>
       <path fill="white" d="M23.6 19.4c-.3-.2-1.9-1-2.2-1.1-.3-.1-.5-.2-.7.2-.2.3-.8 1.1-1 1.3-.2.2-.3.2-.6.1a9.6 9.6 0 0 1-4.7-4.1c-.4-.6.3-.6 1-2 .1-.2 0-.4 0-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.2.2 2.1 3.3 5.2 4.6.7.3 1.3.5 1.7.7.7.2 1.4.2 1.9.1.6-.1 1.9-.8 2.1-1.5.3-.8.3-1.4.2-1.5-.1-.2-.3-.3-.6-.4Z"/>
     </svg></a> : <span className="ag-sale-whatsapp-link ag-sale-wa-unavailable"><svg width={24} height={24} viewBox="0 0 32 32" aria-hidden="true" className="ag-sale-wa-mark">
       <path fill="mediumseagreen" d="M16 2a13.9 13.9 0 0 0-12 21.1L2.6 30l7.1-1.9A14 14 0 1 0 16 2Z"/>
       <path fill="white" d="M23.6 19.4c-.3-.2-1.9-1-2.2-1.1-.3-.1-.5-.2-.7.2-.2.3-.8 1.1-1 1.3-.2.2-.3.2-.6.1a9.6 9.6 0 0 1-4.7-4.1c-.4-.6.3-.6 1-2 .1-.2 0-.4 0-.5l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.2.2 2.1 3.3 5.2 4.6.7.3 1.3.5 1.7.7.7.2 1.4.2 1.9.1.6-.1 1.9-.8 2.1-1.5.3-.8.3-1.4.2-1.5-.1-.2-.3-.3-.6-.4Z"/>
     </svg></span>}
-                  <div><small>WhatsApp Number</small><b className="ag-sale-whatsapp-number">{farmerPhone?.display??"Not available"}</b><span>{farmerPhone?"Billing mobile · not verified":"Enter a valid mobile number"}</span></div>
+                  <div><small>WhatsApp Number</small><b className="ag-sale-whatsapp-number">{farmerPhone?.display??"Not available"}</b><span>{imported?"Test workspace · no contact":farmerPhone?"Billing mobile · not verified":"Enter a valid mobile number"}</span></div>
                 </article>
                 <article className="ag-sale-insight ag-sale-insight-credit">
                   <span className="ag-sale-insight-icon"><Wallet size={19}/></span>

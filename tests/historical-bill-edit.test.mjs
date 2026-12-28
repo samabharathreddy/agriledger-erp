@@ -43,3 +43,13 @@ test("Posted invoice quantity correction preserves received payments and adjusts
  req.items[0].qty="0.1";assert.match(historicalEditPlan(st,req).problem,/less than the money/);
  req.items[0].qty="50";assert.match(historicalEditPlan(st,req).problem,/stock/);
 });
+
+test("imported non-GST downward correction uses recorded evidence and exact original restoration, not unknown MRP to raise prices",()=>{
+ const old={...row,sourceDue:800,paid:0,status:"Credit"};
+ const st={...store,"sales-invoices":[old],customers:[{id:"cust",name:"QA",firmId:"main",sourceImport:true,balance:800}],products:[],batches:[],shop:[]};
+ const req={...historicalEditInput(old,"down"),reason:"QA reduce recorded debt"};req.items[0].rate="350";
+ const q=historicalEditPlan(st,req);assert.equal(q.problem,"");assert.equal(q.delta,-100);assert.match(q.changes.join(" "),/downward working-copy/);
+ const next=applyHistoricalBillEdit(st,req,"QA","2026-12-29T00:00:00Z");const b=next["sales-invoices"][0];assert.equal(totalsOf(b).total,700);assert.equal(next.customers[0].balance,700);assert.equal(b.sourceTotal,800);
+ const over={...historicalEditInput(b,"over"),reason:"QA reject unverified increase"};over.items[0].rate="401";assert.match(historicalEditPlan(next,over).problem,/MRP/);
+ const restore={...historicalEditInput(b,"restore"),reason:"QA restore exact source"};restore.items[0].rate="400";const restored=applyHistoricalBillEdit(next,restore,"QA","2026-12-29T00:01:00Z");assert.equal(totalsOf(restored["sales-invoices"][0]).total,800);assert.equal(restored.customers[0].balance,800);
+});

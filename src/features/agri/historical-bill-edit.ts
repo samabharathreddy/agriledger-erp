@@ -1,3 +1,4 @@
+import {historicalGrossCollectableBalance} from "./historical-firm-balance";
 import {historicalBillStockChanges,historicalStockChangePlan,applyHistoricalStockMovement} from "./historical-stock";
 import {dueOf,originalLinesOf,money,num,text,totalsOf,lineTaxable,lineTax,invoiceRateCorrections,todayIso} from "./format";
 import {hasInvoiceReturn} from "./invoice-return-status";
@@ -64,8 +65,21 @@ export function historicalEditPlan(store:Store,request:HistoricalBillEditRequest
       const mapped=!imported||(store.shop??[]).some(s=>sameFirm(s)&&[text(s.sourceFirm),text(s.shopName||s.name)].map(x=>x.trim().toLowerCase()).includes(text(row.sourceFirm).trim().toLowerCase()));
       const cap=products.length===1&&num(products[0].mrp)>0?num(products[0].mrp):0;
       const limit=text(original.batch)?batches.length===1&&num(batches[0].mrp)>0?Math.min(cap,num(batches[0].mrp)):0:cap;
-      if(price>billEditUnitPrice(row,original)&&(/urea|carbamide/i.test(original.product)||products[0]?.subsidised===true||text(products[0]?.hsn).startsWith("310210")))return {problem:"Upward correction for subsidised products requires verified controlled pricing."};
-      if(!mapped||!(limit>0)||price>limit)return {problem:"Verify this product's selling-firm and batch MRP before changing its price."};
+      const currentRate=billEditUnitPrice(row,original);
+      const controlled=/urea|carbamide/i.test(original.product)||products[0]?.subsidised===true||text(products[0]?.hsn).startsWith("310210");
+      const sameIdentity=HIST_ITEM_FIELDS.filter(k=>k!=="description").every(k=>text(next[k])===text(original[k]));
+      // A downward adjustment in the imported working copy reduces the already
+      // recorded obligation. It is not a new sale, tax invoice or permission to
+      // charge a price beyond MRP. Never increase quantity or alter its batch here.
+      const downward=imported&&!qtyChanged&&sameIdentity&&price<currentRate&&typeof original.sourceAmount==="number"&&roundMoney(price*qty)<=original.sourceAmount+.005&&(!mapped||limit<=0||price<=limit);
+      const auditOriginal=row.originalImportedFinancial&&typeof row.originalImportedFinancial==="object"?(row.originalImportedFinancial as {lines?:Line[]}).lines?.[i]:undefined;
+      // Exact reversal of an earlier downward working-copy edit, never an
+      // increase above the immutable original source record or a controlled price.
+      const restore=imported&&!controlled&&!qtyChanged&&sameIdentity&&auditOriginal&&text(auditOriginal.product)===text(original.product)&&text(auditOriginal.batch)===text(original.batch)&&num(auditOriginal.sourceTax)===0&&num(auditOriginal.qty)===qty&&typeof auditOriginal.sourceAmount==="number"&&roundMoney(price*qty)===roundMoney(auditOriginal.sourceAmount)&&price===billEditUnitPrice(row,auditOriginal)&&price>currentRate&&num(original.sourceAmount)<num(auditOriginal.sourceAmount)&&(!mapped||limit<=0||price<=limit);
+      if(price>currentRate&&controlled)return {problem:"Upward correction for subsidised products requires verified controlled pricing."};
+      if(!downward&&!restore&&(!mapped||!(limit>0)||price>limit))return {problem:"Verify this product's selling-firm and batch MRP before increasing its price."};
+      if(downward&&(!mapped||limit<=0))changes.push(original.product+" · downward working-copy amount only; source MRP not verified. Original invoice retained.");
+      if(restore&&(!mapped||limit<=0))changes.push(original.product+" · exact restoration to the recorded source amount; no new price approved.");
     }
     changed(original.product+" · Quantity",original.qty,String(qty));
     changed(original.product+" · Unit price",billEditUnitPrice(row,original),String(price));
@@ -111,7 +125,7 @@ export function historicalEditPlan(store:Store,request:HistoricalBillEditRequest
    const delta=roundMoney(totalsOf(updated).total-beforeTotal);
    if(beforeDue+delta<-.005)return {problem:"The revised bill is less than the money already received. Use Return / Refund to account for the excess."};
    if(totalsOf(updated).total<0||!Number.isFinite(totalsOf(updated).total)||Math.abs(dueOf(updated)-roundMoney(beforeDue+delta))>.005)return {problem:"The revised total and remaining balance do not tally."};
-   if(num(customers[0].balance)+.005<beforeDue && beforeDue>0)return {problem:"The farmer account and bill balance do not tally. Reconcile before editing money."};
+   if((imported?historicalGrossCollectableBalance(store,customers[0]):num(customers[0].balance))+.005<beforeDue && beforeDue>0)return {problem:"The farmer account and bill balance do not tally. Reconcile before editing money."};
    for(const [name,change] of stockDeltas){
      const matches=(store.products??[]).filter(p=>sameFirm(p)&&p.name===name);
      if(matches.length!==1||!Number.isFinite(num(matches[0].stock))||num(matches[0].stock)+change<-.000001)return {problem:"Insufficient or unverified product stock for "+name+"."};
