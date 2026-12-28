@@ -68,3 +68,23 @@ test("source credit export keeps collectable due and net account separate",async
 test("credit history displays original transaction number rather than internal id",async()=>{
  const s=sale(paidCredit(),"od-new","ODCMS",330);const {historicalInvoicePaymentHistory}=await import("../src/features/agri/historical-invoice-doc.ts");const h=historicalInvoicePaymentHistory(get(s,"od-new"),s);assert.equal(h[0].receipt,"Cancellation od");assert.equal(h[0].nonCash,true);assert.equal(h[0].principal,330);
 });
+test("another firm's credit does not block legitimate crop adjustment or payout",async()=>{
+ const {blankCropLot,cropIntakePlan,cropIntakeBalance,cropReceiptSnapshot,cropPayoutAvailable,historicalCropFirmDues,cropIntakeCashbook,INTAKES}=await import("../src/features/agri/crop-intake-model.ts");
+ const purchase=cropIntakePlan([{...blankCropLot(),variety:"BPT 5204",company:"Test Mill",bagCount:"2",kgPerBag:"50",unit:"quintal",rate:"2000"}],{transport:0,loading:0,quality:0,other:0},{slip:"QA-CP-1",warehouse:"QA",season:"Rabi",notes:"QA ONLY",deductionReason:"",valuationDate:now}).purchase;
+ const v={id:"crop",no:"CP-1",firmId:"main",customerId:"c",customer:"QA",sourceFirm:"Sri",historicalTest:true,historicalCustomerId:"c",date:now,status:"Active",cropIntake:purchase,cropPayouts:[]};
+ const s={...paidCredit(),[INTAKES]:[v]};
+ assert.equal(historicalCropFirmDues(s,s.customers[0],"Sri").problem,"");assert.equal(cropPayoutAvailable(s,v),1000);
+ const row={...payment(1000),mode:"Crop settlement",cropIntakeId:v.id,paddySettlement:cropReceiptSnapshot(v,1000,1000),reference:"CP-1/rc"};assert.equal(historicalPaymentProblem(s,row,now),"");const n=postHistoricalPayment(s,row,"QA",at,now);
+ assert.notEqual(s,n);assert.equal(n.customers[0].balance,-330);assert.equal(historicalSourceCredits(n,n.customers[0]).total,330);assert.equal(cropIntakeBalance(n,v).available,1000);assert.equal(cropPayoutAvailable(n,v),1000);assert.deepEqual(cropIntakeCashbook(n,true),[]);
+ const rev=reverseHistoricalReceipt(n,n.receipts[0],"QA",at);assert.equal(rev.customers[0].balance,670);assert.equal(cropIntakeBalance(rev,v).available,2000);
+});
+test("another firm's credit does not block exact loan repayment",async()=>{
+ const {postHistoricalLoan}=await import("../src/features/agri/historical-loan.ts");
+ const {loanReceiptCandidate,postLoanReceipt,loanState}=await import("../src/features/agri/loan-repayment.ts");
+ const s=paidCredit(),l=postHistoricalLoan(s,{id:"loan",historicalTest:true,historicalCustomerId:"c",customer:"QA",firmId:"main",sourceFirm:"Sri",date:now,amount:100,interestRate:2,interestPeriod:"Monthly",mode:"Cash",reason:"QA"},"QA",at,now);
+ assert.notEqual(l,s);assert.equal(l.customers[0].balance,770);
+ const pay={id:"loan-pay",historicalTest:true,historicalCustomerId:"c",historicalSourceFirm:"Sri",customer:"QA",firmId:"main",loanId:"loan",date:now,amount:100,loanAddInterest:false,loanRate:2,loanPeriod:"Monthly",mode:"Cash"};
+ assert.equal(loanReceiptCandidate(l,pay).problem,"");const n=postLoanReceipt(l,pay);
+ assert.equal(n.customers[0].balance,670);assert.equal(loanState(n,n["cash-advances"][0]).due,0);assert.equal(historicalSourceCredits(n,n.customers[0]).total,330);assert.equal(dueOf(get(n,"sri")),1000);
+ const rev=reverseHistoricalReceipt(n,n.receipts[0],"QA",at);assert.equal(rev.customers[0].balance,770);assert.equal(loanState(rev,rev["cash-advances"][0]).due,100);
+});

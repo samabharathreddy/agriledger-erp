@@ -1,4 +1,4 @@
-import {historicalGrossCollectableBalance} from "./historical-firm-balance";
+import {historicalGrossCollectableBalance,historicalSourceCredits} from "./historical-firm-balance";
 import {historicalLoanMatches,historicalLoanStates} from "./historical-loan";
 import {loanState} from "./loan-repayment";
 import { openInterestCharges } from "./interest-payments";
@@ -195,8 +195,8 @@ export function historicalCropFirmDues(s:Store,farmer:Row,source:string){
  const states=historicalLoanStates(s,farmer),loanDue=roundCrop(states.reduce((n,l)=>n+l.due,0));
  const scopedLoans=(s["cash-advances"]??[]).filter(r=>historicalLoanMatches(r,farmer)&&r.sourceFirm===source).map(r=>loanState(s,r));
  const billDue=roundCrop(scoped.reduce((n,b)=>n+dueOf(b),0)),interest=roundCrop(charges.filter(c=>ids.has(c.invoiceId)).reduce((n,c)=>n+c.due,0));
- const unallocated=roundCrop(num(farmer.balance)-totalBills-allInterest-loanDue);
- return {billDue,interest,loanDue:roundCrop(scopedLoans.reduce((n,l)=>n+l.due,0)),unallocated,problem:states.some(l=>l.problem)||unallocated<-.005?"Account dues need review before releasing crop value.":""};
+ const unallocated=roundCrop(historicalGrossCollectableBalance(s,farmer)-totalBills-allInterest-loanDue);
+ return {billDue,interest,loanDue:roundCrop(scopedLoans.reduce((n,l)=>n+l.due,0)),unallocated,problem:historicalSourceCredits(s,farmer).problem||states.some(l=>l.problem)||unallocated<-.005?"Account dues need review before releasing crop value.":""};
 }
 export function availableCropIntakes(s: Store, farmer: Row, firm: string, date = todayIso()) {
   return (s[INTAKES] ?? []).filter(

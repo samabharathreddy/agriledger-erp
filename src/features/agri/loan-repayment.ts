@@ -1,4 +1,5 @@
 import {dueOf,num,text,todayIso} from "./format";
+import {historicalGrossCollectableBalance,historicalSourceCredits} from "./historical-firm-balance";
 import {cashLentInterestEstimate} from "./cash-lent-model";
 import {openInterestCharges} from "./interest-payments";
 import {receiptFirm,duplicatePaymentReference,paymentModes,receiptNumber,receiptAttachments} from "./payment-receipt";
@@ -68,9 +69,9 @@ export function loanReceiptCandidate(store:Store,row:Row){
  if(loanPossibleRepeat(store,row)&&row.historicalRepeatConfirmed!==true)return {problem:"Similar payment already recorded today. Confirm this is another genuine payment."};
  const invoiceDue=(store["sales-invoices"]??[]).filter(b=>(history?b.sourceImport===true&&b.status!=="Cancelled"&&b.status!=="Reversed":active(b))&&receiptFirm(b)===firm&&b.customer===row.customer).reduce((n,b)=>n+dueOf(b),0);
  const billInterest=openInterestCharges((store.settlements??[]).filter(r=>!history||r.historicalTest===true&&r.historicalCustomerId===party.id),(store.receipts??[]).filter(r=>!history||r.historicalTest===true&&r.historicalCustomerId===party.id),row.customer,firm).reduce((n,c)=>n+c.due,0);
- const balance=num(party.balance),other=round(balance-invoiceDue-billInterest);
+ const balance=num(party.balance),other=round((history?historicalGrossCollectableBalance(store,party):balance)-invoiceDue-billInterest);
  const outstandingLoans=(store["cash-advances"]??[]).filter(l=>active(l)&&receiptFirm(l)===firm&&l.customer===row.customer&&(history?l.historicalTest===true&&l.historicalCustomerId===party.id:l.historicalTest!==true)).map(l=>loanState(store,l));
- if(outstandingLoans.some(s=>s.problem)||other+.005<outstandingLoans.reduce((n,s)=>n+s.due,0))return {problem:"Loan due does not reconcile with the farmer account. Review prior payments."};
+ if((history&&historicalSourceCredits(store,party).problem)||outstandingLoans.some(s=>s.problem)||other+.005<outstandingLoans.reduce((n,s)=>n+s.due,0))return {problem:"Loan due does not reconcile with the farmer account. Review prior payments."};
  const nextBalance=round(balance+p.newInterest-num(row.amount));
  const candidate:Row={...row,no:receiptNumber(store,firm),loanPosting:p,postedAllocations:[],postedInterestAllocations:[],unappliedAdvance:0,balanceBefore:balance,assessmentInterest:p.newInterest,totalDueBefore:round(balance+p.newInterest),balanceAfter:nextBalance,principalPaid:0,interestPaid:p.interestPaid,otherDuePaid:p.principalPaid,interestDueBefore:round(p.interestBefore+p.newInterest),interestDueAfter:p.interestAfter,ledgerAllocation:[...(p.interestPaid?[{no:"Loan interest · "+p.loanNo,amount:p.interestPaid}]:[]),...(p.principalPaid?[{no:"Loan principal · "+p.loanNo,amount:p.principalPaid}]:[])],notes:"Cash loan repayment · "+p.loanNo,attachments:receiptAttachments(row.attachments)};
  delete candidate.expectedLoanPosting;
