@@ -10,7 +10,7 @@ export function FarmerAllBillsSummary({report:r}:{report:FarmerBillsPrintModel})
 
 export function FarmerAllBillsSheet({report:r}: {report:FarmerBillsPrintModel}){
   return <section className="ag-lpb-sheet" aria-label="Farmer bill statement">
-    <p className="ag-lpb-sheet-counts">{r.paidCount} paid · {r.partialCount} partial · {r.pendingCount} pending{r.cancelledCount?` · ${r.cancelledCount} cancelled shown (excluded)`:""}{r.excludedCancelled?` · ${r.excludedCancelled} cancelled excluded`:""} · {r.pendingBags===null?"Pending bags unknown":`${r.pendingBags} verified pending bags`}</p>
+    <p className="ag-lpb-sheet-counts">{r.paidCount} paid · {r.partialCount} partial · {r.pendingCount} pending{r.cancelledCount?` · ${r.cancelledCount} cancelled shown (excluded)`:""}{r.excludedCancelled?` · ${r.excludedCancelled} cancelled excluded`:""}{r.options.interestOn&&r.options.method==="bag"?` · ${r.pendingBags===null?"Pending bags unknown":`${r.pendingBags} verified pending bags`}`:""}</p>
     {r.historical&&<p className="ag-lpb-sheet-notice">Historical reference only. Account balances are source snapshots and require reconciliation before payment.</p>}
     {!r.blocks.length&&<p className="ag-lpb-sheet-counts">No bills match the selected scope.</p>}
     {r.blocks.length>0&&<table className="ag-lpb-sheet-table ag-lpb-continuous" aria-label="Bills and item details">
@@ -18,7 +18,7 @@ export function FarmerAllBillsSheet({report:r}: {report:FarmerBillsPrintModel}){
       <thead>{r.options.itemWise?<tr><th>#</th><th>Item / batch / expiry</th><th className="ag-r">Qty</th><th className="ag-r">Rate</th><th className="ag-r">Amount</th></tr>:<tr><th colSpan={4}>Bill / settlement details</th><th className="ag-r">Net billed</th></tr>}</thead>
       {r.blocks.map((a,i)=><tbody key={a.bill.id} className="ag-lpb-bill-group">
         <tr className="ag-lpb-bill-heading">
-          <th colSpan={4} scope="rowgroup"><span className="ag-lpb-bill-meta"><strong>{i+1}. Bill {text(a.bill.no)||"number not recorded"}</strong><span>{isValidLedgerDate(a.bill.date)?date(a.bill.date):"Date not recorded"}</span><span>{text(a.bill.billType||a.bill.category)||"Category not recorded"}</span><b data-status={a.status}>{a.status.toUpperCase()}</b></span></th>
+          <th colSpan={4} scope="rowgroup"><span className="ag-lpb-bill-meta"><strong>{i+1}. Bill {text(a.bill.no)||"number not recorded"}</strong><span>{isValidLedgerDate(a.bill.date)?date(a.bill.date):"Date not recorded"}</span><span>{a.category==="Unclassified"?"Category not recorded":a.category}</span><b data-status={a.status}>{a.status.toUpperCase()}</b></span></th>
           <th className="ag-r">{a.status==="Cancelled"?"Excluded":money(a.netBilled)}</th>
         </tr>
         {a.status==="Cancelled"?<tr className="ag-lpb-bill-summary"><td colSpan={5}>Cancelled — excluded from all financial totals.</td></tr>:<>

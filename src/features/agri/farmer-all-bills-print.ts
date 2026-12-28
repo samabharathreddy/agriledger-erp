@@ -6,6 +6,7 @@ import { date, daysUntil, lineTax, lineTaxable, linesOf, money, num, seasonOf, t
 import { ledgerBill, ledgerBillTotals, printAccountAdjustment } from "./farmer-ledger-model";
 import { billDueDate, isValidLedgerDate } from "./farmer-ledger-analytics";
 import { roundMoney } from "./return-plan";
+import {ledgerBillClass,ledgerProductClassIndex,type LedgerProductClass} from "./inside-ledger-ui";
 
 export type AllBillsOptions={
   season:string;scope:"all"|"pending"|"paid";showCancelled:boolean;itemWise:boolean;payments:boolean;
@@ -18,7 +19,7 @@ export const defaultAllBillsOptions=(today:string):AllBillsOptions=>({
 });
 export type PrintBillAllocation={bill:Row;total:number;allocated:number;pending:number;dueDate:string};
 type PaymentAllocation={label:string;amount:number;invoiceId?:string;no?:string};
-export type FarmerBillPrintBlock={bill:Row;netBilled:number;settled:number;pending:number;interest:number;status:"Paid"|"Partial"|"Pending"|"Cancelled";dueDate:string|null;knownBags:number|null;lines:Line[];};
+export type FarmerBillPrintBlock={bill:Row;category:LedgerProductClass|"Mixed";netBilled:number;settled:number;pending:number;interest:number;status:"Paid"|"Partial"|"Pending"|"Cancelled";dueDate:string|null;knownBags:number|null;lines:Line[];};
 export type FarmerPaymentPrintRow={receipt:Row;allocation:PaymentAllocation[];scopedAmount:number|null;received:number};
 export type FarmerBillsPrintModel={
   options:AllBillsOptions;blocks:FarmerBillPrintBlock[];payments:FarmerPaymentPrintRow[];
@@ -93,7 +94,8 @@ function recordedPaymentAllocations(receipt:Row,allBills:Row[]):PaymentAllocatio
   // Show the receipt and its reference in the whole account report, not a guessed scoped amount.
   return [];
 }
-export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:Row[],opts:AllBillsOptions,today:string,settlements:Row[]=[],products:Row[]=[]):FarmerBillsPrintModel{
+export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:Row[],opts:AllBillsOptions,today:string,settlements:Row[]=[],products:Row[]=[],categoryIndex?:ReturnType<typeof ledgerProductClassIndex>):FarmerBillsPrintModel{
+  const catalog=categoryIndex??ledgerProductClassIndex(products,allBills);
   const matchesSeason=(r:Row)=>opts.season==="All seasons"||(isValidLedgerDate(r.date)&&seasonOf(r.date)===opts.season);
   const active=allBills.filter(b=>!isCancelled(b));
   const seasonCancelled=allBills.filter(b=>isCancelled(b)&&matchesSeason(b));
@@ -102,7 +104,7 @@ export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:
   let problem="";
   const blocks:FarmerBillPrintBlock[]=ordered.map(b=>{
     const a=ledgerBill(b);
-    const block:FarmerBillPrintBlock={bill:b,netBilled:a.billed,settled:a.settled,pending:a.due,interest:0,status:a.due<=0?"Paid":a.settled>0?"Partial":"Pending",dueDate:billDueDate(customer,b),knownBags:exactPendingBags(b),lines:linesOf(b)};
+    const block:FarmerBillPrintBlock={bill:b,category:ledgerBillClass(b,catalog),netBilled:a.billed,settled:a.settled,pending:a.due,interest:0,status:a.due<=0?"Paid":a.settled>0?"Partial":"Pending",dueDate:billDueDate(customer,b),knownBags:exactPendingBags(b),lines:linesOf(b)};
     const categoryRule=opts.interestPolicy?interestEligibility(b,products,opts.interestPolicy,opts.interestSelectedIds??[]):null;
     const eligible=!categoryRule||categoryRule.eligible;
     const result=eligible?interestPreview(block,opts,customer,receipts,today,settlements,categoryRule?.category as InterestCategory|undefined):{interest:0,problem:""};
@@ -110,7 +112,7 @@ export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:
     block.interest=result.interest;
     return block;
   });
-  if(opts.showCancelled&&opts.scope==="all")for(const b of seasonCancelled)blocks.push({bill:b,netBilled:0,settled:0,pending:0,interest:0,status:"Cancelled",dueDate:null,knownBags:0,lines:[]});
+  if(opts.showCancelled&&opts.scope==="all")for(const b of seasonCancelled)blocks.push({bill:b,category:ledgerBillClass(b,catalog),netBilled:0,settled:0,pending:0,interest:0,status:"Cancelled",dueDate:null,knownBags:0,lines:[]});
   const totals=ledgerBillTotals(filtered),interest=roundMoney(blocks.reduce((n,b)=>n+b.interest,0));
   const pending=totals.due;
   const accountAdjustment=printAccountAdjustment(num(customer.balance),ledgerBillTotals(active).due,opts.season==="All seasons",opts.scope);

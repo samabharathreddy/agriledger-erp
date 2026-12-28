@@ -72,3 +72,12 @@ test("unknown line quantity is printed as unrecorded, exact decimals retained",(
  assert.equal(p.qty,"2 Bag");assert.match(p.amount,/20\.25/);
  assert.equal(printLineValue({qty:0,rate:0,gst:0,product:"Unknown"}).qty,"Not recorded");
 });
+
+test("All-bills report uses the same evidence-based category as the ledger",()=>{
+ const products=[{id:"p",name:"QA crop protection",category:"Pesticide"},{id:"s",name:"QA maize seed",category:"Seed"},{id:"f",name:"QA nutrient",category:"Fertilizer"}];
+ const row=(id,productsList,extra={})=>bill(id,500,0,{lines:productsList.map(product=>({product,qty:1,rate:500,gst:0})),...extra});
+ const rows=[row("INV-1",["QA crop protection"]),row("INV-2",["QA maize seed","QA nutrient"]),row("INV-3",["Unknown"]),row("321",["Unknown"],{sourceImport:true,sourceFirm:"Sri Venkateswara"}),row("F-OLD-123",["Unknown"],{sourceImport:true})];
+ const r=buildFarmerBillsPrintModel(person(),rows,[],opts(),today,[],products);
+ const map=new Map(r.blocks.map(b=>[b.bill.id,b.category]));
+ assert.equal(map.get("INV-1"),"Pesticide");assert.equal(map.get("INV-2"),"Mixed");assert.equal(map.get("INV-3"),"Unclassified");assert.equal(map.get("321"),"Pesticide");assert.equal(map.get("F-OLD-123"),"Fertilizer");
+});

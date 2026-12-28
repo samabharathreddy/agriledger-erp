@@ -10,6 +10,7 @@ import type { Row } from "./types";
 import { Modal } from "./ui";
 import {MuseSelect} from "./muse-controls";
 import { isValidLedgerDate } from "./farmer-ledger-analytics";
+import {ledgerProductClassIndex} from "./inside-ledger-ui";
 import "./farmer-all-bills-print.css";
 
 const optsKey="agriledger-print-all-bills-v2";
@@ -32,7 +33,8 @@ export function FarmerAllBillsDialog({customer,bills,receipts,api,ui,onClose,ini
     try{window.localStorage.setItem(optsKey,JSON.stringify({itemWise:next.itemWise,payments:next.payments}));}catch{/* private mode */}
     return next;
   });
-  const model=useMemo(()=>buildFarmerBillsPrintModel(customer,bills,receipts,opts,today,api.store.settlements??[],api.store.products??[]),[customer,bills,receipts,opts,today,api.store.settlements,api.store.products]);
+  const categoryIndex=useMemo(()=>ledgerProductClassIndex(api.store.products??[],api.store["sales-invoices"]??[]),[api.store.products,api.store["sales-invoices"]]);
+  const model=useMemo(()=>buildFarmerBillsPrintModel(customer,bills,receipts,opts,today,api.store.settlements??[],api.store.products??[],categoryIndex),[customer,bills,receipts,opts,today,api.store.settlements,api.store.products,categoryIndex]);
   const disabled=!!model.problem||(!model.blocks.length&&!model.payments.length&&!model.accountAdjustment);
   const print=()=>{
     if(disabled)return;
