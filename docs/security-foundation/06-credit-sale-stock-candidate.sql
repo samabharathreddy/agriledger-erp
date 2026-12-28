@@ -120,4 +120,6 @@ create function public.agri_post_credit_sale_v1(p_shop uuid,p_branch uuid,p_ware
  returns jsonb language sql security invoker set search_path='' as $$select private.agri_post_credit_sale_v1(p_shop,p_branch,p_warehouse,p_customer,p_request,p_date,p_category,p_invoice_type,p_lines,p_notes)$$;
 revoke all on function public.agri_post_credit_sale_v1(uuid,uuid,uuid,uuid,uuid,date,text,text,jsonb,text) from public,anon,authenticated;
 grant execute on function public.agri_post_credit_sale_v1(uuid,uuid,uuid,uuid,uuid,date,text,text,jsonb,text) to authenticated;
+-- Server-side posting is the only write path in this staging candidate.
+revoke insert,update,delete,truncate on public.agri_sales_invoices,public.agri_sales_invoice_items,public.agri_stock_batches,public.agri_stock_movements,public.agri_document_sequences from public,anon,authenticated;
 commit;
