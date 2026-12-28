@@ -3,22 +3,23 @@ import { InterestPolicyFields } from "./interest-policy-fields";
 import { useMemo, useState } from "react";
 import { CalendarDays, Check, Printer, ReceiptText, X, ListFilter, Layers, FileText, HandCoins, CircleX, Percent, CircleCheck, Clock3, Wallet, Info, AlertCircle, IndianRupee } from "lucide-react";
 import { date, money, seasonOf, text, todayIso } from "./format";
-import { defaultAllBillsOptions, buildFarmerBillsPrintModel, type AllBillsOptions } from "./farmer-all-bills-print";
+import { defaultAllBillsOptions, buildFarmerBillsPrintModel, OLDER_PRINT_SEASONS, printSeasonMatches, printSeasonLabel, type AllBillsOptions } from "./farmer-all-bills-print";
 import type { PrintDoc } from "./print";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
 import { Modal } from "./ui";
 import {MuseSelect} from "./muse-controls";
 import { isValidLedgerDate } from "./farmer-ledger-analytics";
-import {ledgerProductClassIndex} from "./inside-ledger-ui";
+import {ledgerProductClassIndex,previousLedgerSeason} from "./inside-ledger-ui";
+import {collectionPeriodDescription} from "./payment-workspace";
+import {ledgerBillTotals} from "./farmer-ledger-model";
 import "./farmer-all-bills-print.css";
 
 const optsKey="agriledger-print-all-bills-v2";
 const cleanNumber=(v:string)=>v.replace(/[^0-9.]/g,"");
 export function FarmerAllBillsDialog({customer,bills,receipts,api,ui,onClose,initialStatement=false}:ScreenProps & {customer:Row;bills:Row[];receipts:Row[];onClose:()=>void;initialStatement?:boolean}){
-  const today=todayIso(),current=seasonOf(today),year=Number(today.slice(0,4)),month=Number(today.slice(5,7));
-  const kharif=`Kharif ${month<6?year-1:year}`;
-  const seasons=[...new Set([current,kharif,...bills.map(b=>b.date).filter(isValidLedgerDate).map(seasonOf)])];
+  const today=todayIso(),current=seasonOf(today),last=previousLedgerSeason(current);
+  const seasons=[...new Set(bills.map(b=>b.date).filter(isValidLedgerDate).map(seasonOf))];
   const [opts,setOpts]=useState<AllBillsOptions>(()=>{
     const defaults={...defaultAllBillsOptions(today),interestPolicy:firmInterestPolicy(api.store,api.firmId||"main"),interestSelectedIds:[],categoryTerms:firmCategoryTerms(api.store,api.firmId||"main"),categoryBagRates:{},rate:"custom",customRate:"",perBag:""};
     if(initialStatement)return {...defaults,season:"All seasons",itemWise:false,payments:true,showCancelled:false};
@@ -42,7 +43,7 @@ export function FarmerAllBillsDialog({customer,bills,receipts,api,ui,onClose,ini
       title:initialStatement?"HISTORICAL ACCOUNT STATEMENT":opts.itemWise?"ALL BILLS — ITEM-WISE":"ALL BILLS — SUMMARY",
       date:today,partyLabel:"Farmer",partyName:text(customer.name),
       partyLines:[text(customer.fatherName)?`Father: ${text(customer.fatherName)}`:"",[customer.village,customer.mandal,customer.district,customer.state].map(text).filter(Boolean).join(", "),customer.phone?`Phone: ${text(customer.phone)}`:"",customer.gstin?`GSTIN: ${text(customer.gstin)}`:""].filter(Boolean),
-      meta:[["Season",opts.season],["Scope",model.scopeLabel],["Printed",date(today)]],
+      meta:[["Season",printSeasonLabel(opts.season,current)],["Scope",model.scopeLabel],["Printed",date(today)]],
       farmerBills:model,
       total:model.payable,
       receiver:"Farmer signature",
@@ -50,16 +51,18 @@ export function FarmerAllBillsDialog({customer,bills,receipts,api,ui,onClose,ini
     ui.print(doc);onClose();
   };
   const pill=(label:string,selected:boolean,click:()=>void,key=label)=><button type="button" key={key} className={`ag-lpb-pill ${selected?"ag-lpb-on":""}`} aria-pressed={selected} onClick={click}>{label}</button>;
-  const mainSeasons=[...new Set([current,kharif,"All seasons"])];
-  const extras=seasons.filter(season=>!mainSeasons.includes(season));
+  const periodOptions=[{key:"All seasons",label:"All seasons",sub:"Every bill",Icon:Layers},{key:current,label:"This season",sub:current,Icon:CalendarDays},...(last?[{key:last,label:"Last season",sub:last,Icon:Clock3}]:[]),{key:OLDER_PRINT_SEASONS,label:"Older bills",sub:collectionPeriodDescription("older",current),Icon:FileText}];
+  const extras=seasons.filter(season=>!periodOptions.some(p=>p.key===season));
+  const periodMetrics=useMemo(()=>Object.fromEntries(periodOptions.map(p=>{const scoped=bills.filter(b=>printSeasonMatches(b.date,p.key,current)&&!["cancelled","canceled","void","reversed"].includes(text(b.status).trim().toLowerCase()));return [p.key,{count:scoped.length,due:ledgerBillTotals(scoped).due}]})),[bills,current,last]);
+
   return <Modal title={`${initialStatement?"Historical statement":"Print all bills"} — ${text(customer.name)}`} onClose={onClose} footer={<div className="ag-lpb-footer"><div className="ag-lpb-footer-count"><FileText size={19}/><span><b>{model.billCount} {model.billCount===1?"bill":"bills"} · ~{model.pageEstimate} A4 {model.pageEstimate===1?"page":"pages"}</b><small>Actual pages depend on paper and printer.</small></span></div><button type="button" className="ag-lpb-cancel" onClick={onClose}><X size={15}/> Cancel</button><button type="button" className="ag-lpb-previewbtn" onClick={print} disabled={disabled}><Printer size={17}/> Print preview</button></div>}>
     <div className="ag-lpb-form ag-lpb-redesign">
       <div className="ag-lpb-settings">
         <section className="ag-lpb-section ag-lpb-select-section">
           <h3><span className="ag-lpb-section-icon"><ListFilter size={18}/></span><span>Bill selection<small>Choose the period and bills to include</small></span></h3>
-          <div className="ag-lpb-field"><b><CalendarDays size={14}/> Season</b><div className="ag-lpb-pills" role="group" aria-label="Season">{mainSeasons.map(s=>pill(s,s===opts.season,()=>set({season:s}),s))}
-            {extras.length>0&&<MuseSelect label="Other season" value={extras.includes(opts.season)?opts.season:""} displayLabel={extras.includes(opts.season)?opts.season:"More seasons"} options={extras} compact simple width={180} onChange={season=>set({season})} className="ag-lpb-season-select"/>}
-          </div></div>
+          <div className="ag-lpb-periods"><b><CalendarDays size={14}/> Bill period</b><div className="ag-lpb-period-grid" role="group" aria-label="Season">
+            {periodOptions.map((p,i)=>{const m=periodMetrics[p.key];return <button key={p.key} type="button" className={`ag-lpb-period-card ag-lpb-period-${i}`} aria-pressed={opts.season===p.key} onClick={()=>set({season:p.key})}><span className="ag-lpb-period-icon"><p.Icon size={15}/></span><span className="ag-lpb-period-detail"><strong>{p.label}</strong><small>{p.sub}</small><em>{m.count} {m.count===1?"bill":"bills"} · {money(m.due)} bill due</em></span>{opts.season===p.key&&<Check size={13} className="ag-lpb-period-check"/>}</button>})}
+          </div>{extras.length>0&&<MuseSelect label="Other season" value={extras.includes(opts.season)?opts.season:""} displayLabel={extras.includes(opts.season)?opts.season:"Choose a specific season"} options={extras} compact simple width={210} onChange={season=>set({season})} className="ag-lpb-season-select"/>}</div>
           <div className="ag-lpb-field"><b><FileText size={14}/> Bills</b><div className="ag-lpb-pills ag-lpb-bill-scope" role="group" aria-label="Bill scope">{([{key:"all",label:"All bills",Icon:Layers},{key:"pending",label:"Pending",Icon:Clock3},{key:"paid",label:"Paid",Icon:CircleCheck}] as const).map(({key,label,Icon})=><button key={key} type="button" className={`ag-lpb-pill ag-lpb-scope-${key} ${opts.scope===key?"ag-lpb-on":""}`} aria-pressed={opts.scope===key} onClick={()=>set({scope:key})}><Icon size={14}/>{label}</button>)}</div></div>
           <div className="ag-lpb-includes"><b>Include in print</b><div className="ag-lpb-checks">
             <label data-selected={opts.itemWise}><FileText size={17}/><span>Item-wise details</span><input type="checkbox" checked={opts.itemWise} onChange={e=>set({itemWise:e.target.checked})}/></label>
@@ -90,7 +93,7 @@ export function FarmerAllBillsDialog({customer,bills,receipts,api,ui,onClose,ini
         </section>
       </div>
       <section className="ag-lpb-summary" aria-label="Print summary">
-        <h3><span className="ag-lpb-section-icon"><ReceiptText size={18}/></span><span>Print summary<small>{model.scopeLabel} · {opts.season}</small></span></h3>
+        <h3><span className="ag-lpb-section-icon"><ReceiptText size={18}/></span><span>Print summary<small>{model.scopeLabel} · {printSeasonLabel(opts.season,current)}</small></span></h3>
         <div className="ag-lpb-total-hero" data-review={!!model.problem}>
           <span className="ag-lpb-total-icon"><Wallet size={21}/></span>
           <div><small>Total to pay</small><strong>{model.problem?"Review interest":money(model.payable)}</strong><em>{model.problem?"Check the selected options":opts.interestOn?"Includes the interest estimate":"Selected report · no interest added"}</em></div>

@@ -81,3 +81,20 @@ test("All-bills report uses the same evidence-based category as the ledger",()=>
  const map=new Map(r.blocks.map(b=>[b.bill.id,b.category]));
  assert.equal(map.get("INV-1"),"Pesticide");assert.equal(map.get("INV-2"),"Mixed");assert.equal(map.get("INV-3"),"Unclassified");assert.equal(map.get("321"),"Pesticide");assert.equal(map.get("F-OLD-123"),"Fertilizer");
 });
+
+test("Older period covers every bill strictly before previous season without duplicating balances",()=>{
+ const current=bill("present",500,200,{date:"2026-12-01"});
+ const last=bill("previous",400,300,{date:"2026-09-01"});
+ const old1=bill("prior1",300,100,{date:"2026-04-10"});
+ const old2=bill("prior2",200,0,{date:"2025-12-01"});
+ const undated=bill("undated",100,0,{date:""});
+ const rows=[current,last,old1,old2,undated];
+ const farmer=person({balance:3000});
+ const older=buildFarmerBillsPrintModel(farmer,rows,[],opts({season:"Older bills"}),today);
+ assert.deepEqual(older.blocks.map(b=>b.bill.id),["prior2","prior1"]);
+ assert.equal(older.pending,900);assert.equal(older.accountAdjustment,0);
+ const prior=buildFarmerBillsPrintModel(farmer,rows,[],opts({season:"Kharif 2026"}),today);
+ assert.deepEqual(prior.blocks.map(b=>b.bill.id),["previous"]);
+ const all=buildFarmerBillsPrintModel(farmer,rows,[],opts({season:"All seasons"}),today);
+ assert.equal(all.billCount,5);assert.equal(all.payable,3000);
+});

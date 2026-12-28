@@ -6,13 +6,28 @@ import { date, daysUntil, lineTax, lineTaxable, linesOf, money, num, seasonOf, t
 import { ledgerBill, ledgerBillTotals, printAccountAdjustment } from "./farmer-ledger-model";
 import { billDueDate, isValidLedgerDate } from "./farmer-ledger-analytics";
 import { roundMoney } from "./return-plan";
-import {ledgerBillClass,ledgerProductClassIndex,type LedgerProductClass} from "./inside-ledger-ui";
+import {ledgerBillClass,ledgerProductClassIndex,previousLedgerSeason,type LedgerProductClass} from "./inside-ledger-ui";
+import {collectionBillPeriod,collectionPeriodDescription} from "./payment-workspace";
 
 export type AllBillsOptions={
   season:string;scope:"all"|"pending"|"paid";showCancelled:boolean;itemWise:boolean;payments:boolean;
   interestOn:boolean;method:"months"|"date"|"bag";rate:string;customRate:string;months:string;
   customMonths:string;tillDate:string;dateBasis:"bill"|"due";perBag:string;interestPolicy?:InterestPolicy;interestSelectedIds?:string[];categoryTerms?:CategoryInterestTerms;categoryBagRates?:Partial<Record<InterestCategory,string>>;
 };
+export const OLDER_PRINT_SEASONS="Older bills";
+export function printSeasonMatches(value:unknown,selected:string,current:string){
+ if(selected==="All seasons")return true;
+ if(!isValidLedgerDate(value))return false;
+ if(selected===OLDER_PRINT_SEASONS)return collectionBillPeriod(text(value),current)==="older";
+ return seasonOf(value)===selected;
+}
+export function printSeasonLabel(selected:string,current:string){
+ if(selected==="All seasons")return "All seasons";
+ if(selected===current)return `This season · ${current}`;
+ if(selected===previousLedgerSeason(current))return `Last season · ${selected}`;
+ if(selected===OLDER_PRINT_SEASONS)return `Older bills · ${collectionPeriodDescription("older",current)}`;
+ return selected;
+}
 export const defaultAllBillsOptions=(today:string):AllBillsOptions=>({
   season:seasonOf(today),scope:"all",showCancelled:false,itemWise:true,payments:true,interestOn:false,
   method:"months",rate:"2",customRate:"",months:"3",customMonths:"",tillDate:today,dateBasis:"due",perBag:"20",
@@ -96,7 +111,7 @@ function recordedPaymentAllocations(receipt:Row,allBills:Row[]):PaymentAllocatio
 }
 export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:Row[],opts:AllBillsOptions,today:string,settlements:Row[]=[],products:Row[]=[],categoryIndex?:ReturnType<typeof ledgerProductClassIndex>):FarmerBillsPrintModel{
   const catalog=categoryIndex??ledgerProductClassIndex(products,allBills);
-  const matchesSeason=(r:Row)=>opts.season==="All seasons"||(isValidLedgerDate(r.date)&&seasonOf(r.date)===opts.season);
+  const matchesSeason=(r:Row)=>printSeasonMatches(r.date,opts.season,seasonOf(today));
   const active=allBills.filter(b=>!isCancelled(b));
   const seasonCancelled=allBills.filter(b=>isCancelled(b)&&matchesSeason(b));
   const filtered=active.filter(matchesSeason).filter(b=>opts.scope==="all"||(opts.scope==="pending"?ledgerBill(b).due>0:ledgerBill(b).due<=0));

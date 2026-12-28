@@ -248,3 +248,22 @@
  .ag-lpb-footer .ag-lpb-footer-count{width:100%;margin:0}
  .ag-modal:has(.ag-lpb-redesign)>footer{padding:8px!important}
 }
+
+.ag-lpb-redesign .ag-lpb-periods{display:grid;gap:6px;min-width:0}
+.ag-lpb-redesign .ag-lpb-periods>b{display:flex;align-items:center;gap:5px;font-size:11px;color:#294762;font-weight:850}
+.ag-lpb-redesign .ag-lpb-periods>b svg{color:#5a7fa4}
+.ag-lpb-redesign .ag-lpb-period-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.ag-lpb-redesign .ag-lpb-period-card{position:relative;display:flex;align-items:center;text-align:left;gap:6px;min-width:0;padding:7px 6px;background:#f4f8fc;border:1px solid #d7e3f0;border-radius:8px;color:#2a4c68;--period-color:#3d75b6;--period-tint:#e6effb;--period-edge:#aac9e9}
+.ag-lpb-redesign .ag-lpb-period-1{--period-color:#19846e;--period-tint:#e6f6ef;--period-edge:#abdccc}
+.ag-lpb-redesign .ag-lpb-period-2{--period-color:#b57624;--period-tint:#fff2df;--period-edge:#edc990}
+.ag-lpb-redesign .ag-lpb-period-3{--period-color:#7653ab;--period-tint:#f2eafa;--period-edge:#cdb8e8}
+.ag-lpb-redesign .ag-lpb-period-card .ag-lpb-period-icon{display:grid;place-items:center;width:27px;height:27px;flex:0 0 27px;border-radius:7px;background:var(--period-tint);color:var(--period-color);border:1px solid color-mix(in srgb,var(--period-edge) 75%,white)}
+.ag-lpb-redesign .ag-lpb-period-detail{display:grid;gap:1px;min-width:0;flex:1}
+.ag-lpb-redesign .ag-lpb-period-detail strong{font-weight:850;line-height:1.2;font-size:11px;color:#203c59}
+.ag-lpb-redesign .ag-lpb-period-detail small{font-size:9.5px;color:#58738b;font-weight:650;line-height:1.2}
+.ag-lpb-redesign .ag-lpb-period-detail em{font:inherit;font-size:9px;color:var(--period-color);font-weight:800;line-height:1.2;overflow-wrap:anywhere}
+.ag-lpb-redesign .ag-lpb-period-card[aria-pressed="true"]{background:var(--period-tint);border-color:var(--period-color);box-shadow:0 0 0 1px var(--period-color)}
+.ag-lpb-redesign .ag-lpb-period-card[aria-pressed="true"] .ag-lpb-period-icon{background:var(--period-color);color:#fff;border-color:var(--period-color)}
+.ag-lpb-redesign .ag-lpb-period-check{align-self:flex-start;color:var(--period-color);flex:none}
+.ag-lpb-redesign .ag-lpb-period-card:hover{border-color:var(--period-color)}
+.ag-lpb-redesign .ag-lpb-periods>.ag-lpb-season-select{justify-self:start}
