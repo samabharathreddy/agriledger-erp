@@ -80,3 +80,10 @@ test("non-cash crop allocations never turn into automatic cash refunds on cancel
  assert.match(historicalCancellationPlan(s,draft(b,{mode:"Cash refund"}),date).problem,/non-cash/);
  const o=apply(s,draft(b,{mode:"Adjust in ledger"}));assert.equal(o.customers[0].balance,-600);assert.equal(historicalCancellationCashbookEntries(o).length,0);
 });
+
+test("expired imported goods may cancel with correct balance but never restock into saleable inventory",()=>{
+ const b=row({lines:[{...line,expiry:"2026-12-01"}]}),s=fixture(b);
+ assert.match(historicalCancellationPlan(s,draft(b,{restock:true}),date).problem,/Expired items/);
+ assert.equal(apply(s,draft(b,{restock:true})),s);
+ const out=apply(s,draft(b,{restock:false}));assert.equal(out.customers[0].balance,0);assert.equal(historicalCancellationOf(out["sales-invoices"][0]).stockQuantity,0);
+});

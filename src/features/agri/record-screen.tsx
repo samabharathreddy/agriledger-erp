@@ -9,7 +9,7 @@ import { ReceiptDocuments } from "./receipt-documents";
 import { CollectModal } from "./inside-ledger";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { farmerProfileProblem, farmerDeleteProblem, farmerPostingProblem, cashAdvanceProblem, cashLentCorrectionProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
-import { receiptReversalProblem, receiptPostingProblem } from "./farmer-ledger-model";
+import { receiptReversalProblem, receiptPostingProblem, ledgerBill } from "./farmer-ledger-model";
 import { CheckCircle2, ClipboardList, Coins, Minus, PackageCheck, Plus, Printer, Search, Trash2, Undo2, Banknote, ArrowDownLeft, Wallet, ShieldCheck, CalendarClock, HandCoins } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -20,7 +20,7 @@ import type { ScreenProps } from "./shell";
 import type { AgriStore } from "./store";
 import type { Field, Line, ModuleDef, Row, Section } from "./types";
 import { Cell, Drawer, Empty, FieldControl, RowMenu, Stats } from "./ui";
-import { prepareSalesReturn, returnAvailability, returnDraftLines, returnInvoice, returnStockErrors, returnCommitMatches, returnLineAtQuantity, historicalRestockProblem, roundMoney, RETURN_REASONS, RETURN_SETTLEMENTS, type ReturnLine } from "./return-plan";
+import { prepareSalesReturn, returnAvailability, returnDraftLines, returnInvoice, returnStockErrors, returnCommitMatches, returnLineAtQuantity, historicalRestockProblem, recordedCropAllocation, returnedGoodsSaleableProblem, roundMoney, RETURN_REASONS, RETURN_SETTLEMENTS, type ReturnLine } from "./return-plan";
 import "./return-quality.css";
 import "./cash-lent.css";
 import { cashLentBalanceImpact,cashLentInterestEstimate,cashLentTermsProblem } from "./cash-lent-model";
@@ -154,12 +154,15 @@ function ReturnForm({values,errors,onChange,api,isNew,onSave,onClose}:{
   const total=historicalTotals?.total??quote.total??0, gross=historicalTotals?historicalTotals.taxable+historicalTotals.tax:quote.gross??0, discount=historicalTotals?num(values.discount):quote.discount??0;
   const dueBefore=quote.dueBefore??0,dueReduction=quote.dueReduction??0,dueAfter=quote.dueAfter??0,credit=quote.creditAmount??0,refund=quote.refundAmount??0;
   const creditOnly=invoice?.sourceImport===true&&total<=dueBefore+.005;
-  const settlement=creditOnly?"Adjust in ledger":text(values.refundMode)||"Adjust in ledger";
+  const cropPaid=!!invoice&&invoice.sourceImport===true&&recordedCropAllocation(api.store,invoice)>0;
+  const stockCondition=invoice?.sourceImport===true?returnedGoodsSaleableProblem(api.store,invoice,lines.filter(l=>num(l.qty)>0),text(values.date),text(values.reason)):"";
+  useEffect(()=>{if(!isNew||invoice?.sourceImport!==true)return;if(cropPaid&&values.refundMode!=="Adjust in ledger")onChange("refundMode","Adjust in ledger");if(stockCondition&&values.restock)onChange("restock",false);},[isNew,invoice?.id,cropPaid,stockCondition,values.refundMode,values.restock]);
+  const settlement=creditOnly||cropPaid?"Adjust in ledger":text(values.refundMode)||"Adjust in ledger";
   const returnQty=lines.reduce((s,l)=>s+num(l.qty),0);
   const selectedLines=lines.filter(l=>num(l.qty)>0).length;
   const grossTaxable=roundMoney((quote.row?linesOf(quote.row):lines).reduce((sum,line)=>sum+lineTaxable(line),0));
   const grossTax=roundMoney((quote.row?linesOf(quote.row):lines).reduce((sum,line)=>sum+lineTax(line),0));
-  const canSave=!historical&&selectedLines>0;
+  const canSave=!historical&&selectedLines>0&&!(cropPaid&&values.refundMode!=="Adjust in ledger")&&!(stockCondition&&values.restock);
   const selectedInvoice=text(invoice?.id);
   const fullyReturned=!!invoice && availability.every(a=>a.remaining<=0);
   const changeLine=(index:number,qty:number)=>{
@@ -207,13 +210,13 @@ function ReturnForm({values,errors,onChange,api,isNew,onSave,onClose}:{
               <span className="ag-return-hero-icon"><Undo2 size={26}/></span>
               <div className="ag-return-hero-main"><small>ORIGINAL SALE / SALES RETURN</small>
                 <b>{text(invoice?.customer||values.customer)||"Select original invoice"}</b>
-                <span>{invoice?text(invoice.no)+" · "+fmtDate(invoice.date):"Choose a farmer’s sale"}{customer?.village? ` · ${text(customer.village)}`:""}{customer?.phone? ` · ${text(customer.phone)}`:""}</span>
+                <span>{invoice?text(invoice.no)+" · "+fmtDate(invoice.date)+(invoice.sourceImport===true&&invoice.sourceFirm?" · "+text(invoice.sourceFirm):""):"Choose a farmer’s sale"}{customer?.village? ` · ${text(customer.village)}`:""}{customer?.phone? ` · ${text(customer.phone)}`:""}</span>
               </div>
               {invoice&&<span className="ag-rq-source-status">{text(invoice.status)||"Original sale"}</span>}
             </div>
             {invoice&&<section className="ag-return-bill">
         <div><small>Original bill</small><b>{money(totalsOf(invoice).total)}</b><small>{fmtDate(invoice.date)}</small></div>
-        <div><small>Paid</small><b>{money(invoice.paid)}</b><small>Against original sale</small></div>
+        <div><small>{invoice.sourceImport===true?"Settled":"Paid"}</small><b>{money(invoice.sourceImport===true?ledgerBill(invoice).settled:invoice.paid)}</b><small>Against original sale</small></div>
         <div><small>Earlier credit notes</small><b>{money(quote.priorCredit??0)}</b><small>Already returned</small></div>
         <div><small>Invoice balance before</small><b className="ag-return-due">{money(dueBefore)}</b><small>Due before this credit note</small></div>
       </section>}
@@ -251,12 +254,12 @@ function ReturnForm({values,errors,onChange,api,isNew,onSave,onClose}:{
           <section className="ag-return-card ag-rq-settlement">
         <div className="ag-rq-card-title"><span><Coins size={18}/></span><div><h3>Settlement & stock</h3><small>Invoice due is reduced first. Only the paid portion becomes a refund or carried credit.</small></div></div>
         <div className="ag-return-settle" role="group" aria-label="Return settlement mode">
-          {RETURN_SETTLEMENTS.map(mode=><button key={mode} type="button" disabled={historical||creditOnly&&mode!=="Adjust in ledger"} aria-pressed={settlement===mode} className={settlement===mode?"ag-on":""} onClick={()=>onChange("refundMode",mode)}><b>{mode}</b><small>{mode==="Adjust in ledger"?(creditOnly?"Reduce unpaid bill balance":"Keep excess as farmer credit"):"Record excess as "+mode.toLowerCase()}</small></button>)}
-        </div>{err("refundMode")}
+          {RETURN_SETTLEMENTS.map(mode=><button key={mode} type="button" disabled={historical||(creditOnly||cropPaid)&&mode!=="Adjust in ledger"} aria-pressed={settlement===mode} className={settlement===mode?"ag-on":""} onClick={()=>onChange("refundMode",mode)}><b>{mode}</b><small>{mode==="Adjust in ledger"?(creditOnly?"Reduce unpaid bill balance":"Keep excess as farmer credit"):"Record excess as "+mode.toLowerCase()}</small></button>)}
+        </div>{cropPaid&&<p className="ag-rq-warning">Crop value was adjusted, not cash received. Keep as farmer credit or reverse the crop receipt first.</p>}{err("refundMode")}
         {refund>0&&settlement!=="Cash refund"&&<label className="ag-rq-note-label">Refund reference <input value={text(values.refundReference)} onChange={e=>onChange("refundReference",e.target.value)} disabled={historical} placeholder={invoice?.sourceImport===true?"Refund transaction reference (required)":"UPI / bank transaction reference (optional)"} />{err("refundReference")}</label>}
         <div className="ag-return-restock"><span><b>Return to saleable stock</b><small>Increases product and original batch stock. Leave off for damaged, opened or expired items.</small></span>
-          <button type="button" role="switch" aria-label="Return to saleable stock" aria-checked={Boolean(values.restock)} disabled={historical} className={values.restock?"ag-on":""} onClick={()=>onChange("restock",!values.restock)}><i/></button>
-        </div>{invoice?.sourceImport===true&&<p className="ag-rq-warning">Imported test bill: return credit updates pending dues. Saleable stock is tracked separately for its source firm; an unknown opening remains pending. {historicalRestockProblem(api.store,invoice,lines.filter(l=>num(l.qty)>0))||""}</p>}{err("restock")}</section>
+          <button type="button" role="switch" aria-label="Return to saleable stock" aria-checked={Boolean(values.restock&&!stockCondition)} disabled={historical||!!stockCondition} className={values.restock&&!stockCondition?"ag-on":""} onClick={()=>onChange("restock",!values.restock)}><i/></button>
+        </div>{stockCondition&&<p className="ag-rq-warning">{stockCondition}</p>}{invoice?.sourceImport===true&&<p className="ag-rq-warning">Imported test bill: return credit updates pending dues. Saleable stock is tracked separately for its source firm; an unknown opening remains pending. {historicalRestockProblem(api.store,invoice,lines.filter(l=>num(l.qty)>0))||""}</p>}{err("restock")}</section>
         </div>
         <aside className="ag-return-card ag-rq-summary-panel" aria-label="Return summary">
           <div className="ag-rq-summary-heading"><span className="ag-rq-summary-icon"><Coins size={21}/></span><div><small>LIVE CALCULATION</small><h3>Return summary</h3></div><span className="ag-rq-reference">{text(values.no)||"New return"}</span></div>

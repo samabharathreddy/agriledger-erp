@@ -1,5 +1,5 @@
 import { linesOf, money, num, text, todayIso, totalsOf, uid } from "./format";
-import { allocateReturned, linkedReturns, returnFirmKey, roundMoney,recordedCropAllocation } from "./return-plan";
+import { allocateReturned, linkedReturns, returnFirmKey, roundMoney,recordedCropAllocation,returnedGoodsSaleableProblem } from "./return-plan";
 import { historicalStockChangePlan, applyHistoricalStockMovement } from "./historical-stock";
 import type { Row, Store } from "./types";
 
@@ -84,6 +84,7 @@ export function historicalCancellationPlan(store:Store,request:HistoricalCancelR
  if(allocation.excess&&request.restock)return resultError("Earlier returned quantities cannot be reconciled. Do not restock until they are verified.");
  const changes=sold.map((l,i)=>({line:l,delta:Math.max(0,Math.round((num(l.qty)-(allocation.qty[i]??0))*1e6)/1e6)})).filter(v=>v.delta>0);
  if(request.restock&&(!sold.length||sold.some(l=>!text(l.product).trim()||!Number.isFinite(l.qty)||l.qty<=0)))return resultError("The source item quantities are incomplete. Leave stock unchanged until verified.");
+ if(request.restock){const condition=returnedGoodsSaleableProblem(store,row,changes.map(c=>c.line),request.date);if(condition)return resultError(condition);}
  const stockChanges=request.restock?changes:[];
  const stockPlan=historicalStockChangePlan(store,row,stockChanges);
  if(stockPlan.problem)return resultError(stockPlan.problem);

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Ban } from "lucide-react";
+import { recordedCropAllocation,returnedGoodsSaleableProblem,returnAvailability } from "./return-plan";
 import { date, money, text } from "./format";
 import { historicalCancelAmounts, historicalCancelInput, historicalCancellationOf, historicalCancellationPlan, HISTORICAL_CANCEL_MODES, type HistoricalCancelMode } from "./historical-cancel";
 import type { ScreenProps } from "./shell";
@@ -13,6 +14,8 @@ export function HistoricalCancelModal({row, api, notify, onClose}:Pick<ScreenPro
  const amounts=useMemo(()=>historicalCancelAmounts(api.store,row),[api.store,row]);
  const preview=useMemo(()=>historicalCancellationPlan(api.store,{...draft,reason:draft.reason||"Preview"}),[api.store,draft]);
  const hasSettled=(amounts.settled??0)>0.005;
+ const cropPaid=recordedCropAllocation(api.store,row)>0;
+ const stockCondition=returnedGoodsSaleableProblem(api.store,row,returnAvailability(api.store,row).filter(a=>a.remaining>0).map(a=>a.line),draft.date);
  const isRefund=hasSettled&&draft.mode!=="No refund"&&draft.mode.endsWith(" refund");
  const modes=hasSettled?HISTORICAL_CANCEL_MODES.filter(mode=>mode!=="No refund"):HISTORICAL_CANCEL_MODES;
  const completed=historicalCancellationOf(row)?.id===draft.id;
@@ -39,13 +42,13 @@ export function HistoricalCancelModal({row, api, notify, onClose}:Pick<ScreenPro
    </label>
    {!amounts.problem&&<label style={{display:"grid",gap:6,fontWeight:700}}>{hasSettled?"Previously received amount · "+money(amounts.settled):"Cancellation settlement · Credit (unpaid)"}
      <select aria-label="Refund or account credit" value={draft.mode} onChange={e=>update({mode:e.target.value as HistoricalCancelMode})} disabled={saving}>
-       {modes.map(mode=><option key={mode} value={mode} disabled={!hasSettled&&mode!=="No refund"}>{mode==="No refund"?"Credit cancellation (no amount received)":mode==="Adjust in ledger"?"Keep as farmer account credit":mode}</option>)}
-     </select>
+       {modes.map(mode=><option key={mode} value={mode} disabled={!hasSettled&&mode!=="No refund"||cropPaid&&mode.endsWith(" refund")}>{mode==="No refund"?"Credit cancellation (no amount received)":mode==="Adjust in ledger"?"Keep as farmer account credit":mode}</option>)}
+     </select>{cropPaid&&<small>Crop value was adjusted, not cash received. Keep account credit or reverse the crop receipt before a cash refund.</small>}
    </label>}
    {isRefund&&<label style={{display:"grid",gap:6,fontWeight:700}}>Test refund reference {draft.mode!=="Cash refund"?" *":""}
      <input aria-label="Test refund reference" maxLength={120} value={draft.refundReference||""} onChange={e=>update({refundReference:e.target.value})} placeholder="Refund reference" disabled={saving}/>
    </label>}
-   <label style={{display:"flex",gap:8,alignItems:"start"}}><input type="checkbox" aria-label="Goods returned to stock" checked={draft.restock} onChange={e=>update({restock:e.target.checked})} disabled={saving}/><span><strong>Goods returned and fit for sale</strong><br/><small>Only remaining goods go back to working stock; earlier returns are excluded. Unverified openings stay pending.</small></span></label>
+   <label style={{display:"flex",gap:8,alignItems:"start"}}><input type="checkbox" aria-label="Goods returned to stock" checked={draft.restock} onChange={e=>update({restock:e.target.checked})} disabled={saving||!!stockCondition}/><span><strong>Goods returned and fit for sale</strong><br/><small>Only remaining goods go back to working stock; earlier returns are excluded. Unverified openings stay pending. {stockCondition}</small></span></label>
    {!preview.problem&&<div className="ag-muse-preview-cards" role="status">
      <div><small>{!hasSettled?"CREDIT DUE REMOVED":draft.mode==="Adjust in ledger"?"CREDIT TO ACCOUNT":"REFUND RECORDED"}</small><b>{money(!hasSettled?amounts.due:preview.credit||preview.refund)}</b></div>
      <div><small>FARMER ACCOUNT AFTER</small><b>{money(preview.balanceAfter)}</b></div>

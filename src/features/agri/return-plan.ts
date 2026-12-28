@@ -15,6 +15,16 @@ export function recordedCropAllocation(store:Store,invoice:Row){
  const linked=(store.receipts??[]).filter(r=>r.status!=="Reversed"&&r.status!=="Cancelled"&&r.customer===invoice.customer&&returnFirmKey(r)===returnFirmKey(invoice)&&["Crop settlement","Paddy settlement"].includes(text(r.mode))&&Array.isArray(r.postedAllocations)).reduce((n,r)=>n+(r.postedAllocations as {invoiceId:string;amount:number}[]).filter(a=>a.invoiceId===invoice.id).reduce((m,a)=>m+num(a.amount),0),0);
  return roundMoney(Math.max(0,linked,num(invoice.historicalCropApplied)));
 }
+/** Only saleable goods may enter stock. Imported batches use the original source firm. */
+export function returnedGoodsSaleableProblem(store:Store,invoice:Row,lines:Line[],when:string,reason=""){
+ if(["Damaged pack","Leaking pack","Expired stock"].includes(reason))return "Damaged, leaking and expired items cannot be put back into saleable stock.";
+ if(lines.some(l=>{
+  const linked=(store.batches??[]).find(b=>b.product===l.product&&b.batchNo===l.batch&&returnFirmKey(b)===returnFirmKey(invoice)&&(invoice.sourceImport!==true||text(b.sourceFirm)===text(invoice.sourceFirm)));
+  const expiry=text(l.expiry||linked?.expiryDate);
+  return /^\d{4}-\d{2}-\d{2}$/.test(expiry)&&expiry<=when;
+ }))return "Expired items cannot be put back into saleable stock.";
+ return "";
+}
 const sameItem = (a: Line, b: Line) => a.product === b.product && text(a.batch) === text(b.batch);
 const samePrice = (a: Line, b: Line) => sameItem(a,b) && Math.abs(num(a.rate)-num(b.rate)) < 1e-6 && Math.abs(num(a.gst)-num(b.gst)) < 1e-6;
 
@@ -180,12 +190,8 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
   let mode=requestedMode;
   if(!RETURN_SETTLEMENTS.includes(mode as typeof RETURN_SETTLEMENTS[number]))errors.refundMode="Choose a valid settlement mode.";
   if(requireDetails && draft.restock){
-    const unsuitable=["Damaged pack","Leaking pack","Expired stock"].includes(text(draft.reason));
-    const expired=lines.find(l=>{
-      const expiry=text(l.expiry || (store.batches??[]).find(b=>b.product===l.product && b.batchNo===l.batch && returnFirmKey(b)===returnFirmKey(invoice))?.expiryDate);
-      return /^\d{4}-\d{2}-\d{2}$/.test(expiry) && expiry<=text(draft.date);
-    });
-    if(unsuitable || expired)errors.restock="Damaged, leaking and expired items cannot be put back into saleable stock.";
+    const stockCondition=returnedGoodsSaleableProblem(store,invoice,lines,text(draft.date),text(draft.reason));
+    if(stockCondition)errors.restock=stockCondition;
   }
   const previousSame=previous && (previous.invoiceId?previous.invoiceId===invoice.id:text(previous.invoiceNo)===text(invoice.no));
   const oldTotal=previousSame?totalsOf(previous).total:0;
