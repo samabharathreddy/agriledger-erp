@@ -32,7 +32,7 @@ import { MODULES } from "./modules";
 import {installInterestDemoPack} from "./interest-demo-pack";
 import { DEMO_COUNTER_OPENINGS } from "./sale-search";
 import type { Row, Store } from "./types";
-import { prepareSalesReturn, returnInvoice, returnStockErrors, roundMoney, linkedReturns, returnFirmKey } from "./return-plan";
+import { prepareSalesReturn, returnInvoice, returnStockErrors, historicalReturnReversalProblem, roundMoney, linkedReturns, returnFirmKey } from "./return-plan";
 
 /** Change only profile metadata in the local archive working copy. */
 export function editHistoricalFarmerProfile(current:Store,row:Row):Store{
@@ -637,7 +637,7 @@ const applyPreparedReturn = (input:Store,row:Row,includeStock=true):Store => {
 
 /** Reverse a saved credit note exactly; historic records without posting metadata are guarded. */
 export const reverseReturn = (input:Store,row:Row,includeStock=true):Store => {
-  if(row.ledgerAmount===undefined || (row.historicalReturn===true&&returnInvoice(input,row)?.status==="Cancelled") || (includeStock && returnStockErrors(input,{},row)))return input;
+  if(row.status==="Reversed" || row.ledgerAmount===undefined || (row.historicalReturn===true&&returnInvoice(input,row)?.status==="Cancelled") || (includeStock && returnStockErrors(input,{},row)))return input;
   let store=includeStock?reconcileReturnStock(input,row,undefined):input;
   const total=totalsOf(row).total;
   const ledgerAmount=num(row.ledgerAmount);
@@ -656,6 +656,18 @@ export const reverseReturn = (input:Store,row:Row,includeStock=true):Store => {
   }
   return store;
 };
+
+
+/** A historical working-copy return correction retains the original credit note and number. */
+export function reverseHistoricalSalesReturn(input:Store,row:Row):Store{
+ const current=(input["sales-returns"]??[]).find(r=>r.id===row.id);
+ if(!current||historicalReturnReversalProblem(input,current))return input;
+ const next=reverseReturn(input,current);
+ if(next===input)return input;
+ const original=returnInvoice(input,current),updated=returnInvoice(next,current);
+ const archived=withHistory({...current,status:"Reversed",reversedAt:stamp()},"Return reversed",personOf(input),["Reason: incorrect return entry corrected","Original credit note "+text(current.no),"Original amount "+inr(totalsOf(current).total),"Ledger credit restored "+inr(current.ledgerAmount),"Invoice due "+inr(original?dueOf(original):0)+" → "+inr(updated?dueOf(updated):0),"Source firm "+text(current.sourceFirm),"No physical refund issued."]);
+ return {...next,"sales-returns":(next["sales-returns"]??[]).map(r=>r.id===current.id?archived:r)};
+}
 
 /** Apply edits as one atomic credit-note/stock reconciliation. */
 export function replaceSalesReturn(input:Store,row:Row):Store{
@@ -1003,6 +1015,7 @@ export function useAgriStore(): AgriStore {
       if(target&&moduleId==="cash-advances")next=adjustBalance(next,"customers",text(target.customer),-num(target.amount),returnFirmKey(target));
       if (target && moduleId === "sales-invoices" && target.status !== "Cancelled") next = reverseSale(next, target,true);
       if(target && moduleId==="sales-returns"){
+        if(target.historicalReturn===true)return savedBulk.current?reverseHistoricalSalesReturn(current,target):current;
         if(target.ledgerAmount===undefined || returnStockErrors(current,{},target)) return current;
         next=reverseReturn(next,target);
       }

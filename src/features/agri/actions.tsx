@@ -35,7 +35,7 @@ import { buildDoc, detailDoc, statementDoc } from "./print";
 import {historicalInvoiceDoc} from "./historical-invoice-doc";
 import { openInvoicePdf } from "./invoice-pdf";
 import { chronologicalReceipts } from "./invoice-grid-utils";
-import { linkedReturns,returnAvailability,returnStockErrors } from "./return-plan";
+import { linkedReturns,returnAvailability,returnStockErrors,historicalReturnReversalProblem } from "./return-plan";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
 import type { Action } from "./ui";
@@ -93,6 +93,15 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
     {label:"View history",icon:History,onSelect:()=>ui.history(row,`Cash lent ${name}`)},
     ...(row.status==="Reversed"?[]:[{label:"Reverse cash lent",icon:Trash2,danger:true,onSelect:()=>{const issue=historicalLoanReversalProblem(api.store,row);if(issue){notify(issue);return;}ui.confirm({title:"Reverse cash lent "+name+"?",body:"Reverse an incorrect loan entry only. Farmer balance and cashbook will be restored, and the original voucher stays in history.",action:"Reverse cash lent",danger:true,onConfirm:()=>api.remove(moduleId,row.id)});}}])
   ];
+  if(moduleId==="sales-returns"&&row.historicalReturn===true){
+    const archived=row.status==="Reversed";
+    return [
+      {label:archived?"View credit note":"View or edit",icon:archived?Eye:Pencil,onSelect:ctx.edit},
+      ...(doc?[{label:archived?"Print reversed credit note":"Print credit note",icon:Printer,onSelect:()=>ui.print(doc)}]:[]),
+      {label:"View history",icon:History,onSelect:()=>ui.history(row,`Sales return ${name}`)},
+      ...(archived?[]:[{label:"Reverse return",icon:Undo2,danger:true,onSelect:()=>{const issue=historicalReturnReversalProblem(api.store,row);if(issue){notify(issue);return;}ui.confirm({title:`Reverse return ${name}?`,body:"Correct an incorrect return. The farmer balance, invoice due and affected stock are restored, and the credit note remains in history. No physical cash refund is sent.",action:"Reverse return",danger:true,onConfirm:()=>api.remove(moduleId,row.id)});}}])
+    ];
+  }
   const cancelled = row.status === "Cancelled";
   const hasReceiptLinks=moduleId==="sales-invoices"&&receiptLinksBill(api.store,row);
   const hasSettlementAdjustment=moduleId==="sales-invoices"&&num(row.settlementDiscount)+num(row.settlementWriteOff)>0;

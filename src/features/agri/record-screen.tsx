@@ -20,7 +20,7 @@ import type { ScreenProps } from "./shell";
 import type { AgriStore } from "./store";
 import type { Field, Line, ModuleDef, Row, Section } from "./types";
 import { Cell, Drawer, Empty, FieldControl, RowMenu, Stats } from "./ui";
-import { prepareSalesReturn, returnAvailability, returnDraftLines, returnInvoice, returnStockErrors, returnCommitMatches, returnLineAtQuantity, historicalRestockProblem, recordedCropAllocation, returnedGoodsSaleableProblem, roundMoney, RETURN_REASONS, RETURN_SETTLEMENTS, type ReturnLine } from "./return-plan";
+import { prepareSalesReturn, returnAvailability, returnDraftLines, returnInvoice, returnStockErrors, historicalReturnReversalProblem, returnCommitMatches, returnLineAtQuantity, historicalRestockProblem, recordedCropAllocation, returnedGoodsSaleableProblem, roundMoney, RETURN_REASONS, RETURN_SETTLEMENTS, type ReturnLine } from "./return-plan";
 import "./return-quality.css";
 import "./cash-lent.css";
 import { cashLentBalanceImpact,cashLentInterestEstimate,cashLentTermsProblem } from "./cash-lent-model";
@@ -382,6 +382,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
   useEffect(() => {
     const target = openEditId ? (api.store[module.id] ?? []).find((row) => row.id === openEditId) : undefined;
     if(target){
+      if(module.id==="sales-returns"&&target.status==="Reversed"){const doc=buildDoc(module.id,target,api.store);if(doc)ui.print(doc);return;}
       if(module.id==="receipts"&&isHistoricalPaymentIn(target)){const doc=buildDoc(module.id,target,api.store);if(doc)ui.print(doc);return;}
       const values={...blankValues(module,[]),...target};
       if(module.id==="sales-returns"){const source=returnInvoice(api.store,values);if(source)Object.assign(values,{invoiceId:source.id,...(target.ledgerAmount!==undefined?{lines:returnDraftLines(api.store,source,target)}:{})});}
@@ -435,7 +436,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     setEditing({ values: {...blankValues(module, rows),...(module.id==="purchase-bills"?{purchaseStockMode:"direct",payMode:"Cash",reference:"",paymentDate:todayIso()}:{})}, isNew: true });
   };
   const startEdit = (row: Row) => {
-    if(module.id==="cash-advances"&&row.status==="Reversed"){const doc=buildDoc(module.id,row,api.store);if(doc)ui.print(doc);return;}
+    if((module.id==="cash-advances"||module.id==="sales-returns")&&row.status==="Reversed"){const doc=buildDoc(module.id,row,api.store);if(doc)ui.print(doc);return;}
     if(module.id==="receipts"&&isHistoricalPaymentIn(row)){const doc=buildDoc(module.id,row,api.store);if(doc)ui.print(doc);return;}
     setErrors({});
     setConfirmDelete(false);
@@ -578,6 +579,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     if(module.id==="receipts"){const before=(api.store.receipts??[]).find(r=>r.id===editing.values.id);if(!before)return;const error=before.historicalTest===true?historicalReceiptReversalProblem(api.store,before):receiptReversalProblem(api.store,before);if(error){notify(error);return;}ui.confirm({title:`Reverse receipt ${text(before.no)}?`,body:"The original is archived and the farmer balance and bill allocation restored. No physical refund occurs.",action:"Reverse receipt",danger:true,onConfirm:()=>{setPendingFarmerRecord({row:before,kind:"delete"});api.remove(module.id,before.id);}});return;}
     if(module.id==="sales-returns"){
       const old=(api.store["sales-returns"]??[]).find(r=>r.id===editing.values.id);
+      if(old?.historicalReturn===true){const issue=historicalReturnReversalProblem(api.store,old);if(issue){notify(issue);return;}api.remove(module.id,old.id);close();return;}
       if(!old || old.ledgerAmount===undefined){notify("Historical return: reconcile posting details before deletion.");return;}
       const error=returnStockErrors(api.store,{},old);if(error){notify(error);return;}
     }
@@ -792,9 +794,9 @@ export function RecordsScreen(props: RecordsScreenProps) {
               {!editing.isNew && !(module.id==="sales-returns"&&editing.values.ledgerAmount===undefined) &&
                 (confirmDelete ? (
                   <span className="ag-confirm">
-                    {module.id==="cash-advances"&&editing.values.historicalTest===true?"Reverse this incorrect loan entry? Original voucher remains in history.":`Delete this ${module.singular}? It cannot be undone.`}
+                    {module.id==="sales-returns"&&editing.values.historicalReturn===true?"Reverse this incorrect return? The original note stays in history.":module.id==="cash-advances"&&editing.values.historicalTest===true?"Reverse this incorrect loan entry? Original voucher remains in history.":`Delete this ${module.singular}? It cannot be undone.`}
                     <button className="ag-btn ag-btn-danger" onClick={remove}>
-                      {module.id==="cash-advances"&&editing.values.historicalTest===true?"Reverse cash lent":"Delete"}
+                      {module.id==="sales-returns"&&editing.values.historicalReturn===true?"Reverse return":module.id==="cash-advances"&&editing.values.historicalTest===true?"Reverse cash lent":"Delete"}
                     </button>
                     <button className="ag-btn ag-btn-soft" onClick={() => setConfirmDelete(false)}>
                       Keep
@@ -802,7 +804,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
                   </span>
                 ) : (
                   <button className="ag-btn ag-btn-ghost-danger" onClick={() => setConfirmDelete(true)}>
-                    <Trash2 size={16} /> {module.id==="cash-advances"&&editing.values.historicalTest===true?"Reverse cash lent":"Delete"}
+                    <Trash2 size={16} /> {module.id==="sales-returns"&&editing.values.historicalReturn===true?"Reverse return":module.id==="cash-advances"&&editing.values.historicalTest===true?"Reverse cash lent":"Delete"}
                   </button>
                 ))}
               {!editing.isNew && !confirmDelete && buildDoc(module.id, editing.values as Row, api.store) && (

@@ -68,3 +68,17 @@ test("linked season payment posts before the same transaction write-off in the r
  const date="2026-12-29",postedAt="2026-12-28T21:33:00Z",payment={id:"pay-r1",date,row:{id:"r1",postedAt},debit:0},discount={id:"dis-s1",date,row:{id:"s1",receiptId:"r1",postedAt},debit:0};
  assert.deepEqual([discount,payment].sort(ledgerChronologicalCompare).map(v=>v.id),["pay-r1","dis-s1"]);
 });
+
+test("imported return reversal retains original number and history, restores exact farmer/invoice stock and does not count twice",async()=>{
+ const {reverseHistoricalSalesReturn}=await import("../src/features/agri/store.ts");
+ const {linkedReturns,returnAvailability,returnLedgerCredit}=await import("../src/features/agri/return-plan.ts");
+ let s=applyHistoricalStockOpening(initial,{...stock(initial),id:"open-r",openingQty:10,version:0,reason:"QA opening"},"QA",at);
+ const draft={id:"return-r",no:"SR-0001",date:now,invoiceId:invoice.id,invoiceNo:invoice.no,customer:invoice.customer,reason:"Bought extra",refundMode:"Adjust in ledger",restock:true,lines:returnDraftLines(s,bill(s)).map(l=>({...l,qty:1}))};
+ s=applyEffects({...s,"sales-returns":[draft]},"sales-returns",draft);
+ assert.equal(s.customers[0].balance,500);assert.equal(stock(s).balance,11);
+ const saved=s["sales-returns"][0];const r=reverseHistoricalSalesReturn(s,saved);
+ assert.equal(r.customers[0].balance,1000);assert.equal(dueOf(bill(r)),1000);assert.equal(stock(r).balance,10);assert.equal(r["sales-returns"][0].status,"Reversed");assert.equal(r["sales-returns"][0].no,"SR-0001");
+ assert.equal(returnLedgerCredit(r["sales-returns"][0]),0);assert.equal(linkedReturns(r,bill(r)).length,0);assert.equal(returnAvailability(r,bill(r))[0].remaining,2);assert.equal(reverseHistoricalSalesReturn(r,saved),r);
+ assert.equal(prepareSalesReturn(r,{...draft,id:"new"},{isNew:true}).errors.no,"Return number already exists.");
+ assert.ok(auditEvents(r,"main").some(e=>e.action==="Return reversed"));
+});

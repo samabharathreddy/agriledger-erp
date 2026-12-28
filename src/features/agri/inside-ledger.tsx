@@ -178,12 +178,12 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     }));
     reversedReceipts.forEach(r=>list.push({id:`reversed-${r.id}`,date:text(r.date),kind:"payment",title:"Receipt reversed",sub:`${text(r.no)} · ${money(r.amount)} originally ${isPaddyReceipt(r)?"adjusted":"received"} · reversed ${stampText(r.reversedAt)}`,category:"Reversal",item:"Archived, not counted",qty:"—",rate:0,credit:0,debit:0,status:"Reversed",statusTone:"pending",row:r,season:ledgerSeason(r.date),cancelled:true}));
     returns.forEach((r) => list.push({
-      id: `ret-${r.id}`, date: text(r.date), kind: "return", title: "Sales return",
-      sub: `Return ${text(r.no)} · against ${text(r.invoiceNo)}${num(r.refundAmount)>0?` · refund ${money(r.refundAmount)} (${text(r.refundMode)})`:""}${num(r.creditAmount)>0?` · credit ${money(r.creditAmount)}`:""}`, category: "Return",
+      id: `ret-${r.id}`, date: text(r.date), kind: "return", title: r.status==="Reversed"?"Return reversed":"Sales return",
+      sub: `${r.status==="Reversed"?"Archived, not counted · ":""}Return ${text(r.no)} · against ${text(r.invoiceNo)}${num(r.refundAmount)>0?` · refund ${money(r.refundAmount)} (${text(r.refundMode)})`:""}${num(r.creditAmount)>0?` · credit ${money(r.creditAmount)}`:""}`, category: "Return",
       item: linesOf(r).map((l) => l.product).join(", ") || "—",
       qty: `${linesOf(r).reduce((s, l) => s + num(l.qty), 0)}`, rate: 0,
       credit:returnLedgerCredit(r),debit:0,
-      status:text(r.status)||"Adjusted",statusTone:"pending",
+      status:text(r.status)||"Adjusted",statusTone:"pending",cancelled:r.status==="Reversed",
       row: r, season: ledgerSeason(r.date),
     }));
     lent.forEach((r) => list.push({

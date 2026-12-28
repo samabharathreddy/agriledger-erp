@@ -37,7 +37,7 @@ export function returnInvoice(store: Store, draft: ReturnDraft): Row | undefined
   return matches.length===1 ? matches[0] : undefined;
 }
 export const linkedReturns = (store: Store, invoice: Row, excludeId?: string) =>
-  (store["sales-returns"] ?? []).filter(r=>r.id!==excludeId && r.status!=="Cancelled" &&
+  (store["sales-returns"] ?? []).filter(r=>r.id!==excludeId && !["Cancelled","Reversed"].includes(text(r.status)) &&
     (r.invoiceId ? r.invoiceId===invoice.id : invoice.sourceImport!==true && text(r.invoiceNo)===text(invoice.no) && text(r.customer)===text(invoice.customer) && returnFirmKey(r)===returnFirmKey(invoice)));
 
 /**
@@ -104,7 +104,7 @@ export function returnSettlement(total: number, dueBefore: number, mode: string)
   const refundAmount=mode==="Adjust in ledger"?0:surplus;
   return {dueReduction,creditAmount,refundAmount,ledgerAmount:roundMoney(dueReduction+creditAmount),dueAfter:roundMoney(Math.max(0,dueBefore-dueReduction))};
 }
-export const returnLedgerCredit = (row: Row) => row.ledgerAmount!==undefined ? num(row.ledgerAmount) : row.refundMode==="Adjust in ledger"?totalsOf(row).total:0;
+export const returnLedgerCredit = (row: Row) => ["Cancelled","Reversed"].includes(text(row.status))?0:row.ledgerAmount!==undefined ? num(row.ledgerAmount) : row.refundMode==="Adjust in ledger"?totalsOf(row).total:0;
 
 /** Returns changing stock must never silently clamp negative stock or invent a missing batch. */
 export function returnStockErrors(store:Store, draft:ReturnDraft, previous?:Row): string|undefined {
@@ -161,6 +161,7 @@ export function prepareSalesReturn(store:Store,draft:ReturnDraft, {requireDetail
   if(num(invoice.settlementDiscount)+num(invoice.settlementWriteOff)>0){errors.invoiceNo="Reverse the linked settlement adjustment before returning this bill.";return {errors};}
   if(invoice.status==="Cancelled" || invoice.status==="Draft"){errors.invoiceNo="This invoice cannot be returned.";return {errors};}
   if(invoice.billKind && invoice.billKind!=="sale") {errors.invoiceNo="Select the original posted sales invoice, not a copy or draft.";return {errors};}
+  if(previous?.status==="Reversed")errors.invoiceNo="Reversed credit notes are kept for history and cannot be edited.";
   if(previous && previous.ledgerAmount===undefined)errors.invoiceNo="This historical return has not been reconciled. Review its ledger and stock before editing.";
   if(previous && (previous.invoiceId ? previous.invoiceId!==invoice.id : text(previous.invoiceNo)!==text(invoice.no))){errors.invoiceNo="A saved return cannot be moved to another invoice.";}
   if(text(draft.customer) && text(draft.customer)!==text(invoice.customer))errors.customer="Return customer must match the original invoice.";
@@ -242,4 +243,18 @@ export function returnCommitMatches(saved:Row|undefined,expected:Row):boolean{
  const keys=["id","invoiceId","invoiceNo","customer","no","date","reason","refundMode","refundReference","notes","status"];
  const moneyKeys=["dueReduction","creditAmount","refundAmount","ledgerAmount","dueAfter"];
  return keys.every(key=>text(saved[key])===text(expected[key]))&&returnFirmKey(saved)===returnFirmKey(expected)&&Boolean(saved.restock)===Boolean(expected.restock)&&JSON.stringify(linesOf(saved))===JSON.stringify(linesOf(expected))&&moneyKeys.every(key=>Math.abs(num(saved[key])-num(expected[key]))<.005)&&Math.abs(totalsOf(saved).total-totalsOf(expected).total)<.005;
+}
+
+/** The copied account may reverse a posted imported credit note, not delete source evidence.
+ * An invalid/cancelled/reversed note or unavailable stock fails without changing the ledger. */
+export function historicalReturnReversalProblem(store:Store,row:Row){
+ const current=(store["sales-returns"]??[]).find(r=>r.id===row.id);
+ if(!current||current.historicalReturn!==true||current.sourceImport===true||["Reversed","Cancelled"].includes(text(current.status)))return "Only an active imported credit note can be reversed.";
+ const invoice=returnInvoice(store,current);
+ if(!invoice||invoice.sourceImport!==true||invoice.status==="Cancelled")return "The original bill is missing or cancelled. Review its audit history.";
+ if(current.ledgerAmount===undefined)return "The original ledger allocation is not recorded.";
+ if(num(invoice.returnedAmount)+.005<totalsOf(current).total||num(invoice.historicalReturnDueReduction)+.005<num(current.dueReduction))return "The return amount no longer matches the original bill.";
+ const account=(store.customers??[]).filter(c=>c.sourceImport===true&&c.name===current.customer&&returnFirmKey(c)===returnFirmKey(current));
+ if(account.length!==1||!Number.isFinite(account[0].balance))return "The original farmer balance is not available.";
+ return returnStockErrors(store,{},current)??"";
 }
