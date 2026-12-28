@@ -65,9 +65,9 @@ export function collectionRowsWithInterest(rows:CollectionBillRow[],entries:read
 /** Reconciles the whole account, not just the visible invoice grid. All figures
  * are signed; an advance reduces the account balance but is not a bill payment.
  * Non-invoice amounts are net account balances, never assumed loan allocations. */
-export function collectionAccountBreakdown(preview:ReturnType<typeof receiptAllocationPreview>,balance:number,interestDue:number,interestApplied:number){
+export function collectionAccountBreakdown(preview:ReturnType<typeof receiptAllocationPreview>,balance:number,interestDue:number,interestApplied:number,allAccountBillDue?:number){
  const round=(n:number)=>Math.round(n*100)/100;
- const billedDue=round(preview.bills.reduce((n,b)=>n+b.dueBefore,0));
+ const billedDue=round(allAccountBillDue??preview.bills.reduce((n,b)=>n+b.dueBefore,0));
  const billApplied=round(preview.plan.split.reduce((n,b)=>n+b.amount,0));
  const otherBefore=round(balance-billedDue-interestDue);
  const otherApplied=round(preview.plan.other-interestApplied);

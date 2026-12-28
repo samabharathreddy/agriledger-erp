@@ -472,3 +472,12 @@ test("imported bills never get a duplicate interest charge in same calendar year
  assert.equal(collectionGridInterestQuote(r,{mode:"fixed",value:"20"},"2026-12-01",b,c,[],[old],[]).amount,null);
  assert.ok(collectionGridInterestQuote(r,rate,"2026-12-29",b,c,[],[{...old,status:"Reversed"}],[]).amount>0);
 });
+
+test("whole account breakdown preserves unselected invoice dues as invoices, not cash lent or other dues",async()=>{
+ const {collectionAccountBreakdown}=await import("../src/features/agri/payment-workspace.ts");
+ const one=bill("single","P-1","2026-10-01",800);
+ const preview=receiptAllocationPreview([one],484654,800,undefined,["single"]);
+ const summary=collectionAccountBreakdown(preview,484654,0,0,484654);
+ assert.deepEqual(summary.rows,[{key:"bills",label:"Outstanding invoices",before:484654,applied:800,after:483854}]);
+ assert.deepEqual(summary.total,{before:484654,applied:800,after:483854});
+});
