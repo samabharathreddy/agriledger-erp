@@ -4,10 +4,12 @@ import { money,date } from "./format";
 import { type CategoryInterestTerms, type InterestCategory, type InterestPolicy, type InterestRule } from "./interest-policy";
 import type { pendingBillInterest } from "./ledger-interest";
 import "./interest-category.css";
+import {MuseSelect} from "./muse-controls";
 const categories:InterestCategory[]=["Fertilizer","Seed","Pesticide"];
 const icons={Fertilizer:Leaf,Seed:Sprout,Pesticide:FlaskConical};
 type Result=ReturnType<typeof pendingBillInterest>;
-export function InterestPolicyFields({policy,onChange,onSave}:{policy:InterestPolicy;onChange:(p:InterestPolicy)=>void;onSave?:()=>void}){
+export function InterestPolicyFields({policy,onChange,onSave,printLayout=false}:{policy:InterestPolicy;onChange:(p:InterestPolicy)=>void;onSave?:()=>void;printLayout?:boolean}){
+ if(printLayout)return <section className="ag-lpb-category-rules" aria-label="Interest rules by category"><header><b>Interest by category</b><small>Choose which unpaid bills to include</small></header><div className="ag-lpb-category-grid">{categories.map(c=>{const Icon=icons[c];return <div key={c} className={`ag-lpb-category-card ag-lpb-category-${c.toLowerCase()}`} data-rule={policy[c]}><div className="ag-lpb-category-title"><span><Icon size={16}/></span><strong>{c}</strong></div><MuseSelect label={c+" interest rule"} value={policy[c]} displayLabel={policy[c]==="select"?"Select bills":policy[c]==="all"?"All unpaid bills":"No interest"} options={[{value:"none",label:"No interest"},{value:"all",label:"All unpaid bills"},{value:"select",label:"Select individual bills"}]} compact simple onChange={rule=>onChange({...policy,[c]:rule as InterestRule})}/></div>})}</div></section>;
  return <div className="ag-receipt-docs"><b>Interest rules by category</b><div className="ag-il-formgrid">{categories.map(c=><label key={c}><span>{c}</span><select aria-label={c+" interest rule"} value={policy[c]} onChange={e=>onChange({...policy,[c]:e.target.value as InterestRule})}><option value="none">No interest</option><option value="all">All unpaid bills</option><option value="select">Select individual bills</option></select></label>)}</div>{onSave&&<button className="ag-btn ag-btn-outline" type="button" onClick={onSave}>Save firm defaults</button>}</div>;
 }
 export function CategoryInterestEditor({policy,terms,selectedIds,result,end,onPolicy,onTerms,onSelected,onSave}:{policy:InterestPolicy;terms:CategoryInterestTerms;selectedIds:string[];result:Result;end:string;onPolicy:(p:InterestPolicy)=>void;onTerms:(t:CategoryInterestTerms)=>void;onSelected:(ids:string[])=>void;onSave?:()=>void}){

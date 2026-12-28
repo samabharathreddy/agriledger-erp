@@ -292,3 +292,31 @@
 .ag-lpb-redesign .ag-lpb-interest-row>span small{font-size:10px;color:#657b8e;overflow-wrap:anywhere}
 .ag-lpb-redesign .ag-lpb-interest-row>strong{flex:none;color:#233f59;font-size:11px;font-weight:850}
 .ag-lpb-redesign .ag-lpb-interest-empty{font-size:11px;color:#607b90;padding:10px;margin:0;text-align:center}
+
+/* Category interest controls: three balanced cards, not uneven inline fields. */
+.ag-lpb-redesign .ag-lpb-category-rules{display:grid;gap:8px;border:1px solid #d8e1ec;border-radius:10px;padding:10px;background:linear-gradient(145deg,#f7faff,#f2f6fa);min-width:0}
+.ag-lpb-redesign .ag-lpb-category-rules>header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:3px 8px}
+.ag-lpb-redesign .ag-lpb-category-rules>header b{font-size:12px;font-weight:850;color:#183851}
+.ag-lpb-redesign .ag-lpb-category-rules>header small{font-size:10px;color:#61788d;font-weight:650}
+.ag-lpb-redesign .ag-lpb-category-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.ag-lpb-redesign .ag-lpb-category-card{display:flex;flex-direction:column;gap:7px;min-width:0;padding:8px;border:1px solid #d9e4ed;border-radius:8px;background:white;box-shadow:0 1px 3px #153a6110}
+.ag-lpb-redesign .ag-lpb-category-card[data-rule=all],.ag-lpb-redesign .ag-lpb-category-card[data-rule=select]{border-color:#9c8bc7;background:#fdfbff}
+.ag-lpb-redesign .ag-lpb-category-title{display:flex;align-items:center;gap:6px;color:#173752;min-width:0}
+.ag-lpb-redesign .ag-lpb-category-title strong{font-size:12px;font-weight:850}
+.ag-lpb-redesign .ag-lpb-category-title>span{width:25px;height:25px;border-radius:7px;display:grid;place-items:center;flex:none}
+.ag-lpb-redesign .ag-lpb-category-fertilizer .ag-lpb-category-title>span{color:#007e56;background:#daf5e6}
+.ag-lpb-redesign .ag-lpb-category-seed .ag-lpb-category-title>span{color:#a66b0c;background:#fff2cb}
+.ag-lpb-redesign .ag-lpb-category-pesticide .ag-lpb-category-title>span{color:#744ab0;background:#f1e6ff}
+.ag-lpb-redesign .ag-lpb-category-card .ag-muse-select-trigger{width:100%!important;min-width:0;max-width:100%;min-height:33px;padding:5px 7px!important;justify-content:space-between;border:1px solid #c9d9e7;border-radius:7px;background:#f7fafc;font-size:11px;font-weight:750;color:#214664}.ag-lpb-redesign .ag-lpb-category-card .ag-muse-select-trigger>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ag-lpb-redesign .ag-lpb-date-range{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;border-radius:9px;border:1px solid #d9e5ed;padding:9px;background:#fff}
+.ag-lpb-redesign .ag-lpb-date-range>div,.ag-lpb-redesign .ag-lpb-date-range>label{display:grid;gap:5px;min-width:0}
+.ag-lpb-redesign .ag-lpb-date-range b{display:flex;align-items:center;gap:5px;color:#244b69;font-size:11px;font-weight:850}
+.ag-lpb-redesign .ag-lpb-date-range .ag-lpb-pills{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.ag-lpb-redesign .ag-lpb-date-range input{width:100%;min-width:0;height:33px;border-radius:7px;padding:5px 8px;border:1px solid #cbdbea;color:#1f3e5b;background:#f8fbff;font-weight:750}
+.ag-lpb-redesign .ag-lpb-date-range>small{grid-column:1/-1;color:#547089;font-size:10px;font-weight:650}
+.ag-lpb-redesign .ag-lpb-interest-note{display:flex;gap:6px;align-items:flex-start;background:#eff6fb;border:1px solid #dae6f0;padding:7px 8px;border-radius:7px}
+.ag-lpb-redesign .ag-lpb-interest-note svg{flex:none;color:#4779a4;margin-top:1px}
+@media(max-width:620px){.ag-lpb-redesign .ag-lpb-category-grid{grid-template-columns:1fr}.ag-lpb-redesign .ag-lpb-category-card{display:grid;grid-template-columns:1fr minmax(0,1.5fr);align-items:center}.ag-lpb-redesign .ag-lpb-date-range{grid-template-columns:1fr}}
+
+.ag-lpb-redesign .ag-lpb-advanced-interest{display:flex;justify-content:space-between;align-items:center;gap:6px;color:#405b77;font-size:11px;font-weight:750;background:#f6f9fc;border:1px solid #dce5ee;border-radius:7px;padding:7px 9px;width:100%;text-align:left}
+.ag-lpb-redesign .ag-lpb-date-start{display:flex;align-items:center;justify-content:space-between;gap:5px;height:33px;padding:5px 8px;border:1px solid #b6d5c4;border-radius:7px;background:#edf8f1;color:#1c6848;font-size:11px;font-weight:800}
