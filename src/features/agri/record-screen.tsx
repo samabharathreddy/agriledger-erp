@@ -1,3 +1,6 @@
+import {historicalLoanProblem,historicalLoanEditProblem,historicalLoanReversalProblem} from "./historical-loan";
+import {historicalCropSourceFirms} from "./crop-intake-model";
+import {historicalReceiptReversalProblem} from "./historical-payment";
 import { PurchaseBillEntry } from "./purchase-bill-entry";
 import { purchaseProblem, purchasePaymentProblem } from "./purchase-bill-model";
 import { isPaddyReceipt, paddyOf, cropName, paddyPayoutProblem, PADDY_PAYOUT_MODES } from "./paddy-settlement";
@@ -117,7 +120,8 @@ function FormBody({
 
 
 function CashLentForm({module,values,errors,onChange,api,isNew}:{module:ModuleDef;values:Values;errors:Record<string,string>;onChange:(key:string,value:unknown)=>void;api:AgriStore;isNew:boolean}){
- const farmer=(api.store.customers??[]).find(r=>r.name===values.customer);
+ const farmer=(api.store.customers??[]).find(r=>r.name===values.customer&&(text(r.firmId)||"main")===(api.firmId||"main")&&(api.bulkTest?r.sourceImport===true:r.sourceImport!==true));
+ const sourceFirms=api.bulkTest&&farmer?historicalCropSourceFirms(api.store,farmer):[];
  const before=!isNew?(api.store["cash-advances"]??[]).find(r=>r.id===values.id):null;
  const principal=Math.max(0,num(values.amount));
  const impact=cashLentBalanceImpact(num(farmer?.balance),principal,before&&before.customer===values.customer?num(before.amount):0);
@@ -127,6 +131,7 @@ function CashLentForm({module,values,errors,onChange,api,isNew}:{module:ModuleDe
  return <div className="ag-cl-form"><div className="ag-cl-hero"><span className="ag-cl-hero-icon"><Banknote size={27}/></span><div><b>Farmer cash debit</b><small>Record principal disbursed, not a product sale.</small></div><span className="ag-cl-tag"><ShieldCheck size={14}/> Non-invoice</span></div>
    {farmer&&<div className="ag-cl-impact" aria-label="Farmer account impact"><article><span><Wallet size={16}/> Before debit</span><b>{signed(impact.before)}</b></article><article><span><ArrowDownLeft size={16}/> Principal lent</span><b>{money(impact.debit)}</b></article><article><span><HandCoins size={16}/> Balance after</span><b>{signed(impact.after)}</b></article></div>}
    <FormBody module={module} values={values} errors={errors} onChange={onChange} api={api}/>
+   {api.bulkTest&&<label className="ag-form-section"><span>Source firm *</span><FieldControl field={{key:"sourceFirm",label:"Source firm",type:"select",options:sourceFirms,required:true}} value={text(values.sourceFirm)} store={api.store} onChange={v=>onChange("sourceFirm",v)}/></label>}
    <div className="ag-cl-interest"><span><CalendarClock size={19}/></span><div><b>Interest illustration</b>{estimate&&num(values.interestRate)>0&&!termsProblem?<><strong>{money(estimate.interest)} <small>over {estimate.days} days</small></strong><p>Principal + illustrated interest: {money(estimate.total)}. Assumes no repayments, {values.interestPeriod==="Monthly"?"30-day month":"365-day year"}, simple interest.</p></>:<p>{num(values.interestRate)>0?"Enter a valid rate period and return date to preview.":"No agreed interest entered."}</p>}<small>Only principal is posted. Review actual repayments and interest at season settlement.</small></div></div>
  </div>;
 }
@@ -328,7 +333,7 @@ const uniqueProductRows = (rows: Row[]): Row[] => {
 
 export function RecordsScreen(props: RecordsScreenProps) {
   const { module, api, notify, go, ui, openNew, prefill, onOpened, filter, above, toolbarExtra, primary, onRowOpen, openEditId, filterLabel } = props;
-  const savedRows = api.store[module.id] ?? [];
+  const savedRows = (api.store[module.id] ?? []).filter(r=>module.id!=="cash-advances"||(api.bulkTest?r.historicalTest===true||r.sourceImport===true:r.historicalTest!==true&&r.sourceImport!==true));
   // Group duplicate product names in the catalogue without deleting or merging source records.
   const rows = module.id === "products" ? uniqueProductRows(savedRows) : savedRows;
   const columns = module.columns ?? [];
@@ -427,6 +432,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     setEditing({ values: {...blankValues(module, rows),...(module.id==="purchase-bills"?{purchaseStockMode:"direct",payMode:"Cash",reference:"",paymentDate:todayIso()}:{})}, isNew: true });
   };
   const startEdit = (row: Row) => {
+    if(module.id==="cash-advances"&&row.status==="Reversed"){const doc=buildDoc(module.id,row,api.store);if(doc)ui.print(doc);return;}
     if(module.id==="receipts"&&isHistoricalPaymentIn(row)){const doc=buildDoc(module.id,row,api.store);if(doc)ui.print(doc);return;}
     setErrors({});
     setConfirmDelete(false);
@@ -458,8 +464,8 @@ export function RecordsScreen(props: RecordsScreenProps) {
     const saved=(api.store[module.id]??[]).find(r=>r.id===row.id);
     setPendingFarmerRecord(null);
     if(kind==="delete"){
-      if(saved){notify("Record not deleted: financial history or current account restrictions prevent deletion.");return;}
-    }else if(!saved||Object.entries(row).some(([k,v])=>(module.id!=="receipts"||["notes","attachments","paddySettlement"].includes(k))&&k!=="balance"&&k!=="history"&&k!=="postedAt"&&k!=="firmId"&&JSON.stringify(saved[k])!==JSON.stringify(v))){
+      if(saved&&!(module.id==="cash-advances"&&saved.status==="Reversed")){notify("Record not deleted: financial history or current account restrictions prevent deletion.");return;}
+    }else if(!saved||(!(module.id==="cash-advances"&&row.historicalTest===true)&&Object.entries(row).some(([k,v])=>(module.id!=="receipts"||["notes","attachments","paddySettlement"].includes(k))&&k!=="balance"&&k!=="history"&&k!=="postedAt"&&k!=="firmId"&&JSON.stringify(saved[k])!==JSON.stringify(v)))||module.id==="cash-advances"&&row.historicalTest===true&&(saved.amount!==num(row.amount)||saved.date!==row.date||saved.customer!==row.customer||saved.sourceFirm!==row.sourceFirm)){
       notify("Record not saved. Review account restrictions and try again.");return;
     }
     notify(module.id==="receipts"&&kind==="delete"?"Receipt reversed":module.id==="cash-advances"&&kind!=="delete"?`Cash lent ${kind==="create"?"saved":"updated"} · ${money(row.amount)} farmer debit`:`${capital(module.singular)} ${kind==="create"?"saved":kind==="update"?"updated":"deleted"}`);
@@ -524,6 +530,16 @@ export function RecordsScreen(props: RecordsScreenProps) {
       if(module.id==="customers"&&before&&num(row.balance)!==num(before.balance)){
         notify("A posted account balance cannot be edited directly. Use the payment or lending workflow.");return;
       }
+      if(module.id==="cash-advances"&&api.bulkTest){
+        const parties=(api.store.customers??[]).filter(c=>c.sourceImport===true&&c.name===row.customer&&(text(c.firmId)||"main")===row.firmId);
+        if(parties.length!==1){notify("Choose a uniquely matched imported farmer.");return;}
+        row.historicalTest=true;row.historicalCustomerId=parties[0].id;
+        row.interestRate=num(row.interestRate);row.amount=num(row.amount);
+        const issue=before?historicalLoanEditProblem(api.store,before,row):historicalLoanProblem(api.store,row);
+        if(issue){notify(issue);return;}
+        setPendingFarmerRecord({row,kind:editing.isNew?"create":"update",print:printAfter});
+        if(editing.isNew)api.create(module.id,row);else api.update(module.id,row);return;
+      }
       const issue=module.id==="customers"?farmerProfileProblem(api.store,row,before):cashAdvanceProblem(api.store,row,before);
       if(issue){notify(issue);setErrors({[module.id==="customers"?"name":"customer"]:issue});return;}
       setPendingFarmerRecord({row,kind:editing.isNew?"create":"update",print:printAfter});
@@ -556,7 +572,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
   const remove = () => {
     if (!editing || editing.isNew || pendingFarmerRecord) return;
     if(module.id==="supplier-payments"&&editing.values.purchaseBillId||module.id==="goods-receipts"&&(api.store["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.grnNo===editing.values.no)){notify("This record is linked to a posted purchase; reverse the purchase transaction first.");return;}
-    if(module.id==="receipts"){const before=(api.store.receipts??[]).find(r=>r.id===editing.values.id);if(!before)return;const error=receiptReversalProblem(api.store,before);if(error){notify(error);return;}ui.confirm({title:`Reverse receipt ${text(before.no)}?`,body:"The original is archived and the farmer balance and bill allocation restored. No physical refund occurs.",action:"Reverse receipt",danger:true,onConfirm:()=>{setPendingFarmerRecord({row:before,kind:"delete"});api.remove(module.id,before.id);}});return;}
+    if(module.id==="receipts"){const before=(api.store.receipts??[]).find(r=>r.id===editing.values.id);if(!before)return;const error=before.historicalTest===true?historicalReceiptReversalProblem(api.store,before):receiptReversalProblem(api.store,before);if(error){notify(error);return;}ui.confirm({title:`Reverse receipt ${text(before.no)}?`,body:"The original is archived and the farmer balance and bill allocation restored. No physical refund occurs.",action:"Reverse receipt",danger:true,onConfirm:()=>{setPendingFarmerRecord({row:before,kind:"delete"});api.remove(module.id,before.id);}});return;}
     if(module.id==="sales-returns"){
       const old=(api.store["sales-returns"]??[]).find(r=>r.id===editing.values.id);
       if(!old || old.ledgerAmount===undefined){notify("Historical return: reconcile posting details before deletion.");return;}
@@ -565,7 +581,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     if(module.id==="customers"||module.id==="cash-advances"){
       const target=savedRows.find(r=>r.id===editing.values.id);
       if(!target){notify("This record no longer exists.");return;}
-      const issue=module.id==="customers"?farmerDeleteProblem(api.store,target):cashLentCorrectionProblem(api.store,target);
+      const issue=module.id==="customers"?farmerDeleteProblem(api.store,target):target.historicalTest===true?historicalLoanReversalProblem(api.store,target):cashLentCorrectionProblem(api.store,target);
       if(issue){notify(issue);setConfirmDelete(false);return;}
       setPendingFarmerRecord({row:target,kind:"delete"});
       api.remove(module.id,target.id);return;
@@ -728,7 +744,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
               </thead>
               <tbody>
                 {displayedRows.map((row) => (
-                  <tr key={row.id} className={row.status === "Cancelled" ? "ag-row-void" : ""} onClick={() => (module.id === "products" ? (setSelectedProduct(row), setProductTab("Overview")) : onRowOpen ? onRowOpen(row) : startEdit(row))}>
+                  <tr key={row.id} className={row.status === "Cancelled"||row.status==="Reversed" ? "ag-row-void" : ""} onClick={() => (module.id === "products" ? (setSelectedProduct(row), setProductTab("Overview")) : onRowOpen ? onRowOpen(row) : startEdit(row))}>
                     {columns.map((column) => (
                       <td key={column.key} className={isRight(column.kind) ? "ag-r" : ""}>
                         {module.id==="sales-returns"&&row.ledgerAmount===undefined&&["dueReduction","creditAmount","refundAmount"].includes(column.key)?<span title="Historical settlement not recorded">—</span>:<Cell column={column} row={row} store={api.store} />}
@@ -753,10 +769,10 @@ export function RecordsScreen(props: RecordsScreenProps) {
 
       {editing&&module.id==="receipts"&&editing.isNew&&(()=>{
         const firm=api.firmId||"main";
-        const farmer=(api.store.customers??[]).find(c=>c.name===receiptCollectCustomer&&(text(c.firmId)||"main")===firm);
+        const farmer=(api.store.customers??[]).find(c=>c.name===receiptCollectCustomer&&(text(c.firmId)||"main")===firm&&(api.bulkTest?c.sourceImport===true:c.sourceImport!==true));
         const invoice=farmer?eligibleReceiptBills(api.store,farmer.name,firm).find(b=>b.id===receiptCollectInvoice||b.no===receiptCollectInvoice):undefined;
         if(farmer)return <CollectModal key={farmer.id} {...props} customer={farmer} balance={num(farmer.balance)} invoice={invoice} onClose={close}/>;
-        return <Drawer title="New Payment In" onClose={close}><section className="ag-form-section"><div className="ag-receipt-id"><span>Transaction ID (auto)</span><b>{receiptNumber(api.store,firm)}</b></div><div className="ag-form-grid"><FieldControl field={{key:"customer",label:"Select farmer",type:"select",options:(api.store.customers??[]).filter(c=>c.sourceImport!==true&&(text(c.firmId)||"main")===firm).map(c=>text(c.name)),required:true,span:6}} value={receiptCollectCustomer} store={api.store} onChange={v=>setReceiptCollectCustomer(text(v))}/></div><p>Payment automatically settles outstanding bills, oldest first.</p></section></Drawer>;
+        return <Drawer title="New Payment In" onClose={close}><section className="ag-form-section"><div className="ag-receipt-id"><span>Transaction ID (auto)</span><b>{receiptNumber(api.store,firm)}</b></div><div className="ag-form-grid"><FieldControl field={{key:"customer",label:"Select farmer",type:"select",options:(api.store.customers??[]).filter(c=>(api.bulkTest?c.sourceImport===true:c.sourceImport!==true)&&(text(c.firmId)||"main")===firm).map(c=>text(c.name)),required:true,span:6}} value={receiptCollectCustomer} store={api.store} onChange={v=>setReceiptCollectCustomer(text(v))}/></div><p>Payment automatically settles outstanding bills, oldest first.</p></section></Drawer>;
       })()}
       {editing && !(module.id==="receipts"&&editing.isNew) && (
         <Drawer

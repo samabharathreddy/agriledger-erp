@@ -1,4 +1,4 @@
-import {postHistoricalLoan,reverseHistoricalLoan} from "./historical-loan";
+import {postHistoricalLoan,reverseHistoricalLoan,editHistoricalLoan} from "./historical-loan";
 import {postHistoricalWorkingSale,type HistoricalWorkingSaleRequest} from "./historical-working-sale";
 import {applyHistoricalStockMovement,historicalStockChangePlan,HISTORICAL_STOCK_OPENINGS,HISTORICAL_STOCK_MOVEMENTS,HISTORICAL_STOCK_ADJUSTMENT,applyHistoricalStockOpening,applyHistoricalStockAdjustment,type HistoricalStockChange} from "./historical-stock";
 import {postHistoricalPayment,reverseHistoricalReceipt} from "./historical-payment";
@@ -13,7 +13,7 @@ import {finalizeReceiptAcknowledgement} from "./receipt-acknowledgement";
 import {queueReceiptDelivery,cancelReceiptDelivery} from "./receipt-delivery";
 import {collectionAssessmentQuote,type CollectionInterestAssessmentInput} from "./payment-workspace";
 import {SHIPMENTS,CROP_MASTERS,shipmentNumber,shipmentProblem,shipmentUpdateProblem,shipmentCancelProblem,cropMasterProblem} from "./crop-logistics-model";
-import { INTAKES,cropIntakeProblem,cropIntakeNumber,cropPayoutUpdateProblem,cropIntakeCancelProblem,cropIntakeEditProblem } from "./crop-intake-model";
+import { INTAKES,cropIntakeOf,cropIntakeBalance,cropPayouts,cropIntakeProblem,cropIntakeNumber,cropPayoutUpdateProblem,cropIntakeCancelProblem,cropIntakeEditProblem } from "./crop-intake-model";
 import { isPaddyReceipt, paddyOf, paddyReceiptProblem, paddyPayoutProblem } from "./paddy-settlement";
 import { pendingBillInterest, openInterestCharges, allocateInterestCharges, interestFirstPlan, interestDueByInvoice, type InterestPaymentLink, type InterestTerms } from "./ledger-interest";
 import { isInterestPolicy } from "./interest-policy";
@@ -850,7 +850,7 @@ export function useAgriStore(): AgriStore {
       if(moduleId==="sales-invoices"&&row.rateCorrections!==undefined)return current;
       if(moduleId===CROP_MASTERS){if(cropMasterProblem(current,row))return current;return {...current,[CROP_MASTERS]:[row,...(current[CROP_MASTERS]??[])]};}
       if(moduleId===SHIPMENTS){if(shipmentProblem(current,row))return current;return {...current,[SHIPMENTS]:[{...row,no:shipmentNumber(current,returnFirmKey(row))},...(current[SHIPMENTS]??[])]};}
-      if(moduleId===INTAKES){if((row.historicalTest===true)!==!!savedBulk.current||cropIntakeProblem(current,row))return current;return {...current,[INTAKES]:[withHistory({...row,no:cropIntakeNumber(current,returnFirmKey(row)),attachments:receiptAttachments(row.attachments),cropPayouts:[],postedAt:stamp()},"Crop purchase recorded",personOf(current)),...(current[INTAKES]??[])]};}
+      if(moduleId===INTAKES){if((row.historicalTest===true)!==!!savedBulk.current||cropIntakeProblem(current,row))return current;return {...current,[INTAKES]:[withHistory({...row,no:cropIntakeNumber(current,returnFirmKey(row)),attachments:receiptAttachments(row.attachments),cropPayouts:[],postedAt:stamp()},"Crop purchase recorded",personOf(current),[cropIntakeOf(row)!.netKg+" kg · "+cropIntakeOf(row)!.bags+" bags",cropIntakeOf(row)!.valuationPending?"Valuation pending":"Net purchase "+money(cropIntakeOf(row)!.net),text(row.sourceFirm)||returnFirmKey(row)]),...(current[INTAKES]??[])]};}
       if(moduleId==="customers"&&((current.customers??[]).some(c=>c.id===row.id)||farmerProfileProblem(current,row)))return current;
       if(moduleId==="cash-advances"&&((current["cash-advances"]??[]).some(r=>r.id===row.id)||cashAdvanceProblem(current,row)))return current;
       if(moduleId==="sales-invoices"&&saleFarmerPostingProblem(current,row.customer,returnFirmKey(row)))return current;
@@ -895,12 +895,16 @@ export function useAgriStore(): AgriStore {
       if(moduleId==="purchase-bills" || moduleId==="supplier-payments"&&before.purchaseBillId || moduleId==="goods-receipts"&&(current["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.grnNo===before.no&&returnFirmKey(b)===returnFirmKey(before)))return current;
       if(moduleId===SHIPMENTS){if(shipmentUpdateProblem(current,before,row))return current;return {...current,[SHIPMENTS]:(current[SHIPMENTS]??[]).map(v=>v.id===row.id?withHistory(row,note||"Crop shipment updated",personOf(current)):v)};}
       if(moduleId===CROP_MASTERS)return current;
-      if(moduleId===INTAKES){if((before.historicalTest===true)!==!!savedBulk.current)return current;const editing=note==="Crop purchase edited";if(editing?cropIntakeEditProblem(current,before,row):cropPayoutUpdateProblem(current,before,row))return current;const saved=editing?{...before,date:row.date,cropIntake:row.cropIntake,attachments:receiptAttachments(row.attachments)}:row;return {...current,[INTAKES]:(current[INTAKES]??[]).map(v=>v.id===row.id?withHistory(saved,editing?"Crop purchase edited":"Crop payout recorded",personOf(current)):v)};}
+      if(moduleId===INTAKES){if((before.historicalTest===true)!==!!savedBulk.current)return current;const editing=note==="Crop purchase edited";if(editing?cropIntakeEditProblem(current,before,row):cropPayoutUpdateProblem(current,before,row))return current;const saved=editing?{...before,date:row.date,cropIntake:row.cropIntake,attachments:receiptAttachments(row.attachments)}:row;
+        const a=cropIntakeOf(before)!,b=cropIntakeOf(saved)!,p=cropPayouts(saved).at(-1);
+        const details=editing?["Net value "+(a.valuationPending?"Pending":money(a.net))+" → "+(b.valuationPending?"Pending":money(b.net)),"Weight "+a.netKg+" → "+b.netKg+" kg","Bags "+a.bags+" → "+b.bags]:["Actual payout "+money(p?.amount)+" · "+text(p?.mode)+" · "+text(p?.reference),"Date "+text(p?.date),"Voucher balance "+money(cropIntakeBalance(current,before).available)+" → "+money(cropIntakeBalance(current,saved).available)];
+        return {...current,[INTAKES]:(current[INTAKES]??[]).map(v=>v.id===row.id?withHistory(saved,editing?"Crop purchase edited":"Crop payout recorded",personOf(current),details):v)};}
       if(moduleId==="sales-invoices"&&note==="Posted bill details edited"&&before.sourceImport!==true&&row.historicalEditRequest&&returnFirmKey(before)===returnFirmKey(row)){
         const request=row.historicalEditRequest as HistoricalBillEditRequest;
         if(request.invoiceId!==before.id||request.sourceImported!==false||request.firmId!==returnFirmKey(before))return current;
         return applyHistoricalBillEdit(current,request,personOf(current),stamp());
       }
+      if(moduleId==="cash-advances"&&before.historicalTest===true)return savedBulk.current?editHistoricalLoan(current,before,row,personOf(current),stamp()):current;
       if (before.sourceImport===true) {
         if(moduleId==="sales-invoices"&&note==="Historical bill cancelled"&&row.historicalCancelRequest&&returnFirmKey(before)===returnFirmKey(row)){const request=row.historicalCancelRequest as HistoricalCancelRequest;if(request.invoiceId!==before.id||request.firmId!==returnFirmKey(before)||!savedBulk.current)return current;return applyHistoricalCancellation(current,request,personOf(current),stamp());}
         // Only verified contact/agronomic metadata may be edited in the local

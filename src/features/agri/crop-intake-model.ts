@@ -445,17 +445,18 @@ export function cropIntakeCashbook(s: Store, historicalOnly?:boolean) {
 export function cropIntakeStock(s: Store, firm: string) {
   const result = new Map<
     string,
-    { crop: string; variety: string; warehouse: string; kg: number; bags: number }
+    { crop: string; variety: string; warehouse: string; kg: number; bags: number;sourceFirm?:string }
   >();
   for (const row of s[INTAKES] ?? []) {
     const p = cropIntakeOf(row);
     if (!active(row) || firmOf(row) !== firm || !p) continue;
     for (const l of p.lots) {
-      const key = JSON.stringify([l.crop, l.details.variety, p.warehouse]),
+      const key = JSON.stringify([l.crop, l.details.variety, p.warehouse,row.historicalTest===true?text(row.sourceFirm):""]),
         v = result.get(key) ?? {
           crop: l.crop,
           variety: l.details.variety,
           warehouse: p.warehouse,
+          ...(row.historicalTest===true?{sourceFirm:text(row.sourceFirm)}:{}),
           kg: 0,
           bags: 0,
         };

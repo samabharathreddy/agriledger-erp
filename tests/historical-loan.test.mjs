@@ -37,3 +37,10 @@ test("loan reversal preserves original voucher, cannot remove a loan with live r
  const c=reverseHistoricalLoan(r,loan,"QA",t);assert.equal(c.customers[0].balance,1000);assert.equal(c["cash-advances"][0].status,"Reversed");assert.equal(c["cash-advances"][0].amount,1000);
  assert.equal(reverseHistoricalLoan(c,c["cash-advances"][0],"QA",t),c);
 });
+test("loan register omits reversed principal and edits an unallocated loan through exact balance delta",async()=>{
+ const {editHistoricalLoan,reverseHistoricalLoan}=await import("../src/features/agri/historical-loan.ts");
+ const s=postHistoricalLoan(base,req,"QA",t),l=s["cash-advances"][0];const changed=editHistoricalLoan(s,l,{...l,amount:1250},"QA",t);assert.equal(changed.customers[0].balance,2250);assert.equal(changed["cash-advances"][0].amount,1250);
+ assert.equal(editHistoricalLoan(changed,changed["cash-advances"][0],{...changed["cash-advances"][0],sourceFirm:"wrong"},"QA",t),changed);
+ const rev=reverseHistoricalLoan(changed,changed["cash-advances"][0],"QA",t);assert.equal(rev.customers[0].balance,1000);
+ const {MODULES}=await import("../src/features/agri/modules.ts");const m=MODULES.find(r=>r.id==="cash-advances");assert.equal(m.stats(rev["cash-advances"])[0].note,"0 active entries");
+});

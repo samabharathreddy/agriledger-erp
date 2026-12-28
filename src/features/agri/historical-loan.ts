@@ -47,3 +47,19 @@ export function reverseHistoricalLoan(store:Store,row:Row,by:string,at:string):S
  const detail={at,by,what:"Cash lent reversed",details:[text(row.no)+" · "+text(row.sourceFirm),"Principal removed "+money(row.amount),"Account balance "+money(c.balance)+" → "+money(after)]};
  return {...store,"cash-advances":store["cash-advances"].map(r=>r.id===row.id?{...r,status:"Reversed",reversedAt:at,history:[...(Array.isArray(r.history)?r.history:[]),detail]}:r),customers:store.customers.map(r=>r.id===c.id?{...r,balance:after,history:[...(Array.isArray(r.history)?r.history:[]),detail]}:r)};
 }
+export function historicalLoanEditProblem(store:Store,prior:Row,next:Row,now=todayIso()){
+ if(["id","no","firmId","sourceFirm","customer","historicalCustomerId","historicalTest"].some(k=>prior[k]!==next[k]))return "Loan number, farmer and firm cannot be changed. Reverse and repost if these are incorrect.";
+ const check=historicalLoanReversalProblem(store,prior);if(check)return check;
+ const filtered={...store,"cash-advances":(store["cash-advances"]??[]).filter(r=>r.id!==prior.id)};
+ return historicalLoanProblem(filtered,next,now);
+}
+export function editHistoricalLoan(store:Store,prior:Row,next:Row,by:string,at:string,now=todayIso()):Store{
+ if(historicalLoanEditProblem(store,prior,next,now))return store;
+ const c=store.customers.find(c=>c.id===prior.historicalCustomerId)!;
+ const after=round(num(c.balance)+num(next.amount)-num(prior.amount));
+ const fields=["date","amount","reason","mode","interestRate","interestPeriod","returnBy","reference"];
+ const changes=fields.filter(k=>text(next[k])!==text(prior[k])).map(k=>k+": "+text(prior[k])+" → "+text(next[k]));
+ const detail={at,by,what:"Cash lent edited",details:[text(prior.no)+" · "+text(prior.sourceFirm),...changes,"Account balance "+money(c.balance)+" → "+money(after)]};
+ const row={...prior,...Object.fromEntries(fields.map(k=>[k,next[k]])),amount:num(next.amount),interestRate:num(next.interestRate),history:[...(Array.isArray(prior.history)?prior.history:[]),detail]};
+ return {...store,"cash-advances":store["cash-advances"].map(r=>r.id===prior.id?row:r),customers:store.customers.map(r=>r.id===c.id?{...r,balance:after,history:[...(Array.isArray(r.history)?r.history:[]),detail]}:r)};
+}

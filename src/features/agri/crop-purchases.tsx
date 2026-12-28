@@ -776,6 +776,7 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
               <th>Crop</th>
               <th>Variety</th>
               <th>Warehouse</th>
+              {api.bulkTest&&<th>Source firm</th>}
               <th>Bags</th>
               <th>Received kg</th>
             </tr>
@@ -786,6 +787,7 @@ export function CropPurchases(props: ScreenProps & { openNew?: boolean; onOpened
                 <td>{v.crop}</td>
                 <td>{v.variety}</td>
                 <td>{v.warehouse}</td>
+                {api.bulkTest&&<td>{v.sourceFirm}</td>}
                 <td>{v.bags}</td>
                 <td>{v.kg}</td>
               </tr>

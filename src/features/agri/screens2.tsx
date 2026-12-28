@@ -1172,7 +1172,7 @@ export function Customers(props: PageProps) {
   }, [invoices]);
   const cashMap = useMemo(() => {
     const map = new Map<string, number>();
-    (api.store["cash-advances"] ?? []).filter(inFirm).forEach((row) => map.set(text(row.customer), (map.get(text(row.customer)) ?? 0) + num(row.amount)));
+    (api.store["cash-advances"] ?? []).filter(r=>inFirm(r)&&r.status!=="Reversed"&&r.status!=="Cancelled"&&(api.bulkTest?r.historicalTest===true||r.sourceImport===true:r.historicalTest!==true&&r.sourceImport!==true)).forEach((row) => map.set(text(row.customer), (map.get(text(row.customer)) ?? 0) + num(row.amount)));
     return map;
   }, [api.store["cash-advances"]]);
 
@@ -1297,7 +1297,8 @@ export function Customers(props: PageProps) {
   const overviewSummary=ledgerBillTotals(scopedInvoices);
   const overviewBought=overviewSummary.billed;
   const overviewCollected=overviewSummary.settled;
-  const overviewReceipts=sum(receiptsAll,r=>num(r.amount));
+  const overviewReceipts=sum(receiptsAll.filter(r=>!isPaddyReceipt(r)),r=>num(r.amount));
+  const overviewCrop=sum(receiptsAll.filter(isPaddyReceipt),r=>num(r.amount));
   const trendInvoices=scopedInvoices.filter(r=>trendDateMatches(r.date,trendOptions));
   const trendReceipts=receiptsAll.filter(r=>trendDateMatches(r.date,trendOptions));
   const trendSummary=ledgerBillTotals(trendInvoices);
@@ -1320,9 +1321,9 @@ export function Customers(props: PageProps) {
   const overdue60 = ageing.filter(b=>b.key==="61-90"||b.key==="90+").reduce((total,b)=>total+b.value,0);
   const clearCount = named.filter((c) => num(c.balance) === 0).length;
   const advanceCount = named.filter(c=>num(c.balance)<0).length;
-  const latestReceiptByParty=new Map<string,Row>();for(const r of receiptsAll){const key=text(r.customer),prev=latestReceiptByParty.get(key);if(!prev||text(r.date)>text(prev.date))latestReceiptByParty.set(key,r)}
+  const latestReceiptByParty=new Map<string,Row>();for(const r of receiptsAll.filter(r=>!isPaddyReceipt(r))){const key=text(r.customer),prev=latestReceiptByParty.get(key);if(!prev||text(r.date)>text(prev.date))latestReceiptByParty.set(key,r)}
   const lastPaidOf=(c:Row)=>latestReceiptByParty.get(text(c.name));
-  const latestLedgerReceipt=receiptsAll.reduce<Row|undefined>((latest,r)=>namedNames.has(text(r.customer))&&num(r.amount)>0&&!["cancelled","reversed","void"].includes(text(r.status).toLowerCase())&&(!latest||text(r.date)>text(latest.date))?r:latest,undefined);
+  const latestLedgerReceipt=receiptsAll.filter(r=>!isPaddyReceipt(r)).reduce<Row|undefined>((latest,r)=>namedNames.has(text(r.customer))&&num(r.amount)>0&&!["cancelled","reversed","void"].includes(text(r.status).toLowerCase())&&(!latest||text(r.date)>text(latest.date))?r:latest,undefined);
   const settlementRate=overviewBought?Math.round(overviewCollected/overviewBought*100):0;
   const statusInfo=(c:Row)=>dueStates.get(c.id)??farmerDueStatus(c,invoicesByParty.get(text(c.name))??[],today);
   const statusLabel=(c:Row)=>{const d=statusInfo(c);return d.status==="overdue"?"OVERDUE":d.status==="unknown"?"UNKNOWN":d.status==="clear"?"CLEAR":d.status==="advance"?"ADVANCE":"DUE";};
@@ -1433,7 +1434,7 @@ export function Customers(props: PageProps) {
               <header><span className="ag-fl-vd-home"><Building2 size={20} /></span><span className="ag-grow"><b>Village Dues Overview</b><small><MapPin size={12} /> {villageLabel(ledgerVillage)} · Updated today</small></span><span className="ag-fl-vd-live">● Live Ledger</span></header>
               <div className="ag-fl-vd-kpis">
                 <div className="ag-fl-kpi-total"><div className="ag-fl-vd-kpi-head"><span className="ag-fl-vd-ic ag-fl-vd-ic-b"><Wallet size={16}/></span><small>NET BILLED</small></div><FitAmount value={overviewBought}/><em>{scopedInvoices.length} bills · excluding returns</em></div>
-                <div className="ag-fl-kpi-collected"><div className="ag-fl-vd-kpi-head"><span className="ag-fl-vd-ic ag-fl-vd-ic-g"><CheckCircle2 size={16} /></span><small>BILLS SETTLED</small></div><FitAmount value={overviewCollected}/><em>Receipts on account: {money(overviewReceipts)}</em></div>
+                <div className="ag-fl-kpi-collected"><div className="ag-fl-vd-kpi-head"><span className="ag-fl-vd-ic ag-fl-vd-ic-g"><CheckCircle2 size={16} /></span><small>BILLS SETTLED</small></div><FitAmount value={overviewCollected}/><em>Money receipts: {money(overviewReceipts)}{overviewCrop>0?" · Crop settled "+money(overviewCrop):""}</em></div>
                 <div className="ag-fl-kpi-due"><div className="ag-fl-vd-kpi-head"><span className="ag-fl-vd-ic ag-fl-vd-ic-o"><Clock3 size={16} /></span><small>ACCOUNT DUE</small></div><FitAmount value={totalDue}/><em>{debtors.length} farmers owing · principal lent {money(sum(named,(c)=>cashMap.get(text(c.name))??0))}{totalAdvance>0?` · advances ${money(totalAdvance)} separate`:""}</em></div>
                 <div className="ag-fl-kpi-rate"><div className="ag-fl-vd-kpi-head"><span className="ag-fl-vd-ic ag-fl-vd-ic-v"><Target size={16} /></span><small>SETTLEMENT RATE</small></div><b>{settlementRate}%</b><em>{clearCount} clear of {named.length} farmers{advanceCount>0?` · ${advanceCount} advance`:""}</em><span className="ag-fl-vd-rate-ring" aria-hidden="true" style={{"--fl-rate":Math.max(0,Math.min(100,settlementRate))+"%"} as CSSProperties}><span>{settlementRate}%</span></span></div>
               </div>
@@ -1477,8 +1478,8 @@ export function Customers(props: PageProps) {
                   <span><small>Settlement rate</small><b>{trendRate}%</b></span>
                 </div>
                 <p className="ag-fl-meta ag-fl-trend-recon">{trendSeason === "All seasons" && !trendFrom && !trendTo
-                  ? <>Matches village overview (all seasons): Bought {money(overviewBought)} · Collected {money(overviewCollected)}.</>
-                  : <>Village overview is all seasons: Bought {money(overviewBought)} · Collected {money(overviewCollected)}. Difference is other periods: Bought {money(overviewBought - trendTotal)} · Collected {money(overviewCollected - trendCollected)}. Trend + difference = overview. Search/status filters affect the list and export only.</>}</p>
+                  ? <>Matches village overview (all seasons): Bought {money(overviewBought)} · Settled {money(overviewCollected)}.</>
+                  : <>Village overview is all seasons: Bought {money(overviewBought)} · Settled {money(overviewCollected)}. Difference is other periods: Bought {money(overviewBought - trendTotal)} · Collected {money(overviewCollected - trendCollected)}. Trend + difference = overview. Search/status filters affect the list and export only.</>}</p>
               </section>
             </section>
           </div>

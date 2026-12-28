@@ -1,3 +1,4 @@
+import {historicalLoanReversalProblem} from "./historical-loan";
 import { paddyOf,cropName } from "./paddy-settlement";
 import { receiptLinksBill } from "./payment-receipt";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
@@ -85,6 +86,12 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
   if(moduleId==="receipts"&&isHistoricalPaymentIn(row))return [
     {label:"View source record",icon:Eye,onSelect:ctx.edit},
     ...(doc?[{label:"Print historical record",icon:Printer,onSelect:()=>ui.print(doc)}]:[]),
+  ];
+  if(moduleId==="cash-advances"&&row.historicalTest===true)return [
+    {label:row.status==="Reversed"?"View voucher":"View or edit",icon:row.status==="Reversed"?Eye:Pencil,onSelect:ctx.edit},
+    ...(doc?[{label:"Print cash lent voucher",icon:Printer,onSelect:()=>ui.print(doc)}]:[]),
+    {label:"View history",icon:History,onSelect:()=>ui.history(row,`Cash lent ${name}`)},
+    ...(row.status==="Reversed"?[]:[{label:"Reverse cash lent",icon:Trash2,danger:true,onSelect:()=>{const issue=historicalLoanReversalProblem(api.store,row);if(issue){notify(issue);return;}ui.confirm({title:"Reverse cash lent "+name+"?",body:"Reverse an incorrect loan entry only. Farmer balance and cashbook will be restored, and the original voucher stays in history.",action:"Reverse cash lent",danger:true,onConfirm:()=>api.remove(moduleId,row.id)});}}])
   ];
   const cancelled = row.status === "Cancelled";
   const hasReceiptLinks=moduleId==="sales-invoices"&&receiptLinksBill(api.store,row);

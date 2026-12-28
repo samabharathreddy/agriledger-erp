@@ -68,7 +68,7 @@ export function historicalPaymentPlan(store:Store,row:Row,now=todayIso()):Plan{
    interestBillBreakdown.push({id:b.id,no:text(b.no),sourceFirm:text(b.sourceFirm),interest:quote.amount,method:a.mode,terms:a.value,basis:quote.label});
  }
  const interest=round(interestBillBreakdown.reduce((n,b)=>n+b.interest,0)),before=num(customer.balance);
- const assessment:Row|undefined=interest>0?{id:"historical-interest:"+row.id,no:"Interest "+text(row.no),firmId:receiptFirm(row),customer:customer.name,historicalCustomerId:customer.id,sourceImport:false,historicalTest:true,date,receiptId:row.id,interest,interestBillBreakdown,status:"Posted",notes:"Test interest assessment: explicit reviewed current due or fixed amount; not a source history reconstruction."}:undefined;
+ const assessment:Row|undefined=interest>0?{id:"historical-interest:"+row.id,no:"Interest "+text(row.no),firmId:receiptFirm(row),customer:customer.name,historicalCustomerId:customer.id,sourceImport:false,historicalTest:true,historicalSourceFirm:source||([...new Set(interestBillBreakdown.map(b=>b.sourceFirm))].length===1?interestBillBreakdown[0].sourceFirm:""),date,receiptId:row.id,interest,interestBillBreakdown,status:"Posted",notes:"Test interest assessment: explicit reviewed current due or fixed amount; not a source history reconstruction."}:undefined;
  const charges=openInterestCharges(assessment?[...priorSettlements,assessment]:priorSettlements,priorReceipts,customer.name,receiptFirm(row));
  const scopedCharges=charges.filter(c=>targetIds.has(c.invoiceId));
  const scopedDue=round(target.reduce((n,b)=>n+dueOf(b),0)+scopedCharges.reduce((n,c)=>n+c.due,0));

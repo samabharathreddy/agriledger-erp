@@ -175,7 +175,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       qty: "—", rate: 0, credit: num(r.amount), debit: (loanPostingOf(r)?.newInterest??0)+(linkedReceiptInterest.byReceipt.get(r.id)?.amount??0), status: "Paid", statusTone: "paid",
       row: r, season: ledgerSeason(r.date),
     }));
-    reversedReceipts.forEach(r=>list.push({id:`reversed-${r.id}`,date:text(r.date),kind:"payment",title:"Receipt reversed",sub:`${text(r.no)} · ${money(r.amount)} originally received · reversed ${stampText(r.reversedAt)}`,category:"Reversal",item:"Archived, not counted",qty:"—",rate:0,credit:0,debit:0,status:"Reversed",statusTone:"pending",row:r,season:ledgerSeason(r.date),cancelled:true}));
+    reversedReceipts.forEach(r=>list.push({id:`reversed-${r.id}`,date:text(r.date),kind:"payment",title:"Receipt reversed",sub:`${text(r.no)} · ${money(r.amount)} originally ${isPaddyReceipt(r)?"adjusted":"received"} · reversed ${stampText(r.reversedAt)}`,category:"Reversal",item:"Archived, not counted",qty:"—",rate:0,credit:0,debit:0,status:"Reversed",statusTone:"pending",row:r,season:ledgerSeason(r.date),cancelled:true}));
     returns.forEach((r) => list.push({
       id: `ret-${r.id}`, date: text(r.date), kind: "return", title: "Sales return",
       sub: `Return ${text(r.no)} · against ${text(r.invoiceNo)}${num(r.refundAmount)>0?` · refund ${money(r.refundAmount)} (${text(r.refundMode)})`:""}${num(r.creditAmount)>0?` · credit ${money(r.creditAmount)}`:""}`, category: "Return",
@@ -290,7 +290,8 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const monthKey = today.slice(0, 7);
   /* Same entries as the December rows in the grid, so card = rows. */
   const thisMonthBilled = sum(entries.filter((e) => e.kind === "bill" && !e.cancelled && e.date.slice(0, 7) === monthKey) as unknown as Row[], (r) => num((r as unknown as Entry).debit));
-  const thisMonthPaid = sum(entries.filter((e) => (e.kind === "payment" || e.kind === "bill") && e.date.slice(0, 7) === monthKey) as unknown as Row[], (r) => num((r as unknown as Entry).credit));
+  const thisMonthPaid = sum(entries.filter((e) => (e.kind === "payment" || e.kind === "bill") && !e.cancelled && !(e.row&&isPaddyReceipt(e.row)) && e.date.slice(0, 7) === monthKey) as unknown as Row[], (r) => num((r as unknown as Entry).credit));
+  const thisMonthCrop=entries.filter(e=>e.kind==="payment"&&!e.cancelled&&e.row&&isPaddyReceipt(e.row)&&e.date.slice(0,7)===monthKey).reduce((n,e)=>n+e.credit,0);
   const creditAvailable = Math.max(0, limit - Math.max(0, balance)) + advance;
   const phone = text(customer.phone).replace(/\s/g, "");
   const waPhone = phone.replace(/\D/g, "").length === 10 ? `91${phone.replace(/\D/g, "")}` : phone.replace(/\D/g, "");
@@ -304,7 +305,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       const mk = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       out.push({ mk, label: d.toLocaleDateString("en-IN", { month: "short" }),
         billed: sum(live(invoices).filter((r) => text(r.date).slice(0, 7) === mk), (r) => totalsOf(r).total),
-        collected: entries.filter(e=>(e.kind==="bill"||e.kind==="payment")&&!e.cancelled&&e.date.slice(0,7)===mk).reduce((n,e)=>n+e.credit,0) });
+        collected: entries.filter(e=>(e.kind==="bill"||e.kind==="payment")&&!e.cancelled&&!(e.row&&isPaddyReceipt(e.row))&&e.date.slice(0,7)===mk).reduce((n,e)=>n+e.credit,0) });
     }
     return out;
   }, [invoices, entries, today]);
@@ -500,7 +501,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
         <div className="ag-il-card ag-il-kpi-pending" data-balance-tone={balance>0?"due":balance<0?"advance":"clear"}><span className="ag-il-card-ic"><ReceiptText size={24}/></span><span><small>{balance>0?"Balance due":balance<0?"Advance balance":"Balance"}</small><FitAmount value={Math.abs(balance)}/><em>{balance>0?`${pendingBills.length} ${pendingBills.length===1?"bill":"bills"} pending${overdueAllocs.length ? ` · ${overdueAllocs.length} overdue` : ""}`:balance<0?"Credit in farmer account":"Fully settled"}</em></span></div>
         <div className="ag-il-card ag-il-kpi-debit"><span className="ag-il-card-ic"><TrendingDown size={24}/></span><span><small>Total Debit</small><FitAmount value={totalDebit}/><em title={`Recorded debit movement for ${comparisonSeason} vs previous season; excludes opening balances`}>{trendLabel(debitTrend)}</em></span></div>
         <div className="ag-il-card ag-il-kpi-paid"><span className="ag-il-card-ic"><TrendingUp size={24}/></span><span><small>Total Credit</small><FitAmount value={totalCredit}/><em title={`Recorded credit movement for ${comparisonSeason} vs previous season; excludes opening balances`}>{history&&history.status!=="loaded"?"Receipt history not imported":trendLabel(creditTrend)}</em></span></div>
-        <div className="ag-il-card ag-il-kpi-month"><span className="ag-il-card-ic"><IndianRupee size={24}/></span><span><small>This Month ({new Date(`${monthKey}-02T00:00:00`).toLocaleDateString("en-IN", { month: "short" })})</small><FitAmount value={thisMonthBilled}/><em>{money(thisMonthPaid)} collected</em></span></div>
+        <div className="ag-il-card ag-il-kpi-month"><span className="ag-il-card-ic"><IndianRupee size={24}/></span><span><small>This Month ({new Date(`${monthKey}-02T00:00:00`).toLocaleDateString("en-IN", { month: "short" })})</small><FitAmount value={thisMonthBilled}/><em>{money(thisMonthPaid)} collected{thisMonthCrop>0?" · Crop "+money(thisMonthCrop):""}</em></span></div>
         <div className="ag-il-card ag-il-kpi-credit"><span className="ag-il-card-ic"><CreditCard size={24}/></span><span><small>Credit Available</small>{limit>0?<FitAmount value={creditAvailable}/>:customer.sourceImport===true?<b>Not recorded</b>:<b>Cash only</b>}<em>{limit>0?`of ${money(limit)} limit · ${creditTermsKnown?creditDays+" days":"credit terms unknown"}`:customer.sourceImport===true?"Credit limit not recorded":"No credit limit"}</em></span></div>
       </div>
 

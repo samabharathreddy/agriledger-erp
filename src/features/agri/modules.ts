@@ -1107,11 +1107,12 @@ export const MODULES: ModuleDef[] = [
       { key: "mode", label: "Mode" },
       { key: "amount", label: "Principal lent", kind: "money" },
       { key: "interestRate", label: "Agreed rate (%)", kind: "number", subKey: "interestPeriod" },
+      {key:"status",label:"Status",kind:"status"},{key:"sourceFirm",label:"Source firm"},
     ],
-    stats: (rows) => [
-      { label: "Total principal lent", value: moneyShort(sum(rows, (r) => num(r.amount))), note: `${rows.length} entries`, tone: "warn" },
-      { label: "Farmers with lending entries", value: String(new Set(rows.map(r=>text(r.customer))).size), note: "Recorded principal, not current loan balance", tone: "good" },
-    ],
+    stats: (rows) => {const active=rows.filter(r=>r.status!=="Reversed"&&r.status!=="Cancelled");return [
+      { label: "Total principal lent", value: moneyShort(sum(active, (r) => num(r.amount))), note: `${active.length} active entries`, tone: "warn" },
+      { label: "Farmers with lending entries", value: String(new Set(active.map(r=>text(r.customer))).size), note: "Recorded principal, not current loan balance", tone: "good" },
+    ];},
     sections: [
       {
         title: "Disbursement details",
