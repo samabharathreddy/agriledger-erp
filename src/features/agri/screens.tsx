@@ -1,3 +1,5 @@
+import {ledgerBill} from "./farmer-ledger-model";
+import {historicalCashbookEntries,workingCashTotals} from "./historical-cashbook";
 import {historicalGstReport} from "./historical-gst-report";
 import {historicalSalesReport} from "./historical-sales-report";
 import {historicalReceiptSourceLabel} from "./receipt-print-model";
@@ -198,7 +200,7 @@ export function Dashboard({ api, go }: ScreenProps) {
      Calendar month/year menu (.ag-dd-menu) is portalled to body: keep open. */
   useEffect(()=>{if(!calOpen&&!widgetsOpen&&!bellOpen&&!firmOpen&&!placeOpen&&!searchOpen&&!asofCal)return;const down=(e:MouseEvent)=>{const t=e.target as HTMLElement;if(t.closest(".ag-dd-menu"))return;if(!t.closest(".ag-dashd-rel")){setCalOpen(false);setWidgetsOpen(false);setBellOpen(false);setFirmOpen(false);setPlaceOpen(false);setAsofCal("")}if(!t.closest(".ag-dashd-search"))setSearchOpen(false)};document.addEventListener("mousedown",down);return()=>document.removeEventListener("mousedown",down)},[calOpen,widgetsOpen,bellOpen,firmOpen,placeOpen,searchOpen,asofCal]);
   useEffect(()=>{const q=placeQuery.trim();if(q.length<2){setPlaceResults([]);setPlaceSearching(false);return}setPlaceSearching(true);const t=window.setTimeout(()=>{fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=en&format=json&countryCode=IN`).then(r=>r.json()).then(j=>{const rows:WeatherPlace[]=(j.results??[]).map((x:any)=>({name:[x.name,x.admin2||x.admin1].filter(Boolean).join(", "),lat:x.latitude,lon:x.longitude,source:"manual" as const}));rows.sort((a,b)=>{const ea=a.name.split(",")[0].toLowerCase()===q.toLowerCase()?0:1;const eb=b.name.split(",")[0].toLowerCase()===q.toLowerCase()?0:1;return ea-eb||kmBetween(place,a)-kmBetween(place,b)});setPlaceResults(rows)}).catch(()=>setPlaceResults([])).finally(()=>setPlaceSearching(false))},300);return()=>window.clearTimeout(t)},[placeQuery,place.lat,place.lon]);
-  const invoices = useMemo(()=>postedSalesRows(store["sales-invoices"]??[]),[store["sales-invoices"]]);
+  const invoices = useMemo(()=>postedSalesRows((store["sales-invoices"]??[]).filter(r=>!api.bulkTest||r.sourceImport===true)),[store["sales-invoices"],api.bulkTest]);
   const products = store.products ?? [];
   const batches = store.batches ?? [];
   const importedStock=useMemo(()=>api.bulkTest?historicalStockRows(store):[],[api.bulkTest,store["sales-invoices"],store[HISTORICAL_STOCK_OPENINGS],store[HISTORICAL_STOCK_MOVEMENTS]]);
@@ -207,10 +209,10 @@ export function Dashboard({ api, go }: ScreenProps) {
   const importedStockZero=importedStock.filter(r=>r.balance===0).length;
   const importedStockPendingMovement=importedStock.filter(r=>r.balance===null&&r.movementCount>0).length;
   const importedStockCoverage=importedStock.length?Math.round(importedStockKnown/importedStock.length*100):0;
-  const bills = store["purchase-bills"] ?? [];
+  const bills = (store["purchase-bills"]??[]).filter(r=>!api.bulkTest||r.sourceImport===true);
   const licences = store.licences ?? [];
-  const customers = store.customers ?? [];
-  const allPaymentRecords=store.receipts??[];
+  const customers = (store.customers??[]).filter(r=>!api.bulkTest||r.sourceImport===true);
+  const allPaymentRecords=(store.receipts??[]).filter(r=>!api.bulkTest||r.historicalTest===true&&!r.sourceImport);
   const receipts=allPaymentRecords.filter(r=>!isPaddyReceipt(r)&&r.status!=="Cancelled"&&r.status!=="Reversed");
   const monetaryOperationalReceipts=receipts.filter(r=>!isHistoricalPaymentIn(r)&&r.sourceImport!==true);
   const productReceiptAmounts=useMemo(()=>verifiedProductReceiptAmounts(invoices,receipts,api.firmId||"main"),[invoices,receipts,api.firmId]);
@@ -227,27 +229,28 @@ export function Dashboard({ api, go }: ScreenProps) {
   const change = (now: number, before: number) => (before > 0 ? Math.round(((now - before) / before) * 100) : null);
 
   /* Dash D — Season Command: current crop season from the calendar. */
-  const [year, month] = today.split("-").map(Number);
+  const [year, month] = (api.bulkTest?viewDate:today).split("-").map(Number);
+  const rabiStart=api.bulkTest?"11-01":"10-01",kharifEnd=api.bulkTest?"10-31":"09-30";
   const season =
-    month >= 10
-      ? { name: `Rabi ${year}–${String(year + 1).slice(2)}`, start: `${year}-10-01`, end: `${year + 1}-03-31` }
+    month >= (api.bulkTest?11:10)
+      ? { name: `Rabi ${year}–${String(year + 1).slice(2)}`, start: `${year}-${rabiStart}`, end: `${year + 1}-03-31` }
       : month <= 3
-        ? { name: `Rabi ${year - 1}–${String(year).slice(2)}`, start: `${year - 1}-10-01`, end: `${year}-03-31` }
+        ? { name: `Rabi ${year - 1}–${String(year).slice(2)}`, start: `${year - 1}-${rabiStart}`, end: `${year}-03-31` }
         : month <= 5
           ? { name: `Summer ${year}`, start: `${year}-04-01`, end: `${year}-05-31` }
-          : { name: `Kharif ${year}`, start: `${year}-06-01`, end: `${year}-09-30` };
+          : { name: `Kharif ${year}`, start: `${year}-06-01`, end: `${year}-${kharifEnd}` };
   /* Previous season for the Season Progress toggle (Kharif <-> Rabi). */
   const prevSeason = season.name.startsWith("Rabi")
-    ? { name: `Kharif ${Number(season.start.slice(0,4))}`, start: `${season.start.slice(0,4)}-06-01`, end: `${season.start.slice(0,4)}-09-30` }
+    ? { name: `Kharif ${Number(season.start.slice(0,4))}`, start: `${season.start.slice(0,4)}-06-01`, end: `${season.start.slice(0,4)}-${kharifEnd}` }
     : season.name.startsWith("Kharif")
-      ? { name: `Rabi ${year-1}–${String(year).slice(2)}`, start: `${year-1}-10-01`, end: `${year}-03-31` }
-      : { name: `Rabi ${year-1}–${String(year).slice(2)}`, start: `${year-1}-10-01`, end: `${year}-03-31` };
+      ? { name: `Rabi ${year-1}–${String(year).slice(2)}`, start: `${year-1}-${rabiStart}`, end: `${year}-03-31` }
+      : { name: `Rabi ${year-1}–${String(year).slice(2)}`, start: `${year-1}-${rabiStart}`, end: `${year}-03-31` };
   const selSeason = seasonView==="prev" ? prevSeason : season;
   const seasonTargetOf = (name:string)=>name.startsWith("Kharif")?6000000:name.startsWith("Summer")?2000000:3800000;
   const seasonDays = Math.max(1, -daysUntil(selSeason.start, selSeason.end));
   const seasonDone = Math.min(100, Math.max(0, Math.round((-daysUntil(selSeason.start, viewDate) / seasonDays) * 100)));
   const inSel = (row: Row) => text(row.date) >= selSeason.start && text(row.date) <= selSeason.end;
-  const seasonSales = sum(invoices.filter(inSel), productInvoiceAmount);
+  const seasonSales = sum(invoices.filter(inSel), api.bulkTest?r=>ledgerBill(r).billed:productInvoiceAmount);
   const seasonCollected = sum(receipts.filter(inSel), productReceiptAmount);
 
   const salesToday = salesIn(0, 0);
@@ -261,7 +264,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const receivable = sum(customers, (c) => invoiceDueOf(text(c.name)));
   const accountReceivable=sum(customers,c=>Math.max(0,num(c.balance)));
   const nonInvoiceDue=sum(customers,c=>Math.max(0,num(c.balance)-invoiceDueOf(text(c.name))));
-  const payable = sum(store.suppliers ?? [], (s) => num(s.balance));
+  const payable = sum((store.suppliers??[]).filter(r=>!api.bulkTest||r.sourceImport===true), (s) => num(s.balance));
   const paddyPayable=paddyPendingPayable(paddyReceipts)+(store[INTAKES]??[]).filter(r=>api.bulkTest?r.historicalTest===true:r.historicalTest!==true).reduce((n,r)=>n+Math.max(0,cropIntakeBalance(store,r).available),0);
   /* Amount to Get/Pay calendar filters: due date = promise/due date on the
      bill, else bill date + farmer credit days. Filters really filter. */
@@ -289,7 +292,8 @@ export function Dashboard({ api, go }: ScreenProps) {
   const low = (api.bulkTest?[]:products).filter((p) => num(p.stock) <= num(p.reorder)).sort((a, b) => num(a.stock) - num(b.stock));
   const overdueBills = bills.filter((b) => b.status !== "Paid" && daysUntil(b.dueDate) < 0);
   const licenceIssues = licences.filter((l) => l.expiryDate && daysUntil(l.expiryDate) <= 60).sort((a, b) => daysUntil(a.expiryDate) - daysUntil(b.expiryDate));
-  const debtors = customers.filter((c) => invoiceDueOf(text(c.name)) > 0).sort((a, b) => invoiceDueOf(text(b.name)) - invoiceDueOf(text(a.name)));
+  const debtorAmount=(c:Row)=>api.bulkTest?Math.max(0,num(c.balance)):invoiceDueOf(text(c.name));
+  const debtors=customers.filter(c=>debtorAmount(c)>0).sort((a,b)=>debtorAmount(b)-debtorAmount(a));
 
   /* Category share from this season's bill lines, matched to product category. */
   const categoryOf = new Map(products.map((p) => [text(p.name), text(p.category) || "Other"]));
@@ -300,22 +304,23 @@ export function Dashboard({ api, go }: ScreenProps) {
       catTotals.set(cat, (catTotals.get(cat) ?? 0) + lineTaxable(line) + lineTax(line));
     }),
   );
-  const catRaw = CATEGORIES.map((cat) => ({ cat, value: catTotals.get(cat) ?? 0 })).filter((r) => r.value > 0);
+  const importedSeasonReport=api.bulkTest?historicalSalesReport({...store,"sales-invoices":invoices.filter(inSel)},api.firmId||"main"):null;
+  const catRaw = (importedSeasonReport?importedSeasonReport.categories.map(x=>({cat:x.category,value:x.value})):CATEGORIES.map((cat) => ({ cat, value: catTotals.get(cat) ?? 0 }))).filter(r=>r.value>0);
   const catRawSum = catRaw.reduce((s, r) => s + r.value, 0);
   /* Scale category lines (before discount/freight) so crop mix sums
      exactly to season sales. */
-  const catRows = catRaw.map((r, i) => ({ ...r, value: catRawSum && seasonSales ? Math.round((r.value / catRawSum) * seasonSales) : r.value }));
-  if (catRows.length && seasonSales) catRows[catRows.length - 1].value += seasonSales - catRows.reduce((s, r) => s + r.value, 0);
+  const catRows = catRaw.map((r, i) => ({ ...r, value: !api.bulkTest&&catRawSum && seasonSales ? Math.round((r.value / catRawSum) * seasonSales) : r.value }));
+  if (!api.bulkTest&&catRows.length && seasonSales) catRows[catRows.length - 1].value += seasonSales - catRows.reduce((s, r) => s + r.value, 0);
   catRows.sort((a,b)=>b.value-a.value);
   const catSum = Math.max(1, catRows.reduce((s, r) => s + r.value, 0));
   const catTotal = catRows.reduce((s, r) => s + r.value, 0);
   /* Category trend: month-wise sales inside the selected season. */
   const selMonths:string[]=[];{let cur=selSeason.start.slice(0,7);const last=selSeason.end.slice(0,7);while(cur<=last){selMonths.push(cur);const [yy,mm]=cur.split('-').map(Number);cur=mm===12?`${yy+1}-01`:`${yy}-${String(mm+1).padStart(2,'0')}`}}
-  const catTrend=selMonths.map(m=>({month:m,total:sum(invoices.filter(r=>inSel(r)&&text(r.date).startsWith(m)),productInvoiceAmount)}));
+  const catTrend=selMonths.map(m=>({month:m,total:sum(invoices.filter(r=>inSel(r)&&text(r.date).startsWith(m)),api.bulkTest?r=>ledgerBill(r).billed:productInvoiceAmount)}));
   const catTrendPeak=Math.max(1,...catTrend.map(t=>t.total));
   /* Top products in the selected season by bill value. */
   const prodTotals=new Map<string,{value:number;qty:number;cat:string}>();invoices.filter(inSel).forEach(r=>linesOf(r).forEach(l=>{const e=prodTotals.get(l.product)??{value:0,qty:0,cat:categoryOf.get(l.product)??'Other'};e.value+=lineTaxable(l)+lineTax(l);e.qty+=num(l.qty);prodTotals.set(l.product,e)}));
-  const topProducts=[...prodTotals.entries()].map(([name,v])=>({name,...v})).sort((a,b)=>b.value-a.value).slice(0,5);
+  const topProducts=(importedSeasonReport?[...importedSeasonReport.sold.entries()].map(([name,v])=>[name,{...v,cat:"Recorded items"}] as const):[...prodTotals.entries()]).map(([name,v])=>({name,...v})).sort((a,b)=>b.value-a.value).slice(0,5);
   const catVars = ["var(--ag-season-teal)", "var(--ag-season-clay)", "var(--ag-p)", "var(--ag-season-sage)"];
   let cursor = 0;
   const donut = catRows
@@ -331,7 +336,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const lentByCustomer = new Map<string, number>();
   (store["cash-advances"] ?? []).forEach((r) => lentByCustomer.set(text(r.customer), (lentByCustomer.get(text(r.customer)) ?? 0) + num(r.amount)));
   customers.forEach((c) => {
-    const due = invoiceDueOf(text(c.name)) + (lentByCustomer.get(text(c.name)) ?? 0);
+    const due = api.bulkTest?Math.max(0,num(c.balance)):invoiceDueOf(text(c.name)) + (lentByCustomer.get(text(c.name)) ?? 0);
     if (due <= 0) return;
     const village = text(c.village) || "No village";
     const entry = villageMap.get(village) ?? { due: 0, farmers: 0 };
@@ -356,10 +361,12 @@ export function Dashboard({ api, go }: ScreenProps) {
   const daySales=daySummary.amount;
   const dayQty=dayInvoices.reduce((s,r)=>s+linesOf(r).reduce((a,l)=>a+num(l.qty),0),0);
   const dayReceipts=receipts.filter(r=>r.date===viewDate);
-  const dayCollected=sum(dayReceipts,r=>num(r.amount));
-  const dayCash=sum(dayReceipts.filter(r=>r.mode==="Cash"),r=>num(r.amount));
-  const dayUpi=sum(dayReceipts.filter(r=>r.mode==="UPI"),r=>num(r.amount));
-  const dayBank=Math.max(0,dayCollected-dayCash-dayUpi);
+  const workingCash=api.bulkTest?historicalCashbookEntries(store,api.firmId||"main"):null;
+  const dayCashTotals=workingCash?workingCashTotals(workingCash.filter(r=>r.date===viewDate)):null;
+  const dayCollected=dayCashTotals?.moneyIn??sum(dayReceipts,r=>num(r.amount));
+  const dayCash=dayCashTotals?.cashIn??sum(dayReceipts.filter(r=>r.mode==="Cash"),r=>num(r.amount));
+  const dayUpi=dayCashTotals?.upiIn??sum(dayReceipts.filter(r=>r.mode==="UPI"),r=>num(r.amount));
+  const dayBank=dayCashTotals?.bankOtherIn??Math.max(0,dayCollected-dayCash-dayUpi);
   const dayFarmers=new Set(dayInvoices.map(r=>text(r.customer))).size;
   const dayNewFarmers=customers.filter(c=>text(c.createdAt).slice(0,10)===viewDate).length;
   const stockUnits=sum(products,p=>num(p.stock));
@@ -388,7 +395,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const searchHits=dashTokens.length?[...customers.filter(c=>dashMatch(`${text(c.name)} ${text(c.village)} ${text(c.phone)}`)).slice(0,4).map(c=>({label:text(c.name),sub:`Farmer · ${text(c.village)}`,to:"customers"})),...invoices.filter(r=>dashMatch(`${text(r.no)} ${text(r.customer)}`)).slice(0,4).map(r=>({label:text(r.no),sub:`Bill · ${text(r.customer)} · ${money(totalsOf(r).total)}`,to:"sales-invoices"}))]:[];
   const spark=(values:number[])=>{const max=Math.max(1,...values);return values.map((v,i)=>`${(3+i*(66/Math.max(1,values.length-1))).toFixed(1)},${(24-(v/max)*19).toFixed(1)}`).join(" ")};
   const last7Sales=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return sum(invoices.filter(r=>r.date===day),productInvoiceAmount)});
-  const last7Coll=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return sum(receipts.filter(r=>r.date===day),r=>num(r.amount))});
+  const last7Coll=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return workingCash?workingCashTotals(workingCash.filter(r=>r.date===day)).moneyIn:sum(receipts.filter(r=>r.date===day),r=>num(r.amount))});
   const last7Farmers=Array.from({length:7},(_,i)=>{const day=addDays(viewDate,i-6);return new Set((index.rowsByDay.get(day)??[]).map(r=>text(r.customer))).size});
 
 
@@ -399,7 +406,9 @@ export function Dashboard({ api, go }: ScreenProps) {
   const monthSalesNoGst=sum(monthInvoices,r=>productInvoiceAmount(r)-totalsOf(r).tax);
   const monthReceipts=receipts.filter(inMonth);
   const monthCollected=sum(monthReceipts,productReceiptAmount);
-  const monthMoneyReceived=sum(monetaryOperationalReceipts.filter(inMonth),r=>num(r.amount));
+  const monthCash=workingCash?workingCashTotals(workingCash.filter(r=>r.date>=monthStart&&r.date<=viewDate)):null;
+  const allWorkingCash=workingCash?workingCashTotals(workingCash.filter(r=>r.date<=viewDate)):null;
+  const monthMoneyReceived=monthCash?.moneyIn??sum(monetaryOperationalReceipts.filter(inMonth),r=>num(r.amount));
   const costOfGoods=sum(monthInvoices,r=>linesOf(r).reduce((a,l)=>{const pr=products.find(x=>text(x.name)===l.product);return a+num(l.qty)*num(pr?.purchasePrice)},0));
   const grossProfit=Math.max(0,monthSalesNoGst-costOfGoods);
   const monthExpenses=sum((store.expenses??[]).filter(inMonth),r=>num(r.amount));
@@ -411,14 +420,14 @@ export function Dashboard({ api, go }: ScreenProps) {
   const totalUnpaid=sum(unpaidInvoices,invDueAmt);
   const allReceipts=monetaryOperationalReceipts;
   const balBy=(modes:string[])=>sum(allReceipts.filter(r=>modes.includes(text(r.mode))),r=>num(r.amount));
-  const cashBal=balBy(["Cash"]), upiBal=balBy(["UPI"]), bankBal=Math.max(0,sum(allReceipts,r=>num(r.amount))-cashBal-upiBal);
+  const cashBal=allWorkingCash?.cashIn??balBy(["Cash"]), upiBal=allWorkingCash?.upiIn??balBy(["UPI"]), bankBal=allWorkingCash?.bankOtherIn??Math.max(0,sum(allReceipts,r=>num(r.amount))-cashBal-upiBal);
   const totalBal=cashBal+upiBal+bankBal;
   const postedReturnRefunds=(store["sales-returns"]??[]).filter(r=>r.status==="Refunded"&&num(r.refundAmount)>0);
   const postedCancellationRefunds=api.bulkTest?historicalCancellationCashbookEntries(store):[];
   const recordedLoans=(store["cash-advances"]??[]).filter(r=>r.sourceImport!==true&&r.status!=="Cancelled"&&r.status!=="Reversed");
-  const moneyOutMonth=sum(bills.filter(inMonth),r=>num(r.paid))+sum(recordedLoans.filter(inMonth),r=>num(r.amount))+monthExpenses+sum(postedReturnRefunds.filter(inMonth),r=>num(r.refundAmount))+postedCancellationRefunds.filter(r=>r.date>=monthStart&&r.date<=viewDate).reduce((n,r)=>n+r.moneyOut,0)+paddyPayouts.filter(r=>r.date>=monthStart&&r.date<=viewDate).reduce((n,r)=>n+r.moneyOut,0);
-  const moneyOutAll=sum(bills,r=>num(r.paid))+sum(recordedLoans,r=>num(r.amount))+sum(store.expenses??[],r=>num(r.amount))+sum(postedReturnRefunds,r=>num(r.refundAmount))+postedCancellationRefunds.reduce((n,r)=>n+r.moneyOut,0)+paddyPayouts.reduce((n,r)=>n+r.moneyOut,0);
-  const netBal=Math.max(0,totalBal-moneyOutAll);
+  const moneyOutMonth=monthCash?.moneyOut??(sum(bills.filter(inMonth),r=>num(r.paid))+sum(recordedLoans.filter(inMonth),r=>num(r.amount))+monthExpenses+sum(postedReturnRefunds.filter(inMonth),r=>num(r.refundAmount))+postedCancellationRefunds.filter(r=>r.date>=monthStart&&r.date<=viewDate).reduce((n,r)=>n+r.moneyOut,0)+paddyPayouts.filter(r=>r.date>=monthStart&&r.date<=viewDate).reduce((n,r)=>n+r.moneyOut,0));
+  const moneyOutAll=allWorkingCash?.moneyOut??(sum(bills,r=>num(r.paid))+sum(recordedLoans,r=>num(r.amount))+sum(store.expenses??[],r=>num(r.amount))+sum(postedReturnRefunds,r=>num(r.refundAmount))+postedCancellationRefunds.reduce((n,r)=>n+r.moneyOut,0)+paddyPayouts.reduce((n,r)=>n+r.moneyOut,0));
+  const netBal=allWorkingCash?.net??Math.max(0,totalBal-moneyOutAll);
   const gstCollected=sum(monthInvoices,r=>totalsOf(r).tax);
   const gstPaid=sum(bills.filter(inMonth),r=>totalsOf(r).tax);
   const gstPay=Math.max(0,gstCollected-gstPaid);
@@ -428,7 +437,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const billsTotal=sum(invoices,r=>totalsOf(r).total), billsPaid=sum(invoices,r=>num(r.paid)), returnsTotal=sum(invoices,r=>num(r.returnedAmount));
   const purchTotal=sum(bills,r=>totalsOf(r).total), purchPaid=sum(bills,r=>num(r.paid));
   const supplierDue=(name:string)=>bills.filter(b=>text(b.supplier)===name&&Math.max(0,totalsOf(b).total-num(b.paid))>0).map(b=>text(b.dueDate)||text(b.date)).sort()[0]||"9999-12-31";
-  const supplierRows=(store.suppliers??[]).filter(x=>num(x.balance)>0).sort((a,b)=>supplierDue(text(a.name)).localeCompare(supplierDue(text(b.name))));
+  const supplierRows=(store.suppliers??[]).filter(x=>(!api.bulkTest||x.sourceImport===true)&&num(x.balance)>0).sort((a,b)=>supplierDue(text(a.name)).localeCompare(supplierDue(text(b.name))));
   const debtorDueDate=(name:string)=>index.firstDueByParty.get(name)||viewDate;
   const oldestGet=debtors.length?debtors.map(c=>debtorDueDate(text(c.name))).sort()[0]:viewDate;
   const overdueGetCount=debtors.filter(c=>debtorDueDate(text(c.name))<viewDate).length;
@@ -526,7 +535,7 @@ export function Dashboard({ api, go }: ScreenProps) {
         <button onClick={()=>go("customers")}><Users size={15}/>Add Farmer</button>
         <button onClick={()=>api.bulkTest?go("stock"):go("products",true)}><PackagePlus size={15}/>{api.bulkTest?"Working Stock":"Add Product"}</button>
         <button onClick={()=>go("expenses",true)}><Wallet size={15}/>Add Expense</button>
-        <button onClick={()=>go("reports")}><ChartColumn size={15}/>Day Report</button>
+        <button onClick={()=>api.bulkTest?go("cashbook",false,{cashbookDay:viewDate}):go("reports")}><ChartColumn size={15}/>Day Report</button>
       </div>
 
       <section className="ag-dashd-hero" data-widget="hero" style={{display:widgetOn("hero")?undefined:"none",order:orderOf("hero")}} >
@@ -584,10 +593,10 @@ export function Dashboard({ api, go }: ScreenProps) {
           <span className="ag-dashd-kpi-foot"><span>{dayInvoices.length} bills · avg {money(dayInvoices.length?daySales/dayInvoices.length:0)} / bill · {dayQty} qty</span><svg viewBox="0 0 72 28" aria-hidden="true"><polyline points={spark(last7Sales)} /></svg></span>
           <em>{daySales?"Counter active today":"No sales yet today"}</em>
         </button>
-        <button onClick={()=>go("receipts")}>
-          <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Wallet size={18} /></span><small>TODAY MONEY RECEIVED</small></span><b>{money(dayCollected)}</b>
-          <span className="ag-dashd-kpi-foot"><span>Cash {money(dayCash)} · UPI {money(dayUpi)} · Bank {money(dayBank)}</span><svg viewBox="0 0 72 28" aria-hidden="true"><polyline points={spark(last7Coll)} /></svg></span>
-          <em>{dayCollected?"All receipts · includes loan/interest collections":"No money collections yet"}{paddyReceipts.some(r=>r.date===viewDate)?` · Crop adjusted ${money(sum(paddyReceipts.filter(r=>r.date===viewDate),r=>num(r.amount)))}`:""}</em>
+        <button onClick={()=>api.bulkTest?go("cashbook",false,{cashbookDay:viewDate}):go("receipts")}>
+          <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Wallet size={18} /></span><small>{viewDate===today?"TODAY MONEY RECEIVED":"SELECTED DAY MONEY RECEIVED"}</small></span><b>{money(dayCollected)}</b>
+          <span className="ag-dashd-kpi-foot"><span>Cash {money(dayCash)} · UPI {money(dayUpi)} · {api.bulkTest?"Bank / other":"Bank"} {money(dayBank)}</span><svg viewBox="0 0 72 28" aria-hidden="true"><polyline points={spark(last7Coll)} /></svg></span>
+          <em>{dayCollected?(api.bulkTest?"All working cash receipts · includes mill payments":"All receipts · includes loan/interest collections"):"No money collections yet"}{paddyReceipts.some(r=>r.date===viewDate)?` · Crop adjusted ${money(sum(paddyReceipts.filter(r=>r.date===viewDate),r=>num(r.amount)))}`:""}</em>
         </button>
         <button onClick={()=>go("customers")}>
           <span className="ag-dashd-kpi-head"><span className="ag-dashd-kpi-icon ag-dashd-kpi-peach"><Users size={18} /></span><small>FARMERS SERVED TODAY</small></span><b>{dayFarmers}</b>
@@ -608,16 +617,16 @@ export function Dashboard({ api, go }: ScreenProps) {
           <b className="ag-muse-big ag-muse-green">{money(getAmount)}</b>
           <p className="ag-muse-sub">{debtors.length} farmers · bills {money(receivable)}{nonInvoiceDue?` · other account dues ${money(nonInvoiceDue)}`:""} · {overdueGetCount?`${overdueGetCount} overdue`:"Nothing overdue"} · Oldest due {date(oldestGet)}</p>
           <div className="ag-muse-filterrow"><div className="ag-muse-seg">{["All","Today due","This week","Overdue"].map(f=><button key={f} className={getFilter===f?"ag-on":""} onClick={()=>setGetFilter(f)}>{f}</button>)}</div><span className="ag-muse-asof ag-dashd-rel">As of <button data-cal-trigger aria-expanded={asofCal==="get"} aria-label="Choose as-of date" onClick={()=>{setAsofCal(asofCal==="get"?"":"get");setCalOpen(false)}}><CalendarDays size={14}/> {date(viewDate)} <ChevronDown size={13}/></button>{asofCal==="get" && <span className="ag-dashd-pop ag-dashd-cal-pop ag-asof-cal-pop"><SmallCalendar footer="yesterday" value={viewDate} max={today} dots={calDotDates} holidays={HOLIDAYS} onPick={(iso)=>{if(iso)setViewDate(iso);setAsofCal("")}} /></span>}</span></div>
-          <ul className="ag-muse-rows">{debtors.slice(0,8).map(c=>{const dd=debtorDueDate(text(c.name));const dleft=daysUntil(dd,viewDate);return <li key={text(c.name)}><span><b>{text(c.name)}</b><small>{text(c.village)} · {dleft<0?`${-dleft} days overdue`:`Due in ${dleft} days`}</small></span><b className="ag-muse-green">{money(invoiceDueOf(text(c.name)))}</b></li>})}</ul>
+          <ul className="ag-muse-rows">{debtors.slice(0,8).map(c=>{const dd=debtorDueDate(text(c.name));const dleft=daysUntil(dd,viewDate);return <li key={text(c.name)}><span><b>{text(c.name)}</b><small>{text(c.village)} · {dleft<0?`${-dleft} days overdue`:`Due in ${dleft} days`}</small></span><b className="ag-muse-green">{money(debtorAmount(c))}</b></li>})}</ul>
           <div className="ag-muse-foot"><button className="ag-muse-collect ag-collect-action" onClick={()=>go("dues")}>Collect</button><button className="ag-muse-link orange" onClick={()=>go("dues")}>All Dues <ArrowRight size={15}/></button></div>
         </section>
         <section className="ag-muse-card ag-widget-amount" data-widget="amountPay" style={{display:widgetOn("amountPay")?undefined:"none",order:orderOf("amountPay")}}>
           <div className="ag-muse-head"><div><h2>Amount to Pay</h2><p>You owe suppliers this money{paddyPayable>0?` · Farmer crop payout pending ${money(paddyPayable)} (separate)`:""}</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Truck size={20}/></span></div>
-          <b className="ag-muse-big ag-muse-orange">{money(payAmount)}</b>
+          <b className="ag-muse-big ag-muse-orange">{api.bulkTest&&!supplierRows.length?"Not verified":money(payAmount)}</b>
           <p className="ag-muse-sub">{supplierRows.length} of {supplierRows.length} suppliers · {overdueBills.length?`${overdueBills.length} overdue`:"Nothing overdue"} · Oldest due {supplierRows.length?date(text(bills.filter(b=>Math.max(0,totalsOf(b).total-num(b.paid))>0).map(b=>text(b.dueDate)||text(b.date)).sort()[0]||viewDate)):date(viewDate)}</p>
           <div className="ag-muse-filterrow"><div className="ag-muse-seg">{["All","Today due","This week","Overdue"].map(f=><button key={f} className={payFilter===f?"ag-on":""} onClick={()=>setPayFilter(f)}>{f}</button>)}</div><span className="ag-muse-asof ag-dashd-rel">As of <button data-cal-trigger aria-expanded={asofCal==="pay"} aria-label="Choose as-of date" onClick={()=>{setAsofCal(asofCal==="pay"?"":"pay");setCalOpen(false)}}><CalendarDays size={14}/> {date(viewDate)} <ChevronDown size={13}/></button>{asofCal==="pay" && <span className="ag-dashd-pop ag-dashd-cal-pop ag-asof-cal-pop"><SmallCalendar footer="yesterday" value={viewDate} max={today} dots={calDotDates} holidays={HOLIDAYS} onPick={(iso)=>{if(iso)setViewDate(iso);setAsofCal("")}} /></span>}</span></div>
           <ul className="ag-muse-rows">{supplierRows.slice(0,8).map(x=>{const bb=bills.filter(b=>text(b.supplier)===text(x.name)&&Math.max(0,totalsOf(b).total-num(b.paid))>0).map(b=>text(b.dueDate)||text(b.date)).sort()[0]||viewDate;const dleft=daysUntil(bb,viewDate);return <li key={text(x.name)}><span><b>{text(x.name)}</b><small>{dleft<0?`${-dleft} days overdue`:`Due in ${dleft} days`} · {fmtDay(bb)}</small></span><b className="ag-muse-orange">{money(num(x.balance))}</b></li>})}</ul>
-          <div className="ag-muse-note">{supplierRows.length?`Next payment: ${money(num(supplierRows[0].balance))} to ${text(supplierRows[0].name)} — pay in due-date order to keep supply running.`:"No supplier dues. Purchases are fully paid."}</div>
+          <div className="ag-muse-note">{supplierRows.length?`Next payment: ${money(num(supplierRows[0].balance))} to ${text(supplierRows[0].name)} — pay in due-date order to keep supply running.`:api.bulkTest?"Supplier purchase and payable source data not verified.":"No supplier dues. Purchases are fully paid."}</div>
           <div className="ag-muse-foot"><button className="ag-muse-pay" onClick={()=>go("purchase-bills")}>Pay</button><button className="ag-muse-link" onClick={()=>go("purchase-bills")}>All Suppliers <ArrowRight size={15}/></button></div>
         </section>
       </div>
@@ -634,10 +643,10 @@ export function Dashboard({ api, go }: ScreenProps) {
           <div className="ag-muse-next"><div><small>NEXT ACTION</small><p>{stageNow>=4?"Season complete — collect the balance due and plan the next season.":`${seasonStages[Math.max(0,stageNow)][0]} stage — keep inputs ready and collect ${money(accountReceivable)} account due.`}</p></div><button className="ag-muse-outline ag-collect-action" onClick={()=>go("dues")}>Collect Dues <ArrowRight size={14}/></button></div>
         </section>
         <section className="ag-muse-card" data-widget="category" style={{display:widgetOn("category")?undefined:"none",order:orderOf("category")}}>
-          <div className="ag-muse-head"><div><h2>Category-wise Sales</h2><p>{selSeason.name.replace("–","-")} · {moneyShort(seasonSales)}</p></div><div className="ag-muse-seg ag-muse-iconseg">{([["donut","Donut chart"],["bars","Bar chart"],["trend","Month trend"],["top","Top products"]] as const).map(([v,label],i)=><button key={v} className={cropView===v?"ag-on":""} onClick={()=>setCropView(v)} aria-label={label} title={label}>{[<ChartPie key="d" size={15}/>,<ChartColumn key="b" size={15}/>,<TrendingUp key="t" size={15}/>,<List key="l" size={15}/>][i]}</button>)}</div></div>
+          <div className="ag-muse-head"><div><h2>Category-wise Sales</h2><p>{selSeason.name.replace("–","-")} · {api.bulkTest?"recorded item taxable values":moneyShort(seasonSales)}</p></div><div className="ag-muse-seg ag-muse-iconseg">{([["donut","Donut chart"],["bars","Bar chart"],["trend","Month trend"],["top","Top products"]] as const).map(([v,label],i)=><button key={v} className={cropView===v?"ag-on":""} onClick={()=>setCropView(v)} aria-label={label} title={label}>{[<ChartPie key="d" size={15}/>,<ChartColumn key="b" size={15}/>,<TrendingUp key="t" size={15}/>,<List key="l" size={15}/>][i]}</button>)}</div></div>
           {catRows.length===0?<div className="ag-muse-note">No category sales yet in {selSeason.name.replace("–","-")}. Bills you make will appear here category-wise.</div>:
           cropView==="donut"?<div className="ag-muse-cropbody">
-            <div className="ag-muse-donut" title={catRows.map(r=>`${r.cat}: ${money(r.value)} (${Math.round(r.value/catSum*100)}%)`).join(" · ")} style={{background:`conic-gradient(${donut})`}}><span><b>{moneyShort(catTotal)}</b><small>Total Sales</small></span></div>
+            <div className="ag-muse-donut" title={catRows.map(r=>`${r.cat}: ${money(r.value)} (${Math.round(r.value/catSum*100)}%)`).join(" · ")} style={{background:`conic-gradient(${donut})`}}><span><b>{moneyShort(catTotal)}</b><small>{api.bulkTest?"Recorded item value":"Total Sales"}</small></span></div>
             <ul className="ag-muse-croplist">{catRows.map((r,i)=><li key={r.cat} title={`${r.cat}: ${money(r.value)} of ${money(catTotal)}`}><span><i style={{background:catVars[i%4]}}/><b>{r.cat}</b></span><span><b>{Math.round(r.value/catSum*100)}%</b> {moneyShort(r.value)}</span></li>)}</ul>
           </div>:
           cropView==="bars"?<ul className="ag-muse-catbars">{catRows.map((r,i)=><li key={r.cat} title={`${r.cat}: ${money(r.value)} (${Math.round(r.value/catSum*100)}%)`}><span><b>{r.cat}</b><small>{moneyShort(r.value)} · {Math.round(r.value/catSum*100)}%</small></span><div className="ag-muse-bar"><i style={{width:`${Math.max(3,r.value/catSum*100)}%`,background:catVars[i%4]}}/></div></li>)}</ul>:
@@ -670,9 +679,9 @@ export function Dashboard({ api, go }: ScreenProps) {
       <div className="ag-muse-three ag-widget-group-contents">
         <section className="ag-muse-card" data-widget="profit" style={{display:widgetOn("profit")?undefined:"none",order:orderOf("profit")}}>
           <div className="ag-muse-head"><div><h2>Profit This Month</h2><p>Estimate from purchase prices</p></div><span className="ag-muse-ic ag-muse-ic-green"><TrendingUp size={20}/></span></div>
-          <b className="ag-muse-big">{money(Math.round(grossProfit))}</b>
-          <p className="ag-muse-sub">Gross profit · {monthSalesNoGst?Math.round(grossProfit/monthSalesNoGst*100):0}% margin on {money(Math.round(monthSalesNoGst))} sales (without GST)</p>
-          <ul className="ag-muse-kv"><li><span><b>Cost of goods sold</b><small>Estimate at purchase price</small></span><b>{money(Math.round(costOfGoods))}</b></li><li><span><b>Expenses this month</b><small>Shop running costs</small></span><b>{money(Math.round(monthExpenses))}</b></li><li><span><b>Net profit (estimate)</b><small>Gross profit minus expenses</small></span><b className="ag-muse-green">{money(Math.round(netProfit))}</b></li></ul>
+          <b className="ag-muse-big">{api.bulkTest?"Not verified":money(Math.round(grossProfit))}</b>
+          <p className="ag-muse-sub">{api.bulkTest?"Source purchase costs and expenses not verified":`Gross profit · ${monthSalesNoGst?Math.round(grossProfit/monthSalesNoGst*100):0}% margin on ${money(Math.round(monthSalesNoGst))} sales (without GST)`}</p>
+          <ul className="ag-muse-kv"><li><span><b>Cost of goods sold</b><small>Estimate at purchase price</small></span><b>{api.bulkTest?"Not verified":money(Math.round(costOfGoods))}</b></li><li><span><b>Expenses this month</b><small>Shop running costs</small></span><b>{api.bulkTest?"Not verified":money(Math.round(monthExpenses))}</b></li><li><span><b>Net profit (estimate)</b><small>Gross profit minus expenses</small></span><b className="ag-muse-green">{api.bulkTest?"Not verified":money(Math.round(netProfit))}</b></li></ul>
           <button className="ag-muse-link" onClick={()=>go("reports")}>Reports <ArrowRight size={15}/></button>
         </section>
         <section className="ag-muse-card" data-widget="efficiency" style={{display:widgetOn("efficiency")?undefined:"none",order:orderOf("efficiency")}}>
@@ -696,18 +705,18 @@ export function Dashboard({ api, go }: ScreenProps) {
           {weekGet===0&&weekPay===0&&<div className="ag-muse-note">Nothing due this week. Next to collect {money(ledgerBalance)} · next to pay {money(payable)} — see Amount to Get / Pay above.</div>}<div className="ag-muse-foot"><b>Net this week <span className="ag-muse-green">{money(weekGet-weekPay)}</span></b><button className="ag-muse-link" onClick={()=>go("cashbook")}>Cashbook <ArrowRight size={15}/></button></div>
         </section>
         <section className="ag-muse-card" data-widget="balances" style={{display:widgetOn("balances")?undefined:"none",order:orderOf("balances")}}>
-          <div className="ag-muse-head"><div><h2>Cash / Bank / UPI Balance</h2><p>From your records · no opening balance added</p></div><span className="ag-muse-ic ag-muse-ic-blue"><Landmark size={20}/></span></div>
+          <div className="ag-muse-head"><div><h2>{api.bulkTest?"Working cash movement":"Cash / Bank / UPI Balance"}</h2><p>From your records · no opening balance added</p></div><span className="ag-muse-ic ag-muse-ic-blue"><Landmark size={20}/></span></div>
           <b className="ag-muse-big">{money(netBal)}</b>
           <p className="ag-muse-sub">Net balance = received {money(totalBal)} − money out {money(moneyOutAll)} (supplier payments, cash lent, expenses and payouts)</p>
           <div className="ag-muse-stackbar"><i style={{width:`${totalBal?cashBal/totalBal*100:0}%`,background:"var(--ag-season-sage)"}}/><i style={{width:`${totalBal?upiBal/totalBal*100:0}%`,background:"var(--ag-p)"}}/><i style={{width:`${totalBal?bankBal/totalBal*100:0}%`,background:"var(--ag-season-teal)"}}/></div>
-          <ul className="ag-muse-kv"><li><span><b>Cash balance</b><small>{totalBal?Math.round(cashBal/totalBal*100):0}% of balance · in hand</small></span><b>{money(cashBal)}</b></li><li><span><b>UPI balance</b><small>{totalBal?Math.round(upiBal/totalBal*100):0}% of balance</small></span><b>{money(upiBal)}</b></li><li><span><b>Bank / card balance</b><small>{totalBal?Math.round(bankBal/totalBal*100):0}% of balance</small></span><b>{money(bankBal)}</b></li><li><span><b>Money out (all records)</b><small>Supplier payments, cash lent, expenses and payouts</small></span><b>{money(moneyOutAll)}</b></li></ul>
+          <ul className="ag-muse-kv"><li><span><b>{api.bulkTest?"Cash received":"Cash balance"}</b><small>{totalBal?Math.round(cashBal/totalBal*100):0}% of {api.bulkTest?"money received":"balance · in hand"}</small></span><b>{money(cashBal)}</b></li><li><span><b>{api.bulkTest?"UPI received":"UPI balance"}</b><small>{totalBal?Math.round(upiBal/totalBal*100):0}% of balance</small></span><b>{money(upiBal)}</b></li><li><span><b>{api.bulkTest?"Bank / other received":"Bank / card balance"}</b><small>{totalBal?Math.round(bankBal/totalBal*100):0}% of balance</small></span><b>{money(bankBal)}</b></li><li><span><b>Money out (all records)</b><small>Supplier payments, cash lent, expenses and payouts</small></span><b>{money(moneyOutAll)}</b></li></ul>
           <div className="ag-muse-foot"><b>Net this month {money(monthMoneyReceived-moneyOutMonth)}</b><button className="ag-muse-link" onClick={()=>go("cashbook")}>Cashbook <ArrowRight size={15}/></button></div>
         </section>
         <section className="ag-muse-card" data-widget="gst" style={{display:widgetOn("gst")?undefined:"none",order:orderOf("gst")}}>
-          <div className="ag-muse-head"><div><h2>GST to Pay</h2><p>Estimate · file by 20 Jan ({Math.max(0,daysUntil(`${Number(viewDate.slice(0,4))+(Number(viewDate.slice(5,7))===12?1:0)}-${Number(viewDate.slice(5,7))===12?"01":String(Number(viewDate.slice(5,7))+1).padStart(2,"0")}-20`,viewDate))} days)</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Tags size={20}/></span></div>
+          {api.bulkTest?<><div className="ag-muse-head"><div><h2>GST source review</h2><p>Tax documents and source firm need verification</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Tags size={20}/></span></div><b className="ag-muse-big">Not verified</b><p>Purchase tax, payable tax and tax split cannot be confirmed from imported records.</p><button className="ag-muse-gstbtn" onClick={()=>go("gst")}>Open GST Summary</button></>:<><div className="ag-muse-head"><div><h2>GST to Pay</h2><p>Estimate · file by 20 Jan ({Math.max(0,daysUntil(`${Number(viewDate.slice(0,4))+(Number(viewDate.slice(5,7))===12?1:0)}-${Number(viewDate.slice(5,7))===12?"01":String(Number(viewDate.slice(5,7))+1).padStart(2,"0")}-20`,viewDate))} days)</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Tags size={20}/></span></div>
           <b className="ag-muse-big">{money(Math.round(gstPay))}</b>
           <ul className="ag-muse-kv"><li><span><b>GST collected</b><small>On this month sales</small></span><b>{money(Math.round(gstCollected))}</b></li><li><span><b>GST paid on purchases</b><small>Input credit this month</small></span><b>{money(Math.round(gstPaid))}</b></li><li><span><b>Net GST to pay</b><small>Collected minus input credit</small></span><b className="ag-muse-orange">{money(Math.round(gstPay))}</b></li></ul>
-          <div className="ag-muse-note">File GSTR-3B by the 20th. Input credit already reduced above.</div><button className="ag-muse-gstbtn" onClick={()=>go("gst")}>Open GST Summary</button>
+          <div className="ag-muse-note">File GSTR-3B by the 20th. Input credit already reduced above.</div><button className="ag-muse-gstbtn" onClick={()=>go("gst")}>Open GST Summary</button></>}
         </section>
       </div>
 
@@ -950,12 +959,13 @@ export function Dues({ api, go, ui }: ScreenProps) {
 /* Cash and bank book                                                  */
 /* ================================================================== */
 
-export function Cashbook({ api, go }: ScreenProps) {
+export function Cashbook({ api, go, prefill }: ScreenProps) {
   const { store } = api;
   const [tab, setTab] = useState("All");
+  const [cashbookDay,setCashbookDay]=useState(api.bulkTest?text(prefill?.cashbookDay):"");
   const entries = useMemo(
     () =>
-      [
+      (api.bulkTest?historicalCashbookEntries(store,api.firmId||"main"):[
         ...(store.receipts ?? []).filter(r=>!isHistoricalPaymentIn(r)&&r.sourceImport!==true&&(!api.bulkTest||r.historicalTest===true)&&!isPaddyReceipt(r)&&r.status!=="Cancelled"&&r.status!=="Reversed").map((r) => ({ id: r.id, date: text(r.date), what: loanPostingOf(r)?`Loan repayment from ${text(r.customer)} · principal ${money(loanPostingOf(r)!.principalPaid)}, interest ${money(loanPostingOf(r)!.interestPaid)}${r.historicalTest===true?" · "+historicalReceiptSourceLabel(r):""}`:r.historicalTest===true?`Test payment received from ${text(r.customer)} · ${historicalReceiptSourceLabel(r)}`:`Received from ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: num(r.amount), moneyOut: 0 })),
         ...(api.bulkTest?[]:paddyCashbookEntries(store.receipts??[])),
         ...cropIntakeCashbook(store,api.bulkTest),
@@ -965,10 +975,10 @@ export function Cashbook({ api, go }: ScreenProps) {
         ...(store["sales-returns"]??[]).filter(r=>r.status==="Refunded"&&num(r.refundAmount)>0&&(!api.bulkTest||r.historicalReturn===true)).map(r=>({id:`refund-${r.id}`,date:text(r.date),what:`Recorded return refund to ${text(r.customer)}${r.historicalReturn===true?" · "+(text(r.sourceFirm)||"Source firm not recorded"):""}`,ref:`${text(r.no)} · ${text(r.invoiceNo)}`,mode:r.refundMode==="Cash refund"?"Cash":r.refundMode==="UPI refund"?"UPI":"Bank transfer",moneyIn:0,moneyOut:num(r.refundAmount)})),
         ...(store["cash-advances"]??[]).filter(r=>(!api.bulkTest||r.historicalTest===true)&&r.sourceImport!==true&&r.status!=="Cancelled"&&r.status!=="Reversed").map((r) => ({ id: r.id, date: text(r.date), what: `Cash lent to ${text(r.customer)}${r.historicalTest===true?" · "+text(r.sourceFirm):""}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
         ...(api.bulkTest?[]:store.expenses??[]).map((r) => ({ id: r.id, date: text(r.date), what: `${text(r.category)}${r.paidTo ? `, ${text(r.paidTo)}` : ""}`, ref: text(r.no), mode: text(r.mode), moneyIn: 0, moneyOut: num(r.amount) })),
-      ]
-        .filter((e) => tab === "All" || (tab === "Cash" ? e.mode === "Cash" : e.mode !== "Cash"))
+      ])
+        .filter((e) => (!cashbookDay||e.date===cashbookDay)&&(tab === "All" || (tab === "Cash" ? e.mode === "Cash" : e.mode !== "Cash")))
         .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)),
-    [store, tab, api.bulkTest],
+    [store, tab, api.bulkTest, api.firmId, cashbookDay],
   );
   const totalIn = entries.reduce((s, e) => s + e.moneyIn, 0);
   const totalOut = entries.reduce((s, e) => s + e.moneyOut, 0);
@@ -981,12 +991,14 @@ export function Cashbook({ api, go }: ScreenProps) {
           <p>{api.bulkTest?"Operational working-copy cash movement only. Historical Payment-In source records are not posted to this cashbook; see Vyapar History for complete source transactions.":"Built from monetary receipts, supplier payments, return refunds, actual crop payouts, actual mill receipts and expenses. Crop debt offsets are not cash in."}</p>
         </div>
         <div className="ag-actions ag-noprint">
+          {api.bulkTest&&<><input aria-label="Cashbook date" type="date" value={cashbookDay} onChange={e=>setCashbookDay(e.target.value)}/><button className="ag-btn ag-btn-soft" onClick={()=>setCashbookDay(todayIso())}>Today</button><button className="ag-btn ag-btn-soft" onClick={()=>setCashbookDay("")}>All dates</button></>}
           <PrintPageButton />
           {!api.bulkTest&&<button className="ag-btn ag-btn-primary" onClick={() => go("expenses", true)}>
             <Plus size={17} /> New expense
           </button>}
         </div>
       </header>
+      {api.bulkTest&&cashbookDay&&<p className="ag-footnote">Day report · {date(cashbookDay)} · counter sales {money(dailySalesSummary(store["sales-invoices"]??[],cashbookDay,api.firmId||"main").amount)}. Cash received and sales revenue are separate.</p>}
       <Stats
         stats={[
           { label: "Money in", value: money(totalIn), tone: "good" },

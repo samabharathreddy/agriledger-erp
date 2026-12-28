@@ -90,3 +90,15 @@ test("mill receipt correction restores cashbook and due without changing mill va
  const newReceipt={id:"p2",date:today,amount:5000,mode:"Bank transfer",reference:"MILL-REF"},next={...a[SHIPMENTS][0],cropShipment:{...a[SHIPMENTS][0].cropShipment,receipts:[...a[SHIPMENTS][0].cropShipment.receipts,newReceipt]}};
  assert.equal(shipmentUpdateProblem(a,a[SHIPMENTS][0],next,today),"");a[SHIPMENTS]=[next];assert.equal(cropMillCashbook(a,true)[0].moneyIn,5000);assert.match(cropMillCashbook(a,true)[0].ref,/R02/);
 });
+
+test("imported dashboard and cashbook share exact monetary amounts; crop offset and sample/other-firm data excluded",async()=>{
+ const {historicalCashbookEntries,workingCashTotals}=await import("../src/features/agri/historical-cashbook.ts");
+ const s=store(),p=create("2200",{valuationDate:pricing}).purchase;
+ const v=voucher(p,{historicalTest:true,sourceFirm:"Sri",cropPayouts:[{id:"cp-pay",date:today,amount:1000,mode:"Cash",reference:"P1"}]});s[INTAKES]=[v];
+ const sh=dispatch(undefined,{historicalTest:true,sourceFirm:"Sri",status:"Part paid",cropShipment:{...dispatch().cropShipment,receiving:receiving(2200),receipts:[{id:"mill",date:today,amount:5000,mode:"Bank transfer",reference:"M1"},{id:"mill-void",date:today,amount:9000,mode:"Bank transfer",reference:"M2",status:"Reversed"}]}});s[SHIPMENTS]=[sh];
+ s.receipts=[{id:"farmer-r",historicalTest:true,historicalSourceFirm:"Sri",firmId:"main",date:today,amount:100,mode:"Cash"},{id:"noncash",historicalTest:true,firmId:"main",date:today,amount:2000,mode:"Crop settlement"},{id:"archived",historicalTest:true,firmId:"main",date:today,amount:888,mode:"Cash",status:"Reversed"},{id:"other",historicalTest:true,firmId:"other",date:today,amount:999,mode:"Cash"},{id:"sample",firmId:"main",date:today,amount:999,mode:"Cash"},{id:"origin",sourceImport:true,firmId:"main",date:today,amount:999,mode:"Cash"}];
+ const entries=historicalCashbookEntries(s,"main"),t=workingCashTotals(entries);
+ assert.equal(t.moneyIn,5100);assert.equal(t.moneyOut,1000);assert.equal(t.net,4100);assert.equal(t.cashIn,100);assert.equal(t.bankOtherIn,5000);
+ assert.deepEqual(entries.map(e=>e.id).sort(),["cp-pay","farmer-r","mill"]);
+ assert.equal(workingCashTotals(historicalCashbookEntries(s,"other")).moneyIn,999);
+});
