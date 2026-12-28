@@ -20,3 +20,9 @@ test("17,000 invoices match only their own receipt candidates",()=>{
  let sum=0;for(const r of rows){assert.equal(index(r).length,1);sum+=receivedByMode(r,index(r),"Cash");}
  assert.equal(sum,1700000);console.log("Indexed 17,000 bills in",Math.round(performance.now()-start),"ms");
 });
+
+test("invoice search handles normalized numbers, every item and normalized farmer phone without relying on source cash label",async()=>{
+ const {invoiceSearchMatches}=await import("../src/features/agri/invoice-grid-utils.ts");
+ const r={id:"qa",no:"RAB-26-27-F-0059",customer:"QA Farmer",sourceImport:true,sourceFirm:"ODCMS",sourcePaymentType:"Cash",payMode:"Cash",status:"Credit",lines:[{product:"A",qty:1,rate:1,gst:0},{product:"B",qty:1,rate:1,gst:0},{product:"Third product",batch:"THIRD-1",qty:1,rate:1,gst:0}]};
+ assert(invoiceSearchMatches(r,"Rab2026-27-f0059"));assert(invoiceSearchMatches(r,"Third product"));assert(invoiceSearchMatches(r,"THIRD-1"));assert(invoiceSearchMatches(r,"+91 98765 43210",[],"9876543210"));assert(invoiceSearchMatches(r,"ODCMS"));assert(!invoiceSearchMatches(r,"Cash",["Credit"]));
+});

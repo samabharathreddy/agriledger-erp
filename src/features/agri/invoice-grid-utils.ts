@@ -1,5 +1,5 @@
 import { invoiceCashReceived,ledgerBill } from "./farmer-ledger-model";
-import { dueOf, live, num, sum, text, totalsOf, productInvoiceAmount, invoiceEmbeddedInterest } from "./format";
+import { dueOf, linesOf, live, num, sum, text, totalsOf, productInvoiceAmount, invoiceEmbeddedInterest } from "./format";
 import type { Row } from "./types";
 
 export const isSplitPayment = (value: unknown) => /^split(?:\s|\(|$)/i.test(text(value));
@@ -155,4 +155,16 @@ export function dailySalesSummary(rows:Row[],isoDay:string,firmId="main"){
 }
 export function todayActiveInvoiceCount(rows:Row[],isoDay:string,firmId="main"):number{
  return dailySalesSummary(rows,isoDay,firmId).count;
+}
+
+/** Search source firm, invoice number, farmer, all item names/batches and
+ * formatted phone numbers. Source default payment type is not a payment fact. */
+export function invoiceSearchMatches(row:Row,query:string,fields:unknown[]=[],phone?:unknown):boolean{
+ const needle=text(query).trim().toLowerCase();if(!needle)return true;
+ const normalize=(v:unknown)=>text(v).toLowerCase().replace(/[^a-z0-9]/g,"").replace(/^(rab|kha|sum)20(\d{2})/,"$1$2");
+ const n=normalize(needle);
+ if(n&&normalize(row.no).includes(n))return true;
+ const digits=needle.replace(/\D/g,"");
+ if(/^[+()\d.\s-]+$/.test(needle)&&digits.length>=7&&[row.phone,phone].some(v=>{const p=text(v).replace(/\D/g,"");return p&&p.includes(digits)||digits.length===12&&digits.startsWith("91")&&p.includes(digits.slice(2));}))return true;
+ return [row.no,row.customer,row.status,row.sourceFirm,...fields,...linesOf(row).flatMap(l=>[l.product,l.batch,l.company])].some(v=>text(v).toLowerCase().includes(needle));
 }

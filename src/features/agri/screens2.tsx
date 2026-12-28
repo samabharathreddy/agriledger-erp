@@ -1,3 +1,4 @@
+import {invoiceSearchMatches} from "./invoice-grid-utils";
 import {safeCsvCell} from "./spreadsheet-safety";
 import { isPaddyReceipt, cropAllocationIndex, CROP_MODE } from "./paddy-settlement";
 import { farmerPostingProblem } from "./farmer-safeguards";
@@ -305,27 +306,6 @@ export function SalesInvoices(props: PageProps) {
     [from, to, payMode, saleType, villageFilter, status, ageBucket, today, api.store,matchesMode],
   );
 
-  const modeBase = useMemo(()=>all.filter((row)=>((period==="All time"&&row.sourceImport===true&&!row.date)||(text(row.date).slice(0,10)>=from && text(row.date).slice(0,10)<=to)) && (saleType==="All"||row.saleType===saleType) && (villageFilter==="All" || (villageFilter==="__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village)===villageFilter))),[all,period,from,to,saleType,villageFilter,customerLookup]);
-  const rowsBase=useMemo(()=>modeBase.filter(row=>matchesMode(row,payMode)),[modeBase,payMode,matchesMode]);
-  const agedRows=useMemo(()=>rowsBase.filter(matchesAge),[rowsBase,ageBucket,today]);
-  const statusRows=useMemo(()=>agedRows.filter(row=>matchesInvoiceStatus(row,status,api.store)),[agedRows,status,api.store["sales-returns"]]);
-  const rows=useMemo(()=>postedSalesRows(statusRows),[statusRows]);
-  const statusCounts=useMemo(()=>new Map(["All","Paid","Partial","Credit","Returns","Cancelled"].map(value=>[value,countInvoiceStatus(agedRows,value,api.store)])),[agedRows,api.store["sales-returns"]]);
-  const statusCount=(value:string)=>statusCounts.get(value)??0;
-  const {total,returnedTotal,received,cropTotal,balance,pendingCount,pendingFarmers,creditRows,creditBalance,overdueCount}=useMemo(()=>{
-    let total=0,returnedTotal=0,received=0,cropTotal=0,balance=0,pendingCount=0,creditBalance=0,overdueCount=0;const farmers=new Set<string>(),creditRows:Row[]=[];const overdueBefore=addDays(today,-30);
-    for(const r of rows){const {billed,returned,due}=ledgerBill(r);total+=billed;returnedTotal+=returned;received+=Math.min(invoiceCashReceived(r),billed);cropTotal+=cropLinks.get(r.id)?.amount??0;balance+=due;if(due>0){pendingCount++;farmers.add(text(r.customer));if(invoicePaymentStatus(r)==="Credit"){creditRows.push(r);creditBalance+=due;}if(text(r.date)<overdueBefore)overdueCount++;}}
-    return {total,returnedTotal,received,cropTotal,balance,pendingCount,pendingFarmers:farmers.size,creditRows,creditBalance,overdueCount};
-  },[rows,cropLinks,today]);
-
-  // Compare with the period of the same length just before this one.
-  const length = period === "All time" ? 0 : daysUntil(to, from) + 1;
-  const before=useMemo(()=>length?sum(live(all).filter(r=>text(r.date)>=addDays(from,-length)&&text(r.date)<from&&matchesMode(r,payMode)&&(saleType==="All"||r.saleType===saleType)),r=>ledgerBill(r).billed):0,[all,length,from,matchesMode,payMode,saleType]);
-  const change = before > 0 ? Math.round(((total - before) / before) * 100) : null;
-
-  const label = period === "All time" ? "All time" : `${dateScopeLabel}, ${date(from)} to ${date(to)}`;
-
-
   type InvoiceCategory = "F" | "P" | "S" | "Other" | "Unknown";
   const categoryLabels: Record<InvoiceCategory,string> = { F: "Fertilizer", P: "Pesticide", S: "Seed", Other: "Other", Unknown: "Category not available" };
   const normalizeCategory = (value: unknown): InvoiceCategory => {
@@ -359,10 +339,30 @@ export function SalesInvoices(props: PageProps) {
     });
     return (["F","P","S","Other","Unknown"] as InvoiceCategory[]).filter(code => codes.includes(code) || (!codes.length && code === "Unknown"));
   };
-  const normalizeInvoiceNo = (v: unknown) => text(v).toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^(rab|kha|sum)20(\d{2})/, "$1$2");
-  const searchedRows=useMemo(()=>{const needle=query.trim().toLowerCase();if(!needle)return statusRows;const numberNeedle=normalizeInvoiceNo(needle);return statusRows.filter(r=>{
-    return (numberNeedle.length > 0 && normalizeInvoiceNo(r.no).includes(numberNeedle)) || [r.no, r.customer, r.status, r.payMode, r.sourceFirm, r.sourcePaymentType, customerOfEarly(r)?.village, customerOfEarly(r)?.phone, itemsSummary(r), ...invoiceCategories(r).map(code => categoryLabels[code])].some((v) => text(v).toLowerCase().includes(needle));
-  });},[statusRows,query,customerLookup,productCategoryByName]);
+  const matchesInvoiceSearch=(r:Row)=>invoiceSearchMatches(r,query,[r.sourceImport===true?importedPaymentLabel(r):r.payMode,...(r.sourceImport===true?[importedVerifiedModeLabel(r,modeReceiptIndex(r),directByInvoice.get(r.id))]:[r.sourcePaymentType]),customerOfEarly(r)?.village,...invoiceCategories(r).map(code=>categoryLabels[code])],customerOfEarly(r)?.phone);
+  const modeBase = useMemo(()=>all.filter((row)=>(!api.bulkTest||matchesInvoiceSearch(row)) && ((period==="All time"&&row.sourceImport===true&&!row.date)||(text(row.date).slice(0,10)>=from && text(row.date).slice(0,10)<=to)) && (saleType==="All"||row.saleType===saleType) && (villageFilter==="All" || (villageFilter==="__none" ? !text(customerOfEarly(row)?.village) : text(customerOfEarly(row)?.village)===villageFilter))),[all,period,from,to,saleType,villageFilter,customerLookup,api.bulkTest,query,productCategoryByName,modeReceiptIndex,directByInvoice]);
+  const modeOptionRows=api.bulkTest?modeBase.filter(r=>matchesAge(r)&&matchesInvoiceStatus(r,status,api.store)):modeBase;
+  const rowsBase=useMemo(()=>modeBase.filter(row=>matchesMode(row,payMode)),[modeBase,payMode,matchesMode]);
+  const agedRows=useMemo(()=>rowsBase.filter(matchesAge),[rowsBase,ageBucket,today]);
+  const statusRows=useMemo(()=>agedRows.filter(row=>matchesInvoiceStatus(row,status,api.store)),[agedRows,status,api.store["sales-returns"]]);
+  const rows=useMemo(()=>postedSalesRows(statusRows),[statusRows]);
+  const statusCounts=useMemo(()=>new Map(["All","Paid","Partial","Credit","Returns","Cancelled"].map(value=>[value,countInvoiceStatus(agedRows,value,api.store)])),[agedRows,api.store["sales-returns"]]);
+  const statusCount=(value:string)=>statusCounts.get(value)??0;
+  const {total,returnedTotal,received,cropTotal,balance,pendingCount,pendingFarmers,creditRows,creditBalance,overdueCount}=useMemo(()=>{
+    let total=0,returnedTotal=0,received=0,cropTotal=0,balance=0,pendingCount=0,creditBalance=0,overdueCount=0;const farmers=new Set<string>(),creditRows:Row[]=[];const overdueBefore=addDays(today,-30);
+    for(const r of rows){const {billed,returned,due}=ledgerBill(r);total+=billed;returnedTotal+=returned;received+=Math.min(invoiceCashReceived(r),billed);cropTotal+=cropLinks.get(r.id)?.amount??0;balance+=due;if(due>0){pendingCount++;farmers.add(text(r.customer));if(invoicePaymentStatus(r)==="Credit"){creditRows.push(r);creditBalance+=due;}if(text(r.date)<overdueBefore)overdueCount++;}}
+    return {total,returnedTotal,received,cropTotal,balance,pendingCount,pendingFarmers:farmers.size,creditRows,creditBalance,overdueCount};
+  },[rows,cropLinks,today]);
+
+  // Compare with the period of the same length just before this one.
+  const length = period === "All time" ? 0 : daysUntil(to, from) + 1;
+  const before=useMemo(()=>length?sum(live(all).filter(r=>text(r.date)>=addDays(from,-length)&&text(r.date)<from&&matchesMode(r,payMode)&&(saleType==="All"||r.saleType===saleType)),r=>ledgerBill(r).billed):0,[all,length,from,matchesMode,payMode,saleType]);
+  const change = api.bulkTest&&query.trim()?null:before > 0 ? Math.round(((total - before) / before) * 100) : null;
+
+  const label = period === "All time" ? "All time" : `${dateScopeLabel}, ${date(from)} to ${date(to)}`;
+
+
+  const searchedRows=useMemo(()=>api.bulkTest?statusRows:statusRows.filter(matchesInvoiceSearch),[statusRows,query,customerLookup,productCategoryByName,api.bulkTest]);
   const sortValue = (row:Row,key:InvoiceColumn):string|number => {
     switch(key){ case "amount": return totalsOf(row).total; case "paid": return invoiceCashReceived(row); case "balance": return dueOf(row);
       case "gst": return totalsOf(row).tax; case "farmer": return text(row.customer); case "village": return text(customerOfEarly(row)?.village);
@@ -883,7 +883,7 @@ export function SalesInvoices(props: PageProps) {
                 onClick={()=>{setPayMode(mode);setModesOpen(false);}}>
                 <span className="ag-mode-icon">{mode==="UPI"?<UpiIcon size={13}/>:mode==="Cash"?<Banknote size={16}/>:mode==="Card"?<CreditCard size={16}/>:mode==="Bank transfer"?<Landmark size={16}/>:mode==="Cheque"?<ReceiptText size={16}/>:mode==="Credit"?<HandCoins size={16}/>:mode==="Split"?<Split size={16}/>:<LayoutGrid size={16}/>}</span>
                 <span className="ag-mode-main"><b>{mode==="All"?"All Modes":mode}</b><small>{mode==="All"?"Everything together":mode==="Credit"?"Given on credit":mode===CROP_MODE?"Automatically linked crop purchases":`Paid by ${mode.toLowerCase()}`}</small></span>
-                <span className="ag-mode-count"><b>{live(modeBase).filter(r=>matchesMode(r,mode)).length}</b><small>bills · {money(mode==="All"?ledgerBillTotals(modeBase).billed:mode==="Credit"?sum(live(modeBase),dueOf):mode===CROP_MODE?sum(live(modeBase),cropPaid):sum(live(modeBase).filter(r=>matchesMode(r,mode)),r=>r.sourceImport===true?receivedByMode(r,modeReceiptIndex(r),mode,directByInvoice.get(r.id)):Math.min(invoiceCashReceived(r),totalsOf(r).total)))}</small></span>{payMode===mode?" ✓":""}
+                <span className="ag-mode-count"><b>{live(modeOptionRows).filter(r=>matchesMode(r,mode)).length}</b><small>bills · {money(mode==="All"?ledgerBillTotals(modeOptionRows).billed:mode==="Credit"?sum(live(modeOptionRows),dueOf):mode===CROP_MODE?sum(live(modeOptionRows),cropPaid):sum(live(modeOptionRows).filter(r=>matchesMode(r,mode)),r=>r.sourceImport===true?receivedByMode(r,modeReceiptIndex(r),mode,directByInvoice.get(r.id)):Math.min(invoiceCashReceived(r),totalsOf(r).total)))}</small></span>{payMode===mode?" ✓":""}
               </button>))}
           </span>}
         </span>
