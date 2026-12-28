@@ -312,15 +312,15 @@ export function SalesInvoices(props: PageProps) {
   const rows=useMemo(()=>postedSalesRows(statusRows),[statusRows]);
   const statusCounts=useMemo(()=>new Map(["All","Paid","Partial","Credit","Returns","Cancelled"].map(value=>[value,countInvoiceStatus(agedRows,value,api.store)])),[agedRows,api.store["sales-returns"]]);
   const statusCount=(value:string)=>statusCounts.get(value)??0;
-  const {total,received,cropTotal,balance,pendingCount,pendingFarmers,creditRows,creditBalance,overdueCount}=useMemo(()=>{
-    let total=0,received=0,cropTotal=0,balance=0,pendingCount=0,creditBalance=0,overdueCount=0;const farmers=new Set<string>(),creditRows:Row[]=[];const overdueBefore=addDays(today,-30);
-    for(const r of rows){const billed=totalsOf(r).total,due=dueOf(r);total+=billed;received+=Math.min(invoiceCashReceived(r),billed);cropTotal+=cropLinks.get(r.id)?.amount??0;balance+=due;if(due>0){pendingCount++;farmers.add(text(r.customer));if(invoicePaymentStatus(r)==="Credit"){creditRows.push(r);creditBalance+=due;}if(text(r.date)<overdueBefore)overdueCount++;}}
-    return {total,received,cropTotal,balance,pendingCount,pendingFarmers:farmers.size,creditRows,creditBalance,overdueCount};
+  const {total,returnedTotal,received,cropTotal,balance,pendingCount,pendingFarmers,creditRows,creditBalance,overdueCount}=useMemo(()=>{
+    let total=0,returnedTotal=0,received=0,cropTotal=0,balance=0,pendingCount=0,creditBalance=0,overdueCount=0;const farmers=new Set<string>(),creditRows:Row[]=[];const overdueBefore=addDays(today,-30);
+    for(const r of rows){const {billed,returned,due}=ledgerBill(r);total+=billed;returnedTotal+=returned;received+=Math.min(invoiceCashReceived(r),billed);cropTotal+=cropLinks.get(r.id)?.amount??0;balance+=due;if(due>0){pendingCount++;farmers.add(text(r.customer));if(invoicePaymentStatus(r)==="Credit"){creditRows.push(r);creditBalance+=due;}if(text(r.date)<overdueBefore)overdueCount++;}}
+    return {total,returnedTotal,received,cropTotal,balance,pendingCount,pendingFarmers:farmers.size,creditRows,creditBalance,overdueCount};
   },[rows,cropLinks,today]);
 
   // Compare with the period of the same length just before this one.
   const length = period === "All time" ? 0 : daysUntil(to, from) + 1;
-  const before=useMemo(()=>length?sum(live(all).filter(r=>text(r.date)>=addDays(from,-length)&&text(r.date)<from&&matchesMode(r,payMode)&&(saleType==="All"||r.saleType===saleType)),r=>totalsOf(r).total):0,[all,length,from,matchesMode,payMode,saleType]);
+  const before=useMemo(()=>length?sum(live(all).filter(r=>text(r.date)>=addDays(from,-length)&&text(r.date)<from&&matchesMode(r,payMode)&&(saleType==="All"||r.saleType===saleType)),r=>ledgerBill(r).billed):0,[all,length,from,matchesMode,payMode,saleType]);
   const change = before > 0 ? Math.round(((total - before) / before) * 100) : null;
 
   const label = period === "All time" ? "All time" : `${dateScopeLabel}, ${date(from)} to ${date(to)}`;
@@ -377,7 +377,7 @@ export function SalesInvoices(props: PageProps) {
   const printRows=printPreview?scopedPrintRows(visibleRows,checked,safePage,perPage,printScope):[];
   const printScopeLabel=printScope==="selected"?"Selected invoices":printScope==="page"?"Current grid page":"All filtered invoices";
   const printColumns=printableGridColumns(columns,"invoice" as InvoiceColumn);
-  const printActive=live(printRows),printTotal=sum(printActive,r=>totalsOf(r).total),printPaid=sum(printActive,r=>Math.min(invoiceCashReceived(r),totalsOf(r).total)),printBalance=sum(printActive,dueOf);
+  const printActive=live(printRows),printTotal=sum(printActive,r=>totalsOf(r).total),printNet=ledgerBillTotals(printActive),printPaid=sum(printActive,r=>Math.min(invoiceCashReceived(r),totalsOf(r).total)),printBalance=sum(printActive,dueOf);
   const printCancelled=printRows.length-printActive.length;
   const pageAllSelected = pageRows.length>0 && pageRows.every(row=>checked.includes(row.id));
   const pageSomeSelected = pageRows.some(row=>checked.includes(row.id)) && !pageAllSelected;
@@ -476,7 +476,7 @@ export function SalesInvoices(props: PageProps) {
   const modeReceived=(mode:string)=>modeAmounts.get(mode)??0;
   const pct = (v:number) => received ? `${((v/received)*100).toFixed(1)}% of received` : "—";
   const allKpis = [
-    {label:"TOTAL SALES",value:total,icon:ReceiptText,tone:"deep",note:`${rows.length} invoice${rows.length===1?"":"s"}`,sub:"Invoice amount"},
+    {label:"NET SALES",value:total,icon:ReceiptText,tone:"deep",note:`${rows.length} invoice${rows.length===1?"":"s"}`,sub:"After returns"},
     {label:cropTotal>0?"TOTAL SETTLED":"TOTAL RECEIVED",value:received,icon:Wallet,tone:"teal",note:`${rows.length} invoice${rows.length===1?"":"s"}`,sub:change!==null?`${change>=0?"↑":"↓"} ${Math.abs(change)}% vs period before`:""},
     {label:"BALANCE DUE",value:balance,icon:HandCoins,tone:"orange",note:`${pendingFarmers} farmer${pendingFarmers===1?"":"s"} pending`,sub:`${pendingCount} bills due`},
     {label:"CASH COLLECTED",value:modeReceived("Cash"),icon:Banknote,tone:"green",note:pct(modeReceived("Cash")),sub:""},
@@ -519,8 +519,8 @@ export function SalesInvoices(props: PageProps) {
     <section className="ag-sales-kpis ag-sales-kpis-ref" aria-label="Sales summary">
       <article className="ag-ref-kpi ag-ref-kpi-first">
         <span className="ag-ref-kpi-icon ag-ref-icon-green"><ReceiptText size={20} /></span>
-        <span className="ag-ref-kpi-text"><small>TOTAL SALES INVOICE AMOUNT</small><FitAmount value={total}/><em>{rows.length} invoice{rows.length===1?"":"s"} · {dateScopeLabel}</em></span>
-        <span className="ag-ref-kpi-foot"><b>{collectedPct}% collected</b><em>cancelled excluded</em></span>
+        <span className="ag-ref-kpi-text"><small>NET SALES INVOICE AMOUNT</small><FitAmount value={total}/><em>{rows.length} invoice{rows.length===1?"":"s"} · {dateScopeLabel}</em></span>
+        <span className="ag-ref-kpi-foot"><b>{collectedPct}% collected</b><em>{returnedTotal>0?`Returns ${money(returnedTotal)} excluded`:"Cancelled excluded"}</em></span>
       </article>
       <article className="ag-ref-kpi ag-ref-kpi-received">
         <span className="ag-ref-kpi-icon ag-ref-icon-blue">₹</span>
@@ -662,7 +662,7 @@ export function SalesInvoices(props: PageProps) {
           <button disabled={safePage>=pageCount} onClick={()=>setPage(safePage+1)} aria-label="Next page"><ChevronRight size={16}/></button>
         </span>
         <div className="ag-per-page"><span>Per page</span><span className="ag-per-page-segments" role="group" aria-label="Invoices per page">{[8,15,25,50].map(n=><button type="button" key={n} className={perPage===n?"ag-on":""} aria-pressed={perPage===n} onClick={()=>setPerPage(n)}>{n}</button>)}</span></div>
-        <span>Total in view: <b>{money(sum(live(visibleRows),r=>totalsOf(r).total))}</b> <b className="ag-tone-bad">{money(sum(visibleRows,dueOf))} outstanding</b></span>
+        <span>Net in view: <b>{money(ledgerBillTotals(visibleRows).billed)}</b> <b className="ag-tone-bad">{money(sum(visibleRows,dueOf))} outstanding</b></span>
       </footer>
       {selectionBar}{reminderModal}
     </section>
@@ -769,7 +769,7 @@ export function SalesInvoices(props: PageProps) {
           title:"Sales Invoices",date:today,meta:[["Scope",printScopeLabel],["Showing",label.replace(" to "," – ")]],
           table:{head:printHead,rows:fullPrintData(),right:printColumns.map((key,i)=>printNumeric(key)?i:-1).filter(i=>i>=0),
             foot:printColumns.map((key,i)=>key==="amount"?money(printTotal):key==="paid"?money(printPaid):key==="balance"?money(printBalance):key==="gst"?money(sum(printActive,row=>totalsOf(row).tax)):i===0?"Total (active invoices)":"")},
-          summary:[["Invoices",String(printActive.length)],...(printCancelled?[["Cancelled (excluded)",String(printCancelled)] as [string,string]]:[]),["Total amount",money(printTotal)],["Total paid",money(printPaid)],["Balance due",money(printBalance)]],receiver:"Prepared by",
+          summary:[["Invoices",String(printActive.length)],...(printCancelled?[["Cancelled (excluded)",String(printCancelled)] as [string,string]]:[]),["Gross invoice amount",money(printTotal)],...(printNet.returned>0?[["Returns",money(printNet.returned)] as [string,string]]:[]),["Net billed",money(printNet.billed)],["Total paid",money(printPaid)],["Balance due",money(printBalance)]],receiver:"Prepared by",
         });}}><Printer size={16}/> Print {printRows.length} invoices</button>
       </>}>
       <div className="ag-print-preview">
@@ -777,7 +777,7 @@ export function SalesInvoices(props: PageProps) {
         <div className="ag-print-grid-scope"><label>Print scope<select aria-label="Print scope" value={printScope} onChange={e=>setPrintScope(e.target.value as typeof printScope)}><option value="selected" disabled={!selectedBills.length}>Selected invoices ({selectedBills.length})</option><option value="page">Current grid page ({pageRows.length})</option><option value="filtered">All filtered invoices ({visibleRows.length})</option></select></label><small>{printColumns.length} visible columns · Same grid order and filters</small></div>
         <div className="ag-print-cards">
           <span><small>INVOICES</small><b>{printRows.length}</b></span>
-          <span><small>TOTAL</small><b>{money(printTotal)}</b></span>
+          <span><small>NET BILLED</small><b>{money(printNet.billed)}</b></span>
           <span><small>RECEIVED</small><b className="ag-tone-good">{money(printPaid)}</b></span>
           <span><small>BALANCE</small><b className="ag-tone-bad">{money(printBalance)}</b></span>
         </div>
@@ -884,7 +884,7 @@ export function SalesInvoices(props: PageProps) {
                 onClick={()=>{setPayMode(mode);setModesOpen(false);}}>
                 <span className="ag-mode-icon">{mode==="UPI"?<UpiIcon size={13}/>:mode==="Cash"?<Banknote size={16}/>:mode==="Card"?<CreditCard size={16}/>:mode==="Bank transfer"?<Landmark size={16}/>:mode==="Cheque"?<ReceiptText size={16}/>:mode==="Credit"?<HandCoins size={16}/>:mode==="Split"?<Split size={16}/>:<LayoutGrid size={16}/>}</span>
                 <span className="ag-mode-main"><b>{mode==="All"?"All Modes":mode}</b><small>{mode==="All"?"Everything together":mode==="Credit"?"Given on credit":mode===CROP_MODE?"Automatically linked crop purchases":`Paid by ${mode.toLowerCase()}`}</small></span>
-                <span className="ag-mode-count"><b>{live(modeBase).filter(r=>matchesMode(r,mode)).length}</b><small>bills · {money(mode==="All"?sum(live(modeBase),r=>totalsOf(r).total):mode==="Credit"?sum(live(modeBase),dueOf):mode===CROP_MODE?sum(live(modeBase),cropPaid):sum(live(modeBase).filter(r=>matchesMode(r,mode)),r=>r.sourceImport===true?(mode==="Split"?receivedByMode(r,modeReceiptIndex(r),"Cash",directByInvoice.get(r.id))+receivedByMode(r,modeReceiptIndex(r),"UPI",directByInvoice.get(r.id)):receivedByMode(r,modeReceiptIndex(r),mode,directByInvoice.get(r.id))):Math.min(invoiceCashReceived(r),totalsOf(r).total)))}</small></span>{payMode===mode?" ✓":""}
+                <span className="ag-mode-count"><b>{live(modeBase).filter(r=>matchesMode(r,mode)).length}</b><small>bills · {money(mode==="All"?ledgerBillTotals(modeBase).billed:mode==="Credit"?sum(live(modeBase),dueOf):mode===CROP_MODE?sum(live(modeBase),cropPaid):sum(live(modeBase).filter(r=>matchesMode(r,mode)),r=>r.sourceImport===true?(mode==="Split"?receivedByMode(r,modeReceiptIndex(r),"Cash",directByInvoice.get(r.id))+receivedByMode(r,modeReceiptIndex(r),"UPI",directByInvoice.get(r.id)):receivedByMode(r,modeReceiptIndex(r),mode,directByInvoice.get(r.id))):Math.min(invoiceCashReceived(r),totalsOf(r).total)))}</small></span>{payMode===mode?" ✓":""}
               </button>))}
           </span>}
         </span>
@@ -949,8 +949,8 @@ export function SalesInvoices(props: PageProps) {
             <div className="ag-collection-bar"><span style={{flex:Math.max(modeReceived("Cash"),1)}} className="ag-bar-cash"/><span style={{flex:Math.max(modeReceived("UPI"),1)}} className="ag-bar-upi"/><span style={{flex:Math.max(balance,1)}} className="ag-bar-credit"/></div>
             <p>Cash {moneyShort(modeReceived("Cash"))} · UPI {moneyShort(modeReceived("UPI"))} · Credit {moneyShort(balance)}</p>
             {[...new Set(rows.map(r=>text(customerOf(r)?.village)).filter(Boolean))].slice(0,4).map(village=>{
-              const vrows=rows.filter(r=>text(customerOf(r)?.village)===village); const vtotal=sum(vrows,r=>totalsOf(r).total);
-              const vpct=vtotal?Math.round((sum(vrows,r=>Math.min(invoiceCashReceived(r),totalsOf(r).total))/vtotal)*100):0;
+              const vrows=rows.filter(r=>text(customerOf(r)?.village)===village); const vtotal=ledgerBillTotals(vrows).billed;
+              const vpct=vtotal?Math.round((sum(vrows,r=>Math.min(invoiceCashReceived(r),ledgerBill(r).billed))/vtotal)*100):0;
               return <div key={village} className="ag-village-bar"><span>{village}</span><span className="ag-village-track"><i style={{width:`${vpct}%`}}/></span><b>{vpct}%</b><small>{moneyShort(vtotal)}</small></div>;})}
           </section>
           <section className="ag-side-panel ag-reminder-panel" aria-label="WhatsApp reminders">
