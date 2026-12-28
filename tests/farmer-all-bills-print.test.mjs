@@ -139,3 +139,16 @@ test("Optional print fields preserve original values and totals, including sourc
  assert.equal(reportBillFirm({id:"2",sourceImport:true,sourceFirm:"ODCMS"},store),"ODCMS");
  assert.equal(reportBillFirm({id:"3",sourceImport:true},store),"Source firm not recorded");
 });
+
+test("Manual print-interest rates stay scoped to individual selected invoice IDs",()=>{
+ const today="2026-12-28",farmer=person({balance:3000});
+ const options={...defaultAllBillsOptions(today),interestOn:true,season:"All seasons",interestPolicy:{Fertilizer:"select",Seed:"select",Pesticide:"select"}, interestSelectedIds:["F1","F2","F4"],billInterestRates:{F1:"2",F2:"3",F3:"99",F4:"99"}};
+ const rows=[bill("F1",500,0,{date:"2026-11-28"}),bill("F2",500,0,{date:"2026-11-28"}),bill("F3",500,0,{date:"2026-11-28"}),bill("F4",500,1000,{date:"2026-11-28"})];
+ const products=[{id:"f",name:"Fertilizer",category:"Fertilizer"}];
+ const r=buildFarmerBillsPrintModel(farmer,rows,[],options,today,[],products);
+ assert.equal(r.problem,"");
+ assert.deepEqual(Object.fromEntries(r.blocks.map(b=>[b.bill.id,b.interest])),{F1:20,F2:30,F3:0,F4:0});
+ assert.equal(r.interest,50);assert.equal(r.payable,3050);
+ const bad=buildFarmerBillsPrintModel(farmer,rows,[],{...options,billInterestRates:{F1:"101",F2:"3"}},today,[],products);
+ assert.match(bad.problem,/F1/);
+});

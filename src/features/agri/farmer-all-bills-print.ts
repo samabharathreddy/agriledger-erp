@@ -12,7 +12,7 @@ import {collectionBillPeriod,collectionPeriodDescription} from "./payment-worksp
 export type AllBillsOptions={
   season:string;scope:"all"|"pending"|"paid";showCancelled:boolean;itemWise:boolean;payments:boolean;
   interestOn:boolean;method:"months"|"date"|"bag";rate:string;customRate:string;months:string;
-  customMonths:string;tillDate:string;dateBasis:"bill"|"due";perBag:string;interestPolicy?:InterestPolicy;interestSelectedIds?:string[];categoryTerms?:CategoryInterestTerms;categoryBagRates?:Partial<Record<InterestCategory,string>>;
+  customMonths:string;tillDate:string;dateBasis:"bill"|"due";perBag:string;interestPolicy?:InterestPolicy;interestSelectedIds?:string[];categoryTerms?:CategoryInterestTerms;categoryBagRates?:Partial<Record<InterestCategory,string>>;billInterestRates?:Record<string,string>;billBagRates?:Record<string,string>;
 };
 export const OLDER_PRINT_SEASONS="Older bills";
 export function printSeasonMatches(value:unknown,selected:string,current:string){
@@ -34,7 +34,7 @@ export const defaultAllBillsOptions=(today:string):AllBillsOptions=>({
 });
 export type PrintBillAllocation={bill:Row;total:number;allocated:number;pending:number;dueDate:string};
 type PaymentAllocation={label:string;amount:number;invoiceId?:string;no?:string};
-export type FarmerBillPrintBlock={bill:Row;category:LedgerProductClass|"Mixed";netBilled:number;settled:number;pending:number;interest:number;status:"Paid"|"Partial"|"Pending"|"Cancelled";dueDate:string|null;knownBags:number|null;lines:Line[];};
+export type FarmerBillPrintBlock={bill:Row;category:LedgerProductClass|"Mixed";netBilled:number;settled:number;pending:number;interest:number;interestProblem?:string;status:"Paid"|"Partial"|"Pending"|"Cancelled";dueDate:string|null;knownBags:number|null;lines:Line[];};
 /** Selection applies only to eligible unpaid invoice rows with the manual category rule. */
 export function selectablePrintInterestBills(blocks:FarmerBillPrintBlock[],products:Row[],policy:InterestPolicy|undefined){
  if(!policy)return [];
@@ -74,16 +74,17 @@ export function exactPendingBags(bill:Row):number|null{
 export function interestPreview(block:FarmerBillPrintBlock,opt:AllBillsOptions,farmer:Row,receipts:Row[]=[],today=opt.tillDate,settlements:Row[]=[],category?:InterestCategory):{interest:number;problem:string}{
   if(!opt.interestOn||block.pending<=0||block.status==="Cancelled")return {interest:0,problem:""};
   const months=asPositive(opt.months==="custom"?opt.customMonths:opt.months);
+  const manual=!!category&&opt.interestPolicy?.[category]==="select"&&(opt.interestSelectedIds??[]).includes(block.bill.id);
   if(opt.method==="bag"){
-    const rate=asPositive(category&&opt.categoryBagRates?opt.categoryBagRates[category]??"":opt.perBag);
+    const rate=asPositive((manual?opt.billBagRates?.[block.bill.id]:undefined)??(category&&opt.categoryBagRates?opt.categoryBagRates[category]??"":opt.perBag));
     if(rate===null||months===null)return {interest:0,problem:"Enter a valid positive bag rate and duration."};
     if(block.knownBags===null)return {interest:0,problem:`Bill ${text(block.bill.no)||block.bill.id} has no verified pending bag quantity. Choose an amount-based method.`};
     return {interest:roundMoney(block.knownBags*rate*months),problem:""};
   }
   const individual=category&&opt.categoryTerms?opt.categoryTerms[category]:undefined;
-  const rate=asPositive(individual?.rate??(opt.rate==="custom"?opt.customRate:opt.rate));
+  const rate=asPositive((manual?opt.billInterestRates?.[block.bill.id]:undefined)??individual?.rate??(opt.rate==="custom"?opt.customRate:opt.rate));
   const period=individual?.period??"Monthly";
-  if(rate===null||rate>100)return {interest:0,problem:category?`Enter an agreed ${category.toLowerCase()} rate.`:"Enter a valid positive interest rate."};
+  if(rate===null||rate>100)return {interest:0,problem:manual?`Enter the agreed interest rate for bill ${text(block.bill.no)||block.bill.id}.`:category?`Enter an agreed ${category.toLowerCase()} rate.`:"Enter a valid positive interest rate."};
   if(opt.method==="date"){
     if(!isValidLedgerDate(opt.tillDate))return {interest:0,problem:"Choose a valid calculation date."};
     const start=individual?.start||(opt.dateBasis==="bill"?(isValidLedgerDate(block.bill.date)?block.bill.date:null):billDueDate(farmer,block.bill));
@@ -137,7 +138,7 @@ export function buildFarmerBillsPrintModel(customer:Row,allBills:Row[],receipts:
     const eligible=!categoryRule||categoryRule.eligible;
     const result=eligible?interestPreview(block,opts,customer,receipts,today,settlements,categoryRule?.category as InterestCategory|undefined):{interest:0,problem:""};
     if(result.problem&&!problem)problem=result.problem;
-    block.interest=result.interest;
+    block.interest=result.interest;block.interestProblem=result.problem||undefined;
     return block;
   });
   if(opts.showCancelled&&opts.scope==="all")for(const b of seasonCancelled)blocks.push({bill:b,category:ledgerBillClass(b,catalog),netBilled:0,settled:0,pending:0,interest:0,status:"Cancelled",dueDate:null,knownBags:0,lines:[]});

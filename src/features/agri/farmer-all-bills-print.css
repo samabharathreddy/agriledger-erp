@@ -320,3 +320,20 @@
 
 .ag-lpb-redesign .ag-lpb-advanced-interest{display:flex;justify-content:space-between;align-items:center;gap:6px;color:#405b77;font-size:11px;font-weight:750;background:#f6f9fc;border:1px solid #dce5ee;border-radius:7px;padding:7px 9px;width:100%;text-align:left}
 .ag-lpb-redesign .ag-lpb-date-start{display:flex;align-items:center;justify-content:space-between;gap:5px;height:33px;padding:5px 8px;border:1px solid #b6d5c4;border-radius:7px;background:#edf8f1;color:#1c6848;font-size:11px;font-weight:800}
+
+/* Direct per-invoice selection keeps interest next to the bill. */
+.ag-lpb-redesign .ag-lpb-interest-picker .ag-lpb-interest-rows{max-height:300px}
+.ag-lpb-redesign .ag-lpb-interest-entry{border-bottom:1px solid #e2eaf1;padding:1px 0}
+.ag-lpb-redesign .ag-lpb-interest-entry:last-child{border-bottom:0}
+.ag-lpb-redesign .ag-lpb-interest-entry[data-checked=true]{background:#f4effc}
+.ag-lpb-redesign .ag-lpb-interest-entry label.ag-lpb-interest-row{border:0!important}
+.ag-lpb-redesign .ag-lpb-interest-row>.ag-lpb-row-action{flex:none!important;font-size:10px;font-weight:800;padding:4px 6px;background:#edf1fb;color:#625395;border:1px solid #d9d3eb;border-radius:5px;text-align:center}
+.ag-lpb-redesign .ag-lpb-interest-entry[data-checked=true] .ag-lpb-row-action{background:#e5dafa;color:#63439d}
+.ag-lpb-redesign .ag-lpb-row-rate,.ag-lpb-redesign .ag-lpb-bulk-rate{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;background:#faf7ff;border-top:1px solid #e5dff2}
+.ag-lpb-redesign .ag-lpb-row-rate label,.ag-lpb-redesign .ag-lpb-bulk-rate label{display:flex!important;align-items:center;gap:5px;min-width:0;font-size:10px;font-weight:750;color:#533b85}
+.ag-lpb-redesign .ag-lpb-row-rate input,.ag-lpb-redesign .ag-lpb-bulk-rate input{width:78px;min-width:0;padding:5px 6px!important;border:1px solid #ccbfe5;border-radius:6px;background:#fff;font-weight:800}
+.ag-lpb-redesign .ag-lpb-row-estimate{display:grid;text-align:right;gap:2px;font-size:11px;color:#604494}
+.ag-lpb-redesign .ag-lpb-row-estimate small{font-size:9px;color:#6c5d83}
+.ag-lpb-redesign .ag-lpb-bulk-rate{border:1px solid #dcd2ed;border-radius:7px}
+.ag-lpb-redesign .ag-lpb-bulk-rate button{border:1px solid #bfb0df;border-radius:6px;color:#57368f;padding:5px 8px;font-size:10px;font-weight:800;background:#ede5fa}
+.ag-lpb-redesign .ag-lpb-bulk-rate button:disabled{opacity:.5}
