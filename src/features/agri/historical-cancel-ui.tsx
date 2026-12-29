@@ -21,7 +21,7 @@ export function HistoricalCancelModal({row, api, notify, onClose}:Pick<ScreenPro
  const isRefund=hasSettled&&cashRefundable>.005&&draft.mode!=="No refund"&&draft.mode.endsWith(" refund");
  const modes=hasSettled?HISTORICAL_CANCEL_MODES.filter(mode=>mode!=="No refund"):HISTORICAL_CANCEL_MODES;
  const completed=historicalCancellationOf(row)?.id===draft.id;
- useEffect(()=>{if(completed&&saving){notify(`Invoice ${text(row.no)} cancelled in imported working copy.`);onClose();}},[completed,saving,notify,onClose,row.no]);
+ useEffect(()=>{if(completed&&saving){notify(`Invoice ${text(row.no)} cancelled.`);onClose();}},[completed,saving,notify,onClose,row.no]);
  useEffect(()=>{if(!saving||completed)return;const timeout=window.setTimeout(()=>{setSaving(false);setError("Cancellation was not saved. Reopen the invoice and verify its current balance.");},2500);return()=>window.clearTimeout(timeout);},[saving,completed]);
  const update=(patch:Partial<typeof draft>)=>{setDraft(v=>({...v,...patch}));setError("");};
  const post=()=>{
@@ -33,7 +33,7 @@ export function HistoricalCancelModal({row, api, notify, onClose}:Pick<ScreenPro
  return <Modal title={`Cancel invoice ${text(row.no)}`} onClose={saving?()=>{}:onClose}
    footer={<><button type="button" className="ag-btn ag-btn-outline" disabled={saving} onClick={onClose}>Keep invoice</button><button type="button" className="ag-btn ag-btn-primary" style={{background:"#b91c1c",borderColor:"#b91c1c"}} disabled={saving} onClick={post}><Ban size={16}/>{saving?"Saving cancellation…":"Cancel invoice"}</button></>}>
   <div style={{display:"grid",gap:12}}>
-   <div style={{fontSize:13,color:"#596579"}}>{text(row.sourceFirm)||"Imported source"} · {text(row.customer)} · {date(row.date)}<br/><strong>Working-copy test only.</strong> Original Vyapar bill and payments are retained.</div>
+   <div style={{fontSize:13,color:"#596579"}}>{text(row.sourceFirm)||"Firm not recorded"} · {text(row.customer)} · {date(row.date)}<br/>The cancellation and original bill are retained in audit history.</div>
    {amounts.problem?<p className="ag-form-error" role="alert">{amounts.problem}</p>:<div className="ag-muse-preview-cards">
     <div><small>REMAINING BILL</small><b>{money(amounts.net)}</b></div>
     <div><small>AMOUNT SETTLED</small><b>{money(amounts.settled)}</b></div>
@@ -57,7 +57,7 @@ export function HistoricalCancelModal({row, api, notify, onClose}:Pick<ScreenPro
      <div><small>REMAINING STOCK RETURN</small><b>{preview.stockQuantity||0}</b></div>
    </div>}
    {(error||preview.problem||amounts.problem)&&<div role="alert" style={{color:"#b91c1c",fontSize:13}}>{error||preview.problem||amounts.problem}</div>}
-   <small>No money is actually sent in this test. The invoice number, original amounts and audit trail remain.</small>
+   <small>Refund entries are recorded here; no money is transferred automatically.</small>
   </div>
  </Modal>;
 }

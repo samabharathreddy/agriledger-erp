@@ -1,3 +1,4 @@
+import {recordedBillTime} from "./invoice-time";
 import type { ArchiveFile, ArchiveSheet, ArchiveRow } from "./vyapar-archive-model";
 import { normalizeParty, paise, rupees, value, column, expectedHeaders } from "./vyapar-archive-model";
 import type { Line, Row, Store } from "./types";
@@ -170,11 +171,11 @@ export function buildBulkTestData(files:ArchiveFile[]):BulkTestData|null {
      sourceCount++;const no=get(sheet,r,"Invoice No"),rawName=get(sheet,r,"Party Name"),partyMatches=names.get(normalizeParty(rawName))??[];
      const customer=partyMatches.length===1?get(party,partyMatches[0],"Name"):rawName;
      if(partyMatches.length!==1)unmatchedSales++;
-     const rawDate=get(sheet,r,"Date"),date=sourceDate(rawDate);if(!date)invalidDates++;
+     const rawDate=get(sheet,r,"Date"),date=sourceDate(rawDate),time=recordedBillTime(get(sheet,r,"Time")||get(sheet,r,"Invoice Time"),rawDate);if(!date)invalidDates++;
      const total=cash(get(sheet,r,"Total Amount")),paid=cash(get(sheet,r,"Received/Paid Amount")),due=cash(get(sheet,r,"Balance Due")),rawStatus=get(sheet,r,"Payment Status"),transaction=get(sheet,r,"Transaction Type"),cancelled=/cancel/i.test(rawStatus+" "+transaction);
      const status=cancelled?"Cancelled":due<=0?"Paid":paid>0?"Partial":"Credit";
      const k=key(no,rawName),lines=no&&rawName&&counts.get(k)===1?linesByKey.get(k)??[]:[];
-     return {id:`vyapar-sale-${f.role}-${r.row}`,firmId:"main",sourceImport:true,sourceFirm:f.role==="sri-sales"?"Sri Venkateswara":"ODCMS",sourceRow:r.row,sourceDate:rawDate,sourceName:rawName,no,customer,date,sourceTotal:total,sourceDue:due,sourceStatus:rawStatus,sourceTransaction:transaction,paid,phone:get(sheet,r,"Party Phone No."),gstin:get(sheet,r,"GSTIN"),payMode:modeOf(get(sheet,r,"Payment Type")),sourcePaymentType:get(sheet,r,"Payment Type"),status,lines,sourceTax:lines.reduce((a,l)=>a+(l.sourceTax??0),0),sourceTaxable:lines.reduce((a,l)=>a+(l.sourceAmount??0)-(l.sourceTax??0),0),notes:get(sheet,r,"Description")};
+     return {id:`vyapar-sale-${f.role}-${r.row}`,firmId:"main",sourceImport:true,sourceFirm:f.role==="sri-sales"?"Sri Venkateswara":"ODCMS",sourceRow:r.row,sourceDate:rawDate,sourceName:rawName,no,customer,date,...(time?{time}:{}),sourceTotal:total,sourceDue:due,sourceStatus:rawStatus,sourceTransaction:transaction,paid,phone:get(sheet,r,"Party Phone No."),gstin:get(sheet,r,"GSTIN"),payMode:modeOf(get(sheet,r,"Payment Type")),sourcePaymentType:get(sheet,r,"Payment Type"),status,lines,sourceTax:lines.reduce((a,l)=>a+(l.sourceTax??0),0),sourceTaxable:lines.reduce((a,l)=>a+(l.sourceAmount??0)-(l.sourceTax??0),0),notes:get(sheet,r,"Description")};
    });
  });
  return {customers,invoices,invalidDates,unmatchedSales,sourceCount,paymentHistory:projectHistoricalPayments(customers,files.find(f=>f.role==="transactions"))};

@@ -7,7 +7,7 @@ test("Imported invoice actions print source copy, never an official new invoice 
  const row={id:"old",no:"ODCMS1817",customer:"QA",sourceImport:true,sourceFirm:"ODCMS",sourceTotal:2640,sourceDue:2000,paid:640,sourceTax:0,sourceTaxable:2640,date:"2026-12-01",lines:[{product:"Test",qty:10,rate:264,gst:0,sourceTax:0,sourceAmount:2640}]};
  const store={receipts:[{id:"not-linked",customer:"QA",amount:640,againstInvoice:row.no,date:"2026-12-10"}]};
  const before=JSON.stringify({row,store});
- const doc=historicalInvoiceDoc(row,store);assert.equal(doc.sourceReferenceFirm,"ODCMS");assert.equal(doc.documentKind,"historical-source");assert.equal(doc.sourceInvoice,row);assert.match(doc.note,/not an issued tax invoice/);assert.match(doc.summary.find(([name])=>name==="Recorded pending")[1],/2,000/);
+ const doc=historicalInvoiceDoc(row,store);assert.equal(doc.sourceReferenceFirm,"ODCMS");assert.equal(doc.documentKind,"historical-source");assert.equal(doc.sourceInvoice,row);assert.match(doc.note,/not an issued tax invoice/);assert.match(doc.summary.find(([name])=>name==="Balance")[1],/2,000/);
  const payments=historicalInvoiceDoc(row,store,"payment");assert.equal(payments.table.rows.length,0);assert.match(payments.summary[1][1],/640/);
  const challan=historicalInvoiceDoc(row,store,"challan");assert.match(challan.note,/Not a valid dispatch/);assert.deepEqual(challan.table.head,["#","Item / batch / lot","Company","Mfg. date","Exp. date","Qty"]);
  assert.equal(JSON.stringify({row,store}),before);
@@ -30,7 +30,7 @@ test("Source print shows previous, paid and current account due, and bank only f
  const source={id:"old-qa",no:"OLD-QA",customer:"QA",sourceImport:true,sourceFirm:"ODCMS",sourceTotal:800,sourceDue:600,paid:200,sourceTax:0,sourceTaxable:800,date:"2026-12-25",previousBalance:723456,sourcePreviousBillDue:100,lines:[{product:"QA Seed",qty:2,rate:400,gst:0,sourceTax:0,sourceAmount:800}]};
  const st={shop:[{id:"wrong",shopName:"Wrong firm",accountNo:"WRONG ACCOUNT"},{id:"correct",shopName:"ODCMS",bankName:"Test Bank",accountNo:"EXACT ACCOUNT"}],customers:[{id:"f",sourceImport:true,name:"QA",balance:723456}],"sales-invoices":[source,{...source,id:"sri",sourceFirm:"Sri",sourceTotal:722856,sourceDue:722856}]};
  const p=await invoiceBatchPreview([source],st,"A5",{showBank:true,showBankQr:true});const svg=p.pages.join(" ");
- assert.match(svg,/Original Bill Amount/);assert.match(svg,/Previous balance at billing/);assert.match(svg,/Recorded unpaid bills/);assert.doesNotMatch(svg,/7,23,456|Farmer account/);assert.match(svg,/EXACT ACCOUNT/);assert.doesNotMatch(svg,/WRONG ACCOUNT/);
+ assert.match(svg,/Bill Amount/);assert.match(svg,/Old Balance/);assert.match(svg,/Current Balance/);assert.match(svg,/Received/);assert.match(svg,/Balance/);assert.ok([...svg.matchAll(/<text[^>]*fill="([^"]+)"/g)].every(m=>m[1]==="#000"));assert.doesNotMatch(svg,/7,23,456|Farmer account/);assert.match(svg,/EXACT ACCOUNT/);assert.doesNotMatch(svg,/WRONG ACCOUNT/);
 });
 
 test("Cancelled imported bill prints original money, cancellation settlement and reason; no payment QR",async()=>{
@@ -41,9 +41,9 @@ test("Cancelled imported bill prints original money, cancellation settlement and
  const req={...historicalCancelInput(b,"2026-12-28"),reason:"Wrong farmer test invoice",mode:"UPI refund",refundReference:"TEST-REF"};
  const cancelled=applyHistoricalCancellation(st,req,"QA","2026-12-28T11:00:00Z","2026-12-28"),row=cancelled["sales-invoices"][0];
  const doc=historicalInvoiceDoc(row,cancelled),history=historicalInvoiceDoc(row,cancelled,"payment");
- assert.match(doc.summary.find(([name])=>name==="Recorded paid / settled")[1],/400/);
+ assert.match(doc.summary.find(([name])=>name==="Received / adjusted")[1],/400/);
  assert.match(doc.summary.find(([name])=>name==="Test refund recorded")[1],/400/);
- assert.match(doc.summary.find(([name])=>name==="Recorded pending")[1],/0/);
+ assert.match(doc.summary.find(([name])=>name==="Balance")[1],/0/);
  assert.match(doc.meta.find(([name])=>name==="Cancellation reason")[1],/Wrong farmer test invoice/);
  assert.match(history.summary.find(([name])=>name==="Recorded paid / settled")[1],/400/);
  const mark={width:1,height:1,hex:"FFD8FFD9"};

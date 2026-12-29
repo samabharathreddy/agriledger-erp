@@ -40,8 +40,8 @@ export function HistoricalStockOverview({api,notify,ui}:ScreenProps){
  };
  const opened=inventory.filter(r=>r.opening!==null).length;
  return <>
-  <header className="ag-page-head"><div><h1>Imported Stock · Working Copy</h1><p>Stock changes from this copy of your imported bills are tracked here by source firm, item and batch. Original Vyapar data stays unchanged.</p></div></header>
-  <div className="ag-notice ag-notice-warn">Historical on-hand quantities were not imported. Enter the opening stock you want to use for testing. Until then, new stock movements are tracked without inventing an available quantity.</div>
+  <header className="ag-page-head"><div><h1>Stock</h1><p>Track stock changes by firm, item and batch.</p></div></header>
+  <div className="ag-notice ag-notice-warn">Opening stock is not recorded. Enter the opening quantity to calculate available stock.</div>
   <Stats stats={[{label:"Imported item / batch combinations",value:String(inventory.length)},{label:"Opening entered",value:String(opened),tone:"good"},{label:"Opening not entered",value:String(inventory.length-opened),tone:"warn"},{label:"Stock movements",value:String(inventory.reduce((s,r)=>s+r.movementCount,0))}]}/>
   <section className="ag-card ag-table-card">
    <div className="ag-toolbar">
@@ -57,7 +57,7 @@ export function HistoricalStockOverview({api,notify,ui}:ScreenProps){
   {edit&&<Modal title={edit.mode==="opening"?"Enter test stock opening":"Adjust working stock"} onClose={()=>{if(!pending)setEdit(null);}} footer={<><button className="ag-btn ag-btn-soft" disabled={!!pending} onClick={()=>setEdit(null)}>Cancel</button><button className="ag-btn ag-btn-primary" disabled={!!pending} onClick={save}>{pending?"Saving…":"Save stock"}</button></>}>
    <div style={{display:"grid",gap:14}}>
     <div><strong>{edit.row.product}</strong><p>{edit.row.sourceFirm} · {edit.row.batch||"Batch not recorded"} · {edit.row.unit||"Unit not recorded"}</p></div>
-    {edit.mode==="opening"?<div className="ag-notice ag-notice-warn">Enter the stock quantity at the start of working-copy testing, before the recorded changes. Net movement so far: {edit.row.delta>0?"+":""}{qty(edit.row.delta)}.</div>:<p>Current working stock: <b>{qty(edit.row.balance)}</b>. Enter the new total on hand.</p>}
+    {edit.mode==="opening"?<div className="ag-notice ag-notice-warn">Enter the opening stock quantity before recorded movements. Net movement so far: {edit.row.delta>0?"+":""}{qty(edit.row.delta)}.</div>:<p>Current stock: <b>{qty(edit.row.balance)}</b>. Enter the new total on hand.</p>}
     <div className="ag-field"><label htmlFor="historic-stock-qty">{edit.mode==="opening"?"Opening quantity":"New stock quantity"} <span style={{color:"#dc2626"}}>*</span></label><input id="historic-stock-qty" className="ag-input" inputMode="decimal" type="number" min="0" step="any" value={edit.value} onChange={e=>{setEdit({...edit,value:e.target.value});setError("");}}/></div>
     {edit.mode==="opening"&&edit.value.trim()!==""&&Number.isFinite(Number(edit.value))&&<div>Projected current stock: <b>{qty(Number(edit.value)+edit.row.delta)}</b></div>}
     <div className="ag-field"><label htmlFor="historic-stock-reason">Reason <span style={{color:"#dc2626"}}>*</span></label><textarea id="historic-stock-reason" placeholder="e.g. Enter test opening quantity" maxLength={240} rows={3} value={edit.reason} onChange={e=>{setEdit({...edit,reason:e.target.value});setError("");}}/></div>

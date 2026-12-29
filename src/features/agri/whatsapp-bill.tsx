@@ -89,7 +89,7 @@ export function WhatsAppBill({previewOnly=false,row,store,format,choose,ask,setA
   const ready=format==="Message Only"||Boolean(selectedFiles);
   const fullMessage=waMessage(bill,format);
   const caption=waCaption(bill,format);
-  const destination=previewOnly?"Test preview · no recipient contacted":bill.phone? "+"+bill.phone:"No valid mobile number";
+  const destination=previewOnly?"Preview · not sent":bill.phone? "+"+bill.phone:"No valid mobile number";
   const copy=async(message=fullMessage)=>{try{if(!navigator.clipboard?.writeText)throw new Error("Clipboard unavailable");await navigator.clipboard.writeText(message);notify("Bill message copied");return true;}catch{notify("Clipboard unavailable. Select and copy the text from the preview.");return false;}};
   const download=()=>{if(format==="Message Only"){void copy();return;}if(!selectedFiles)return;for(const file of selectedFiles)saveFile(file);notify(selectedFiles.length===1?"Bill file downloaded":`${selectedFiles.length} bill images requested. If the browser blocks multiple downloads, use the individual page buttons.`);};
   const openChat=()=>{
@@ -126,10 +126,10 @@ export function WhatsAppBill({previewOnly=false,row,store,format,choose,ask,setA
     return art.map((p,i)=><article className={`ag-wabill-page${format==="Compact Receipt"?" ag-wabill-narrow":""}`} key={p.filename}><div className="ag-wabill-page-label">Page {i+1} of {art.length}{selectedFiles&&selectedFiles.length>1?<button type="button" onClick={()=>saveFile(selectedFiles[i])}><Download size={14}/> Save page</button>:<span>PNG image</span>}</div><img src={waSvgData(p.svg)} alt={`${format} page ${i+1}`}/></article>);
   };
   const tiny=(f:WaFormat)=>f==="Message Only"?<div className="ag-wabill-mini-chat"><span>{bill.customerName}</span><span>{bill.number}</span><b>{money(bill.total)}</b></div>:f==="Tax Invoice PDF"?normalPdf?<img src={waSvgData(normalPdf.pages[0])} alt="PDF layout"/>:<span className="ag-wabill-tiny-placeholder"><FileText size={28}/>{paper}</span>:<img src={waSvgData(pagesFor(f)[0].svg)} alt={f+" layout"}/>;
-  return <Modal title={previewOnly?"WhatsApp bill studio · TEST PREVIEW":"WhatsApp bill studio"} onClose={onClose} footer={
+  return <Modal title={previewOnly?"WhatsApp bill studio":"WhatsApp bill studio"} onClose={onClose} footer={
     <div className="ag-wabill-footer">
       <label className="ag-wabill-ask"><input type="checkbox" checked={ask} onChange={e=>setAsk(e.target.checked)}/> Show all formats every time</label>
-      <div className="ag-wabill-actions"><button type="button" className="ag-btn ag-btn-soft" onClick={onClose}>Close</button><button type="button" className="ag-btn ag-btn-outline" disabled={!ready||busy} onClick={download}>{format==="Message Only"?<Clipboard size={16}/>:<Download size={16}/>} {format==="Message Only"?"Copy message":format==="Tax Invoice PDF"?"Download PDF":selectedFiles&&selectedFiles.length>1?"Download images":"Download photo"}</button><button type="button" className="ag-btn ag-wabill-send" disabled={previewOnly||!bill.phone||!ready||busy} onClick={openChat}><MessageCircle size={17}/>{previewOnly?"Sending disabled in test":busy?"Opening…":format==="Message Only"?"Open WhatsApp":"Share / open WhatsApp"}</button></div>
+      <div className="ag-wabill-actions"><button type="button" className="ag-btn ag-btn-soft" onClick={onClose}>Close</button><button type="button" className="ag-btn ag-btn-outline" disabled={!ready||busy} onClick={download}>{format==="Message Only"?<Clipboard size={16}/>:<Download size={16}/>} {format==="Message Only"?"Copy message":format==="Tax Invoice PDF"?"Download PDF":selectedFiles&&selectedFiles.length>1?"Download images":"Download photo"}</button><button type="button" className="ag-btn ag-wabill-send" disabled={previewOnly||!bill.phone||!ready||busy} onClick={openChat}><MessageCircle size={17}/>{previewOnly?"Sending unavailable":busy?"Opening…":format==="Message Only"?"Open WhatsApp":"Share / open WhatsApp"}</button></div>
     </div>}>
     <div className="ag-wabill-shell">
       <div className="ag-wabill-identity">
@@ -146,7 +146,7 @@ export function WhatsAppBill({previewOnly=false,row,store,format,choose,ask,setA
             <span className="ag-wabill-option-icon"><Icon size={19}/></span><span className="ag-wabill-option-copy"><b>{displayFormat(f.name)}</b><small>{f.sub}</small><em>{previewOnly?"Local review only":f.best}</em></span><span className="ag-wabill-thumbnail">{tiny(f.name)}</span><span className="ag-wabill-check">{format===f.name?<Check size={15}/>:null}</span>
           </button>})}
           {!expanded&&<button className="ag-wabill-change" type="button" onClick={()=>setExpanded(true)}>Change format <ChevronDown size={16}/></button>}
-          <div className="ag-wabill-tip"><Share2 size={17}/><p><strong>Review before sharing</strong><br/>{previewOnly?"Formats can be previewed and downloaded locally. Sending is unavailable in the imported test workspace.":"Files and messages are prepared locally. The recipient is shown above. Nothing is sent automatically."}</p></div>
+          <div className="ag-wabill-tip"><Share2 size={17}/><p><strong>Review before sharing</strong><br/>{previewOnly?"Preview or download your bill. Sending is unavailable.":"Files and messages are prepared locally. The recipient is shown above. Nothing is sent automatically."}</p></div>
         </aside>
         <section className="ag-wabill-workspace">
           <header className="ag-wabill-work-head"><div><strong>{displayFormat(format)}</strong><span>{format==="Message Only"?"Exact chat message":format==="Tax Invoice PDF"?`${paper} document preview`:"Exact image preview"} · {format==="Message Only"?bill.details.length+" items":normalPdf&&format==="Tax Invoice PDF"?normalPdf.pages.length+" pages":format==="Tax Invoice PDF"?photoPages.length+" pages":pagesFor(format).length+" pages"}</span></div><span className={`ag-wabill-state${error?" error":ready?" ready":""}`}>{error?"Could not prepare":ready?<><Check size={14}/> Ready</>:"Preparing…"}</span></header>

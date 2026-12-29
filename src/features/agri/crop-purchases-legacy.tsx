@@ -210,8 +210,7 @@ export function LegacyCropPurchases(
       </header>
       {api.bulkTest && (
         <p className="ag-crop-notice">
-          Old Data is an imported test workspace. Purchases from historical farmers are previews
-          only; no original records are changed.
+          Purchase preview only. No transaction will be saved.
         </p>
       )}
       <div className="ag-crop-kpis">

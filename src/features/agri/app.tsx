@@ -335,7 +335,7 @@ export function AgriApp() {
   const requestWorkspace=(mode:"old"|"new")=>{
     if(!api.ready||workspaceSwitching||!api.switchWorkspace||((mode==="old")===!!api.bulkTest&&!api.oldWorkspaceUnavailable))return;
     setConfirm({title:mode==="old"?"Open Old Data?":"Open New Data?",
-      body:mode==="old"?"Open your imported historical test records in the original ERP screens. Your New Data records remain separate.":"Open your existing working/demo workspace. Old Data and all imported records remain separate.",
+      body:mode==="old"?"Open Old Data. New Data records remain separate.":"Open New Data. Old Data records remain separate.",
       action:"Switch workspace",onConfirm:()=>{
         setWorkspaceSwitching(true);
         void api.switchWorkspace!(mode,activeId==="vyapar-archive"?"dashboard":activeId).catch(()=>{setWorkspaceSwitching(false);notify("Unable to save or switch workspace. Please try again.");});
@@ -418,7 +418,7 @@ export function AgriApp() {
         </div>
         <button type="button" className="ag-active-firm-badge" title={`Active firm: ${text(shop?.shopName)||"Your firm"}. Open Farmers Ledger to manage firms.`} aria-label={`Active firm: ${text(shop?.shopName)||"Your firm"}`} disabled={!can("customers")} onClick={()=>go("customers")}><span className="ag-active-firm-avatar"><Building2 size={17}/>{text(shop?.logo)&&<img src={text(shop?.logo)} alt="" onError={e=>{e.currentTarget.style.visibility="hidden"}}/>}</span><span><small>{api.bulkTest?"OLD DATA · ACTIVE FIRM":"NEW DATA · ACTIVE FIRM"}</small><b>{text(shop?.shopName)||"Your firm"}</b></span><ChevronDown size={13}/></button>
         {isOwner&&<div className="ag-workspace-switch" role="group" aria-label="Data workspace">
-          <button type="button" title="Old Data · imported historical test records" aria-label="Old Data workspace" aria-pressed={!!api.bulkTest} disabled={!api.ready||workspaceSwitching} onClick={()=>requestWorkspace("old")}><Archive size={16}/><span>Old Data</span></button>
+          <button type="button" title="Old Data" aria-label="Old Data workspace" aria-pressed={!!api.bulkTest} disabled={!api.ready||workspaceSwitching} onClick={()=>requestWorkspace("old")}><Archive size={16}/><span>Old Data</span></button>
           <button type="button" title="New Data · existing working/demo records" aria-label="New Data workspace" aria-pressed={api.ready&&!api.bulkTest&&!api.oldWorkspaceUnavailable} disabled={!api.ready||workspaceSwitching} onClick={()=>requestWorkspace("new")}><FilePlus2 size={16}/><span>New Data</span></button>
         </div>}
         <nav ref={navRef} aria-label="Screens">

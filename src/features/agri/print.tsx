@@ -419,7 +419,7 @@ function SheetPage({ doc, store, size, design, options, comparisonPreview=false 
   const balance = cancelled ? 0 : doc.outstanding ?? (doc.total !== undefined && doc.paid !== undefined ? Math.max(0, doc.total - doc.paid) : undefined);
   const isBill = lines.length > 0 && !doc.hidePrices;
   const showItemHsn=doc.documentKind==="g-invoice"||(!doc.hidePrices&&doc.gstEnabled!==false&&show("printShowHsn",options?.showHsn));
-  const taxHeader=(isBill||doc.documentKind==="challan")&&/tax invoice|bill of supply|e-invoice|g-invoice|challan|credit note/i.test(doc.title);
+  const taxHeader=(isBill||doc.documentKind==="challan")&&/tax invoice|sale bill|bill of supply|e-invoice|g-invoice|challan|credit note/i.test(doc.title);
   const invoiceMetaKeys=new Set(["Time","Sale type","Place of supply","Biller"]);
   const headerMeta=(doc.meta??[]).filter(([key,val])=>invoiceMetaKeys.has(key)&&val&&val!=="—");
   const copyText=doc.copy||((doc.meta??[]).find(([key])=>key==="Copy")?.[1])||"Original";

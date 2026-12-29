@@ -668,7 +668,7 @@ export function Dashboard({ api, go }: ScreenProps) {
 
       <section className="ag-muse-card ag-widget-full" data-widget="expiry" style={{display:widgetOn("expiry")?undefined:"none",order:orderOf("expiry")}}>
           <div className="ag-muse-head"><div><h2>Stock Expiry Timeline</h2><p>Batches expiring · Act before it blocks</p></div><button className="ag-muse-link" onClick={()=>go(api.bulkTest?"stock":"batches")}>Manage Stock <ArrowRight size={15}/></button></div>
-          {api.bulkTest&&<div className="ag-muse-note">Historical on-hand quantities and expiry status are not verified. Open the imported working stock to review test movements and enter opening quantities.</div>}
+          {api.bulkTest&&<div className="ag-muse-note">Opening stock and expiry details need to be verified. Open Stock to review quantities.</div>}
           <div className="ag-muse-expirygrid">{expiryCards.map(b=>{const d=daysUntil(b.expiryDate);return <div key={text(b.id)} className="ag-muse-expirycard"><small>{date(b.expiryDate).slice(3).toUpperCase()}</small><b>{text(b.product)}</b><p>Batch {text(b.batchNo)} · {num(b.qty)} in stock</p><span className={d<0?"bad":d<=30?"warn":"safe"}>{d<0?`Expired ${-d} days ago`:d<=30?`Expires in ${d} days`:`Safe · ${d} days`}</span></div>})}</div>
         </section>
         <section className="ag-muse-card ag-widget-full" data-widget="counter" style={{display:widgetOn("counter")?undefined:"none",order:orderOf("counter")}}>
@@ -967,7 +967,7 @@ export function Cashbook({ api, go, prefill }: ScreenProps) {
   const entries = useMemo(
     () =>
       (api.bulkTest?historicalCashbookEntries(store,api.firmId||"main"):[
-        ...(store.receipts ?? []).filter(r=>!isHistoricalPaymentIn(r)&&r.sourceImport!==true&&(!api.bulkTest||r.historicalTest===true)&&!isPaddyReceipt(r)&&r.status!=="Cancelled"&&r.status!=="Reversed").map((r) => ({ id: r.id, date: text(r.date), what: loanPostingOf(r)?`Loan repayment from ${text(r.customer)} · principal ${money(loanPostingOf(r)!.principalPaid)}, interest ${money(loanPostingOf(r)!.interestPaid)}${r.historicalTest===true?" · "+historicalReceiptSourceLabel(r):""}`:r.historicalTest===true?`Test payment received from ${text(r.customer)} · ${historicalReceiptSourceLabel(r)}`:`Received from ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: num(r.amount), moneyOut: 0 })),
+        ...(store.receipts ?? []).filter(r=>!isHistoricalPaymentIn(r)&&r.sourceImport!==true&&(!api.bulkTest||r.historicalTest===true)&&!isPaddyReceipt(r)&&r.status!=="Cancelled"&&r.status!=="Reversed").map((r) => ({ id: r.id, date: text(r.date), what: loanPostingOf(r)?`Loan repayment from ${text(r.customer)} · principal ${money(loanPostingOf(r)!.principalPaid)}, interest ${money(loanPostingOf(r)!.interestPaid)}${r.historicalTest===true?" · "+historicalReceiptSourceLabel(r):""}`:r.historicalTest===true?`Payment received from ${text(r.customer)} · ${historicalReceiptSourceLabel(r)}`:`Received from ${text(r.customer)}`, ref: text(r.no), mode: text(r.mode), moneyIn: num(r.amount), moneyOut: 0 })),
         ...(api.bulkTest?[]:paddyCashbookEntries(store.receipts??[])),
         ...cropIntakeCashbook(store,api.bulkTest),
         ...cropMillCashbook(store,api.bulkTest),

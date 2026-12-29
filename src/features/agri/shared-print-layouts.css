@@ -46,3 +46,13 @@
 .ag-sheet-layer .ag-sheet.ag-sheet-unified.ag-sheet-thermal .ag-sheet-head,.ag-sheet-layer .ag-sheet.ag-sheet-unified.ag-sheet-thermal .ag-sheet-party{grid-template-columns:1fr!important}
 .ag-sheet-layer .ag-sheet.ag-sheet-unified.ag-sheet-thermal .ag-sheet-title,.ag-sheet-layer .ag-sheet.ag-sheet-unified.ag-sheet-thermal .ag-sheet-shop{grid-column:1/-1!important;grid-row:auto!important;border-left:0!important}
 @media print{.ag-sheet.ag-sheet-unified{print-color-adjust:exact;-webkit-print-color-adjust:exact}.ag-sheet-unified .ag-sheet-head,.ag-sheet-unified .ag-sheet-party{break-inside:avoid}.ag-sheet-unified .ag-sheet-table thead{display:table-header-group}.ag-sheet-unified .ag-sheet-table tr{break-inside:avoid}}
+
+/* All printed document text is black; keep layout controls outside the paper unchanged. */
+.ag-sheet-layer .ag-sheet.ag-sheet-unified,.ag-sheet-layer .ag-sheet.ag-sheet-unified *{color:#000!important;text-shadow:none!important}
+.ag-sheet-layer .ag-sheet.ag-sheet-unified :is(th,.ag-invoice-title-band,.ag-sheet-title,.ag-sheet-summary,.ag-print-copy){background-color:#f2f2f2!important;color:#000!important}
+@media print{.ag-sheet,.ag-sheet *{color:#000!important;text-shadow:none!important}.ag-sheet :is(th,.ag-invoice-title-band,.ag-sheet-title,.ag-sheet-summary,.ag-print-copy){background-color:#f2f2f2!important;color:#000!important}}
+
+.ag-sheet-layer .ag-sheet,.ag-sheet-layer .ag-sheet *{color:#000!important;text-shadow:none!important}
+.ag-sheet-layer .ag-sheet :is(th,.ag-invoice-title-band,.ag-sheet-title,.ag-sheet-summary,.ag-print-copy,.ag-pr-amount,.ag-cl-section-title,.ag-lpb-sheet-due){background:#f2f2f2!important;color:#000!important}
+.ag-sheet-layer .ag-sheet:not([data-accent="default"]) :is(.ag-sheet-table thead th,.ag-pr-amount){background:#f2f2f2!important;color:#000!important}
+@media print{.ag-sheet :is(th,.ag-pr-amount,.ag-cl-section-title,.ag-lpb-sheet-due){background:#f2f2f2!important;color:#000!important}}

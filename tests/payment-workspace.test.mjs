@@ -495,7 +495,7 @@ test("Selected imported bill print shows original source, farmer details, full b
  const shop={id:"s",shopName:"Sri Venkateswara Agro",bankName:"Wrong bank"},od={id:"o",shopName:"ODCMS",bankName:"Correct bank"};
  assert.equal(collectionPrintSourceShop("ODCMS",[shop]),undefined);assert.equal(collectionPrintSourceShop("ODCMS",[shop,od]),od);assert.equal(collectionPrintSourceShop("ODCMS",[od,{...od,id:"duplicate"}]),undefined);
  const invalid=collectionListPrint(rows,"all",farmer,"Rabi 2026-27","2026-12-29",new Map(),new Map([[b.id,b]]),{...opt,interest:0,applied:null,remaining:null,accountAfter:null});
- assert.equal(invalid.summary.some(r=>r[0].includes("Interest")||r[0].includes("Payment entered")),false);assert.equal(invalid.summary.length,4);assert.match(invalid.summary.find(r=>r[0]==="Current bill balance")[1],/2,970/);
+ assert.equal(invalid.summary.some(r=>r[0].includes("Interest")||r[0].includes("Payment entered")),false);assert.equal(invalid.summary.length,4);assert.match(invalid.summary.find(r=>r[0]==="Balance")[1],/2,970/);
 });
 
 test("Single bill A5 print separates previous and current balances from selected payable, exact source firm only",async()=>{
@@ -510,14 +510,14 @@ test("Single bill A5 print separates previous and current balances from selected
  const rows=collectionWorkspaceRows([b],receiptAllocationPreview([b],b.sourceDue,0),true,"Rabi 2026-27");
  const doc=collectionListPrint(rows,"all",farmer,"Rabi 2026-27","2026-12-29",new Map(),new Map([b,other,cross,cancelled,otherFarmer].map(x=>[x.id,x])),opt);
  assert.equal(doc.date,"2026-12-25");assert.equal(doc.collectionSingleBill,true);assert.equal(doc.collectionAccountFirm,"ODCMS");
- assert.match(doc.collectionAccountSummary[0][1],/1,200/);assert.match(doc.collectionAccountSummary[1][1],/900/);assert.match(doc.collectionAccountSummary[2][1],/3,870/);
- assert.match(doc.summary.find(r=>r[0]==="Current bill amount")[1],/2,970/);
- assert.match(doc.summary.find(r=>r[0]==="Current bill balance")[1],/2,970/);
+ assert.deepEqual(doc.collectionAccountSummary.map(r=>r[0]),["Old Balance","Current Balance"]);assert.match(doc.collectionAccountSummary[0][1],/900/);assert.match(doc.collectionAccountSummary[1][1],/3,870/);
+ assert.match(doc.summary.find(r=>r[0]==="Bill Amount")[1],/2,970/);
+ assert.match(doc.summary.find(r=>r[0]==="Balance")[1],/2,970/);
  assert.match(doc.summary.find(r=>r[0]==="Total to pay")[1],/3,070/);
  assert.ok(!JSON.stringify(doc).includes("50,000"));assert.equal(doc.table.rows.length,1);
  const {invoiceBatchPreview}=await import("../src/features/agri/invoice-pdf.ts");
- assert.ok(doc.sourceInvoice);for(const design of ["Design 1 - Classic","Design 2 - Modern","Design 3 - Compact","Design 4 - Ledger","Design 5 - Agri Green"]){const out=await invoiceBatchPreview([doc.sourceInvoice],{"sales-invoices":[b,other,cross,cancelled],customers:[farmer],shop:[{id:"s",shopName:"ODCMS"}]},"A5",{design,orientation:"portrait"});assert.ok(out);assert.equal(out.width,419.53);const text=out.pages.join(" ");assert.match(text,/BILL DETAILS/);assert.match(text,/Previous balance at billing/);assert.match(text,/3,870/);assert.match(text,/3,070/);assert.match(text,/QA Urea/);assert.doesNotMatch(text,/50,000/);}
+ assert.ok(doc.sourceInvoice);for(const design of ["Design 1 - Classic","Design 2 - Modern","Design 3 - Compact","Design 4 - Ledger","Design 5 - Agri Green"]){const out=await invoiceBatchPreview([doc.sourceInvoice],{"sales-invoices":[b,other,cross,cancelled],customers:[farmer],shop:[{id:"s",shopName:"ODCMS"}]},"A5",{design,orientation:"portrait"});assert.ok(out);assert.equal(out.width,419.53);const text=out.pages.join(" ");assert.match(text,/BILL DETAILS/);assert.match(text,/Old Balance/);assert.match(text,/3,870/);assert.match(text,/3,070/);assert.match(text,/QA Urea/);assert.doesNotMatch(text,/50,000/);}
  const unknown={...other,sourceDue:undefined};const unverified=collectionListPrint(rows,"all",farmer,"Rabi 2026-27","2026-12-29",new Map(),new Map([[b.id,{...b,sourcePreviousBillDue:undefined}],[unknown.id,unknown]]),opt);
- assert.deepEqual(unverified.collectionAccountSummary.map(x=>x[1]),["Not recorded","Not recorded","Not recorded"]);
+ assert.deepEqual(unverified.collectionAccountSummary.map(x=>x[1]),["Not recorded","Not recorded"]);
  assert.match(unverified.summary.find(r=>r[0]==="Total to pay")[1],/3,070/);
 });

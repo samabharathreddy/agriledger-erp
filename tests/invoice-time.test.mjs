@@ -1,0 +1,3 @@
+import test from "node:test";import assert from "node:assert/strict";
+import {recordedBillTime,invoiceDisplayTime} from "../src/features/agri/invoice-time.ts";
+test("bill time retains source timestamp, never guesses from date-only input",()=>{assert.equal(recordedBillTime("09:54 AM"),"09:54");assert.equal(recordedBillTime("","31/05/2026 09:54 AM"),"09:54");assert.equal(recordedBillTime("","2026-05-31T21:54:00"),"21:54");assert.equal(invoiceDisplayTime({id:"a",sourceDate:"31/05/2026 09:54 AM"}),"09:54 AM");assert.equal(invoiceDisplayTime({id:"b",date:"2026-05-31"}),"Not recorded");assert.equal(recordedBillTime("25:00"),"");});
