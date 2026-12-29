@@ -131,14 +131,17 @@ test("Old Data acknowledgement uses the exact posted receipt and rejects changed
  assert.equal(receiptAcknowledgementOf(reversed["receipt-reversals"][0]).status,"Signature captured");
  assert.equal(st.customers[0].balance,150);
 });
-test("Full historical payment grid keeps a clicked invoice as the only applied bill",async()=>{
+test("Single historical invoice payment displays and applies only the selected bill",async()=>{
  const {receiptAllocationPreview}=await import("../src/features/agri/farmer-ledger-model.ts");
  const {collectionWorkspaceRows,collectionRowsWithInterest,collectionViewTotals}=await import("../src/features/agri/payment-workspace.ts");
  const preview=receiptAllocationPreview([b2],150,30,undefined,["odcms"]);
- const rows=collectionRowsWithInterest(collectionWorkspaceRows([b1,b2],preview,true,"Rabi 2026-27"),[],[],now);
- assert.equal(rows.find(r=>r.id==="sri").applied,0);
- assert.equal(rows.find(r=>r.id==="sri").after,100);
+ const rows=collectionRowsWithInterest(collectionWorkspaceRows([b2],preview,true,"Rabi 2026-27"),[],[],now);
+ assert.equal(rows.length,1);
+ assert.equal(rows.find(r=>r.id==="sri"),undefined);
  assert.equal(rows.find(r=>r.id==="odcms").applied,30);
  assert.equal(rows.find(r=>r.id==="odcms").after,20);
- assert.equal(collectionViewTotals(rows).after,120);
+ assert.equal(collectionViewTotals(rows).after,20);
+ const saved=postHistoricalPayment(st,request(30,{historicalSourceFirm:"ODCMS",scopedBillIds:["odcms"]}),"QA",at,now);
+ assert.equal(dueOf(get(saved,"sri")),100);
+ assert.equal(dueOf(get(saved,"odcms")),20);
 });
