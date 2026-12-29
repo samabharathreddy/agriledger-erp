@@ -1,3 +1,4 @@
+import {createInvoiceDatePreference,readInvoiceDatePreference,resolveInvoiceCustomRange,invoiceDatePreferenceKey,type InvoiceDatePreference} from "./invoice-date-filter";
 import {historicalSourceCredits} from "./historical-firm-balance";
 import {invoiceSearchMatches} from "./invoice-grid-utils";
 import {safeCsvCell} from "./spreadsheet-safety";
@@ -259,16 +260,30 @@ export function SalesInvoices(props: PageProps) {
     return () => window.clearTimeout(timer);
   }, [editId]);
   const [today,setToday]=useState(todayIso);
-  const [period, setPeriod] = useState(restore?.period??(props.prefill?.query ? "All time" : props.prefill?.today ? "Today" : props.prefill?.salesDay ? "Custom" : api.bulkTest ? "All time" : "Season"));
-  const [seasonKey, setSeasonKey] = useState<string | null>(() => { if(restore)return restore.seasonKey; if (props.prefill?.query||api.bulkTest) return null; const [yy, mm] = todayIso().split("-").map(Number); return mm >= 11 ? `rabi-${yy}` : mm >= 6 ? `kharif-${yy}` : mm >= 4 ? `summer-${yy}` : `rabi-${yy - 1}`; });
-  const [custom, setCustom] = useState<[string, string]>(restore?.custom??(props.prefill?.salesDay?[text(props.prefill.salesDay),text(props.prefill.salesDay)]:[addDays(today, -30), today]));
+  const datePrefKey=invoiceDatePreferenceKey(!!api.bulkTest,api.firmId||"main");
+  const loadDatePreference=():InvoiceDatePreference=>{
+    try {const saved=readInvoiceDatePreference(JSON.parse(localStorage.getItem(datePrefKey)||"null"));if(saved)return saved;}catch{}
+    return createInvoiceDatePreference("Today",null,[today,today],today);
+  };
+  const [datePref,setDatePref]=useState<InvoiceDatePreference>(()=>restore?
+    readInvoiceDatePreference(restore)??createInvoiceDatePreference(restore.period,restore.seasonKey,restore.custom,today,false):
+    props.prefill?.query?createInvoiceDatePreference("All time",null,[today,today],today):
+    props.prefill?.today?createInvoiceDatePreference("Today",null,[today,today],today):
+    props.prefill?.salesDay?createInvoiceDatePreference("Custom",null,[text(props.prefill.salesDay),text(props.prefill.salesDay)],today,false):
+    loadDatePreference());
+  const {period,seasonKey,custom}=datePref;
+  const datePrefKeyRef=useRef(datePrefKey);
+  useEffect(()=>{if(datePrefKeyRef.current!==datePrefKey){datePrefKeyRef.current=datePrefKey;setDatePref(loadDatePreference());}},[datePrefKey]);
+  useEffect(()=>{const refresh=()=>setToday(todayIso());const timer=window.setInterval(refresh,1000);window.addEventListener("focus",refresh);document.addEventListener("visibilitychange",refresh);return()=>{window.clearInterval(timer);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);}},[]);
+  const applyDatePreference=(value:InvoiceDatePreference)=>{setDatePref(value);try{localStorage.setItem(datePrefKey,JSON.stringify(value));}catch{}};
+
   const [payMode, setPayMode] = useState(restore?.payMode??"All");
   const [saleType, setSaleType] = useState(restore?.saleType??"All"); const [status,setStatus]=useState(restore?.status??"All");
   const [ageBucket,setAgeBucket]=useState<number|null>(restore?.ageBucket??null);
   const ageRanges:[[number,number],[number,number],[number,number],[number,number]]=[[0,7],[8,30],[31,60],[61,9999]];
   const matchesAge=(row:Row)=>{if(ageBucket===null)return true;const [a,b]=ageRanges[ageBucket];const age=daysUntil(today,text(row.date));return row.status!=="Cancelled"&&dueOf(row)>0&&age>=a&&age<=b};
   const filterSignature=JSON.stringify([query,period,seasonKey,custom,payMode,saleType,villageFilter,status,ageBucket,theme]);
-  const pageSignature=JSON.stringify([filterSignature,perPage]);
+  const pageSignature=JSON.stringify([filterSignature,perPage,datePref.followToday||period==="Today"?today:""]);
   const lastPageSignature=useRef(pageSignature);
   useEffect(()=>{if(lastPageSignature.current!==pageSignature){lastPageSignature.current=pageSignature;setPage(1);}},[pageSignature]);
   useEffect(()=>{if(!restore)return;const frame=requestAnimationFrame(()=>{const main=document.querySelector(".ag-content");const grid=document.querySelector(".ag-grid-scroll");main?.scrollTo({top:restore.mainScroll});grid?.scrollTo({top:restore.gridScroll,left:restore.gridScrollLeft});});return()=>cancelAnimationFrame(frame);},[restore]);
@@ -291,7 +306,7 @@ export function SalesInvoices(props: PageProps) {
   const currentSeason = seasonOptions.find(o => o.from <= today && o.to >= today);
   const selectedSeason = seasonOptions.find((o) => o.key === seasonKey) ?? null;
   const shownSeason = selectedSeason;
-  const [from, to] = period === "Season" && selectedSeason ? [selectedSeason.from, selectedSeason.to] as [string, string] : period === "Custom" ? custom : rangeOf(period, today);
+  const [from, to] = period === "Season" && selectedSeason ? [selectedSeason.from, selectedSeason.to] as [string, string] : period === "Custom" ? resolveInvoiceCustomRange(datePref,today) : rangeOf(period, today);
   const seasonForRange = (start: string, end: string) => seasonOptions.find(o => start >= o.from && end <= o.to)?.key ?? null;
   const dateScopeLabel = period === "Season" ? selectedSeason?.name ?? "All seasons" : period === "Custom" ? "Custom dates" : period === "All time" ? "All seasons" : period;
   const cropLinks=useMemo(()=>cropAllocationIndex(all,api.store.receipts??[]),[all,api.store.receipts]);
@@ -388,12 +403,12 @@ export function SalesInvoices(props: PageProps) {
   const customerOf = (row: Row) => customerLookup.get(text(row.customer));
   const openCollect=(row:Row)=>{if(row.sourceImport===true){const farmer=customerOf(row);if(farmer?.sourceImport===true){setCollectId(row.id);return;}props.notify("Imported farmer account not found.");return;}const problem=farmerPostingProblem(api.store,row.customer,text(row.firmId)||api.firmId||"main");if(problem){props.notify(problem);return;}if(!customerOf(row)){props.notify("Farmer account not found.");return;}setCollectId(row.id);};
   const openWhatsapp=(row:Row)=>{setSelectedId(row.id);setWaBillId(row.id);setWaFormatOpen(true);};
-  const openEdit=(row:Row)=>{if(row.sourceImport===true){go("new-sale",false,{viewHistoricalInvoiceId:row.id,invoiceGridReturn:{query,period,seasonKey,custom,payMode,saleType,status,villageFilter,ageBucket,sort,page:safePage,perPage,checked,selectedId:row.id}});return;}if(row.status!=="Cancelled"&&!hasInvoiceReturn(row,api.store)&&row.billKind!=="g-invoice"&&!(num(row.interest)>0&&row.interestIncluded!==true)){const main=document.querySelector(".ag-content"),grid=document.querySelector(".ag-grid-scroll");go("new-sale",false,{editInvoiceId:row.id,invoiceGridReturn:{query,period,seasonKey,custom,payMode,saleType,status,villageFilter,ageBucket,sort,page:safePage,perPage,checked,selectedId:row.id,mainScroll:main?.scrollTop??0,gridScroll:grid?.scrollTop??0,gridScrollLeft:grid?.scrollLeft??0}});return;}setSelectedId(row.id);setEditId(row.id);if(theme==="D"||theme==="AD")setTheme("A");};
+  const openEdit=(row:Row)=>{if(row.sourceImport===true){go("new-sale",false,{viewHistoricalInvoiceId:row.id,invoiceGridReturn:{query,period,seasonKey,custom,followToday:datePref.followToday,followStart:datePref.followStart,payMode,saleType,status,villageFilter,ageBucket,sort,page:safePage,perPage,checked,selectedId:row.id}});return;}if(row.status!=="Cancelled"&&!hasInvoiceReturn(row,api.store)&&row.billKind!=="g-invoice"&&!(num(row.interest)>0&&row.interestIncluded!==true)){const main=document.querySelector(".ag-content"),grid=document.querySelector(".ag-grid-scroll");go("new-sale",false,{editInvoiceId:row.id,invoiceGridReturn:{query,period,seasonKey,custom,followToday:datePref.followToday,followStart:datePref.followStart,payMode,saleType,status,villageFilter,ageBucket,sort,page:safePage,perPage,checked,selectedId:row.id,mainScroll:main?.scrollTop??0,gridScroll:grid?.scrollTop??0,gridScrollLeft:grid?.scrollLeft??0}});return;}setSelectedId(row.id);setEditId(row.id);if(theme==="D"||theme==="AD")setTheme("A");};
   const openInvoiceRow=(row:Row)=>{if(row.sourceImport===true){openEdit(row);return;}if(row.status==="Cancelled"||hasInvoiceReturn(row,api.store)){setPreviewId(row.id);return;}openEdit(row);};
   const invoiceActions=(row:Row)=>actionsFor("sales-invoices",row,{...props,go:(id,startNew,values)=>{
     if(id==="sales-returns"||id==="e-invoices"){
       const main=document.querySelector(".ag-content"),grid=document.querySelector(".ag-grid-scroll");
-      go(id,startNew,{...values,invoiceGridReturn:{query,period,seasonKey,custom,payMode,saleType,status,villageFilter,ageBucket,sort,page:safePage,perPage,checked,selectedId:row.id,mainScroll:main?.scrollTop??0,gridScroll:grid?.scrollTop??0,gridScrollLeft:grid?.scrollLeft??0}});
+      go(id,startNew,{...values,invoiceGridReturn:{query,period,seasonKey,custom,followToday:datePref.followToday,followStart:datePref.followStart,payMode,saleType,status,villageFilter,ageBucket,sort,page:safePage,perPage,checked,selectedId:row.id,mainScroll:main?.scrollTop??0,gridScroll:grid?.scrollTop??0,gridScrollLeft:grid?.scrollLeft??0}});
     }else go(id,startNew,values);
   },edit:()=>openEdit(row),previewInvoice:()=>setPreviewId(row.id),whatsappInvoice:()=>openWhatsapp(row),cancelHistoricalInvoice:()=>setHistoricalCancelId(row.id)});
   const themeToggle = (
@@ -675,17 +690,17 @@ export function SalesInvoices(props: PageProps) {
   const focusCalendar = (start: string, end: string) => setCalMonth((today >= start && today <= end ? today : start).slice(0,7));
   const selectSeason = (key: string | null) => {
     const chosen = seasonOptions.find(o => o.key === key);
-    setSeasonKey(key); setPeriod(chosen ? "Season" : "All time"); setRangeAnchor(null); setSeasonOpen(false);
+    applyDatePreference(createInvoiceDatePreference(chosen?"Season":"All time",key,chosen?[chosen.from,chosen.to]:[today,today],today)); setRangeAnchor(null); setSeasonOpen(false);
     if (chosen) focusCalendar(chosen.from, chosen.to); else setCalMonth(today.slice(0,7));
   };
   const choosePreset = (name: string) => {
     setRangeAnchor(null);
     if (name === "Custom") {
       const next: [string,string] = period === "All time" ? [today,today] : [from,to];
-      setCustom(next); setPeriod("Custom"); setSeasonKey(seasonForRange(...next)); focusCalendar(...next);
+      applyDatePreference(createInvoiceDatePreference("Custom",seasonForRange(...next),next,today)); focusCalendar(...next);
     } else {
       const next = rangeOf(name,today);
-      setPeriod(name); setSeasonKey(name === "All time" ? null : seasonForRange(...next));
+      applyDatePreference(createInvoiceDatePreference(name,name === "All time" ? null : seasonForRange(...next),next,today));
       focusCalendar(...next); setCalendarOpen(false);
     }
   };
@@ -702,7 +717,7 @@ export function SalesInvoices(props: PageProps) {
   };
   const pickDay = (day: string) => {
     const next: [string,string] = rangeAnchor ? (rangeAnchor <= day ? [rangeAnchor,day] : [day,rangeAnchor]) : [day,day];
-    setPeriod("Custom"); setCustom(next); setSeasonKey(seasonForRange(...next));
+    applyDatePreference(createInvoiceDatePreference("Custom",seasonForRange(...next),next,today));
     setRangeAnchor(rangeAnchor ? null : day);
     if (rangeAnchor) setCalendarOpen(false);
   };
@@ -812,7 +827,7 @@ export function SalesInvoices(props: PageProps) {
           <div className="ag-sales-head-main">
             <h1>Sales <span>Invoices</span></h1>
             <p>Home <i /> Sales <i /> Invoices</p>
-            <button type="button" className="ag-invoice-today-summary" onClick={()=>go("sales-invoices",false,{today:true})}><CalendarDays size={15}/><strong>Today · {date(today).slice(0,6)}</strong><span>{todaySales.count} invoices</span><b>{money(todaySales.amount)}</b></button>
+            <button type="button" className="ag-invoice-today-summary" onClick={()=>choosePreset("Today")}><CalendarDays size={15}/><strong>Today · {date(today).slice(0,6)}</strong><span>{todaySales.count} invoices</span><b>{money(todaySales.amount)}</b></button>
           </div>
         </div>
         <div className="ag-d4-actions">

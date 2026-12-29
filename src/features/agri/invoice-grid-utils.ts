@@ -109,7 +109,7 @@ export function printableGridColumns<T extends string>(columns:T[],invoice:T):T[
 
 /** Snapshot only the invoice grid's navigation context, never its business data. */
 export interface InvoiceGridReturnState {
-  query:string; period:string; seasonKey:string|null; custom:[string,string];
+  query:string; period:string; seasonKey:string|null; custom:[string,string]; followToday?:boolean; followStart?:boolean;
   payMode:string; saleType:string; status:string; villageFilter:string; ageBucket:number|null;
   sort:{key:string;dir:1|-1}; page:number; perPage:number; checked:string[]; selectedId:string;
   mainScroll:number; gridScroll:number; gridScrollLeft:number;
