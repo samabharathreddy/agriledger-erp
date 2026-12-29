@@ -1,3 +1,4 @@
+import {villageFromParty} from "./vyapar-village";
 import {recordedBillTime} from "./invoice-time";
 import type { ArchiveFile, ArchiveSheet, ArchiveRow } from "./vyapar-archive-model";
 import { normalizeParty, paise, rupees, value, column, expectedHeaders } from "./vyapar-archive-model";
@@ -154,7 +155,8 @@ export function buildBulkTestData(files:ArchiveFile[]):BulkTestData|null {
  for(const r of party.rows){const n=normalizeParty(get(party,r,"Name"));const a=names.get(n)??[];a.push(r);names.set(n,a)}
  const customers:Row[]=party.rows.map(r=>{
    const rawName=get(party,r,"Name"),dup=(names.get(normalizeParty(rawName))?.length??0)>1;
-   return {id:`vyapar-party-${r.row}`,firmId:"main",name:dup?`${rawName} [source row ${r.row}]`:rawName,sourceName:rawName,sourceImport:true,type:"Imported party",phone:get(party,r,"Phone No."),email:get(party,r,"Email"),address:get(party,r,"Address"),fatherName:get(party,r,"FATHER'S NAME"),gstin:get(party,r,"TIN"),balance:cash(get(party,r,"Receivable Balance")),sourcePayable:cash(get(party,r,"Payable Balance")),creditLimit:cash(get(party,r,"Credit Limit")),notes:"Vyapar party master; balances are source snapshots, not reconciled invoice allocations."};
+   const village=villageFromParty(party,r);
+   return {id:`vyapar-party-${r.row}`,firmId:"main",name:dup?`${rawName} [source row ${r.row}]`:rawName,sourceName:rawName,sourceImport:true,type:"Imported party",phone:get(party,r,"Phone No."),email:get(party,r,"Email"),address:get(party,r,"Address"),...(village?{village,sourceVillageBasis:"Party report"}:{}),fatherName:get(party,r,"FATHER'S NAME"),gstin:get(party,r,"TIN"),balance:cash(get(party,r,"Receivable Balance")),sourcePayable:cash(get(party,r,"Payable Balance")),creditLimit:cash(get(party,r,"Credit Limit")),notes:"Vyapar party master; balances are source snapshots, not reconciled invoice allocations."};
  });
  let invalidDates=0,unmatchedSales=0,sourceCount=0;
  const invoices:Row[]=sales.flatMap(f=>{

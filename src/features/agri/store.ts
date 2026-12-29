@@ -1,3 +1,4 @@
+import {refreshImportedVillages} from "./vyapar-village";
 import {IMPORTED_G_REVIEW,saveImportedGReview} from "./imported-ginvoice-model";
 import {postHistoricalSeasonPayment} from "./historical-season";
 import {postHistoricalLoan,reverseHistoricalLoan,editHistoricalLoan} from "./historical-loan";
@@ -770,16 +771,16 @@ export function useAgriStore(): AgriStore {
           if(pointer){
             const cached=await readBulkStore(pointer);
             if(cached&&alive){
-              let refreshed=cached;
+              let refreshed=refreshImportedVillages(cached);
               // Old cached workspaces predate Payment-In history. Migrate only
               // receipt projections, preserving all party, bill and local edits.
               // A newly uploaded archive clears the pointer, forcing refresh.
               if(!hasCurrentHistoricalPaymentProjection(cached)||!hasCurrentHistoricalDirectPayments(cached)){
                 try{
                   const files=await readArchive(["sri-sales","odcms-sales","transactions"]);
-                  refreshed=refreshHistoricalPaymentProjection(cached,files.find(f=>f.role==="transactions"));
+                  refreshed=refreshHistoricalPaymentProjection(refreshed,files.find(f=>f.role==="transactions"));
                   refreshed=refreshHistoricalDirectPayments(refreshed,files);
-                }catch{refreshed=markPaymentSourceUnavailable(cached);}
+                }catch{refreshed=markPaymentSourceUnavailable(refreshed);}
               }
               const copy=ensureFirmProfiles(refreshed);
               let persisted=copy;
@@ -796,7 +797,7 @@ export function useAgriStore(): AgriStore {
             const data=prior?null:buildBulkTestData(files);
             const projected=prior?refreshHistoricalPaymentProjection(prior,files.find(f=>f.role==="transactions")):(data?overlayBulkTestData(base,data):null);
             if(!projected)throw Error("Incomplete bulk source files");
-            const copy=refreshHistoricalDirectPayments(projected,files);
+            const copy=refreshImportedVillages(refreshHistoricalDirectPayments(projected,files));
             if(!prior)await writeBulkStore(key,copy);
             let persisted=copy;
             if(prior&&copy!==prior)try{await writeBulkChanges(key,prior,copy);}catch(error){console.error("Historical payment refresh could not be saved; preserving local working copy",error);persisted=prior;}
