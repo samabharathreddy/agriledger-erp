@@ -84,3 +84,5 @@ test("Stock pack is blocked for real/renamed or imported data and for conflictin
    {...previous,customers:previous.customers.filter(c=>c.id!=="qa-interest-farmer-2")},
  ])assert.strictEqual(installSampleStockPack(blocked,today),blocked);
 });
+
+test("Existing original demo gets sample stock even when prior QA interest fixtures were removed",()=>{const original={...demo,customers:[{id:"c2",name:"Lakshmi Agro Farm"}],products:[{id:"p2",name:"DAP 18:46:0",stock:84}],"demo-fixtures":[{id:"qa-interest-pack-v2",firmId:"main"}]};const x=installInterestDemoPack(original,today);assert.equal(x.products.filter(r=>r.demoFixture===stockMarker).length,3);assert.equal(x.batches.filter(r=>r.demoFixture===stockMarker).length,6);assert.strictEqual(original.customers,x.customers);assert.equal(x.products.find(r=>r.id==="p2").stock,84);});

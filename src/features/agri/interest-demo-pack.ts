@@ -15,11 +15,12 @@ const productDefs=[["qa-interest-fertilizer","QA Test Fertilizer","Fertilizer","
 export function installSampleStockPack(store:Store,today:string):Store{
  const main=(store.shop??[]).find(s=>(text(s.firmId)||FIRM)===FIRM);
  const markers=store["demo-fixtures"]??[];
+ const interestFixture=markers.some(r=>r.id===MARKER&&(text(r.firmId)||FIRM)===FIRM)&&["qa-interest-farmer-1","qa-interest-farmer-2","qa-interest-farmer-3"].every(id=>(store.customers??[]).some(r=>r.id===id&&r.demoFixture===MARKER));
+ const baseFixture=(store.customers??[]).some(r=>r.id==="c2"&&r.name==="Lakshmi Agro Farm"&&(text(r.firmId)||FIRM)===FIRM)&&(store.products??[]).some(r=>r.id==="p2"&&r.name==="DAP 18:46:0"&&(text(r.firmId)||FIRM)===FIRM);
  if(!main||text(main.shopName)!=="Sri Venkateswara Agro"||
     text(main.email).trim().toLowerCase()!=="svagro@example.com"||
-    !markers.some(r=>r.id===MARKER&&(text(r.firmId)||FIRM)===FIRM)||
+    !interestFixture&&!baseFixture||
     markers.some(r=>r.id===STOCK_MARKER)||
-    !["qa-interest-farmer-1","qa-interest-farmer-2","qa-interest-farmer-3"].every(id=>(store.customers??[]).some(r=>r.id===id&&r.demoFixture===MARKER))||
     ["customers","sales-invoices","receipts","products","batches"].some(module=>(store[module]??[]).some(r=>r.sourceImport===true)))return store;
  const defs=[
    {id:"fertilizer",name:"QA Demo Multi-Batch Fertilizer",category:"Fertilizer",unit:"Bag",packSize:"10 kg",gst:"5",hsn:"31052000",buy:360,sell:450,mrp:520,quantities:[12,18]},
@@ -68,7 +69,7 @@ export function installInterestDemoPack(store:Store,today:string):Store{
  // Existing fixtures or conflicting identifiers are left untouched; no partial pack.
  for(const [module,rows] of Object.entries(additions)){
   const existing=store[module]??[];
-  if(rows.some(r=>existing.some(e=>e.id===r.id||(r.no&&e.no===r.no)||(r.name&&e.name===r.name))))return store;
+  if(rows.some(r=>existing.some(e=>e.id===r.id||(r.no&&e.no===r.no)||(r.name&&e.name===r.name))))return installSampleStockPack(store,today);
  }
  const next={...store};
  for(const [module,rows] of Object.entries(additions))next[module]=[...rows,...(store[module]??[])];
