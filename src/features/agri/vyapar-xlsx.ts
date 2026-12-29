@@ -66,7 +66,7 @@ export async function parseVyaparWorkbook(data:ArrayBuffer,role:ArchiveRole):Pro
  const names=[...wb.matchAll(/<sheet\b([^>]+?)\/?\s*>/g)].map(m=>attr(m[1],"name"));
  let shared:string[]=[];
  if(z.has("xl/sharedStrings.xml")){const xml=await z.text("xl/sharedStrings.xml");shared=[...xml.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map(m=>[...m[1].matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map(t=>decodeXml(t[1])).join(""));}
- const required=role==="parties"?["Party Report"]:role==="transactions"?names.slice(0,1):["Sale Report","Item Details"];
+ const required=role==="stock-summary"?["Stock Summary Report"]:role==="stock-batches"?["Item Batch Report"]:role==="parties"?["Party Report"]:role==="transactions"?names.slice(0,1):["Sale Report","Item Details"];
  if(required.length===0||required.some(x=>!names.includes(x)))throw Error("This workbook does not match the selected source type.");
  return Promise.all(required.map(async name=>classifySheet(role,name,readWorksheet(await z.text(`xl/worksheets/sheet${names.indexOf(name)+1}.xml`),shared))));
 }

@@ -1,3 +1,4 @@
+import {sharedStockActive,sharedStockState,sharedStockChangePlan,SHARED_STOCK_LABEL} from "./shared-stock";
 import {linesOf,num,text,originalLinesOf} from "./format";
 import type {Line,Row,Store} from "./types";
 
@@ -22,6 +23,7 @@ const same=(row:Row,key:HistoricalStockKey)=>historicalStockId(asKey(row))===his
 export type HistoricalStockBalance=HistoricalStockKey&{key:string;opening:number|null;delta:number;balance:number|null;movementCount:number;openingVersion:number};
 
 export function historicalStockRows(store:Store):HistoricalStockBalance[]{
+ if(sharedStockActive(store)){return sharedStockState(store).items.map(r=>{const key={firmId:"main",sourceFirm:SHARED_STOCK_LABEL,product:text(r.name),batch:"",unit:""};return {...key,key:historicalStockId(key),opening:num(r.reportedQty),delta:r.delta,balance:r.currentQty,movementCount:r.movementCount,openingVersion:1};});}
  const candidates=new Map<string,HistoricalStockBalance>();
  const get=(key:HistoricalStockKey)=>{
   const id=historicalStockId(key);let r=candidates.get(id);
@@ -54,6 +56,7 @@ function balanceFor(store:Store,key:HistoricalStockKey){
 export function historicalStockChangePlan(store:Store,invoice:Row,changes:HistoricalStockChange[]){
  const merged=new Map<string,HistoricalStockKey&{delta:number;opening:number|null;before:number|null;after:number|null}>();
  if(invoice.sourceImport!==true)return {problem:"Only imported working-copy bills may post historical test stock.",entries:[]};
+ if(sharedStockActive(store,firmOf(invoice),clean(invoice.sourceFirm)))return sharedStockChangePlan(store,invoice,changes);
  for(const c of changes){
   const key=historicalStockKey(invoice,c.line);
   if(!validQty(c.delta))return {problem:"Invalid working-copy stock movement quantity.",entries:[]};
@@ -91,6 +94,7 @@ function matchingCandidate(store:Store,key:HistoricalStockKey){
  return historicalStockRows(store).find(r=>historicalStockId(r)===historicalStockId(key));
 }
 export function historicalStockOpeningProblem(store:Store,request:StockOpeningRequest){
+ if(sharedStockActive(store,request?.firmId,request?.sourceFirm))return "Use Adjust stock to change the recorded shared quantity.";
  if(!request||!clean(request.id)||!clean(request.reason)||clean(request.reason).length>240||!validQty(request.openingQty)||request.openingQty<0)return "Enter a valid nonnegative test opening quantity and a reason.";
  const candidate=matchingCandidate(store,request);
  if(!candidate)return "Choose an item from the imported source firm.";

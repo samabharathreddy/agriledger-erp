@@ -1,3 +1,5 @@
+import {sharedStockActive} from "./shared-stock";
+import {SharedStockOverview} from "./shared-stock-screen";
 import {useEffect,useMemo,useState} from "react";
 import {Search,Package,History} from "lucide-react";
 import {historicalStockRows,historicalStockOpeningProblem,historicalStockAdjustmentProblem,historicalStockId,HISTORICAL_STOCK_OPENINGS,HISTORICAL_STOCK_MOVEMENTS,HISTORICAL_STOCK_ADJUSTMENT,type HistoricalStockBalance} from "./historical-stock";
@@ -8,7 +10,8 @@ import type {ScreenProps} from "./shell";
 import type {Row} from "./types";
 const qty=(n:number|null)=>n===null?"Not entered":n.toLocaleString("en-IN",{maximumFractionDigits:6});
 type Edit={row:HistoricalStockBalance;mode:"opening"|"adjust";value:string;reason:string};
-export function HistoricalStockOverview({api,notify,ui}:ScreenProps){
+export function HistoricalStockOverview(props:ScreenProps){return sharedStockActive(props.api.store)?<SharedStockOverview {...props}/>:<LegacyStockOverview {...props}/>;}
+function LegacyStockOverview({api,notify,ui,go}:ScreenProps){
  const {store}=api;
  const inventory=useMemo(()=>historicalStockRows(store),[store]);
  const firms=useMemo(()=>[...new Set(inventory.map(r=>r.sourceFirm))],[inventory]);
@@ -40,7 +43,7 @@ export function HistoricalStockOverview({api,notify,ui}:ScreenProps){
  };
  const opened=inventory.filter(r=>r.opening!==null).length;
  return <>
-  <header className="ag-page-head"><div><h1>Stock</h1><p>Track stock changes by firm, item and batch.</p></div></header>
+  <header className="ag-page-head"><div><h1>Stock</h1><p>Track stock changes by firm, item and batch.</p></div><button className="ag-btn ag-btn-soft" onClick={()=>go("vyapar-archive")}>Import stock reports</button></header>
   <div className="ag-notice ag-notice-warn">Opening stock is not recorded. Enter the opening quantity to calculate available stock.</div>
   <Stats stats={[{label:"Imported item / batch combinations",value:String(inventory.length)},{label:"Opening entered",value:String(opened),tone:"good"},{label:"Opening not entered",value:String(inventory.length-opened),tone:"warn"},{label:"Stock movements",value:String(inventory.reduce((s,r)=>s+r.movementCount,0))}]}/>
   <section className="ag-card ag-table-card">

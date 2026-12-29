@@ -1,3 +1,4 @@
+import {sharedStockActive,sharedSaleCatalog} from "./shared-stock";
 import {openInterestCharges} from "./interest-payments";
 import {historicalSourceOpenBillDue,historicalWorkingAdvanceBasis,historicalSourceCredits,historicalCreditLinks,historicalCreditOriginLabel} from "./historical-firm-balance";
 import {linesOf,lineTax,lineTaxable,money,nextNumber,num,text,totalsOf,todayIso} from "./format";
@@ -39,6 +40,8 @@ export function planHistoricalWorkingSale(store:Store,request:HistoricalWorkingS
  const oldInterest=openInterestCharges((store.settlements??[]).filter(r=>r.historicalTest===true&&r.historicalCustomerId===customer.id),(store.receipts??[]).filter(r=>r.historicalTest===true&&r.historicalCustomerId===customer.id),customer.name,request.firmId);
  const sourceBillIds=new Set(existing.filter(r=>r.sourceImport===true&&receiptFirm(r)===request.firmId&&r.sourceFirm===request.sourceFirm&&r.customer===customer.name&&r.status!=="Cancelled").map(r=>r.id));
  const sourceInterest=round(oldInterest.filter(r=>sourceBillIds.has(r.invoiceId)).reduce((n,r)=>n+r.due,0)),allInterest=round(oldInterest.reduce((n,r)=>n+r.due,0));
+ const sharing=sharedStockActive(store,request.firmId,request.sourceFirm);
+ const sharedCatalog=sharing?sharedSaleCatalog(store,request.sourceFirm,now):null;
  const catalog=new Map(historicalStockRows(store).filter(r=>r.firmId===request.firmId&&r.sourceFirm===request.sourceFirm).map(r=>[r.key,r]));
  const ids=new Set<string>(),numbers=new Set<string>();
  let balance=num(customer.balance), sourcePrior=historicalSourceOpenBillDue(store,customer,request.sourceFirm);
@@ -56,7 +59,8 @@ export function planHistoricalWorkingSale(store:Store,request:HistoricalWorkingS
   const marker={id:raw.id,firmId:request.firmId,sourceFirm:request.sourceFirm,sourceImport:true};
   for(const line of lines){
    const key=historicalStockKey(marker,line),stock=key&&catalog.get(historicalStockId(key));
-   if(!stock||stock.balance===null)return {problem:"Enter the opening stock for "+line.product+" in the selected firm and batch."};
+   if(sharing){const p=sharedCatalog?.products.find(p=>text(p.name)===line.product&&text(p.unit)===text(line.unit)&&!p.openingRequired);const b=sharedCatalog?.batches.find(b=>text(b.product)===line.product&&text(b.batchNo)===text(line.batch)&&text(b.unit)===text(line.unit)&&!b.openingRequired&&num(b.qty)>=line.qty);if(!p||!b)return {problem:"Select a valid available shared stock item and batch for "+line.product+"."};}
+   else if(!stock||stock.balance===null)return {problem:"Enter the opening stock for "+line.product+" in the selected firm and batch."};
    changes.push({line,delta:-line.qty});
   }
   const t=totalsOf(raw),paid=raw.cashAtBilling===undefined?num(raw.paid):num(raw.cashAtBilling);
@@ -109,6 +113,7 @@ export function postHistoricalWorkingSale(store:Store,request:HistoricalWorkingS
 /** Catalogues are built from the selected firm's imported item evidence and the
  * separately tracked stock openings. No demo products or synthetic stock are sold. */
 export function historicalWorkingSaleCatalog(store:Store,firmId:string,sourceFirm:string,now=todayIso()){
+ if(sharedStockActive(store,firmId,sourceFirm))return sharedSaleCatalog(store,sourceFirm,now);
  const stock=historicalStockRows(store).filter(r=>r.firmId===firmId&&r.sourceFirm===sourceFirm);
  const evidence=new Map<string,{line:ReturnType<typeof linesOf>[number];date:string;category:string}>();
  const scoped=(store["sales-invoices"]??[]).filter(r=>r.sourceImport===true&&receiptFirm(r)===firmId&&text(r.sourceFirm)===sourceFirm);

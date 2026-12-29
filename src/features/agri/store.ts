@@ -1,3 +1,4 @@
+import {refreshSharedStockSnapshot,SHARED_STOCK_META} from "./shared-stock";
 import {refreshImportedVillages} from "./vyapar-village";
 import {IMPORTED_G_REVIEW,saveImportedGReview} from "./imported-ginvoice-model";
 import {postHistoricalSeasonPayment} from "./historical-season";
@@ -772,6 +773,7 @@ export function useAgriStore(): AgriStore {
             const cached=await readBulkStore(pointer);
             if(cached&&alive){
               let refreshed=refreshImportedVillages(cached);
+              if(!(cached[SHARED_STOCK_META]??[]).length){try{refreshed=refreshSharedStockSnapshot(refreshed,await readArchive(["stock-summary","stock-batches"]));}catch(error){console.error("Shared stock import validation failed",error);}}
               // Old cached workspaces predate Payment-In history. Migrate only
               // receipt projections, preserving all party, bill and local edits.
               // A newly uploaded archive clears the pointer, forcing refresh.
@@ -789,15 +791,16 @@ export function useAgriStore(): AgriStore {
               savedBulk.current=persisted;wantedBulk.current=copy;setBulkKey(pointer);setStore(copy);remember("old");setReady(true);return
             }
           }
-          const files=await readArchive(["parties","sri-sales","odcms-sales","transactions"]);
+          const files=await readArchive(["parties","sri-sales","odcms-sales","transactions","stock-summary","stock-batches"]);
           const hasSources=["parties","sri-sales","odcms-sales"].every(role=>files.some(f=>f.role===role));
           if(hasSources){
-            const key="v1:"+files.filter(f=>f.role!=="transactions").map(f=>f.role+":"+f.hash).sort().join("|");
+            const key="v1:"+files.filter(f=>["parties","sri-sales","odcms-sales"].includes(f.role)).map(f=>f.role+":"+f.hash).sort().join("|");
             const prior=await readBulkStore(key);
             const data=prior?null:buildBulkTestData(files);
             const projected=prior?refreshHistoricalPaymentProjection(prior,files.find(f=>f.role==="transactions")):(data?overlayBulkTestData(base,data):null);
             if(!projected)throw Error("Incomplete bulk source files");
-            const copy=refreshImportedVillages(refreshHistoricalDirectPayments(projected,files));
+            let copy=refreshImportedVillages(refreshHistoricalDirectPayments(projected,files));
+            try{copy=refreshSharedStockSnapshot(copy,files);}catch(error){console.error("Shared stock import validation failed",error);}
             if(!prior)await writeBulkStore(key,copy);
             let persisted=copy;
             if(prior&&copy!==prior)try{await writeBulkChanges(key,prior,copy);}catch(error){console.error("Historical payment refresh could not be saved; preserving local working copy",error);persisted=prior;}

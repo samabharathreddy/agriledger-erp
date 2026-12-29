@@ -1,3 +1,4 @@
+import {sharedStockActive} from "./shared-stock";
 import {historicalWorkingSaleCatalog} from "./historical-working-sale";
 import {historicalGrossCollectableBalance} from "./historical-firm-balance";
 import {historicalBillStockChanges,historicalStockChangePlan,applyHistoricalStockMovement} from "./historical-stock";
@@ -47,6 +48,7 @@ function invoiceIdentityPlan(store:Store,row:Row,request:HistoricalBillEditReque
  if(!firmChanged)return {identity,problem:""};
  if(lines.some(l=>!Number.isFinite(l.qty)||l.qty<=0||!text(l.product).trim()))return {problem:"Review each item quantity and identity before moving the bill."};
  if(imported){
+   if(sharedStockActive(store,beforeFirm,text(row.sourceFirm))&&sharedStockActive(store,firm,source))return {identity,problem:""};
    const marker={...row,firmId:firm,sourceFirm:source};
    const catalog=historicalWorkingSaleCatalog(store,firm,source,text(row.date)||todayIso());
    for(const line of lines){

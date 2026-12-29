@@ -1,9 +1,9 @@
 /** Local-only historical import. Every row remains a source record, not a posted sale. */
-export type ArchiveRole="parties"|"sri-sales"|"odcms-sales"|"transactions";
+export type ArchiveRole="parties"|"sri-sales"|"odcms-sales"|"transactions"|"stock-summary"|"stock-batches";
 export type ArchiveRow={row:number;cells:string[]};
 export type ArchiveSheet={name:string;headers:string[];rows:ArchiveRow[];footer:ArchiveRow[]};
 export type ArchiveFile={role:ArchiveRole;filename:string;hash:string;size:number;loadedAt:string;sheets:ArchiveSheet[]};
-export const ARCHIVE_LABELS:Record<ArchiveRole,string>={parties:"Party master (all parties)","sri-sales":"Sri Venkateswara sales","odcms-sales":"ODCMS sales",transactions:"All transactions (reconciliation)"};
+export const ARCHIVE_LABELS:Record<ArchiveRole,string>={parties:"Party master (all parties)","sri-sales":"Sri Venkateswara sales","odcms-sales":"ODCMS sales",transactions:"All transactions (reconciliation)","stock-summary":"Shared Stock Summary","stock-batches":"Shared Item Batch Report"};
 export const archiveRoles=Object.keys(ARCHIVE_LABELS) as ArchiveRole[];
 export const canonicalHeader=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
 export function column(sheet:ArchiveSheet,label:string){return sheet.headers.findIndex(h=>canonicalHeader(h)===canonicalHeader(label));}
@@ -37,6 +37,8 @@ export function archiveSearch(sheet:ArchiveSheet,query:string){const q=query.tri
 export function archiveSheetKey(role:ArchiveRole,name:string){return role+"::"+name}
 /** Required columns and worksheet titles deliberately identify the exact Vyapar exports. */
 export function expectedHeaders(role:ArchiveRole,name:string):string[]{
+ if(role==="stock-summary"&&name==="Stock Summary Report")return ["Item Name","Sale Price","Purchase Price","Stock Quantity","Available Quantity for Sale","Reserved Quantity","Stock Value"];
+ if(role==="stock-batches"&&name==="Item Batch Report")return ["Item Name","Batch No.","Lot No.","Mfg. Date","Exp. Date","COMPANY","Current Quantity"];
  if(role==="parties"&&name==="Party Report")return ["Name","Phone No.","Receivable Balance","Payable Balance"];
  if((role==="sri-sales"||role==="odcms-sales")&&name==="Sale Report")return ["Date","Invoice No","Party Name","Transaction Type","Total Amount","Received/Paid Amount","Balance Due"];
  if((role==="sri-sales"||role==="odcms-sales")&&name==="Item Details")return ["Date","Invoice No./Txn No.","Party Name","Item Name","Quantity","Amount"];
@@ -51,7 +53,7 @@ export function classifySheet(role:ArchiveRole,name:string,raw:ArchiveRow[]):Arc
  const sheet:ArchiveSheet={name,headers:raw[headerIndex].cells,rows:[],footer:[]};
  for(const r of raw.slice(headerIndex+1)){
   if(!r.cells.some(s=>s.trim()))continue;
-  const data=role==="parties"?!!value(sheet,r,"Name").trim()&&!/^(grand\s+)?total:?$/i.test(value(sheet,r,"Name").trim()):!!value(sheet,r,"Date").trim()&& !/^(grand\s+)?total:?$/i.test(value(sheet,r,"Date").trim());
+  const data=role==="stock-summary"||role==="stock-batches"?!!value(sheet,r,"Item Name").trim()&&!/^(grand\s+)?total:?$/i.test(value(sheet,r,"Item Name").trim()):role==="parties"?!!value(sheet,r,"Name").trim()&&!/^(grand\s+)?total:?$/i.test(value(sheet,r,"Name").trim()):!!value(sheet,r,"Date").trim()&& !/^(grand\s+)?total:?$/i.test(value(sheet,r,"Date").trim());
   (data?sheet.rows:sheet.footer).push(r);
  }
  return sheet;
