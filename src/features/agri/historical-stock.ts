@@ -23,7 +23,7 @@ const same=(row:Row,key:HistoricalStockKey)=>historicalStockId(asKey(row))===his
 export type HistoricalStockBalance=HistoricalStockKey&{key:string;opening:number|null;delta:number;balance:number|null;movementCount:number;openingVersion:number};
 
 export function historicalStockRows(store:Store):HistoricalStockBalance[]{
- if(sharedStockActive(store)){return sharedStockState(store).items.map(r=>{const key={firmId:"main",sourceFirm:SHARED_STOCK_LABEL,product:text(r.name),batch:"",unit:""};return {...key,key:historicalStockId(key),opening:num(r.reportedQty),delta:r.delta,balance:r.currentQty,movementCount:r.movementCount,openingVersion:1};});}
+ if(sharedStockActive(store)){return sharedStockState(store).items.map(r=>{const key={firmId:"main",sourceFirm:SHARED_STOCK_LABEL,product:text(r.name),batch:"",unit:""};return {...key,key:JSON.stringify([key.firmId,key.sourceFirm,key.product]),opening:num(r.reportedQty),delta:r.delta,balance:r.currentQty,movementCount:r.movementCount,openingVersion:1};});}
  const candidates=new Map<string,HistoricalStockBalance>();
  const get=(key:HistoricalStockKey)=>{
   const id=historicalStockId(key);let r=candidates.get(id);
@@ -91,7 +91,9 @@ export function applyHistoricalStockMovement(store:Store,invoice:Row,operationId
 type StockOpeningRequest=HistoricalStockKey&{id:string;openingQty:number;version:number;reason:string};
 function matchingCandidate(store:Store,key:HistoricalStockKey){
  // Restrict openings/adjustments to exact imported catalogues, including items already moved in this test copy.
- return historicalStockRows(store).find(r=>historicalStockId(r)===historicalStockId(key));
+ const rows=historicalStockRows(store);
+ if(sharedStockActive(store,key.firmId,key.sourceFirm))return rows.find(r=>r.firmId===key.firmId&&r.sourceFirm===SHARED_STOCK_LABEL&&r.product===key.product&&key.sourceFirm===SHARED_STOCK_LABEL&&!key.batch&&!key.unit);
+ return rows.find(r=>historicalStockId(r)===historicalStockId(key));
 }
 export function historicalStockOpeningProblem(store:Store,request:StockOpeningRequest){
  if(sharedStockActive(store,request?.firmId,request?.sourceFirm))return "Use Adjust stock to change the recorded shared quantity.";

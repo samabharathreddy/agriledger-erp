@@ -9,7 +9,10 @@ export const SHARED_STOCK_BATCHES="vyapar-shared-stock-batches";
 export const SHARED_STOCK_META="vyapar-shared-stock-meta";
 export const SHARED_STOCK_LABEL="Shared stock";
 const MOVEMENTS="historical-test-stock-movements";
-export const stockNameKey=(v:unknown)=>text(v).trim().replace(/\s+/g," ").toLowerCase();
+// A source product can differ from another by capitalization or internal spacing.
+// Retain exact identities; normalize only firm labels and units.
+export const stockNameKey=(v:unknown)=>text(v).trim();
+const normalLabel=(v:unknown)=>stockNameKey(v).replace(/\s+/g," ").toLowerCase();
 const batchKey=(product:unknown,batch:unknown)=>JSON.stringify([stockNameKey(product),stockNameKey(batch)]);
 const round=(n:number)=>Math.round(n*1e6)/1e6;
 function quantity(raw:string):number{
@@ -19,7 +22,7 @@ function quantity(raw:string):number{
 }
 const moneyNumber=(raw:string):number|null=>{const v=raw.trim().replace(/[₹,]/g,"");return v&&Number.isFinite(Number(v))?Number(v):null};
 export function sharedStockActive(store:Store,firmId="main",sourceFirm?:string){
- return (store[SHARED_STOCK_META]??[]).some(r=>r.id==="snapshot")&&firmId==="main"&&(!sourceFirm||["sri venkateswara","odcms","shared stock"].includes(stockNameKey(sourceFirm)));
+ return (store[SHARED_STOCK_META]??[]).some(r=>r.id==="snapshot")&&firmId==="main"&&(!sourceFirm||["sri venkateswara","odcms","shared stock"].includes(normalLabel(sourceFirm)));
 }
 export function refreshSharedStockSnapshot(store:Store,files:ArchiveFile[]):Store{
  const sa=files.find(f=>f.role==="stock-summary"),ba=files.find(f=>f.role==="stock-batches");
@@ -77,7 +80,7 @@ export function sharedStockChangePlan(store:Store,invoice:Row,changes:Change[]){
   if(!r)return {problem:"Product not found in the shared stock report: "+c.line.product,entries:[]};
   productChanges.set(k,round((productChanges.get(k)??0)+c.delta));
   batchChanges.set(bk,round((batchChanges.get(bk)??0)+c.delta));
-  const id=JSON.stringify([k,bk,stockNameKey(c.line.unit)]),previous=merged.get(id),delta=round((previous?.delta??0)+c.delta);
+  const id=JSON.stringify([k,bk,normalLabel(c.line.unit)]),previous=merged.get(id),delta=round((previous?.delta??0)+c.delta);
   merged.set(id,{firmId:"main",sourceFirm:text(invoice.sourceFirm)||SHARED_STOCK_LABEL,product:text(r.name),batch:text(c.line.batch),unit:text(c.line.unit),delta,opening:num(r.reportedQty),before:r.currentQty,after:round(r.currentQty+delta)});
   if(c.delta<0&&!adjustment&&r.batches.length){
    const matching=r.batches.filter(b=>b.batchKey===bk&&b.unique);
@@ -96,13 +99,13 @@ export function sharedStockChangePlan(store:Store,invoice:Row,changes:Change[]){
 /** Derive unit/category/tax from archived sale item evidence, never invent it. */
 export function sharedStockEvidence(store:Store){
  const out=new Map<string,{line:Line;date:string;category:string;units:Set<string>;unitNames:Map<string,string>}>();
- const scoped=(store["sales-invoices"]??[]).filter(invoice=>invoice.sourceImport===true&&(text(invoice.firmId)||"main")==="main"&&["sri venkateswara","odcms"].includes(stockNameKey(invoice.sourceFirm)));
+ const scoped=(store["sales-invoices"]??[]).filter(invoice=>invoice.sourceImport===true&&(text(invoice.firmId)||"main")==="main"&&["sri venkateswara","odcms"].includes(normalLabel(invoice.sourceFirm)));
  const classes=ledgerProductClassIndex([],scoped);
  for(const invoice of scoped){
   for(const line of linesOf(invoice)){
    const k=stockNameKey(line.product);if(!k)continue;
    const date=text(invoice.date),entry=out.get(k)??{line,date,category:ledgerLineClass(line,classes,invoice),units:new Set<string>(),unitNames:new Map<string,string>()};
-   const u=stockNameKey(line.unit);if(u){entry.units.add(u);entry.unitNames.set(u,text(line.unit));}
+   const u=normalLabel(line.unit);if(u){entry.units.add(u);entry.unitNames.set(u,text(line.unit));}
    if(date>=entry.date){entry.line=line;entry.date=date;entry.category=ledgerLineClass(line,classes,invoice);}
    out.set(k,entry);
   }
