@@ -1179,3 +1179,8 @@
 .ag-sb.ag-bl.ag-historical-inline .ag-history-edit-final{margin:12px 0 8px!important;border:1px solid #c9dbd6!important;background:#f8fcfa!important;border-radius:10px!important;padding:12px 14px!important;display:flex!important;gap:10px!important;align-items:flex-end!important;flex-wrap:wrap!important}.ag-history-edit-final label{min-width:200px}.ag-history-edit-final button.ag-btn-primary{background:#08784f!important;border-color:#08784f!important;color:#fff!important;min-height:38px!important;white-space:nowrap}.ag-history-edit-final .ag-history-edit-totals{flex-basis:100%!important}
 
 .ag-sale-batch-photo{width:40px;height:40px;object-fit:contain;border:1px solid #d5e5df;border-radius:8px;background:white}.ag-sale-credit-override{display:flex!important;align-items:center;gap:8px;cursor:pointer}.ag-sale-credit-override input{flex:none;width:17px;height:17px;accent-color:#167b5c}.ag-historical-inline .ag-bl-farmer-btn:not([inert]),.ag-historical-inline .ag-sale-firm-copy button:not([inert]){cursor:pointer}
+
+/* The Sale Bill uses the main page for vertical scrolling; the item grid scrolls sideways only when needed. */
+.ag-app .ag-content:has(.ag-muse-sale){overscroll-behavior-y:auto;scroll-behavior:auto!important}
+.ag-app .ag-sb.ag-bl.ag-muse-sale .ag-bl-scroll{overscroll-behavior-x:contain!important;overscroll-behavior-y:auto!important;scroll-behavior:auto!important;scrollbar-gutter:auto!important;max-height:none!important}
+.ag-sale-finder-more{display:flex!important;justify-content:center;padding:8px;border-top:1px solid #d3e6dd!important;grid-template-columns:none!important}.ag-sale-finder-more button{width:auto!important;min-height:34px;padding:6px 14px!important}

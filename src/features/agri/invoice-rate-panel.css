@@ -10,3 +10,19 @@
 .ag-rate-summary{display:flex;gap:15px;background:#e8f7f3;padding:8px;border-radius:6px;font-size:11px}.ag-rate-summary span{display:grid;gap:3px}.ag-rate-summary b{font-size:13px;color:#14645c}
 .ag-rate-history{margin:5px;border:1px solid #c8d8e5;border-radius:6px;overflow:hidden}.ag-rate-history header{padding:7px;background:#edf4fa;color:#214f6f}.ag-rate-history table{font-size:10px}.ag-rate-reverse{display:flex;gap:6px;align-items:center;padding:6px}.ag-rate-reverse input{flex:1}
 @media(max-width:900px){.ag-rate-edit-fields{grid-template-columns:1fr 1fr}}
+
+/* Eight columns share the existing width. Leave horizontal scrolling only for really narrow phones. */
+.ag-cp-form .ag-rate-items{width:100%;min-width:0;max-width:100%}
+.ag-cp-form .ag-cp-items-detail .ag-rate-item-scroll{width:100%;max-width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.ag-cp-form .ag-cp-items-detail table.ag-rate-item-table{width:100%!important;max-width:100%;min-width:0!important;table-layout:fixed;border-collapse:collapse;box-sizing:border-box}
+.ag-cp-form .ag-cp-items-detail .ag-rate-item-table th:nth-child(1){width:5%}
+.ag-cp-form .ag-cp-items-detail .ag-rate-item-table th:nth-child(2){width:28%}
+.ag-cp-form .ag-cp-items-detail .ag-rate-item-table th:nth-child(3){width:14%}
+.ag-cp-form .ag-cp-items-detail .ag-rate-item-table th:nth-child(4){width:6%}
+.ag-cp-form .ag-cp-items-detail .ag-rate-item-table th:nth-child(5){width:7%}
+.ag-cp-form .ag-cp-items-detail .ag-rate-item-table th:nth-child(6){width:13%}
+.ag-cp-form .ag-cp-items-detail .ag-rate-item-table th:nth-child(7){width:13%}
+.ag-cp-form .ag-cp-items-detail .ag-rate-item-table th:nth-child(8){width:14%}
+.ag-cp-form .ag-cp-items-detail .ag-rate-item-table :is(th,td){box-sizing:border-box;min-width:0!important;overflow-wrap:anywhere;white-space:normal}
+.ag-cp-form .ag-cp-items-detail .ag-rate-item-table .ag-rate-edit{max-width:100%;white-space:normal;justify-content:center}
+@media(max-width:600px){.ag-cp-form .ag-cp-items-detail table.ag-rate-item-table{min-width:540px!important}}

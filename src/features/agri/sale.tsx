@@ -215,6 +215,8 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [finderOpen, setFinderOpen] = useState(false);
+  const [finderLimit,setFinderLimit]=useState(60);
+  useEffect(()=>setFinderLimit(60),[query,category,finderOpen]);
   const [batchPick, setBatchPick] = useState<{ name: string; qtys: Record<string, number> } | null>(null);
   const [error, setError] = useState("");
   const savingBill = useRef("");
@@ -229,9 +231,9 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   const [farmerPopupStyle, setFarmerPopupStyle] = useState<CSSProperties>({});
   useEffect(() => {
     if (!farmerOpen) return;
-    const place=()=>{const rect=farmerTrigger.current?.getBoundingClientRect();if(rect){const pos=farmerPopupPlacement(rect, window.innerWidth, window.innerHeight);setFarmerPopupStyle({...pos,"--sale-popup-height":`${pos.maxHeight}px`} as CSSProperties);}};
-    place(); window.addEventListener("resize",place); window.addEventListener("scroll",place,true);
-    return ()=>{window.removeEventListener("resize",place);window.removeEventListener("scroll",place,true);};
+    let frame=0;const place=()=>{if(frame)return;frame=requestAnimationFrame(()=>{frame=0;const rect=farmerTrigger.current?.getBoundingClientRect();if(rect){const pos=farmerPopupPlacement(rect, window.innerWidth, window.innerHeight);const next={...pos,"--sale-popup-height":`${pos.maxHeight}px`} as CSSProperties;setFarmerPopupStyle(old=>JSON.stringify(old)===JSON.stringify(next)?old:next);}});};
+    place(); window.addEventListener("resize",place); window.addEventListener("scroll",place,{capture:true,passive:true});
+    return ()=>{cancelAnimationFrame(frame);window.removeEventListener("resize",place);window.removeEventListener("scroll",place,true);};
   },[farmerOpen]);
   const [plusOpen, setPlusOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -254,7 +256,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   const historicalLocked=Boolean(historicalRow&&(!imported||hasInvoiceReturn(historicalRow,store)));
   const canEditHistorical=historicalEditing&&!historicalPending;
   const historicalItemEditable=(field:HistoricalItemField,index?:number)=>canEditHistorical&&(!historicalLocked||field==="description")&&!(field==="batch"&&index!==undefined&&historicalDraft?.items[index]?.newProduct);
-  const historicalQuote=useMemo(()=>historicalRow&&historicalEditing&&historicalDraft?historicalEditPlan(allStore,{...historicalDraft,reason:historicalDraft.reason.trim()||"Draft preview"}):null,[historicalRow,historicalEditing,historicalDraft,allStore]);
+  const historicalQuote=useMemo(()=>historicalRow&&historicalEditing&&historicalDraft?historicalEditPlan(allStore,{...historicalDraft,reason:"Draft preview"}):null,[historicalRow,historicalEditing,historicalDraft?.id,historicalDraft?.items,historicalDraft?.date,historicalDraft?.biller,historicalDraft?.time,historicalDraft?.notes,historicalDraft?.targetCustomerId,historicalDraft?.targetSourceFirm,historicalDraft?.targetFirmId,historicalDraft?.saleType,historicalDraft?.placeOfSupply,historicalDraft?.copies,historicalDraft?.billImage,historicalDraft?.billImageName,allStore]);
   const projectedRow=historicalQuote?.updated??historicalRow;
   const confirmLeaveHistorical=()=>{if(!historicalRow||!historicalEditing||!historicalDraft)return true;if(historicalPending)return false;const baseline=historicalEditInput(historicalRow,historicalDraft.id);return JSON.stringify({...historicalDraft,reason:""})===JSON.stringify(baseline)||window.confirm("Leave this bill without saving changes?");};
   const editFinancialField=(index:number,field:BillEditFinancialField,value:string)=>{
@@ -283,8 +285,10 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   useLayoutEffect(()=>{
     if(!historicalRow||!historicalBody.current)return;
     const root=historicalBody.current;
-    const update=()=>{for(const control of root.querySelectorAll<HTMLElement>("button,input,textarea,select,a,[tabindex],[contenteditable]")){const locked=!control.closest("[data-historical-nav]")&&(!canEditHistorical||!control.closest("[data-historical-edit],[data-historical-tools]"));if(control.inert!==locked)control.inert=locked;}};
-    update();const observer=new MutationObserver(update);observer.observe(root,{childList:true,subtree:true});return()=>observer.disconnect();
+    const selector="button,input,textarea,select,a,[tabindex],[contenteditable]";
+    const lock=(control:HTMLElement)=>{const locked=!control.closest("[data-historical-nav]")&&(!canEditHistorical||!control.closest("[data-historical-edit],[data-historical-tools]"));if(control.inert!==locked)control.inert=locked;};
+    const scan=(node:HTMLElement)=>{if(node.matches(selector))lock(node);node.querySelectorAll<HTMLElement>(selector).forEach(lock);};
+    scan(root);const observer=new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)if(node instanceof HTMLElement&&root.contains(node))scan(node);});observer.observe(root,{childList:true,subtree:true});return()=>observer.disconnect();
   },[historicalRow?.id,canEditHistorical,historicalDraft?.items.length,historicalGridFields,destinationFirm,destinationSource]);
   const [heldOpen, setHeldOpen] = useState(false);
   const [globalOpen, setGlobalOpen] = useState(false);
@@ -345,7 +349,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     const selectedFarmer=draft?.targetCustomerId?customers.find(c=>c.id===draft.targetCustomerId):undefined;
     const shownLines=linesOf(row);
     const displayedLines=draft&&draft.items.length>shownLines.length?[...shownLines,...draft.items.slice(shownLines.length).map((i):Line=>({product:text(i.newProduct),unit:text(i.newUnit),batch:i.batch,lot:i.lot,mfg:i.mfg,expiry:i.expiry,company:i.company,description:i.description,qty:num(i.qty),rate:num(i.rate),gst:0,sourceAmount:round2(num(i.qty)*num(i.rate)),sourceTax:0}))]:shownLines;
-    bills=[{...blank(text(selectedFarmer?.name)||text(row.customer)||text(row.sourceName)),id:row.id,editingInvoiceId:row.id,date:(draft?.date??text(row.date)).slice(0,10),time:draft?.time??text(row.time),timeManuallySelected:true,phone:selectedFarmer?text(selectedFarmer.phone):text(row.phone),billTo:selectedFarmer?"":text(row.billTo),biller:draft?.biller??text(row.biller),saleType:draft?.saleType??(text(row.saleType)||"Not recorded"),place:draft?.placeOfSupply??text(row.placeOfSupply),copies:draft?.copies??(text(row.copies)||"Original"),imageName:draft?.billImageName??text(row.billImageName),imageData:draft?.billImage??text(row.billImage),description:draft?.notes??text(row.notes),gstEnabled:imported?num(row.sourceTax)>0:row.gstEnabled!==false,roundOffOn:imported?false:row.roundOffOn!==false,discountValue:imported?0:num(row.discount),freight:imported?0:num(row.freight),interest:imported?0:row.interestIncluded===true?num(row.interest):0,interestKind:!imported&&row.interestIncluded===true?"₹":"NONE",payMode:imported?importedPaymentLabel(row):text(row.payMode)||"Not recorded",received:ledgerBill(row).settled,items:displayedLines.map((line,index)=>({product:line.product,cases:num(line.cases)||"",batch:draft?.items[index]?.batch??text(line.batch),lot:draft?.items[index]?.lot??text(line.lot),exp:draft?.items[index]?.expiry??text(line.expiry),mfg:draft?.items[index]?.mfg??text(line.mfg),company:draft?.items[index]?.company??text(line.company),qty:draft?.items[index]?.qty!==undefined?num(draft.items[index].qty):num(line.qty),unit:text(line.unit),price:draft?.items[index]?.rate!==undefined?num(draft.items[index].rate):billEditUnitPrice(row,line),discount:imported?0:num(line.discountPercent),gst:num(line.gst),sourceAmount:imported?line.sourceAmount:lineTaxable(line)+lineTax(line),sourceTax:imported?line.sourceTax:lineTax(line),description:draft?.items[index]?.description??text(line.description)}))}];
+    bills=[{...blank(text(selectedFarmer?.name)||(!imported&&draft?.targetFirmId&&draft.targetFirmId!==(text(historicalRow.firmId)||"main")?"Walk-in customer":text(row.customer)||text(row.sourceName))),id:row.id,editingInvoiceId:row.id,date:(draft?.date??text(row.date)).slice(0,10),time:draft?.time??text(row.time),timeManuallySelected:true,phone:selectedFarmer?text(selectedFarmer.phone):text(row.phone),billTo:selectedFarmer?"":text(row.billTo),biller:draft?.biller??text(row.biller),saleType:draft?.saleType??(text(row.saleType)||"Not recorded"),place:draft?.placeOfSupply??text(row.placeOfSupply),copies:draft?.copies??(text(row.copies)||"Original"),imageName:draft?.billImageName??text(row.billImageName),imageData:draft?.billImage??text(row.billImage),description:draft?.notes??text(row.notes),gstEnabled:imported?num(row.sourceTax)>0:row.gstEnabled!==false,roundOffOn:imported?false:row.roundOffOn!==false,discountValue:imported?0:num(row.discount),freight:imported?0:num(row.freight),interest:imported?0:row.interestIncluded===true?num(row.interest):0,interestKind:!imported&&row.interestIncluded===true?"₹":"NONE",payMode:imported?importedPaymentLabel(row):text(row.payMode)||"Not recorded",received:ledgerBill(row).settled,items:displayedLines.map((line,index)=>({product:line.product,cases:num(line.cases)||"",batch:draft?.items[index]?.batch??text(line.batch),lot:draft?.items[index]?.lot??text(line.lot),exp:draft?.items[index]?.expiry??text(line.expiry),mfg:draft?.items[index]?.mfg??text(line.mfg),company:draft?.items[index]?.company??text(line.company),qty:draft?.items[index]?.qty!==undefined?num(draft.items[index].qty):num(line.qty),unit:text(line.unit),price:draft?.items[index]?.rate!==undefined?num(draft.items[index].rate):billEditUnitPrice(row,line),discount:imported?0:num(line.discountPercent),gst:num(line.gst),sourceAmount:imported?line.sourceAmount:lineTaxable(line)+lineTax(line),sourceTax:imported?line.sourceTax:lineTax(line),description:draft?.items[index]?.description??text(line.description)}))}];
     latestBills.current=bills;
   }
   const write = (next: Bill[]) => {if(historicalRow)return;latestBills.current=next;api.replace(OPEN, [...hiddenDrafts,...next] as unknown as Row[]);};
@@ -398,7 +402,8 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   // open in the background never becomes the default screen.
   const bill = bills.find((entry) => entry.id === activeId && !entry.held) ?? bills.find((entry) => !entry.held && entry.billKind !== "g-invoice" && !entry.editingInvoiceId) ?? bills.find(entry=>!entry.held) ?? bills[0];
   const selectedWorkingSource=workingSources.includes(text(bill?.historicalSourceFirm))?text(bill?.historicalSourceFirm):defaultWorkingSource;
-  const workingCatalog=useMemo(()=>workingSale?historicalWorkingSaleCatalog(store,api.firmId||"main",selectedWorkingSource):imported&&historicalRow?historicalWorkingSaleCatalog(allStore,destinationFirm,destinationSource,historicalDraft?.date||text(historicalRow.date)||todayIso()):historicalRow&&destinationFirm!==(api.firmId||"main")?{products:(allStore.products??[]).filter(p=>(text(p.firmId)||"main")===destinationFirm),batches:(allStore.batches??[]).filter(b=>(text(b.firmId)||"main")===destinationFirm)}:null,[workingSale,store,allStore,api.firmId,selectedWorkingSource,imported,historicalRow?.id,historicalRow?.date,historicalDraft?.date,destinationFirm,destinationSource]);
+  const workingCatalogStore=workingSale?store:allStore;
+  const workingCatalog=useMemo(()=>workingSale?historicalWorkingSaleCatalog(store,api.firmId||"main",selectedWorkingSource):imported&&historicalRow?historicalWorkingSaleCatalog(allStore,destinationFirm,destinationSource,historicalDraft?.date||text(historicalRow.date)||todayIso()):historicalRow&&destinationFirm!==(api.firmId||"main")?{products:(allStore.products??[]).filter(p=>(text(p.firmId)||"main")===destinationFirm),batches:(allStore.batches??[]).filter(b=>(text(b.firmId)||"main")===destinationFirm)}:null,[workingSale,workingCatalogStore["sales-invoices"],workingCatalogStore["historical-test-stock-openings"],workingCatalogStore["historical-test-stock-movements"],workingCatalogStore.products,workingCatalogStore.batches,api.firmId,selectedWorkingSource,imported,historicalRow?.id,historicalRow?.date,historicalDraft?.date,destinationFirm,destinationSource]);
   const products=useMemo(()=>workingCatalog?.products??(store.products??[]).filter(p=>p.status!=="Stopped"),[workingCatalog,store.products]);
   const saleBatches=workingCatalog?.batches??(store.batches??[]);
   const set = (change: Partial<Bill>) => {
@@ -421,7 +426,10 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     write(bills.map((entry) => (entry.id === bill.id ? { ...entry, ...change } : entry)));
   };
 
-  const find = (name: string) => products.find((p) => p.name === name);
+  const productIndex=useMemo(()=>new Map(products.map(p=>[text(p.name),p])),[products]);
+  const batchByProduct=useMemo(()=>{const map=new Map<string,Row[]>();for(const b of saleBatches){const key=text(b.product);const list=map.get(key)??[];list.push(b);map.set(key,list);}return map;},[saleBatches]);
+  const searchBatchIndex=useMemo(()=>{const map=new Map<string,unknown[]>();for(const [key,rows] of batchByProduct)map.set(key,rows.flatMap(b=>[b.batchNo,b.lotNo,b.expiryDate,b.mfgDate,b.rack,b.barcode,b.brand,b.company]));return map;},[batchByProduct]);
+  const find = (name: string) => productIndex.get(name);
   const kindOf = (name: string) => saleProductCategory(find(name)?.category);
   const categoryOptions = [
     {key:"All", label:"All", icon:LayoutGrid},
@@ -430,7 +438,8 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     {key:"Seed", label:"Seeds", icon:Wheat},
     {key:"Other", label:"Others", icon:Box},
   ];
-  const categoryCount=(key:string)=>key==="All"?products.length:products.filter(p=>saleProductCategory(p.category)===key).length;
+  const categoryCounts=useMemo(()=>{const counts=new Map<string,number>();for(const p of products){const key=saleProductCategory(p.category);counts.set(key,(counts.get(key)??0)+1);}return counts;},[products]);
+  const categoryCount=(key:string)=>key==="All"?products.length:categoryCounts.get(key)??0;
   const categoryCards=(popup:boolean)=>categoryOptions.map(({key,label,icon:Icon})=>(
     <button type="button" key={key} role={popup?"tab":undefined} aria-selected={popup?category===key:undefined} aria-pressed={popup?undefined:category===key}
       className={`ag-sale-category-card ${category===key?"ag-on":""}`} data-category={key.toLowerCase()} onClick={()=>{setCategory(key);if(!popup)setFinderOpen(true);}}>
@@ -438,16 +447,15 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     </button>
   ));
   const batchesOf = (name: string) =>
-    saleBatches
-      .filter((b) => b.product === name && num(b.qty) > 0 && daysUntil(b.expiryDate) >= 0)
+    (batchByProduct.get(name)??[])
+      .filter((b) => num(b.qty) > 0 && daysUntil(b.expiryDate) >= 0)
       .sort((a, b) => daysUntil(a.expiryDate) - daysUntil(b.expiryDate));
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const batchIndex=new Map<string,unknown[]>();
-    for(const b of saleBatches){const key=text(b.product);batchIndex.set(key,[...(batchIndex.get(key)??[]),b.batchNo,b.lotNo,b.expiryDate,b.mfgDate,b.rack]);}
-    return products.filter(p => (category === "All" || saleProductCategory(p.category) === category) && productSearchMatches(needle,p,batchIndex.get(text(p.name))));
-  }, [products, query, category, saleBatches]);
+    if(!finderOpen&&!needle)return [];
+    return products.filter(p => (category === "All" || saleProductCategory(p.category) === category) && productSearchMatches(needle,p,searchBatchIndex.get(text(p.name))));
+  }, [products, query, category, searchBatchIndex,finderOpen]);
 
   const today = todayIso();
   const billTimeLive = Boolean(bill)&&saleBillUsesLiveTime(bill,today);
@@ -508,12 +516,12 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   const batchRemaining=(batch:Row)=>Math.min(productRemaining(text(batch.product)),remainingSaleStock(batch.qty,text(batch.product),items,originalLines,text(batch.batchNo)));
   const availableBatches=(name:string)=>batchesOf(name).filter(b=>batchRemaining(b)>0);
   const historicalBatchRemaining=(batch:Row)=>batch.openingRequired===true?1000000:Math.max(0,num(batch.qty)-(historicalDraft?.items??[]).filter(i=>i.catalogBatchId===batch.id).reduce((n,i)=>n+num(i.qty),0));
-  const historicalBatchesFor=(name:string)=>saleBatches.filter(b=>b.product===name&&(!text(b.expiryDate)||text(b.expiryDate)>=bill.date)&&(!text(b.mfgDate)||text(b.mfgDate)<=bill.date)&&(historicalBatchRemaining(b)>0)).sort((a,b)=>(text(a.expiryDate)||"9999-12-31").localeCompare(text(b.expiryDate)||"9999-12-31"));
+  const historicalBatchesFor=(name:string)=>(batchByProduct.get(name)??[]).filter(b=>(!text(b.expiryDate)||text(b.expiryDate)>=bill.date)&&(!text(b.mfgDate)||text(b.mfgDate)<=bill.date)&&(historicalBatchRemaining(b)>0)).sort((a,b)=>(text(a.expiryDate)||"9999-12-31").localeCompare(text(b.expiryDate)||"9999-12-31"));
   const pickerBatches=(name:string)=>imported&&historicalRow?historicalBatchesFor(name):availableBatches(name);
   const pickerRemaining=(batch:Row)=>imported&&historicalRow?historicalBatchRemaining(batch):batchRemaining(batch);
   const pickerRate=(batch:Row,product?:Row)=>imported||workingSale?num(batch.sellPrice):num(product?.sellPrice);
   const pickerAvailable=(name:string,list:Row[])=>imported&&historicalRow?list.reduce((n,b)=>n+(b.openingRequired===true?0:pickerRemaining(b)),0):productRemaining(name);
-  const hasBatchMaster=(name:string)=>saleBatches.some(b=>b.product===name);
+  const hasBatchMaster=(name:string)=>batchByProduct.has(name);
   const sellableRemaining=(name:string)=>sellableSaleQuantity(productRemaining(name),availableBatches(name).map(batchRemaining),hasBatchMaster(name));
   const draftLowStock=products.filter(p=>items.some(i=>i.product===p.name)&&num(p.reorder)>0).map(p=>({name:text(p.name),remaining:sellableRemaining(text(p.name)),reorder:num(p.reorder),unit:text(p.unit)||"units"})).filter(p=>p.remaining<=p.reorder);
   const party = historicalDraft?.targetCustomerId?customers.find(c=>c.id===historicalDraft.targetCustomerId):customers.find((c) => c.name === bill.customer);
@@ -1327,7 +1335,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
               <button className="ag-sb-shade" data-historical-tools={imported?true:undefined} aria-label="Close product list" onClick={() => setFinderOpen(false)} />
               <div className="ag-sb-drop ag-bl-productdrop" data-historical-tools={imported?true:undefined}>
                 <div className="ag-bl-productdrop-head">
-                  <div className="ag-sale-product-heading"><span className="ag-sale-product-icon"><Search size={21}/></span><div><b>SEARCH PRODUCTS</b><small>{shown.length} shown · tap to add to bill</small></div></div>
+                  <div className="ag-sale-product-heading"><span className="ag-sale-product-icon"><Search size={21}/></span><div><b>SEARCH PRODUCTS</b><small>{Math.min(shown.length,finderLimit)} of {shown.length} shown · tap to add to bill</small></div></div>
                   <button type="button" className="ag-bl-productdrop-close" aria-label="Close product search" onClick={() => setFinderOpen(false)}><X size={16}/> Close</button>
                 </div>
                 <label className="ag-search ag-bl-productsearch">
@@ -1343,11 +1351,11 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
                 ) : (
                   <ul className="ag-sb-list ag-bl-productlist">
                     <li className="ag-bl-productlist-head" aria-hidden="true"><span>Product</span><span>Company</span><span>Batch · Expiry</span><span>Stock</span><span>Purchase rate</span><span>Sale rate</span></li>
-                    {shown.map((product) => {
-                      const name=text(product.name), kind=kindOf(name), batches=imported?saleBatches.filter(b=>b.product===name&&(!text(b.expiryDate)||text(b.expiryDate)>=bill.date)&&(!text(b.mfgDate)||text(b.mfgDate)<=bill.date)&&(num(b.qty)>0||b.openingRequired===true)):availableBatches(name), available=imported?batches.reduce((n,b)=>n+Math.max(0,num(b.qty)),0):sellableRemaining(name),firstBatch=batches[0];
-                      const hasBatchRecords=saleBatches.some(b=>b.product===name);
+                    {shown.slice(0,finderLimit).map((product) => {
+                      const name=text(product.name), kind=kindOf(name), batches=imported?(batchByProduct.get(name)??[]).filter(b=>(!text(b.expiryDate)||text(b.expiryDate)>=bill.date)&&(!text(b.mfgDate)||text(b.mfgDate)<=bill.date)&&(num(b.qty)>0||b.openingRequired===true)):availableBatches(name), available=imported?batches.reduce((n,b)=>n+Math.max(0,num(b.qty)),0):sellableRemaining(name),firstBatch=batches[0];
+                      const hasBatchRecords=batchByProduct.has(name);
                       const pendingStock=imported&&product.openingRequired===true;
-                      const none=imported?!saleBatches.some(b=>b.product===name&&(!text(b.expiryDate)||text(b.expiryDate)>=bill.date)&&(!text(b.mfgDate)||text(b.mfgDate)<=bill.date)&&(num(b.qty)>0||b.openingRequired===true)):available<=0||(hasBatchRecords&&!batches.length);
+                      const none=imported?!(batchByProduct.get(name)??[]).some(b=>(!text(b.expiryDate)||text(b.expiryDate)>=bill.date)&&(!text(b.mfgDate)||text(b.mfgDate)<=bill.date)&&(num(b.qty)>0||b.openingRequired===true)):available<=0||(hasBatchRecords&&!batches.length);
                       const inBillQty=items.filter(item=>item.product===name).reduce((sum,item)=>sum+num(item.qty),0);
                       const batchText=firstBatch?date(firstBatch.expiryDate):"—";
                       const expiryDays=firstBatch?daysUntil(firstBatch.expiryDate):Infinity;
@@ -1362,6 +1370,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
                         <span className="ag-two ag-r ag-bl-rate-sale"><b className="ag-num">{money(product.sellPrice)}</b>{inBillQty>0&&<small>{inBillQty} in draft</small>}</span>
                       </button></li>;
                     })}
+                    {shown.length>finderLimit&&<li className="ag-sale-finder-more"><button type="button" className="ag-btn ag-btn-outline" onClick={()=>setFinderLimit(n=>n+60)}>Show more products ({shown.length-finderLimit} remaining)</button></li>}
                   </ul>
                 )}
               </div>
