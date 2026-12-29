@@ -481,3 +481,19 @@ test("whole account breakdown preserves unselected invoice dues as invoices, not
  assert.deepEqual(summary.rows,[{key:"bills",label:"Outstanding invoices",before:484654,applied:800,after:483854}]);
  assert.deepEqual(summary.total,{before:484654,applied:800,after:483854});
 });
+
+
+test("Selected imported bill print shows original source, farmer details, full balance and unsaved payment without using another firm",async()=>{
+ const {collectionListPrint,collectionWorkspaceRows,collectionPrintSourceShop}=await import("../src/features/agri/payment-workspace.ts");
+ const b=bill("od","RAB26-27461","2026-12-25",2970,0,{sourceImport:true,sourceFirm:"ODCMS",sourceDue:2970,sourceTotal:2970,lines:[{product:"Urea",qty:9,rate:330,unit:"Bag",sourceAmount:2970,batch:"B1",company:"QA"}]});
+ const rows=collectionWorkspaceRows([b],receiptAllocationPreview([b],5000,1000,undefined,["od"]),true,"Rabi 2026-27");
+ const farmer={id:"qa",name:"QA Farmer",sourceImport:true,firmId:"main",phone:"9000000000",village:"QA Village"};
+ const opt={paymentDate:"2026-12-29",method:"Cash",interest:100,applied:1000,remaining:2070,accountBefore:5000,accountAfter:4100,printedTime:"08:30 pm"};
+ const doc=collectionListPrint(rows,"all",farmer,"Rabi 2026-27","2026-12-29",new Map(),new Map([[b.id,b]]),opt);
+ assert.equal(doc.sourceReferenceFirm,"ODCMS");assert.equal(doc.number,"RAB26-27461");assert.equal(doc.collectionSingleBill,true);assert.match(doc.partyLines.join(" "),/9000000000.*QA Village/);assert.equal(doc.collectionItems[0][0].quantity,9);
+ assert.match(doc.summary.find(r=>r[0]==="Total to pay")[1],/3,070/);assert.match(doc.summary.find(r=>r[0]==="Payment entered (not saved)")[1],/1,000/);assert.match(doc.summary.find(r=>r[0]==="Bill balance after payment")[1],/2,070/);assert.match(doc.note,/not a payment receipt/);
+ const shop={id:"s",shopName:"Sri Venkateswara Agro",bankName:"Wrong bank"},od={id:"o",shopName:"ODCMS",bankName:"Correct bank"};
+ assert.equal(collectionPrintSourceShop("ODCMS",[shop]),undefined);assert.equal(collectionPrintSourceShop("ODCMS",[shop,od]),od);assert.equal(collectionPrintSourceShop("ODCMS",[od,{...od,id:"duplicate"}]),undefined);
+ const invalid=collectionListPrint(rows,"all",farmer,"Rabi 2026-27","2026-12-29",new Map(),new Map([[b.id,b]]),{...opt,applied:null,remaining:null,accountAfter:null});
+ assert.equal(invalid.summary.some(r=>r[0]==="Payment entered (not saved)"),false);
+});

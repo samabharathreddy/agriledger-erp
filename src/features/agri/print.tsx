@@ -25,6 +25,7 @@ import { PRINT_DESIGNS,PRINT_DESIGN_LABELS,invoiceDesignNumber } from "./invoice
 import { gReferenceSyntax } from "./ginvoice";
 import {CollectionPrintLayout,COLLECTION_PRINT_DESIGNS,COLLECTION_PRINT_LABELS,COLLECTION_PRINT_DESCRIPTIONS,collectionPrintDesign} from "./collection-print-layout";
 import {historicalInvoiceDoc} from "./historical-invoice-doc";
+import {collectionPrintSourceShop} from "./payment-workspace";
 export { PRINT_DESIGNS } from "./invoice-designs";
 
 /**
@@ -39,6 +40,7 @@ export interface PrintDoc {
   farmerBills?: FarmerBillsPrintModel;
   /** Compact collection bill register: preserve all columns on A4/A5 landscape. */
   collectionList?: true;
+  collectionSingleBill?: true;
   collectionFirmId?: string;
   collectionHistorical?: boolean;
   collectionOutstanding?: number;
@@ -376,13 +378,13 @@ const SIZES = ["A4", "A5", "Thermal 3 inch"];
 
 /** One printed page: an invoice, voucher, statement or list. */
 function SheetPage({ doc, store, size, design, options, comparisonPreview=false }: { doc: PrintDoc; store: Store; size: string; design?: string; options?: PrintOptions; comparisonPreview?:boolean }) {
-  const originalShop=shopOf(store); const historicalSourcePrint=doc.documentKind==="historical-source"||doc.sourceInvoice?.historicalReturn===true||doc.paymentReceipt?.historicalTest===true||!!doc.sourceReferenceFirm; const shop:Row|undefined=historicalSourcePrint?{id:"historical-source",shopName:doc.sourceReferenceFirm||text(doc.sourceInvoice?.sourceFirm)||"Source firm not recorded"}:options?.demoBank?{...(originalShop??{id:"demo-print-shop"}),...DEMO_BANK,bankQr:DEMO_QR_DATA}:originalShop;
+  const originalShop=shopOf(store); const historicalSourcePrint=doc.documentKind==="historical-source"||doc.sourceInvoice?.historicalReturn===true||doc.paymentReceipt?.historicalTest===true||!!doc.sourceReferenceFirm; const matchedCollectionShop=doc.collectionHistorical&&doc.sourceReferenceFirm?collectionPrintSourceShop(doc.sourceReferenceFirm,store.shop??[]):undefined; const shop:Row|undefined=historicalSourcePrint?matchedCollectionShop?{...matchedCollectionShop,shopName:doc.sourceReferenceFirm}: {id:"historical-source",shopName:doc.sourceReferenceFirm||text(doc.sourceInvoice?.sourceFirm)||"Source firm not recorded"}:options?.demoBank?{...(originalShop??{id:"demo-print-shop"}),...DEMO_BANK,bankQr:DEMO_QR_DATA}:originalShop;
   const printAddress=text(shop?.gstAddress||shop?.registeredAddress)||[shop?.address,shop?.town,shop?.district,shop?.state,shop?.pin].map(text).filter(Boolean).join(", ");
   const licence = (word: string) => text((store.licences ?? []).find((row) => text(row.name).includes(word))?.number);
-  const licences = historicalSourcePrint?[]:[
-    ["Fertilizer licence", text(shop?.fertilizerLicence) || licence("Fertilizer")],
-    ["Insecticide licence", text(shop?.insecticideLicence) || licence("Insecticide")],
-    ["Seed licence", text(shop?.seedLicence) || licence("Seed")],
+  const licences = historicalSourcePrint&&!matchedCollectionShop?[]:[
+    ["Fertilizer licence", text(shop?.fertilizerLicence) || (!historicalSourcePrint?licence("Fertilizer"):"")],
+    ["Insecticide licence", text(shop?.insecticideLicence) || (!historicalSourcePrint?licence("Insecticide"):"")],
+    ["Seed licence", text(shop?.seedLicence) || (!historicalSourcePrint?licence("Seed"):"")],
   ].filter(([, value]) => value);
   const designNo = String(invoiceDesignNumber(doc.collectionList?collectionPrintDesign(design||shop?.printDesign):design||shop?.printDesign));
   const cfg = (store.settings ?? [])[0] ?? {} as Row;
@@ -419,10 +421,10 @@ function SheetPage({ doc, store, size, design, options, comparisonPreview=false 
   const copyLabel=/^original$/i.test(copyText)?"Original for recipient":/^duplicate$/i.test(copyText)?"Duplicate for transporter":/^triplicate$/i.test(copyText)?"Triplicate for supplier":copyText;
   const receiptLanguage=options?.receiptLanguage??"en";
   const rl=(key:Parameters<typeof receiptLabel>[0])=>receiptLabel(key,receiptLanguage);
-  const referenceFirm=doc.paymentReceipt?.firmId||doc.collectionFirmId||"main";
+  const referenceFirm=doc.paymentReceipt?.firmId||(matchedCollectionShop?(text(matchedCollectionShop.firmId)||"main"):doc.collectionFirmId)||"main";
   const inlineBank=(doc.paymentReceipt||doc.collectionList)&&doc.paymentReceipt?.historicalTest!==true&&options?.showBank!==false?receiptBankFields(shop,referenceFirm,receiptLanguage):[];
   const referenceQr=(doc.paymentReceipt||doc.collectionList)&&doc.paymentReceipt?.historicalTest!==true?receiptPrintQr(shop,referenceFirm,{show:options?.showBankQr===true,demo:options?.demoBank===true,demoQr:DEMO_QR_DATA,outstanding:doc.paymentReceipt?.remaining??doc.collectionOutstanding??0,allowReal:doc.paymentReceipt?doc.paymentReceipt.snapshot&&!doc.paymentReceipt.reversed:!doc.collectionHistorical}):"";
-  const bankBlock=inlineBank.length>0||referenceQr?<section className="ag-pr-bank ag-pr-bank-with-qr">{referenceQr&&<div className="ag-pr-bank-qr"><img src={referenceQr} alt={options?.demoBank?"Non-payable test QR":"Configured shop QR for outstanding dues"}/><small>{options?.demoBank?"TEST QR · DO NOT PAY":"For outstanding balance only"}</small></div>}<div className="ag-pr-bank-text"><h3>{options?.demoBank?"DEMO BANK DETAILS — DO NOT PAY":doc.collectionList?"Current shop bank details · reference only":rl("bankDetails")}</h3>{inlineBank.length>0&&<dl>{inlineBank.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}</div></section>:null;
+  const bankBlock=inlineBank.length>0||referenceQr?<section className="ag-pr-bank ag-pr-bank-with-qr">{referenceQr&&<div className="ag-pr-bank-qr"><img src={referenceQr} alt={options?.demoBank?"Non-payable test QR":"Configured shop QR for outstanding dues"}/><small>{options?.demoBank?"TEST QR · DO NOT PAY":"For outstanding balance only"}</small></div>}<div className="ag-pr-bank-text"><h3>{options?.demoBank?"DEMO BANK DETAILS — DO NOT PAY":doc.collectionList?"Bank details (for reference)":rl("bankDetails")}</h3>{inlineBank.length>0&&<dl>{inlineBank.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}</div></section>:null;
   const partyMeta=(doc.meta??[]).filter(([key,val])=>val&&val!=="—"&&(!taxHeader||(!invoiceMetaKeys.has(key)&&key!=="Copy")));
 
   return (
@@ -629,7 +631,7 @@ function SheetPage({ doc, store, size, design, options, comparisonPreview=false 
         </section>
       )}
 
-      {doc.collectionList&&bankBlock}
+      {doc.collectionList&&bankBlock}{doc.collectionHistorical&&options?.showBank!==false&&!inlineBank.length&&<p className="ag-sheet-note">{matchedCollectionShop?"Bank details are not recorded for this firm.":"Bank and shop contact details are not recorded for this firm."}</p>}
       {doc.farmerBills&&<FarmerAllBillsSheet report={doc.farmerBills} options={options} store={store}/>}
       {doc.collectionList&&doc.table?<CollectionPrintLayout doc={doc} design={design} options={options} preview={comparisonPreview}/>:doc.table && (
         <table className="ag-sheet-table">
@@ -710,7 +712,7 @@ function SheetPage({ doc, store, size, design, options, comparisonPreview=false 
 }
 
 export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[]; store: Store; onClose: () => void; notify: (message: string) => void }) {
-  const shop = shopOf(store);
+  const shop = docs[0]?.collectionHistorical&&docs[0].sourceReferenceFirm?collectionPrintSourceShop(docs[0].sourceReferenceFirm,store.shop??[]):shopOf(store);
   const cfg = (store.settings ?? [])[0] ?? {} as Row;
   const collectionList=docs[0]?.collectionList===true;
   const farmerReport=!!docs[0]?.farmerBills;
@@ -727,7 +729,7 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
   const [editOpen,setEditOpen]=useState(false);
   const [editorTab,setEditorTab]=useState<"layout"|"details">("layout");
   const [itemOptionsOpen,setItemOptionsOpen]=useState(false);
-  const historicalSale=docs.length>0&&docs.every(entry=>entry.documentKind==="historical-source"&&entry.sourceInvoice?.sourceImport===true);const relatedDocs=docs.some(entry=>!!entry.documentKind||entry.collectionList||!!entry.paymentReceipt); const initialOptions=():PrintOptions=>({showLogo:cfg.printShowLogo!==false,showBankQr:historicalSale||!relatedDocs,showBank:historicalSale||!relatedDocs||receiptPrint||collectionList,showTerms:cfg.printShowTerms!==false,showLedger:cfg.printCurrentPartyBalance!==false,showAddress:cfg.printShowAddress!==false,showPhone:cfg.printShowPhone!==false,showEmail:cfg.printShowEmail!==false,showLicences:cfg.printShowLicences!==false,showSignature:cfg.printShowSignature!==false,showGstin:cfg.printShowGstin!==false,showHsn:cfg.printShowHsn!==false,showTaxBreakdown:cfg.printShowTax!==false,showReceived:cfg.printShowReceived!==false,showBalance:cfg.printShowBalance!==false,showPaymentMode:cfg.printPaymentMode!==false,showDescription:cfg.printDescription!==false,showQuantityTotal:cfg.printTotalItemQuantity===true,showPageNumbers:cfg.printPageNumbers!==false,companyTextSize:text(cfg.printCompanyNameTextSize)||"Medium",signatureText:text(cfg.printSignatureText)||"Authorised signatory",accentColor:text(cfg.printAccentColor)||"default",orientation:collectionList||wideGrid||cfg.printOrientation==="landscape"?"landscape":"portrait",collectionShowBatch:farmerReport,collectionShowMfg:false,collectionShowExpiry:farmerReport,collectionShowCompany:false,collectionShowUnit:farmerReport,reportShowFirm:false,reportShowDueDate:true,receiptLanguage:"en",logoSize:"72",terms:text(shop?.terms)});
+  const historicalSale=docs.length>0&&docs.every(entry=>entry.documentKind==="historical-source"&&entry.sourceInvoice?.sourceImport===true);const relatedDocs=docs.some(entry=>!!entry.documentKind||entry.collectionList||!!entry.paymentReceipt); const initialOptions=():PrintOptions=>({showLogo:cfg.printShowLogo!==false,showBankQr:historicalSale||!relatedDocs,showBank:historicalSale||!relatedDocs||receiptPrint||collectionList,showTerms:cfg.printShowTerms!==false,showLedger:cfg.printCurrentPartyBalance!==false,showAddress:cfg.printShowAddress!==false,showPhone:cfg.printShowPhone!==false,showEmail:cfg.printShowEmail!==false,showLicences:cfg.printShowLicences!==false,showSignature:cfg.printShowSignature!==false,showGstin:cfg.printShowGstin!==false,showHsn:cfg.printShowHsn!==false,showTaxBreakdown:cfg.printShowTax!==false,showReceived:cfg.printShowReceived!==false,showBalance:cfg.printShowBalance!==false,showPaymentMode:cfg.printPaymentMode!==false,showDescription:cfg.printDescription!==false,showQuantityTotal:cfg.printTotalItemQuantity===true,showPageNumbers:cfg.printPageNumbers!==false,companyTextSize:text(cfg.printCompanyNameTextSize)||"Medium",signatureText:text(cfg.printSignatureText)||"Authorised signatory",accentColor:text(cfg.printAccentColor)||"default",orientation:collectionList||wideGrid||cfg.printOrientation==="landscape"?"landscape":"portrait",collectionShowBatch:farmerReport||!!docs[0]?.collectionSingleBill,collectionShowMfg:!!docs[0]?.collectionSingleBill,collectionShowExpiry:farmerReport||!!docs[0]?.collectionSingleBill,collectionShowCompany:!!docs[0]?.collectionSingleBill,collectionShowUnit:farmerReport||!!docs[0]?.collectionSingleBill,reportShowFirm:false,reportShowDueDate:true,receiptLanguage:"en",logoSize:"72",terms:text(shop?.terms)});
   const [options,setOptions]=useState<PrintOptions>(initialOptions); const showGstControls=cfg.gstEnabled===true&&cfg.printFarmerGstControls===true&&docs.some(entry=>entry.gstEnabled!==false);
   const setOpt = (patch: Partial<PrintOptions>) => setOptions((o) => ({ ...o, ...patch }));
   const pageLandscape=!size.startsWith("Thermal")&&options.orientation==="landscape";
