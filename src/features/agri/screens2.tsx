@@ -1452,7 +1452,7 @@ export function Customers(props: PageProps) {
               <h3>Farmer Ledger.<br />Village Dues.<br /><em>Perfectly in Order.</em></h3>
               <p>Track, collect and reconcile every farmer due in one clean ledger — fertiliser, pesticide and seed bills, village by village.</p>
               <div className="ag-fl-vd-btns">
-                <button className="ag-fl-vd-primary" onClick={() => setLedgerDesign("village")}>View Village Dues →</button>
+                <button className="ag-fl-vd-primary" onClick={() => go("dues")}>View Village Dues →</button>
                 <button className="ag-fl-vd-ghost" title={`Download ${ledgerRows.length} ${isListFiltered?"filtered":"all"} farmers across all pages`} onClick={()=>{const csv=farmerLedgerCSV(ledgerRows,bought,creditByParty);const url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8;"}));const a=document.createElement("a");a.href=url;a.download=isListFiltered?"farmer-ledger-filtered.csv":"farmer-ledger-all.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}><Download size={15}/> {isListFiltered?`Download filtered (${ledgerRows.length})`:`Download Ledger (${ledgerRows.length})`}</button>
               </div>
               <div className="ag-fl-vd-hero-foot"><div className="ag-fl-vd-trust"><span className="ag-fl-trust-icon"><Users size={20}/></span><span><b>{ledgerVillage===MISSING_VILLAGE?"Village not added":`${villages.length} villages`} · {named.length} farmers</b><small>{text(activeFirm.shopName)} · {clearCount} clear accounts{advanceCount>0?` · ${advanceCount} with advance`:""}</small></span></div>
