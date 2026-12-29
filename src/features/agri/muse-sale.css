@@ -1172,6 +1172,6 @@
 .ag-sb.ag-bl.ag-imported-workspace .ag-sale-back-link{display:inline-flex!important;align-items:center;justify-content:center;gap:4px;min-height:37px;padding:8px 12px!important;margin-right:2px!important;color:#205c51!important;background:#eff7f4!important;border:1px solid #b8d9ce!important;border-radius:9px!important;font-weight:800!important;white-space:nowrap!important;cursor:pointer!important;}.ag-sb.ag-bl.ag-imported-workspace .ag-sale-back-link:hover{background:#dcefe8!important;}
 
 /* Back on an existing invoice: clear red action, without changing other buttons. */
-.ag-history-edit-header .ag-invoice-edit-back,.ag-sb.ag-bl.ag-imported-workspace .ag-sale-back-link.ag-invoice-edit-back{background:#c62828!important;border-color:#b91c1c!important;color:#fff!important;font-weight:750!important;box-shadow:none!important}
-.ag-history-edit-header .ag-invoice-edit-back:hover,.ag-sb.ag-bl.ag-imported-workspace .ag-sale-back-link.ag-invoice-edit-back:hover{background:#a91d1d!important;border-color:#991b1b!important;color:white!important}
-.ag-history-edit-header .ag-invoice-edit-back:focus-visible,.ag-sb.ag-bl.ag-imported-workspace .ag-sale-back-link.ag-invoice-edit-back:focus-visible{outline:2px solid #991b1b!important;outline-offset:3px!important}
+.ag-muse-edit-banner .ag-invoice-edit-back,.ag-sb.ag-bl.ag-imported-workspace .ag-sale-back-link.ag-invoice-edit-back{background:#c62828!important;border-color:#b91c1c!important;color:#fff!important;font-weight:750!important;box-shadow:none!important}
+.ag-muse-edit-banner .ag-invoice-edit-back:hover,.ag-sb.ag-bl.ag-imported-workspace .ag-sale-back-link.ag-invoice-edit-back:hover{background:#a91d1d!important;border-color:#991b1b!important;color:white!important}
+.ag-muse-edit-banner .ag-invoice-edit-back:focus-visible,.ag-sb.ag-bl.ag-imported-workspace .ag-sale-back-link.ag-invoice-edit-back:focus-visible{outline:2px solid #991b1b!important;outline-offset:3px!important}
