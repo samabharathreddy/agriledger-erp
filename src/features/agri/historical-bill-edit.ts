@@ -10,19 +10,98 @@ export type HistoricalItemField=typeof HIST_ITEM_FIELDS[number];
 export type BillEditFinancialField="qty"|"rate";
 export type BillEditItem=Record<HistoricalItemField,string>&{qty?:string;rate?:string;newProduct?:string;newUnit?:string;catalogBatchId?:string};
 export const billEditUnitPrice=(row:Row,l:Line)=>roundMoney(row.sourceImport===true?num(l.rate):typeof l.listedUnitPrice==="number"?l.listedUnitPrice:num(l.rate)*(1+(row.gstEnabled===false?0:num(l.gst))/100));
-export type HistoricalBillEditRequest={id:string;invoiceId:string;firmId:string;version:number;sourceImported?:boolean;reason:string;biller:string;time:string;notes:string;date?:string;items:BillEditItem[]};
+export type HistoricalBillEditRequest={id:string;invoiceId:string;firmId:string;version:number;sourceImported?:boolean;reason:string;biller:string;time:string;notes:string;date?:string;items:BillEditItem[];expectedCustomer?:string;expectedSourceFirm?:string;targetCustomerId?:string;targetFirmId?:string;targetSourceFirm?:string;saleType?:string;placeOfSupply?:string;copies?:string;billImage?:string;billImageName?:string};
 const labels:Record<HistoricalItemField,string>={batch:"Batch",lot:"Lot",mfg:"Manufacture",expiry:"Expiry",company:"Company",description:"Description"};
 const iso=(v:string)=>!v||(/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v);
 export const historicalDetailsVersion=(row:Row)=>Math.max(0,num(row.historicalDetailsVersion));
 export function historicalEditInput(row:Row,id:string):HistoricalBillEditRequest{
- return {id,invoiceId:row.id,firmId:returnFirmKey(row),version:historicalDetailsVersion(row),sourceImported:row.sourceImport===true,reason:"",biller:text(row.biller),time:text(row.time),notes:text(row.notes),date:text(row.date),items:originalLinesOf(row).map(line=>({...Object.fromEntries(HIST_ITEM_FIELDS.map(k=>[k,text(line[k])])),qty:String(line.qty),rate:String(billEditUnitPrice(row,line))}) as BillEditItem)};
+ return {id,invoiceId:row.id,firmId:returnFirmKey(row),version:historicalDetailsVersion(row),sourceImported:row.sourceImport===true,expectedCustomer:text(row.customer),expectedSourceFirm:text(row.sourceFirm),reason:"",biller:text(row.biller),time:text(row.time),notes:text(row.notes),date:text(row.date),saleType:text(row.saleType),placeOfSupply:text(row.placeOfSupply),copies:text(row.copies),billImage:text(row.billImage),billImageName:text(row.billImageName),items:originalLinesOf(row).map(line=>({...Object.fromEntries(HIST_ITEM_FIELDS.map(k=>[k,text(line[k])])),qty:String(line.qty),rate:String(billEditUnitPrice(row,line))}) as BillEditItem)};
 }
+
+// The original identifiers locate the source record. Target identifiers are
+// separate, so a scoped update cannot silently relabel a posted invoice.
+type IdentityPlan={from:Row;to:Row;firm:string;source:string;firmChanged:boolean;due:number;stockChanges?:{old:Parameters<typeof historicalStockChangePlan>[2];next:Parameters<typeof historicalStockChangePlan>[2]}};
+function invoiceIdentityPlan(store:Store,row:Row,request:HistoricalBillEditRequest,lines:Line[]):{identity?:IdentityPlan;problem:string}{
+ const beforeFirm=returnFirmKey(row),imported=row.sourceImport===true,beforeSource=text(row.sourceFirm);
+ const firm=request.targetFirmId??beforeFirm,source=imported?(request.targetSourceFirm??beforeSource):beforeSource;
+ if(typeof firm!=="string"||!firm.trim()||typeof source!=="string"||imported&&!source.trim()||imported&&firm!==beforeFirm)return {problem:"Choose a valid billing firm in the current workspace."};
+ const firmChanged=firm!==beforeFirm||source!==beforeSource;
+ if(!request.targetCustomerId&&!firmChanged)return {problem:""};
+ const old=(store.customers??[]).filter(c=>returnFirmKey(c)===beforeFirm&&c.name===row.customer&&(c.sourceImport===true)===imported);
+ if(old.length!==1)return {problem:"The original farmer account is not uniquely matched."};
+ const from=old[0],candidateId=request.targetCustomerId??from.id;
+ const target=(store.customers??[]).filter(c=>returnFirmKey(c)===firm&&c.id===candidateId&&(c.sourceImport===true)===imported);
+ if(target.length!==1||!text(target[0].name).trim()||target[0].status==="Inactive"||target[0].status==="Blocked"||(store.customers??[]).filter(c=>returnFirmKey(c)===firm&&c.name===target[0].name&&(c.sourceImport===true)===imported).length!==1)return {problem:"Choose a unique active farmer in the selected firm."};
+ const to=target[0];if(!firmChanged&&to.id===from.id)return {problem:""};
+ if(imported&&text(to.sourceFirm)&&text(to.sourceFirm)!==source)return {problem:"Select the farmer account for this billing firm."};
+ if(!imported&&firmChanged&&!(store.firms??[]).some(f=>f.id===firm)&&firm!=="main")return {problem:"Select an existing billing firm."};
+ const due=dueOf(row),total=totalsOf(row).total;
+ if(row.status==="Cancelled"||row.status==="Reversed"||!(due>0)||Math.abs(due-total)>.005||num(row.paid)>0||num(row.cashAtBilling)>0||num(row.historicalPaymentApplied)>0||num(row.advanceApplied)>0||num(row.sourceCreditApplied)>0||num(row.settlementDiscount)>0||num(row.settlementWriteOff)>0||num(row.returnedAmount)>0||invoiceRateCorrections(row).length||hasInvoiceReturn(row,store))return {problem:"This bill has payment or adjustment history. Correct the linked transaction before changing the farmer or firm."};
+ const linked=(v:Row)=>v.invoiceId===row.id||v.againstInvoiceId===row.id||[v.postedAllocations,v.postedInterestAllocations,v.interestBillBreakdown,v.allocations,v.ledgerAllocation].some(list=>Array.isArray(list)&&list.some(a=>a&&(a.id===row.id||a.invoiceId===row.id||(!a.invoiceId&&a.no===row.no&&returnFirmKey(v)===beforeFirm&&v.customer===row.customer))))||(returnFirmKey(v)===beforeFirm&&v.customer===row.customer&&text(v.againstInvoice)&&text(v.againstInvoice)===text(row.no));
+ if([...(store.receipts??[]),...(store["receipt-reversals"]??[]),...(store.settlements??[]),...(store["vyapar-direct-payments"]??[])].some(linked)||(store["vyapar-direct-payments"]??[]).some(r=>r.billId===row.id&&num(r.amount)>0))return {problem:"This bill has a linked payment or interest record. Correct the related record first."};
+ if(row.irn||row.billKind==="g-invoice"||(store["e-invoices"]??[]).some(r=>r.invoiceId===row.id||returnFirmKey(r)===beforeFirm&&r.invoiceNo===row.no))return {problem:"An issued or linked GST invoice needs a credit/debit note before its identity changes."};
+ if(firmChanged&&!imported&&row.gstEnabled!==false&&totalsOf(row).tax>0)return {problem:"A tax invoice cannot move to another GST firm; issue the appropriate credit/debit note."};
+ if(typeof from.balance!=="number"||typeof to.balance!=="number"||!Number.isFinite(from.balance)||!Number.isFinite(to.balance)||(imported?historicalGrossCollectableBalance(store,from):from.balance)+.005<due)return {problem:"The farmer account balance cannot be verified. Reconcile the recorded money first."};
+ if(firmChanged&&(store["sales-invoices"]??[]).some(r=>r.id!==row.id&&returnFirmKey(r)===firm&&(r.sourceImport===true)===imported&&(!imported||text(r.sourceFirm)===source)&&text(r.no).toUpperCase()===text(row.no).toUpperCase()))return {problem:"This invoice number already exists in the selected billing firm."};
+ const identity:IdentityPlan={from,to,firm,source,firmChanged,due};
+ if(!firmChanged)return {identity,problem:""};
+ if(lines.some(l=>!Number.isFinite(l.qty)||l.qty<=0||!text(l.product).trim()))return {problem:"Review each item quantity and identity before moving the bill."};
+ if(imported){
+   const marker={...row,firmId:firm,sourceFirm:source};
+   const catalog=historicalWorkingSaleCatalog(store,firm,source,text(row.date)||todayIso());
+   for(const line of lines){
+     const match=catalog.batches.filter(b=>text(b.product)===text(line.product)&&text(b.batchNo)===text(line.batch)&&text(b.unit)===text(line.unit));
+     if(match.length!==1)return {problem:"Select a firm with the same recorded product and batch: "+line.product+"."};
+     const batch=match[0];if(batch.openingRequired===true)return {problem:"Enter the destination firm's opening stock for "+line.product+" before changing the firm."};
+     if(text(batch.mfgDate)&&text(batch.mfgDate)>text(row.date)||text(batch.expiryDate)&&text(batch.expiryDate)<text(row.date))return {problem:"The destination firm's batch was not valid on the bill date: "+line.product+"."};
+     if(text(line.mfg)&&text(batch.mfgDate)&&text(line.mfg)!==text(batch.mfgDate)||text(line.expiry)&&text(batch.expiryDate)&&text(line.expiry)!==text(batch.expiryDate))return {problem:"The destination firm's batch dates are different for "+line.product+"."};
+   }
+   const old=lines.map(line=>({line,delta:line.qty})),next=lines.map(line=>({line,delta:-line.qty}));
+   for(const plan of [historicalStockChangePlan(store,row,old),historicalStockChangePlan(store,marker,next)])if(plan.problem)return {problem:plan.problem};
+   identity.stockChanges={old,next};
+ }else{
+   const qtys=new Map<string,number>(),batchQtys=new Map<string,number>();
+   for(const line of lines){qtys.set(line.product,(qtys.get(line.product)??0)+line.qty);if(!text(line.batch))return {problem:"Select an invoice with a verified batch for every item."};const key=JSON.stringify([line.product,line.batch]);batchQtys.set(key,(batchQtys.get(key)??0)+line.qty);}
+   for(const [product,qty] of qtys){
+    const a=(store.products??[]).filter(p=>returnFirmKey(p)===beforeFirm&&p.name===product),b=(store.products??[]).filter(p=>returnFirmKey(p)===firm&&p.name===product);
+    if(a.length!==1||b.length!==1||typeof a[0].stock!=="number"||!Number.isFinite(a[0].stock)||typeof b[0].stock!=="number"||!Number.isFinite(b[0].stock)||num(b[0].stock)+.000001<qty||text(a[0].unit)!==text(b[0].unit))return {problem:"The destination firm's product or stock is not verified for "+product+"."};
+    if(num(b[0].mrp)>0&&lines.some(l=>l.product===product&&billEditUnitPrice(row,l)>num(b[0].mrp)))return {problem:"The price exceeds the destination firm's recorded MRP for "+product+"."};
+   }
+   for(const [key,qty] of batchQtys){const [product,batch]=JSON.parse(key);
+    const a=(store.batches??[]).filter(b=>returnFirmKey(b)===beforeFirm&&b.product===product&&b.batchNo===batch),b=(store.batches??[]).filter(b=>returnFirmKey(b)===firm&&b.product===product&&b.batchNo===batch);
+    if(a.length!==1||b.length!==1||typeof a[0].qty!=="number"||!Number.isFinite(a[0].qty)||typeof b[0].qty!=="number"||!Number.isFinite(b[0].qty)||num(b[0].qty)+.000001<qty)return {problem:"Insufficient or unverified destination batch for "+product+" · "+batch+"."};
+    if(text(b[0].mfgDate)&&text(b[0].mfgDate)>text(row.date)||text(b[0].expiryDate)&&text(b[0].expiryDate)<text(row.date)||["mfgDate","expiryDate","lotNo"].some(k=>text(a[0][k])!==text(b[0][k])))return {problem:"The destination firm's batch details differ or are invalid for "+product+"."};
+    if(num(b[0].mrp)>0&&lines.some(l=>l.product===product&&l.batch===batch&&billEditUnitPrice(row,l)>num(b[0].mrp)))return {problem:"The price exceeds the destination batch MRP for "+product+"."};
+   }
+ }
+ return {identity,problem:""};
+}
+function applyBillIdentity(store:Store,old:Row,updated:Row,identity:IdentityPlan,request:HistoricalBillEditRequest,by:string,at:string):Store{
+ let next=store;
+ if(identity.firmChanged&&old.sourceImport===true&&identity.stockChanges){
+  next=applyHistoricalStockMovement(next,old,"bill-identity:"+request.id+":old","Bill firm corrected — stock restored",identity.stockChanges.old,by,at,request.reason.trim());
+  if(next===store)return store;
+  const restored=next;next=applyHistoricalStockMovement(next,updated,"bill-identity:"+request.id+":new","Bill firm corrected — stock deducted",identity.stockChanges.next,by,at,request.reason.trim());
+  if(next===restored)return store;
+ }
+ const currentFirm=returnFirmKey(old),targetFirm=identity.firm;
+ const qtys=new Map<string,number>(),batches=new Map<string,number>();
+ if(identity.firmChanged&&old.sourceImport!==true)for(const l of originalLinesOf(old)){qtys.set(l.product,(qtys.get(l.product)??0)+l.qty);const key=JSON.stringify([l.product,l.batch]);batches.set(key,(batches.get(key)??0)+l.qty);}
+ const changesStock=(r:Row,delta:number,key:"qty"|"stock")=>{const firm=returnFirmKey(r);return delta&&(firm===currentFirm||firm===targetFirm)?{...r,[key]:Math.round((num(r[key])+(firm===currentFirm?delta:-delta))*1e6)/1e6}:r;};
+ const balanceDelta=(r:Row)=>identity.from===identity.to?0:(r===identity.from?-identity.due:r===identity.to?identity.due:0);
+ const audit=(r:Row,what:string,details:string[])=>({...r,history:[...(Array.isArray(r.history)?r.history:[]),{at,by,what,details}]});
+ return {...next,"sales-invoices":(next["sales-invoices"]??[]).map(r=>r===old?updated:r),customers:(next.customers??[]).map(c=>{
+   const d=balanceDelta(c);return d?audit({...c,...(c.sourceImport===true?{originalImportedBalance:c.originalImportedBalance??c.balance}:{}),balance:roundMoney(num(c.balance)+d)},"Invoice farmer corrected",["Bill "+text(old.no),"Balance "+money(c.balance)+" → "+money(roundMoney(num(c.balance)+d)),"Reason: "+request.reason.trim()]):c;
+ }),products:(next.products??[]).map(p=>changesStock(p,qtys.get(text(p.name))??0,"stock")),batches:(next.batches??[]).map(b=>changesStock(b,batches.get(JSON.stringify([text(b.product),text(b.batchNo)]))??0,"qty")),
+ ...(identity.firmChanged&&old.sourceImport!==true?{"sale-number-history":[...(next["sale-number-history"]??[]),{id:"bill-identity:"+request.id,no:old.no,date:old.date,firmId:currentFirm}]}:{})};
+}
+
 export function historicalEditPlan(store:Store,request:HistoricalBillEditRequest){
  if(!request||typeof request.id!=="string"||!request.id.trim()||typeof request.reason!=="string"||!request.reason.trim()||request.reason.length>240)return {problem:"A correction reason is required (up to 240 characters)."};
  const matches=(store["sales-invoices"]??[]).filter(row=>row.id===request.invoiceId&&returnFirmKey(row)===request.firmId&&(row.sourceImport===true)===(request.sourceImported!==false));
  const row=matches[0];
  if(matches.length!==1||!row||row.status==="Cancelled")return {problem:"Select an active bill in the correct firm."};
- if(historicalDetailsVersion(row)!==request.version||row.historicalLastEditId===request.id)return {problem:"This bill has changed. Reopen the editor for the latest details."};
+ if(historicalDetailsVersion(row)!==request.version||row.historicalLastEditId===request.id||request.expectedCustomer!==undefined&&request.expectedCustomer!==text(row.customer)||request.expectedSourceFirm!==undefined&&request.expectedSourceFirm!==text(row.sourceFirm))return {problem:"This bill has changed. Reopen the editor for the latest details."};
  if(typeof request.biller!=="string"||typeof request.time!=="string"||typeof request.notes!=="string"||request.biller.length>100||request.notes.length>200||request.time!==text(row.time)&&request.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(request.time))return {problem:"Enter valid sales person, time and notes."};
  const lines=originalLinesOf(row);if(!Array.isArray(request.items)||request.items.length<lines.length||request.items.length>lines.length+100)return {problem:"Use Return for saved items. You can add or remove new draft items."};
  const additions=request.items.slice(lines.length);
@@ -37,6 +116,23 @@ export function historicalEditPlan(store:Store,request:HistoricalBillEditRequest
  const changed=(name:string,before:unknown,after:string)=>{if(text(before)!==after)changes.push(name+": "+(text(before)||"—")+" → "+(after||"—"));};
  const updated:Row={...row,date:correctedDate,biller:request.biller.trim(),time:request.time,notes:request.notes.trim()};
  changed("Bill date",row.date,correctedDate);
+ for(const [key,label,limit] of [["saleType","Sale type",30],["placeOfSupply","Place of supply",100],["copies","Print copies",40],["billImageName","Bill image name",255],["billImage","Bill image",2_500_000]] as const){
+  const v=request[key];if(v===undefined||text(row[key])===v)continue;
+  if(typeof v!=="string"||v.length>limit||key==="billImage"&&v&&!/^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(v)||key==="saleType"&&v&&!["Retail","Wholesale"].includes(v)||key==="copies"&&v&&!["Original","Duplicate","Original + Duplicate","Triplicate"].includes(v))return {problem:"Enter valid "+label.toLowerCase()+"."};
+  if((key==="saleType"||key==="placeOfSupply")&&(key==="placeOfSupply"&&row.gstEnabled!==false&&totalsOf(row).tax>0||row.irn||row.billKind==="g-invoice"||(store["e-invoices"]??[]).some(e=>e.invoiceId===row.id||returnFirmKey(e)===returnFirmKey(row)&&e.invoiceNo===row.no)))return {problem:"An issued or linked GST invoice needs the related transaction correction."};
+  updated[key]=v;
+  if(key==="billImage")changes.push(v?"Bill image attached or replaced":"Bill image removed");else changed(label,row[key],v);
+ }
+ const identityPlan=invoiceIdentityPlan(store,row,request,lines);if(identityPlan.problem)return {problem:identityPlan.problem};
+ const identity=identityPlan.identity;
+ if(identity){
+  changed("Farmer",row.customer,text(identity.to.name));changed("Firm",row.sourceImport===true?row.sourceFirm:returnFirmKey(row),row.sourceImport===true?identity.source:identity.firm);
+  updated.customer=identity.to.name;updated.phone=text(identity.to.phone);updated.billTo="";
+  updated.firmId=identity.firm;if(row.sourceImport===true){updated.sourceFirm=identity.source;updated.historicalCustomerId=identity.to.id;}
+  // Historical previous balance was attached to the previous account.
+  updated.previousBalance=undefined;updated.sourcePreviousBillDue=undefined;
+  updated.originalInvoiceIdentity=row.originalInvoiceIdentity??{firmId:row.firmId,sourceFirm:row.sourceFirm,customer:row.customer,sourceName:row.sourceName,sourcePartyId:row.sourcePartyId,historicalCustomerId:row.historicalCustomerId,billTo:row.billTo,phone:row.phone,previousBalance:row.previousBalance,sourcePreviousBillDue:row.sourcePreviousBillDue};
+ }
  for(const [key,label] of [["biller","Sales person"],["time","Bill time"],["notes","Notes"]] as const)changed(label,row[key],text(updated[key]));
  const locked=row.sourceImport!==true||hasInvoiceReturn(row,store);
  const nextLines:Line[]=[],imported=row.sourceImport===true;
@@ -45,6 +141,7 @@ export function historicalEditPlan(store:Store,request:HistoricalBillEditRequest
  const stockDeltas=new Map<string,number>(),batchDeltas=new Map<string,number>();
  let financial=false,sourceAmountDelta=0,sourceTaxDelta=0;
  const anyFinancial=additions.length>0||request.items.slice(0,lines.length).some((given,i)=>given?.qty!==undefined&&Number(given.qty)!==num(lines[i]?.qty)||given?.rate!==undefined&&Math.abs(Number(given.rate)-billEditUnitPrice(row,lines[i]))>0.00001);
+ if(identity&&(anyFinancial||correctedDate!==text(row.date)||request.items.slice(0,lines.length).some((item,i)=>HIST_ITEM_FIELDS.filter(k=>k!=="description").some(k=>item?.[k]!==text(lines[i][k])))))return {problem:"Save the farmer or firm correction first; then edit the bill items or date."};
  if(anyFinancial){
    if(hasInvoiceReturn(row,store))return {problem:"This bill already has a return. Adjust the return or post a new return instead of changing its original item amounts."};
    if(invoiceRateCorrections(row).length||num(row.settlementDiscount)||num(row.settlementWriteOff)||num(row.advanceApplied))return {problem:"This bill has an existing financial adjustment. Reconcile that adjustment before changing its amount."};
@@ -135,7 +232,7 @@ export function historicalEditPlan(store:Store,request:HistoricalBillEditRequest
  if(!changes.length)return {problem:"No bill details changed."};
  updated.lines=nextLines;
  updated.historicalDetailsVersion=request.version+1;updated.historicalLastEditId=request.id;
- const snapshotKey=row.sourceImport===true?"originalImportedDetails":"originalBillDetails";updated[snapshotKey]=row[snapshotKey]??{biller:row.biller,time:row.time,notes:row.notes,date:row.date,items:lines.map(l=>Object.fromEntries(HIST_ITEM_FIELDS.map(k=>[k,l[k]])))};
+ const snapshotKey=row.sourceImport===true?"originalImportedDetails":"originalBillDetails";updated[snapshotKey]=row[snapshotKey]??{biller:row.biller,time:row.time,notes:row.notes,date:row.date,saleType:row.saleType,placeOfSupply:row.placeOfSupply,copies:row.copies,billImage:row.billImage,billImageName:row.billImageName,items:lines.map(l=>Object.fromEntries(HIST_ITEM_FIELDS.map(k=>[k,l[k]])))};
  // Imported sales were not originally posted to demo inventory. Reconcile only
  // their working-copy quantity changes in the separate source-firm stock ledger.
  const historicalStockChanges=imported?historicalBillStockChanges(lines,nextLines):[];
@@ -171,12 +268,13 @@ export function historicalEditPlan(store:Store,request:HistoricalBillEditRequest
    
  }
  if(updated.paid!==row.paid||updated.sourceDue!==row.sourceDue||updated.sourceTotal!==row.sourceTotal||(!financial&&(totalsOf(updated).total!==beforeTotal||dueOf(updated)!==beforeDue)))return {problem:"Original payment and source values must stay unchanged."};
- return {row,updated,changes,problem:"",financial,delta:roundMoney(totalsOf(updated).total-beforeTotal),customer:financial?customers[0]:undefined,stockDeltas,batchDeltas,historicalStockChanges};
+ return {row,updated,changes,problem:"",financial,identity,delta:roundMoney(totalsOf(updated).total-beforeTotal),customer:financial?customers[0]:undefined,stockDeltas,batchDeltas,historicalStockChanges};
 }
 export function applyHistoricalBillEdit(store:Store,request:HistoricalBillEditRequest,by:string,at:string):Store{
  const plan=historicalEditPlan(store,request);if(!plan.updated||!plan.row)return store;
  const effectivePaid=num(plan.row.paid)+(plan.row.sourceImport===true?num(plan.row.historicalPaymentApplied):0);
- const updated={...plan.updated,history:[...(Array.isArray(plan.row.history)?plan.row.history:[]),{at,by,what:plan.financial?"Bill amount corrected":plan.row.sourceImport===true?"Imported bill details edited":"Posted bill details edited",details:[...plan.changes!,`Reason: ${request.reason.trim()}`,plan.financial?`Payment unchanged — ${money(effectivePaid)}; difference ${money(plan.delta)}`:`Financial values unchanged — bill ${money(totalsOf(plan.row).total)}, paid ${money(effectivePaid)}, due ${money(dueOf(plan.row))}`]}]};
+ const updated={...plan.updated,history:[...(Array.isArray(plan.row.history)?plan.row.history:[]),{at,by,what:plan.identity?"Invoice farmer or firm corrected":plan.financial?"Bill amount corrected":plan.row.sourceImport===true?"Imported bill details edited":"Posted bill details edited",details:[...plan.changes!,`Reason: ${request.reason.trim()}`,plan.financial?`Payment unchanged — ${money(effectivePaid)}; difference ${money(plan.delta)}`:`Financial values unchanged — bill ${money(totalsOf(plan.row).total)}, paid ${money(effectivePaid)}, due ${money(dueOf(plan.row))}`]}]};
+ if(plan.identity)return applyBillIdentity(store,plan.row,updated,plan.identity,request,by,at);
  let result:Store={...store,"sales-invoices":(store["sales-invoices"]??[]).map(row=>row===plan.row?updated:row)};
  if(plan.row.sourceImport===true&&plan.historicalStockChanges?.length){
    const stockResult=applyHistoricalStockMovement(result,plan.row,"bill-edit:"+request.id,"Test bill stock correction",plan.historicalStockChanges,by,at,request.reason.trim());

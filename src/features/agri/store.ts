@@ -942,6 +942,14 @@ export function useAgriStore(): AgriStore {
         if(invoiceRateCorrections(before).length||row.rateCorrections!==undefined)return current;
         const firm=returnFirmKey(before);
         if(returnFirmKey(row)!==firm)return current;
+        // Identity changes in the generic edit path are limited to a wholly
+        // unpaid, unallocated invoice. Cross-firm corrections use the audited
+        // historicalEditRequest path above, which validates both firms.
+        if(text(before.customer)!==text(row.customer)){
+          const originalParty=(current.customers??[]).filter(c=>returnFirmKey(c)===firm&&c.name===before.customer&&c.sourceImport!==true);
+          const linkedIdentity=(v:Row)=>v.againstInvoiceId===before.id||v.invoiceId===before.id||[v.postedAllocations,v.postedInterestAllocations,v.interestBillBreakdown].some(items=>Array.isArray(items)&&items.some(a=>a&&(a.id===before.id||a.invoiceId===before.id)))||returnFirmKey(v)===firm&&v.customer===before.customer&&(text(v.againstInvoice)===text(before.no)||text(v.invoiceNo)===text(before.no));
+          if(num(before.paid)>0||num(before.cashAtBilling)>0||num(before.advanceApplied)>0||num(before.settlementDiscount)>0||num(before.settlementWriteOff)>0||num(before.returnedAmount)>0||dueOf(before)<=0||Math.abs(totalsOf(before).total-dueOf(before))>.005||originalParty.length!==1||typeof originalParty[0].balance!=="number"||num(originalParty[0].balance)+.005<dueOf(before)||before.irn||before.billKind==="g-invoice"||[...(current.receipts??[]),...(current["receipt-reversals"]??[]),...(current.settlements??[]),...(current["e-invoices"]??[])].some(linkedIdentity))return current;
+        }
         if(receiptLinksBill(current,before)&&(["customer","no","date","status","paid","returnedAmount"].some(k=>text(before[k])!==text(row[k]))||totalsOf(before).total!==totalsOf(row).total||JSON.stringify(linesOf(before))!==JSON.stringify(linesOf(row))))return current;
         if(saleFarmerPostingProblem(current,before.customer,firm)||saleFarmerPostingProblem(current,row.customer,firm))return current;
         if((num(before.advanceApplied)>0||num(before.settlementDiscount)+num(before.settlementWriteOff)>0)&&(text(before.customer)!==text(row.customer)||totalsOf(before).total!==totalsOf(row).total))return current;

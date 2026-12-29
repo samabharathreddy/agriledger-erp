@@ -197,3 +197,7 @@ export function saleBillUsesLiveTime(bill:{date:string;timeManuallySelected?:boo
 export function effectiveSaleBillTime(bill:{date:string;time?:string;timeManuallySelected?:boolean;editingInvoiceId?:string},today:string,nowIst:string):string {
   return saleBillUsesLiveTime(bill,today)?nowIst:(bill.time||nowIst);
 }
+
+/** A saved invoice already forms part of the recorded farmer balance. Do not charge it twice during edit. */
+export function editedBillAccountBefore(current:number,originalDue:number,sameFarmer:boolean):number{return Math.round((current-(sameFarmer?Math.max(0,originalDue):0))*100)/100;}
+export function creditOverrideNeeded(recorded:number,projected:number,limit:number,newDue:number,editSameFarmer:boolean):boolean{return newDue>0&&limit>0&&projected>limit+.005&&(!editSameFarmer||projected>recorded+.005);}

@@ -5,12 +5,43 @@ import type {Row,Store} from "./types";
 
 const MARKER="qa-interest-pack-v2";
 const FIRM="main";
+const STOCK_MARKER="qa-multi-batch-stock-v1";
 const names=["QA Farmer — Unpaid Bills","QA Farmer — Partial Payments","QA Farmer — Multiple Seasons"];
 const productDefs=[["qa-interest-fertilizer","QA Test Fertilizer","Fertilizer","Bag",1000,5],["qa-interest-pesticide","QA Test Pesticide","Pesticide","Bottle",300,18],["qa-interest-seed","QA Test Seed","Seed","Packet",1800,0]] as const;
+/** Isolated multi-batch stock for the already-installed New Data QA demo.
+ * Do not top up existing products, modify existing transactions, or install in
+ * a real shop or a workspace containing imported source records.
+ */
+export function installSampleStockPack(store:Store,today:string):Store{
+ const main=(store.shop??[]).find(s=>(text(s.firmId)||FIRM)===FIRM);
+ const markers=store["demo-fixtures"]??[];
+ if(!main||text(main.shopName)!=="Sri Venkateswara Agro"||
+    text(main.email).trim().toLowerCase()!=="svagro@example.com"||
+    !markers.some(r=>r.id===MARKER&&(text(r.firmId)||FIRM)===FIRM)||
+    markers.some(r=>r.id===STOCK_MARKER)||
+    !["qa-interest-farmer-1","qa-interest-farmer-2","qa-interest-farmer-3"].every(id=>(store.customers??[]).some(r=>r.id===id&&r.demoFixture===MARKER))||
+    ["customers","sales-invoices","receipts","products","batches"].some(module=>(store[module]??[]).some(r=>r.sourceImport===true)))return store;
+ const defs=[
+   {id:"fertilizer",name:"QA Demo Multi-Batch Fertilizer",category:"Fertilizer",unit:"Bag",packSize:"10 kg",gst:"5",hsn:"31052000",buy:360,sell:450,mrp:520,quantities:[12,18]},
+   {id:"pesticide",name:"QA Demo Multi-Batch Pesticide",category:"Pesticide",unit:"Bottle",packSize:"250 ml",gst:"18",hsn:"38089199",buy:160,sell:210,mrp:270,quantities:[9,15]},
+   {id:"seed",name:"QA Demo Multi-Batch Seed",category:"Seed",unit:"Packet",packSize:"1 kg",gst:"0",hsn:"10051000",buy:280,sell:350,mrp:400,quantities:[8,16]},
+ ] as const;
+ const products:Row[]=defs.map(d=>({id:"qa-stock-"+d.id,firmId:FIRM,name:d.name,category:d.category,brand:"QA test only",unit:d.unit,packSize:d.packSize,hsn:d.hsn,gst:d.gst,purchasePrice:d.buy,sellPrice:d.sell,mrp:d.mrp,stock:d.quantities[0]+d.quantities[1],reorder:5,rack:"QA demo shelf",status:"Active",demoFixture:STOCK_MARKER}));
+ const batches:Row[]=defs.flatMap(d=>d.quantities.map((qty,index)=>({id:"qa-stock-"+d.id+"-batch-"+(index+1),firmId:FIRM,product:d.name,batchNo:"QA-"+d.id.toUpperCase()+"-0"+(index+1),lotNo:"QA-LOT-"+d.id.toUpperCase()+"-0"+(index+1),unit:d.unit,qty,mfgDate:addDays(today,index===0?-120:-30),expiryDate:addDays(today,index===0?45:365),purchaseRate:d.buy,mrp:d.mrp,rack:"QA demo shelf",status:"Active",demoFixture:STOCK_MARKER})));
+ const additions:Store={products,batches,"demo-fixtures":[{id:STOCK_MARKER,firmId:FIRM,date:today}]};
+ // All-or-nothing: leave a collision (including an independently created
+ // product name or batch number) untouched, rather than mixing QA stock in.
+ for(const [module,rows] of Object.entries(additions)){
+   const existing=store[module]??[];
+   if(rows.some(r=>existing.some(e=>e.id===r.id||(r.name&&e.name===r.name)||(r.batchNo&&e.batchNo===r.batchNo))))return store;
+ }
+ return {...store,products:[...products,...(store.products??[])],batches:[...batches,...(store.batches??[])],"demo-fixtures":[...additions["demo-fixtures"],...markers]};
+}
 /** Local demo fixtures only; no external payment, messaging, GST filing, or actual stock transactions. */
 export function installInterestDemoPack(store:Store,today:string):Store{
  const main=(store.shop??[]).find(s=>(text(s.firmId)||FIRM)===FIRM);
- if(!main||text(main.shopName)!=="Sri Venkateswara Agro"||text(main.email).trim().toLowerCase()!=="svagro@example.com"||((store.customers??[]).some(c=>c.sourceImport===true&&(text(c.firmId)||FIRM)===FIRM)&&!(store.customers??[]).some(c=>c.sourceImport!==true&&(text(c.firmId)||FIRM)===FIRM&&/^c[1-6]$/.test(c.id)))||(store["demo-fixtures"]??[]).some(r=>r.id===MARKER))return store;
+ if(!main||text(main.shopName)!=="Sri Venkateswara Agro"||text(main.email).trim().toLowerCase()!=="svagro@example.com"||((store.customers??[]).some(c=>c.sourceImport===true&&(text(c.firmId)||FIRM)===FIRM)&&!(store.customers??[]).some(c=>c.sourceImport!==true&&(text(c.firmId)||FIRM)===FIRM&&/^c[1-6]$/.test(c.id))))return store;
+ if((store["demo-fixtures"]??[]).some(r=>r.id===MARKER))return installSampleStockPack(store,today);
  const current=seasonOf(today),last=previousLedgerSeason(current),older=last&&previousLedgerSeason(last);
  const currentStart=ledgerSeasonStart(current),lastStart=last&&ledgerSeasonStart(last),olderStart=older&&ledgerSeasonStart(older);
  if(!currentStart||!lastStart||!olderStart)return store;
@@ -41,5 +72,5 @@ export function installInterestDemoPack(store:Store,today:string):Store{
  }
  const next={...store};
  for(const [module,rows] of Object.entries(additions))next[module]=[...rows,...(store[module]??[])];
- return next;
+ return installSampleStockPack(next,today);
 }
