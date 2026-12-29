@@ -237,11 +237,13 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   const [historicalDraft,setHistoricalDraft]=useState(()=>historicalRow?historicalEditInput(historicalRow,uid()):null);
   const [historicalPending,setHistoricalPending]=useState(false);
   const [historicalError,setHistoricalError]=useState("");
+  const [historicalGridFields,setHistoricalGridFields]=useState<SaleGridFields>(()=>({...savedGridPreferences(),description:true,lot:true,expiry:true,mfg:true}));
+  const [historicalBatchProduct,setHistoricalBatchProduct]=useState("");
   const historicalBody=useRef<HTMLDivElement>(null);
   const imported=historicalRow?.sourceImport===true;
   const historicalLocked=Boolean(historicalRow&&(!imported||hasInvoiceReturn(historicalRow,store)));
   const canEditHistorical=historicalEditing&&!historicalPending;
-  const historicalItemEditable=(field:HistoricalItemField)=>canEditHistorical&&(!historicalLocked||field==="description");
+  const historicalItemEditable=(field:HistoricalItemField,index?:number)=>canEditHistorical&&(!historicalLocked||field==="description")&&!(field==="batch"&&index!==undefined&&historicalDraft?.items[index]?.newProduct);
   const historicalQuote=useMemo(()=>historicalRow&&historicalEditing&&historicalDraft?historicalEditPlan(store,{...historicalDraft,reason:historicalDraft.reason.trim()||"Draft preview"}):null,[historicalRow,historicalEditing,historicalDraft,store]);
   const projectedRow=historicalQuote?.updated??historicalRow;
   const editFinancialField=(index:number,field:BillEditFinancialField,value:string)=>{
@@ -249,7 +251,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     setHistoricalError("");setHistoricalDraft(d=>d?{...d,items:d.items.map((v,i)=>i===index?{...v,[field]:value}:v)}:d);
   };
   const editHistoricalItem=(index:number,field:HistoricalItemField,value:string)=>{
-    if(!historicalItemEditable(field))return;
+    if(!historicalItemEditable(field,index))return;
     setHistoricalError("");setHistoricalDraft(d=>d?{...d,items:d.items.map((v,i)=>i===index?{...v,[field]:value}:v)}:d);
   };
   const startHistoricalEditing=()=>{if(!historicalRow||historicalRow.status==="Cancelled")return;setHistoricalDraft(historicalEditInput(historicalRow,uid()));setHistoricalError("");setHistoricalEditing(true);};
@@ -266,13 +268,13 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     }
     const timer=window.setTimeout(()=>{setHistoricalPending(false);setHistoricalError("Changes not saved. Reopen the bill to check its latest details.");},1200);return()=>window.clearTimeout(timer);
   },[historicalPending,historicalRow?.historicalLastEditId,historicalDraft?.id,notify]);
-  // Only explicitly marked detail fields are interactive. Other sale controls
-  // remain locked, including keyboard focus and links.
+  // Restrict only transaction-changing controls. Product search, grid settings and normal scrolling remain available.
   useLayoutEffect(()=>{
     if(!historicalRow||!historicalBody.current)return;
-    const controls=historicalBody.current.querySelectorAll<HTMLElement>("button,input,textarea,select,a,[tabindex],[contenteditable]");
-    for(const control of controls)control.inert=!canEditHistorical||!control.hasAttribute("data-historical-edit");
-  });
+    const root=historicalBody.current;
+    const update=()=>{for(const control of root.querySelectorAll<HTMLElement>("button,input,textarea,select,a,[tabindex],[contenteditable]")){const locked=!canEditHistorical||!control.closest("[data-historical-edit],[data-historical-tools]");if(control.inert!==locked)control.inert=locked;}};
+    update();const observer=new MutationObserver(update);observer.observe(root,{childList:true,subtree:true});return()=>observer.disconnect();
+  },[historicalRow?.id,canEditHistorical,historicalDraft?.items.length,historicalGridFields]);
   const [heldOpen, setHeldOpen] = useState(false);
   const [globalOpen, setGlobalOpen] = useState(false);
   const [globalQuery, setGlobalQuery] = useState("");
@@ -329,7 +331,9 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   });
   if(historicalRow){
     const row=projectedRow??historicalRow,draft=historicalEditing?historicalDraft:null;
-    bills=[{...blank(text(row.customer)||text(row.sourceName)),id:row.id,editingInvoiceId:row.id,date:text(row.date).slice(0,10),time:draft?.time??text(row.time),timeManuallySelected:true,phone:text(row.phone),billTo:text(row.billTo),biller:draft?.biller??text(row.biller),saleType:text(row.saleType)||"Not recorded",place:text(row.placeOfSupply),description:draft?.notes??text(row.notes),gstEnabled:imported?num(row.sourceTax)>0:row.gstEnabled!==false,roundOffOn:imported?false:row.roundOffOn!==false,discountValue:imported?0:num(row.discount),freight:imported?0:num(row.freight),interest:imported?0:row.interestIncluded===true?num(row.interest):0,interestKind:!imported&&row.interestIncluded===true?"₹":"NONE",payMode:imported?importedPaymentLabel(row):text(row.payMode)||"Not recorded",received:ledgerBill(row).settled,items:linesOf(row).map((line,index)=>({product:line.product,cases:num(line.cases)||"",batch:draft?.items[index]?.batch??text(line.batch),lot:draft?.items[index]?.lot??text(line.lot),exp:draft?.items[index]?.expiry??text(line.expiry),mfg:draft?.items[index]?.mfg??text(line.mfg),company:draft?.items[index]?.company??text(line.company),qty:draft?.items[index]?.qty!==undefined?num(draft.items[index].qty):num(line.qty),unit:text(line.unit),price:draft?.items[index]?.rate!==undefined?num(draft.items[index].rate):billEditUnitPrice(row,line),discount:imported?0:num(line.discountPercent),gst:num(line.gst),sourceAmount:imported?line.sourceAmount:lineTaxable(line)+lineTax(line),sourceTax:imported?line.sourceTax:lineTax(line),description:draft?.items[index]?.description??text(line.description)}))}];
+    const shownLines=linesOf(row);
+    const displayedLines=draft&&draft.items.length>shownLines.length?[...shownLines,...draft.items.slice(shownLines.length).map((i):Line=>({product:text(i.newProduct),unit:text(i.newUnit),batch:i.batch,lot:i.lot,mfg:i.mfg,expiry:i.expiry,company:i.company,description:i.description,qty:num(i.qty),rate:num(i.rate),gst:0,sourceAmount:round2(num(i.qty)*num(i.rate)),sourceTax:0}))]:shownLines;
+    bills=[{...blank(text(row.customer)||text(row.sourceName)),id:row.id,editingInvoiceId:row.id,date:(draft?.date??text(row.date)).slice(0,10),time:draft?.time??text(row.time),timeManuallySelected:true,phone:text(row.phone),billTo:text(row.billTo),biller:draft?.biller??text(row.biller),saleType:text(row.saleType)||"Not recorded",place:text(row.placeOfSupply),description:draft?.notes??text(row.notes),gstEnabled:imported?num(row.sourceTax)>0:row.gstEnabled!==false,roundOffOn:imported?false:row.roundOffOn!==false,discountValue:imported?0:num(row.discount),freight:imported?0:num(row.freight),interest:imported?0:row.interestIncluded===true?num(row.interest):0,interestKind:!imported&&row.interestIncluded===true?"₹":"NONE",payMode:imported?importedPaymentLabel(row):text(row.payMode)||"Not recorded",received:ledgerBill(row).settled,items:displayedLines.map((line,index)=>({product:line.product,cases:num(line.cases)||"",batch:draft?.items[index]?.batch??text(line.batch),lot:draft?.items[index]?.lot??text(line.lot),exp:draft?.items[index]?.expiry??text(line.expiry),mfg:draft?.items[index]?.mfg??text(line.mfg),company:draft?.items[index]?.company??text(line.company),qty:draft?.items[index]?.qty!==undefined?num(draft.items[index].qty):num(line.qty),unit:text(line.unit),price:draft?.items[index]?.rate!==undefined?num(draft.items[index].rate):billEditUnitPrice(row,line),discount:imported?0:num(line.discountPercent),gst:num(line.gst),sourceAmount:imported?line.sourceAmount:lineTaxable(line)+lineTax(line),sourceTax:imported?line.sourceTax:lineTax(line),description:draft?.items[index]?.description??text(line.description)}))}];
     latestBills.current=bills;
   }
   const write = (next: Bill[]) => {if(historicalRow)return;latestBills.current=next;api.replace(OPEN, [...hiddenDrafts,...next] as unknown as Row[]);};
@@ -382,13 +386,13 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   // open in the background never becomes the default screen.
   const bill = bills.find((entry) => entry.id === activeId && !entry.held) ?? bills.find((entry) => !entry.held && entry.billKind !== "g-invoice" && !entry.editingInvoiceId) ?? bills.find(entry=>!entry.held) ?? bills[0];
   const selectedWorkingSource=workingSources.includes(text(bill?.historicalSourceFirm))?text(bill?.historicalSourceFirm):defaultWorkingSource;
-  const workingCatalog=useMemo(()=>workingSale?historicalWorkingSaleCatalog(store,api.firmId||"main",selectedWorkingSource):null,[workingSale,store,api.firmId,selectedWorkingSource]);
+  const workingCatalog=useMemo(()=>workingSale?historicalWorkingSaleCatalog(store,api.firmId||"main",selectedWorkingSource):imported&&historicalRow?historicalWorkingSaleCatalog(store,api.firmId||"main",text(historicalRow.sourceFirm),text(historicalRow.date)||todayIso()):null,[workingSale,store,api.firmId,selectedWorkingSource,imported,historicalRow?.sourceFirm,historicalRow?.date]);
   const products=useMemo(()=>workingCatalog?.products??(store.products??[]).filter(p=>p.status!=="Stopped"),[workingCatalog,store.products]);
   const saleBatches=workingCatalog?.batches??(store.batches??[]);
   const set = (change: Partial<Bill>) => {
     if(historicalRow){
       if(!canEditHistorical)return;
-      setHistoricalDraft(d=>d?{...d,...(change.biller!==undefined?{biller:change.biller}:{}),...(change.description!==undefined?{notes:change.description}:{}),...(change.time!==undefined?{time:change.time}:{})}:d);setHistoricalError("");return;
+      setHistoricalDraft(d=>d?{...d,...(change.date!==undefined?{date:change.date}:{}),...(change.biller!==undefined?{biller:change.biller}:{}),...(change.description!==undefined?{notes:change.description}:{}),...(change.time!==undefined?{time:change.time}:{})}:d);setHistoricalError("");return;
     }
     if (!bill) return;
     if(change.items?.length&&!bill.items?.length&&!bill.editingInvoiceId&&!bill.gstManuallySelected&&bill.billKind!=="g-invoice")change={...change,gstEnabled:saleGstinValid(shop?.gstin)};
@@ -595,6 +599,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     return true;
   };
   const add = (name: string) => {
+    if(historicalRow){if(canEditHistorical&&imported&&!historicalLocked){setHistoricalBatchProduct(name);setFinderOpen(false);}return;}
     const product = find(name);
     if (!product) {notify("Product unavailable. Search again.");return;}
     if(productRemaining(name)<=0){notify(`${name}: no additional stock is available.`);return;}
@@ -617,6 +622,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   const patch = (index: number, changeTo: Partial<Item>) => set({ items: items.map((item, i) => (i === index ? { ...item, ...changeTo } : item)) });
   const removeProduct=(index:number)=>{
     const item=items[index];if(!item)return;
+    if(historicalRow){if(canEditHistorical&&historicalDraft?.items[index]?.newProduct){setHistoricalDraft(d=>d?{...d,items:d.items.filter((_,i)=>i!==index)}:d);setHistoricalError("");notify("Added draft product removed");}else notify("Use Sale Return to remove an already saved product.");return;}
     set({items:items.filter((_,i)=>i!==index)});setFinderOpen(false);
     notify(`${item.product} removed from draft · Qty ${item.qty}`);
   };
@@ -665,7 +671,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
       : ui.confirm({ title: `Discard ${label}?`, body: `${entry.items.length} items typed on this bill will be lost. Nothing has been saved, so stock and dues are not affected.`, action: "Discard bill", danger: true, onConfirm: () => closeBill(entry.id) });
 
   const check = (): string => {
-    if(historicalRow)return historicalEditing?(historicalQuote?.problem&&historicalQuote.problem!=="No bill details changed."?historicalQuote.problem:"Edit highlighted fields · Payments stay unchanged"):"Bill · view only";
+    if(historicalRow)return historicalEditing?(historicalQuote?.problem&&historicalQuote.problem!=="No bill details changed."?historicalQuote.problem:"Ready to edit · Changes are saved in bill history"):"Bill · view only";
     if (items.length === 0) return "Add at least one product to the bill.";
     if (bill.editingInvoiceId&&!editingRow) return "Original invoice is no longer available.";
     if(editingRow&&invoiceRateCorrections(editingRow).length)return "This bill has an immutable price correction history. Review corrections in Collect Payment before editing.";
@@ -810,15 +816,16 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     return round2(weights.reduce((sum,value,index)=>{const raw=Math.max(0,value-discounts[index]+interests[index]+freight[index]);return sum+(entry.roundOffOn===false?round2(raw):Math.round(raw+1e-6));},0));
   };
 
-  const extra = gInvoice ? (bill.extraCols??{}) : {...normalizedSaleGridFields(bill.extraCols),...(historicalEditing?(imported?{description:true,lot:true,expiry:true,mfg:true}:{description:true}): {})};
+  const extra = gInvoice ? (bill.extraCols??{}) : historicalRow?normalizedSaleGridFields(historicalGridFields):normalizedSaleGridFields(bill.extraCols);
   const changeGridFields=(next:SaleGridFields)=>{
     const normalized=gInvoice?next:normalizedSaleGridFields(next);
     if(!gInvoice){try{window.localStorage.setItem(gridPreferenceKey,JSON.stringify(normalized))}catch{/* storage disabled */}}
+    if(historicalRow){setHistoricalGridFields(normalized);return;}
     set({extraCols:normalized});
   };
   const changeGridField=(key:SaleGridKey,value:boolean)=>{changeGridFields({...extra,[key]:value});notify(`${SALE_GRID_FIELDS.find(([k])=>k===key)?.[1]??key} column ${value?"shown":"hidden"}`);};
-  const showBatchColumn=historicalEditing||gInvoice||extra.batch!==false||items.some(item=>!text(item.batch).trim());
-  const showBrandColumn=!gInvoice&&(historicalEditing||extra.brand!==false);
+  const showBatchColumn=gInvoice||extra.batch!==false||items.some(item=>!text(item.batch).trim());
+  const showBrandColumn=!gInvoice&&extra.brand!==false;
   const showPackColumn=!gInvoice&&extra.packSize!==false;
   const showDiscountColumn=gInvoice?Boolean(extra.discount):extra.discount!==false;
   const gridFields=gInvoice?SALE_GRID_FIELDS.filter(([key])=>key!=="batch"):SALE_GRID_FIELDS;
@@ -936,7 +943,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     `Current bill: *${money(total)}*`,`Previous due: ${money(walkIn?0:party?.balance)}`,`Paid now: ${money(paid)}`,`Current balance: ${money(balance)}`,`${accountAfter<0?"Advance credit":"Total due"}: *${money(Math.abs(accountAfter))}*`,"Thank you 🙏"
   ].filter(Boolean).join("\n");
 
-  const productSearch = (<label className="ag-search">
+  const productSearch = (<label className="ag-search" data-historical-tools={imported&&!historicalLocked?true:undefined}>
             <Search size={17} />
             <input
               ref={searchRef}
@@ -950,7 +957,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
               }}
               onKeyDown={(event) => {
                 // Enter adds the first match, which is also what a barcode scanner sends.
-                if (event.key === "Enter" && shown[0] && num(shown[0].stock) > 0) {
+                if (event.key === "Enter" && shown[0] && (imported||num(shown[0].stock) > 0)) {
                   add(text(shown[0].name));
                   event.preventDefault();
                 }
@@ -968,10 +975,10 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
   const paymentPanel = <section className="ag-muse-payment"><h2><span className="ag-muse-icon green"><Banknote size={17}/></span> {accountCheckout?"Payment Method":"Payment & Discount"} <small>{currentMode}</small></h2><div className="ag-muse-payment-cards" role="group" aria-label="Payment and discount method">{renderPaymentModes(false)}</div>{isOtherMode&&<div className="ag-pay-other-selected"><CreditCard size={15}/> <b>{currentMode}</b><small>Selected payment method</small></div>}{editingRow&&<p className="ag-pay-lock-note">Existing payment is preserved. Use Collect Payment for further receipts.</p>}{splitPay && <div className="ag-pay-split-panel"><div className="ag-pay-split-title"><Layers size={17}/><b>Split this payment</b><small>Cash + UPI + Credit</small></div><div className="ag-muse-split"><label><Banknote size={14}/> Cash (₹)<input aria-label="Split cash amount" type="number" min="0" disabled={!!editingRow} value={bill.payCash??0} onChange={e=>set({payCash:Math.max(0,num(e.target.value))})}/></label><label><CreditCard size={14}/> UPI (₹)<input aria-label="Split UPI amount" type="number" min="0" disabled={!!editingRow} value={bill.payUpi??0} onChange={e=>set({payUpi:Math.max(0,num(e.target.value))})}/></label></div><div className="ag-pay-split-total"><span>Paid now <b>{money(paid)}</b></span><span>Credit balance <b>{money(balance)}</b></span></div>{tenderProblem?<small className="ag-pay-change">{tenderProblem}</small>:change>0&&<small className="ag-pay-change">Return cash change {money(change)}</small>}</div>}<div className="ag-muse-received"><label>AMOUNT RECEIVED (₹) {!editingRow && !splitPay && currentMode!=="Credit" && <span className="ag-sale-required" aria-hidden="true">*</span>}<input type="number" min="0" disabled={!!editingRow||splitPay||currentMode==="Credit"} value={editingRow?tendered:splitPay?tendered:currentMode==="Credit"?0:bill.received??defaultTender} onChange={e=>set({received:Math.max(0,num(e.target.value))})}/></label><label className={balance>0?"ag-pay-has-due":"ag-pay-cleared"}>BALANCE DUE (₹)<input aria-label="Balance due" readOnly value={balance}/></label></div>{accountCheckout ? <> <div className="ag-classic-quick"><label>QUICK AMOUNT</label><div className="ag-muse-quick"><button type="button" disabled={!!editingRow||splitPay||currentMode==="Credit"} onClick={()=>set({received:null})}>Exact</button>{[["Half",total/2],["₹500",500],["₹1,000",1000],["₹2,000",2000]].map(([label,amount])=><button type="button" key={String(label)} disabled={!!editingRow||splitPay||currentMode==="Credit"} onClick={()=>set({received:Number(amount)})}>{label}</button>)}</div></div><div className="ag-muse-exact ag-classic-payment-status"><small className={balance>0?"ag-pay-due-badge":change>0?"ag-pay-change-badge":"ag-pay-ok-badge"}>{tenderProblem?"Check payment amount":balance>0?`${money(balance)} due`:change>0?`Return ${money(change)}`:total>0?"Paid in full":"Add items"}</small><small className="ag-classic-payment-hint">{balance>0?"Balance saves to farmer khata.":"Payment totals update automatically."}</small></div> </> : <><div className="ag-muse-exact"><button type="button" disabled={!!editingRow||splitPay||currentMode==="Credit"} onClick={()=>set({received:null})}>Exact</button><small className={balance>0?"ag-pay-due-badge":change>0?"ag-pay-change-badge":"ag-pay-ok-badge"}>{tenderProblem?"Check payment amount":balance>0?`${money(balance)} due`:change>0?`Return ${money(change)}`:total>0?"Paid in full":"Add items"}</small></div><div className="ag-muse-quick"><small>QUICK:</small>{[["Half",total/2],["₹500",500],["₹1,000",1000],["₹2,000",2000]].map(([label,amount])=><button type="button" key={String(label)} disabled={!!editingRow||splitPay||currentMode==="Credit"} onClick={()=>set({received:Number(amount)})}>{label}</button>)}</div></>}{!accountCheckout && accountLedger}{restricted.length>0 && <label className="ag-notice ag-notice-bad"><input type="checkbox" checked={bill.restrictedOk} onChange={e=>set({restrictedOk:e.target.checked})}/> I checked the buyer is allowed to buy {restricted.map(i=>i.product).join(", ")}.</label>}{overLimit && <label className="ag-notice ag-notice-warn"><input type="checkbox" checked={Boolean(bill.creditOverride)} onChange={e=>set({creditOverride:e.target.checked})}/> Owner approved credit-limit override.</label>}</section>;
   const summaryPanel = <section className="ag-muse-summary"><h2><span className="ag-muse-icon purple"><NotebookText size={17}/></span> Bill Summary <small>{items.length} items</small></h2><dl><div><dt>Sub Total</dt><dd>{money(gross)}</dd></div><div className="ag-sale-summary-discount"><dt>Discount</dt><dd><input aria-label="Bill discount" type="number" min="0" placeholder="0" value={bill.discountValue||""} onChange={e=>set({discountValue:Math.max(0,num(e.target.value))})}/><MuseSelect label="Discount type" value={bill.discountKind} options={[{value:"₹",label:"₹"},{value:"%",label:"%"}]} compact onChange={v=>set({discountKind:v as Bill["discountKind"]})}/></dd></div><div className="ag-sale-summary-freight"><dt>Transport / Delivery</dt><dd><input aria-label="Transport / delivery charge" type="number" min="0" step=".01" value={bill.freight||""} placeholder="0" onChange={e=>set({freight:Math.max(0,num(e.target.value))})}/></dd></div><div><dt>Taxable Amount</dt><dd>{money(round2(subtotal))}</dd></div>{historicalRow&&num(historicalRow.returnedAmount)>0&&<><div><dt>Returned items / credit</dt><dd>{money(historicalRow.returnedAmount)}</dd></div><div><dt>Net bill after returns</dt><dd>{money(ledgerBill(historicalRow).billed)}</dd></div><div><dt>Paid / settled</dt><dd>{money(paid)}</dd></div><div><dt>Pending after returns</dt><dd>{money(balance)}</dd></div></>}<div><dt>GST {withTax?"(Included)":""} <button type="button" className="ag-bl-gst-small" aria-pressed={gstEnabled} onClick={()=>set({gstEnabled:!gstEnabled,gstManuallySelected:true,...(gstEnabled?{priceMode:"with" as const}:{})})}>GST {gstEnabled?"ON":"OFF"}</button></dt><dd>{money(round2(gst))}</dd></div>{interestAmt!==0 && <div><dt>Interest</dt><dd>{money(interestAmt)}</dd></div>}{roundOff!==0 && <div><dt>Round Off</dt><dd>{money(roundOff)}</dd></div>}</dl><div className="ag-muse-grand"><span><b>Grand Total</b><small>{items.length} items · {gstEnabled?"incl. GST":"no GST"}</small></span><span className="ag-sale-grand-money"><FitAmount as="strong" value={total}/></span></div><div className="ag-muse-words"><small>AMOUNT IN WORDS</small><b>{inWords(total)}</b></div><div className="ag-muse-save">{!editingRow&&bill.date!==today&&items.length>0&&<p className="ag-sale-save-validation ag-sale-date-warning"><CalendarDays size={15}/><span>Bill date {date(bill.date)}. It won’t count in today’s sales.</span><button type="button" onClick={()=>set({date:today,time:istTime()})}>Use today</button></p>}{check()&&<p id="sale-save-validation" className="ag-sale-save-validation" role="status"><span>!</span>{check()}</p>}<button className="ag-btn ag-btn-primary" type="button" aria-describedby={check()?"sale-save-validation":undefined} data-historical-edit={canEditHistorical?true:undefined} onClick={()=>historicalRow?saveHistorical():save(true)}><Save size={17}/> {historicalRow?"Save changes":editingRow?"Update Bill":parts.length>1?`Save ${parts.length} Bills`:"Save Bill"} <small>(Ctrl+S) · Preview</small></button><div><button className="ag-btn ag-btn-outline" type="button" aria-describedby={check()?"sale-save-validation":undefined} onClick={()=>save(false)}><Save size={17}/> Save only</button><button className="ag-btn ag-btn-outline" onClick={()=>askClose(bill,"bill")}><Trash2 size={17}/> Clear</button></div></div></section>;
   return (<>
-    {historicalRow&&<style>{".ag-historical-inline [data-historical-edit] {outline:1px solid #b45309;outline-offset:1px;} .ag-historical-inline [inert] {cursor:not-allowed;}"}</style>}
-    {historicalRow&&<div className="ag-muse-edit-banner"><span className="ag-muse-icon blue"><NotebookText size={17}/></span><div><b><span style={{background:historicalEditing?"var(--muse-color-c26b30)":"#285580",color:"#fff",borderRadius:5,padding:"3px 7px",marginRight:8,fontSize:11}}>{historicalEditing?"EDIT MODE":"VIEW ONLY"}</span> Sale Bill · {text(historicalRow.no)}</b><small>{historicalEditing?"Edit bill details, quantity and rate · Enter a reason":imported?"Imported test data · original values protected":"Posted invoice · existing payments and stock protected"}</small></div><span className="ag-grow"/><button type="button" className="ag-btn ag-btn-outline" onClick={()=>{setDetailsOpen(true);requestAnimationFrame(()=>document.querySelector(".ag-sale-advanced")?.scrollIntoView({block:"nearest",behavior:"smooth"}));}}>Bill details</button>{historicalEditing?<><button type="button" className="ag-btn ag-btn-outline" disabled={historicalPending} onClick={stopHistoricalEditing}>Cancel edit</button><button type="button" className="ag-btn ag-btn-primary" disabled={historicalPending} onClick={saveHistorical}><Save size={16}/> {historicalPending?"Saving…":"Save changes"}</button></>:<button type="button" className="ag-btn ag-btn-primary" disabled={historicalRow.status==="Cancelled"} onClick={startHistoricalEditing}>Edit Bill</button>}<button className="ag-btn ag-btn-outline" type="button" onClick={returnToInvoices}>Back to Sales Invoices</button><button type="button" className="ag-btn ag-btn-primary" onClick={()=>(()=>{const doc=imported?historicalInvoiceDoc(historicalRow,store):buildDoc("sales-invoices",historicalRow,store);if(doc)ui.print(doc);})()}><Printer size={16}/> Print</button></div>}
-    {historicalRow&&historicalEditing&&<div className="ag-muse-edit-banner" style={{flexWrap:"wrap",gap:8}}><label style={{flex:"1 1 260px",display:"grid",gap:3}}><b>Reason for correction <span style={{color:"#c52222"}}>*</span></b><input aria-label="Reason for correction" maxLength={240} value={historicalDraft?.reason??""} disabled={historicalPending} onChange={e=>{setHistoricalDraft(d=>d?{...d,reason:e.target.value}:d);setHistoricalError("");}} placeholder="Enter reason before saving"/></label><label style={{display:"grid",gap:3}}><b>Bill time (IST)</b><input aria-label="Edit recorded bill time" type="time" value={historicalDraft?.time??""} disabled={historicalPending} onChange={e=>set({time:e.target.value})}/></label>{historicalLocked&&<small>Existing item identity is retained. Any earlier receipt or return stays recorded.</small>}{historicalQuote?.financial&&<small style={{color:"#176237",fontWeight:700}}>Bill: {money(totalsOf(historicalRow).total)} → {money(totalsOf(projectedRow??historicalRow).total)} · Due: {money(ledgerBill(historicalRow).due)} → {money(ledgerBill(projectedRow??historicalRow).due)}</small>}{(historicalError||historicalQuote?.problem&&historicalQuote.problem!=="No bill details changed.")&&<p role="alert" className="ag-form-alert" style={{flexBasis:"100%"}}>{historicalError||historicalQuote?.problem}</p>}</div>}
-    <div ref={historicalBody} onClickCapture={e=>{if(historicalRow&&(!(e.target instanceof Element)||!e.target.closest("[data-historical-edit]"))){e.preventDefault();e.stopPropagation();}}} inert={Boolean(historicalRow&&!historicalEditing)} className={`ag-sb ag-bl ${historicalEditing?"ag-historical-inline":""} ag-bl-theme-${activeSaleTheme} ag-bl-kisan ${gInvoice ? "" : "ag-muse-sale"}`}>
+    {historicalRow&&<style>{".ag-historical-inline input[data-historical-edit],.ag-historical-inline textarea[data-historical-edit]{border-color:#b9d7d1;background:#fff;outline:none;} .ag-historical-inline input[data-historical-edit]:focus,.ag-historical-inline textarea[data-historical-edit]:focus{outline:2px solid #0d9488;outline-offset:1px;} .ag-historical-inline [inert]{cursor:default;} .ag-historical-inline .ag-bl-scroll{scroll-behavior:auto!important;overscroll-behavior:contain;} "}</style>}
+    {historicalRow&&<div className="ag-muse-edit-banner ag-history-edit-header"><span className="ag-muse-icon blue"><NotebookText size={17}/></span><div><b><span className="ag-history-edit-badge">{historicalEditing?"EDITING":"VIEW"}</span> Sale Bill · {text(historicalRow.no)}</b><small>{historicalEditing?"Update bill details. Save with a reason.":imported?"Imported bill":"Posted invoice"}</small></div><span className="ag-grow"/><button type="button" className="ag-btn ag-btn-outline" onClick={()=>{setDetailsOpen(true);requestAnimationFrame(()=>document.querySelector(".ag-sale-advanced")?.scrollIntoView({block:"nearest",behavior:"smooth"}));}}>Bill details</button>{historicalEditing?<><button type="button" className="ag-btn ag-btn-outline" disabled={historicalPending} onClick={stopHistoricalEditing}>Cancel edit</button><button type="button" className="ag-btn ag-btn-primary" disabled={historicalPending} onClick={saveHistorical}><Save size={16}/> {historicalPending?"Saving…":"Save changes"}</button></>:<button type="button" className="ag-btn ag-btn-primary" disabled={historicalRow.status==="Cancelled"} onClick={startHistoricalEditing}>Edit Bill</button>}<button className="ag-btn ag-btn-outline" type="button" onClick={returnToInvoices}>Back to Sales Invoices</button><button type="button" className="ag-btn ag-btn-primary" onClick={()=>(()=>{const doc=imported?historicalInvoiceDoc(historicalRow,store):buildDoc("sales-invoices",historicalRow,store);if(doc)ui.print(doc);})()}><Printer size={16}/> Print</button></div>}
+    {historicalRow&&historicalEditing&&<div className="ag-muse-edit-banner ag-history-edit-form"><label style={{flex:"1 1 260px",display:"grid",gap:3}}><b>Reason for change <span style={{color:"#c52222"}}>*</span></b><input aria-label="Reason for correction" maxLength={240} value={historicalDraft?.reason??""} disabled={historicalPending} onChange={e=>{setHistoricalDraft(d=>d?{...d,reason:e.target.value}:d);setHistoricalError("");}} placeholder="Why are you editing this bill?"/></label><label style={{display:"grid",gap:3}}><b>Bill time (IST)</b><input aria-label="Edit recorded bill time" type="time" value={historicalDraft?.time??""} disabled={historicalPending} onChange={e=>set({time:e.target.value})}/></label>{historicalLocked&&<small>For saved returns, use the return screen to correct quantities.</small>}{historicalQuote?.financial&&<div className="ag-history-edit-totals"><span><small>Bill amount</small><b>{money(totalsOf(historicalRow).total)} → {money(totalsOf(projectedRow??historicalRow).total)}</b></span><span><small>Amount due</small><b>{money(ledgerBill(historicalRow).due)} → {money(ledgerBill(projectedRow??historicalRow).due)}</b></span></div>}{(historicalError||historicalQuote?.problem&&historicalQuote.problem!=="No bill details changed.")&&<p role="alert" className="ag-form-alert" style={{flexBasis:"100%"}}>{historicalError||historicalQuote?.problem}</p>}</div>}
+    <div ref={historicalBody} onClickCapture={e=>{if(historicalRow&&e.target instanceof Element&&historicalBody.current?.contains(e.target)&&(!canEditHistorical||!e.target.closest("[data-historical-edit],[data-historical-tools]"))){e.preventDefault();e.stopPropagation();}}} inert={Boolean(historicalRow&&!historicalEditing)} className={`ag-sb ag-bl ${historicalEditing?"ag-historical-inline":""} ag-bl-theme-${activeSaleTheme} ag-bl-kisan ${gInvoice ? "" : "ag-muse-sale"}`}>
       {/* ---------- Open bills ---------- */}
       <div className="ag-bl-tabs" role="tablist" aria-label="Open bills">
         <div className={gInvoice?"ag-bl-top-legacy":"ag-muse-tab-left"}>
@@ -1180,7 +1187,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
               </b>)}
             </div>}
             {parts.length>1&&<div className="ag-sale-split-hint"><Layers size={15}/><span><b>{parts.length} separate invoices</b> · One sale, individual category bills</span></div>}
-            <div className="ag-muse-invoice-pair"><label>Bill Date <span className="ag-sale-required" aria-hidden="true">*</span><MuseDatePicker label="Bill date" value={bill.date} max={today} onChange={v=>set({date:v,dateManuallySelected:true})}/></label><label>Sales Person<input data-historical-edit={canEditHistorical?true:undefined} maxLength={100} value={bill.biller??""} placeholder="Sales person" onChange={e=>set({biller:e.target.value})}/></label></div><div className="ag-pay-type-head"><label>Payment Type <span className="ag-sale-required" aria-hidden="true">*</span></label><span className="ag-pay-status">{currentMode==="Split"?"Split payment":currentMode}</span></div><div className="ag-muse-mode-top" role="group" aria-label="Payment type">{renderPaymentModes(true)}</div><div className="ag-pay-other"><span>Other payment</span><MuseSelect label="Other payment methods" title="Other payment methods" value={isOtherMode?currentMode:"other"} disabled={!!editingRow} options={[{value:"other",label:"Choose method"},...extraPaymentModes.map(value=>({value,label:value}))]} onChange={v=>{if(v!=="other")selectMode(v)}} compact width={210}/></div></div>}
+            <div className="ag-muse-invoice-pair"><label data-historical-tools={canEditHistorical?true:undefined}>Bill Date <span className="ag-sale-required" aria-hidden="true">*</span><MuseDatePicker label="Bill date" value={bill.date} max={today} onChange={v=>set({date:v,dateManuallySelected:true})}/></label><label>Sales Person<input data-historical-edit={canEditHistorical?true:undefined} maxLength={100} value={bill.biller??""} placeholder="Sales person" onChange={e=>set({biller:e.target.value})}/></label></div><div className="ag-pay-type-head"><label>Payment Type <span className="ag-sale-required" aria-hidden="true">*</span></label><span className="ag-pay-status">{currentMode==="Split"?"Split payment":currentMode}</span></div><div className="ag-muse-mode-top" role="group" aria-label="Payment type">{renderPaymentModes(true)}</div><div className="ag-pay-other"><span>Other payment</span><MuseSelect label="Other payment methods" title="Other payment methods" value={isOtherMode?currentMode:"other"} disabled={!!editingRow} options={[{value:"other",label:"Choose method"},...extraPaymentModes.map(value=>({value,label:value}))]} onChange={v=>{if(v!=="other")selectMode(v)}} compact width={210}/></div></div>}
           <dl className="ag-bl-meta">
             <div>
               <dt>Invoice Number</dt>
@@ -1250,14 +1257,14 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
 
         {/* ---------- Add items ---------- */}
         <div className={gInvoice?"":"ag-muse-productsection"}>
-        <div className="ag-bl-productsbar">
+        <div className="ag-bl-productsbar" data-historical-tools={imported&&!historicalLocked?true:undefined}>
           <b>{!gInvoice && <span className="ag-muse-title-icon"><Package size={19}/></span>}Products</b><span>{items.length} {items.length === 1 ? "Item" : "Items"}</span>
           <span className="ag-grow" />
           {!gInvoice && productSearch}
           <button type="button" className="ag-btn ag-btn-outline" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>{!gInvoice&&<ScanBarcode size={17}/>} Scan Barcode</button>
           <button type="button" className="ag-btn ag-btn-primary" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>{!gInvoice&&<PackagePlus size={17}/>} Add Product</button>
           <div className="ag-sale-grid-header-settings">
-            <button type="button" className="ag-sale-grid-settings-btn" title="Manage visible grid fields" aria-label="Add columns" aria-haspopup="dialog" aria-expanded={moreOpen} onClick={()=>{setFarmerOpen(false);setFinderOpen(false);setShareOpen(false);setPlusOpen(false);setMoreOpen(true);}}>
+            <button type="button" className="ag-sale-grid-settings-btn" title="Manage visible grid fields" aria-label="Add columns" data-historical-edit={canEditHistorical?true:undefined} aria-haspopup="dialog" aria-expanded={moreOpen} onClick={()=>{setFarmerOpen(false);setFinderOpen(false);setShareOpen(false);setPlusOpen(false);setMoreOpen(true);}}>
             <Settings size={16}/><span>Grid fields</span><b>{gridFieldCount}/{gridFields.length}</b>
           </button>
           </div>
@@ -1287,15 +1294,15 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
           </span>
           {finderOpen && (
             <>
-              <button className="ag-sb-shade" aria-label="Close product list" onClick={() => setFinderOpen(false)} />
-              <div className="ag-sb-drop ag-bl-productdrop">
+              <button className="ag-sb-shade" data-historical-tools={imported?true:undefined} aria-label="Close product list" onClick={() => setFinderOpen(false)} />
+              <div className="ag-sb-drop ag-bl-productdrop" data-historical-tools={imported?true:undefined}>
                 <div className="ag-bl-productdrop-head">
                   <div className="ag-sale-product-heading"><span className="ag-sale-product-icon"><Search size={21}/></span><div><b>SEARCH PRODUCTS</b><small>{shown.length} shown · tap to add to bill</small></div></div>
                   <button type="button" className="ag-bl-productdrop-close" aria-label="Close product search" onClick={() => setFinderOpen(false)}><X size={16}/> Close</button>
                 </div>
                 <label className="ag-search ag-bl-productsearch">
                   <Search size={17} />
-                  <input value={query} placeholder="Search product, company, batch or barcode…" aria-label="Search products" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && shown[0] && num(shown[0].stock) > 0) { add(text(shown[0].name)); setQuery(""); } if (event.key === "Escape") setFinderOpen(false); }} />
+                  <input value={query} placeholder="Search product, company, batch or barcode…" aria-label="Search products" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && shown[0] && (imported||num(shown[0].stock) > 0)) { add(text(shown[0].name)); setQuery(""); } if (event.key === "Escape") setFinderOpen(false); }} />
                   {query ? <button type="button" aria-label="Clear product search" onClick={() => setQuery("")}><X size={15} /></button>:<ScanBarcode size={18} className="ag-muse-scan-symbol"/>}
                 </label>
                 <div className="ag-tabs ag-sale-category-cards" role="tablist" aria-label="Filter products by category">
@@ -1309,7 +1316,8 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
                     {shown.map((product) => {
                       const name=text(product.name), kind=kindOf(name), available=sellableRemaining(name), batches=availableBatches(name), firstBatch=batches[0];
                       const hasBatchRecords=saleBatches.some(b=>b.product===name);
-                      const none=available<=0||(hasBatchRecords&&!batches.length);
+                      const pendingStock=imported&&product.openingRequired===true;
+                      const none=imported?!saleBatches.some(b=>b.product===name&&(!text(b.expiryDate)||text(b.expiryDate)>=bill.date)&&(!text(b.mfgDate)||text(b.mfgDate)<=bill.date)&&(num(b.qty)>0||b.openingRequired===true)):available<=0||(hasBatchRecords&&!batches.length);
                       const inBillQty=items.filter(item=>item.product===name).reduce((sum,item)=>sum+num(item.qty),0);
                       const batchText=firstBatch?date(firstBatch.expiryDate):"—";
                       const expiryDays=firstBatch?daysUntil(firstBatch.expiryDate):Infinity;
@@ -1318,7 +1326,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
                         <span className="ag-two ag-sale-picker-company"><b>{text(product.brand)||"—"}</b><small>{kind}</small></span>
                         <span className="ag-two ag-sale-picker-batch">{batches.length>1?<><b className="ag-sale-batch-count"><Layers size={15}/> {batches.length} batches</b><small className={expiryDays<=60?"ag-tone-warn":""}>Exp from {batchText} · tap to choose</small></>:firstBatch?<><b>{text(firstBatch.batchNo)}</b><small className={expiryDays<=60?"ag-tone-warn":""}>Exp {batchText}</small></>:<><b>{hasBatchRecords?"No eligible batch":"Enter batch"}</b><small>{hasBatchRecords?"Expired / used":"In bill grid"}</small></>}</span>
                         <span className={`ag-sale-stock-pill ${none?"ag-stock-none":available<=num(product.reorder)?"ag-stock-low":"ag-stock-ok"}`} title={none?"No stock available to sell":available<=num(product.reorder)?"At or below reorder level":"Stock available"}>
-                          <strong className="ag-sale-stock-number">{none?0:available}</strong><span className="ag-sale-stock-caption">{none?(workingSale&&product.openingRequired?"Opening stock needed":"Unavailable"):available<=num(product.reorder)?"Low stock":"In stock"}</span>
+                          <strong className="ag-sale-stock-number">{pendingStock&&available<=0?"—":none?0:available}</strong><span className="ag-sale-stock-caption">{pendingStock?"Stock not entered":none?(workingSale&&product.openingRequired?"Opening stock needed":"Unavailable"):available<=num(product.reorder)?"Low stock":"In stock"}</span>
                         </span>
                         <span className="ag-two ag-r ag-bl-rate-purchase"><b className="ag-num">{money(product.purchasePrice)}</b></span>
                         <span className="ag-two ag-r ag-bl-rate-sale"><b className="ag-num">{money(product.sellPrice)}</b>{inBillQty>0&&<small>{inBillQty} in draft</small>}</span>
@@ -1333,7 +1341,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
 
         {/* ---------- The grid ---------- */}
         {!gInvoice && <div className="ag-sale-grid-toolbar">
-          <div className="ag-muse-categories ag-sale-category-cards" aria-label="Product categories">{categoryCards(false)}</div>
+          <div className="ag-muse-categories ag-sale-category-cards" data-historical-tools={imported&&!historicalLocked?true:undefined} aria-label="Product categories">{categoryCards(false)}</div>
         </div>}
         <div className="ag-table-scroll ag-bl-scroll">
           <table className={`ag-bl-grid ${!gInvoice && !gridExtras ? "ag-muse-basic-grid" : ""}`}>
@@ -1384,7 +1392,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
                           {short && <em className="ag-tone-bad">, only {num(product?.stock)} in stock</em>}{imported&&<small> · Working stock checked separately</small>}
                         </small>
                       </span>
-                      {!gInvoice&&<button type="button" className="ag-sale-inline-remove" title={`Remove ${item.product}`} aria-label={`Remove ${item.product}`} onClick={event=>{event.stopPropagation();removeProduct(index);}}><Trash2 size={15}/></button>}
+                      {!gInvoice&&<button type="button" className="ag-sale-inline-remove" data-historical-edit={canEditHistorical&&historicalDraft?.items[index]?.newProduct?true:undefined} title={historicalRow&&!historicalDraft?.items[index]?.newProduct?"Use Sale Return to remove saved item":`Remove ${item.product}`} aria-label={`Remove ${item.product}`} onClick={event=>{event.stopPropagation();removeProduct(index);}}><Trash2 size={15}/></button>}
                       </div>
                     </td>
                     {showBrandColumn&&<td>{historicalEditing&&imported?<input aria-label={`Company of ${item.product}`} data-historical-edit={historicalItemEditable("company")?true:undefined} maxLength={150} value={item.company} placeholder="Company" onChange={e=>editHistoricalItem(index,"company",e.target.value)}/>:text(product?.brand)||item.company||"—"}</td>}{showPackColumn&&<td>{text(product?.packSize)||"—"}</td>}
@@ -1414,7 +1422,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
                     </td>
                     )}
                     {showBatchColumn&&<td>
-                      <input aria-label={`Batch number of ${item.product}`} list={historicalRow?undefined:listId} value={item.batch} data-historical-edit={historicalItemEditable("batch")?true:undefined} maxLength={150} placeholder="Batch no." onChange={(event) => historicalRow?editHistoricalItem(index,"batch",event.target.value):patch(index, { batch: event.target.value, ...fromBatch(item.product, event.target.value) })} />
+                      <input aria-label={`Batch number of ${item.product}`} list={historicalRow?undefined:listId} value={item.batch} data-historical-edit={historicalItemEditable("batch",index)?true:undefined} maxLength={150} placeholder="Batch no." onChange={(event) => historicalRow?editHistoricalItem(index,"batch",event.target.value):patch(index, { batch: event.target.value, ...fromBatch(item.product, event.target.value) })} />
                       <datalist id={listId}>
                         {batchesOf(item.product).map((b) => (
                           <option key={b.id} value={text(b.batchNo)}>
@@ -1519,7 +1527,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
         </div>
 
         {(items.length === 0 || !gInvoice) && (
-          <div className="ag-bl-addrowbar">
+          <div className="ag-bl-addrowbar" data-historical-tools={imported&&!historicalLocked?true:undefined}>
             <button type="button" className="ag-bl-addrow" onClick={() => { setFinderOpen(true); searchRef.current?.focus(); }}>
               {gInvoice ? "ADD ROW" : "+ Click to add another product or press Enter"}
             </button>
@@ -1779,6 +1787,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
         </button>
       </footer>
 
+      {historicalBatchProduct&&<Modal title={"Choose batch · "+historicalBatchProduct} onClose={()=>setHistoricalBatchProduct("")}><div className="ag-sale-batch-panel ag-history-add-products"><p>Select the product batch from {text(historicalRow?.sourceFirm)}. The recorded rate and details load automatically.</p>{saleBatches.filter(b=>b.product===historicalBatchProduct&&(!text(b.expiryDate)||text(b.expiryDate)>=bill.date)&&(!text(b.mfgDate)||text(b.mfgDate)<=bill.date)).map(batch=><button type="button" className="ag-history-add-batch" key={batch.id} disabled={num(batch.qty)<=0&&batch.openingRequired!==true} onClick={()=>{if(!canEditHistorical)return;const product=find(historicalBatchProduct);setHistoricalDraft(d=>d?{...d,items:[...d.items,{newProduct:historicalBatchProduct,newUnit:text(batch.unit),catalogBatchId:batch.id,batch:text(batch.batchNo),lot:text(batch.lotNo),mfg:text(batch.mfgDate),expiry:text(batch.expiryDate),company:text(product?.brand),description:"",qty:"1",rate:String(num(batch.sellPrice))}]}:d);setHistoricalBatchProduct("");setHistoricalError("");setQuery("");notify(historicalBatchProduct+" added to bill");}}><span><b>{text(batch.batchNo)||"Batch not recorded"}</b><small>{text(batch.expiryDate)?date(batch.expiryDate):"Expiry not recorded"} · {batch.openingRequired?"Stock not entered":num(batch.qty)+" in stock"}</small></span><b>{money(batch.sellPrice)}</b><Plus size={16}/></button>)}</div></Modal>}
       {batchPick && (() => {
         const batches = availableBatches(batchPick.name);
         const product=find(batchPick.name), price=num(product?.sellPrice);

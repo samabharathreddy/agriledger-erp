@@ -53,3 +53,23 @@ test("imported non-GST downward correction uses recorded evidence and exact orig
  const over={...historicalEditInput(b,"over"),reason:"QA reject unverified increase"};over.items[0].rate="401";assert.match(historicalEditPlan(next,over).problem,/MRP/);
  const restore={...historicalEditInput(b,"restore"),reason:"QA restore exact source"};restore.items[0].rate="400";const restored=applyHistoricalBillEdit(next,restore,"QA","2026-12-29T00:01:00Z");assert.equal(totalsOf(restored["sales-invoices"][0]).total,800);assert.equal(restored.customers[0].balance,800);
 });
+
+
+test("Add a recorded same-firm product to an imported bill: exact money, stock, audit and original payment unchanged",async()=>{
+ const {historicalWorkingSaleCatalog}=await import("../src/features/agri/historical-working-sale.ts");
+ const additional={...row,id:"stock-evidence",no:"REF",customer:"Other",lines:[{product:"QA Spray",batch:"SPR-1",unit:"Bottle",qty:1,rate:120,gst:0,sourceAmount:120,sourceTax:0,mfg:"2026-01-01",expiry:"2027-01-01"}]};
+ const other={...additional,id:"other-firm",sourceFirm:"Other Firm"};
+ const st={...store,"sales-invoices":[row,additional,other],"historical-test-stock-openings":[{id:"opening",sourceFirm:"ODCMS",firmId:"main",product:"QA Spray",batch:"SPR-1",unit:"Bottle",openingQty:5,historicalTestStock:true}]};
+ const batch=historicalWorkingSaleCatalog(st,"main","ODCMS",row.date).batches.find(b=>b.product==="QA Spray");
+ const req={...historicalEditInput(row,"add-item"),reason:"Missed one spray"}; req.items.push({newProduct:"QA Spray",newUnit:"Bottle",catalogBatchId:batch.id,batch:"SPR-1",lot:"",mfg:"2026-01-01",expiry:"2027-01-01",company:"",description:"",qty:"2",rate:"120"});
+ const p=historicalEditPlan(st,req);assert.equal(p.problem,"");assert.equal(p.delta,240);
+ const saved=applyHistoricalBillEdit(st,req,"QA","2026-12-29T10:00:00Z");
+ assert.equal(totalsOf(saved["sales-invoices"][0]).total,1040);assert.equal(dueOf(saved["sales-invoices"][0]),840);assert.equal(saved.customers[0].balance,840);assert.equal(saved["sales-invoices"][0].paid,200);assert.equal(saved["sales-invoices"][0].sourceTotal,800);assert.equal(saved["sales-invoices"][0].originalImportedFinancial.lines.length,1);assert.equal(saved["historical-test-stock-movements"][0].delta,-2);assert.equal(saved["historical-test-stock-movements"][0].sourceFirm,"ODCMS");assert.equal(saved["sales-invoices"][2],other);assert.equal(applyHistoricalBillEdit(saved,req,"QA","2026-12-29T10:00:00Z"),saved);
+ req.items[1].qty="6";assert.match(historicalEditPlan(st,req).problem,/stock/i);req.items[1].qty="2";req.items[1].rate="121";assert.match(historicalEditPlan(st,req).problem,/rate/);req.items[1].rate="120";req.items[1].catalogBatchId="foreign";assert.match(historicalEditPlan(st,req).problem,/firm/);
+});
+test("An unpaid imported bill date can be corrected with audit while paid bill date cannot be silently changed",()=>{
+ const old={...row,paid:0,sourceDue:800,status:"Credit"};
+ const st={...store,"sales-invoices":[old],customers:[{id:"f",name:"QA",balance:800,sourceImport:true}]};const req={...historicalEditInput(old,"date-change"),reason:"Correct date",date:"2026-12-24"};
+ const saved=applyHistoricalBillEdit(st,req,"QA","2026-12-29T10:00:00Z");assert.equal(saved["sales-invoices"][0].date,"2026-12-24");assert.equal(saved["sales-invoices"][0].originalImportedDetails.date,row.date);assert.equal(dueOf(saved["sales-invoices"][0]),800);
+ assert.match(historicalEditPlan(store,{...req,id:"paid-date"}).problem,/payment/);
+});
