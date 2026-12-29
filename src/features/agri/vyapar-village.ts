@@ -15,6 +15,9 @@ const verifiedLocalities = [
 const clean=(s:unknown)=>String(s??"").trim().replace(/\s+/g," ");
 const key=(s:unknown)=>clean(s).toUpperCase().replace(/\s/g,"");
 const known=new Map(verifiedLocalities.map(name=>[key(name),name]));
+// These abbreviations were independently matched against named source group memberships.
+known.set("CBP","CHINNABOINAPALLI");
+known.set("GGP","GOGUPALLI");
 const isNamed=(s:string)=>!!s&&!/^(general|all groups|none|unknown|n\/?a|[-—]+)$/i.test(s);
 export function villageFromAddress(address:unknown):string{
  return known.get(key(address))??"";

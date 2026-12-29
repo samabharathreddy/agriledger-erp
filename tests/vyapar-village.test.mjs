@@ -8,7 +8,10 @@ test("only exact recorded locality addresses are assigned, no address or code gu
  assert.equal(villageFromAddress("  Dhodla "),"DHODLA");
  assert.equal(villageFromAddress("Chinna boinapalli"),"CHINNABOINAPALLI");
  assert.equal(villageFromAddress("House 12, Dhodla"),"");
- assert.equal(villageFromAddress("CBP"),"");
+ assert.equal(villageFromAddress("CBP"),"CHINNABOINAPALLI");
+ assert.equal(villageFromAddress("C B P"),"CHINNABOINAPALLI");
+ assert.equal(villageFromAddress("G G P"),"GOGUPALLI");
+ assert.equal(villageFromAddress("Unknown code"),"");
  assert.equal(villageFromAddress(""),"");
 });
 test("explicit village data overrides the address fallback and General is not a village",()=>{
