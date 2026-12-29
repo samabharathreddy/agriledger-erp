@@ -1,0 +1,45 @@
+/* A single-bill print is a compact invoice, not a ten-column bill register. */
+.ag-sheet-layer .ag-sheet.ag-sheet-single-bill .ag-sheet-head{grid-template-columns:minmax(0,1fr) minmax(0,36%)!important}
+.ag-sheet-layer .ag-sheet.ag-sheet-single-bill[data-print-layout="business-letterhead"] .ag-sheet-head,.ag-sheet-layer .ag-sheet.ag-sheet-single-bill[data-print-layout="ledger-register"] .ag-sheet-head{grid-template-columns:1fr!important}
+.ag-sheet-layer .ag-sheet.ag-sheet-single-bill[data-print-layout="compact-voucher"] .ag-sheet-head{grid-template-columns:minmax(0,38%) minmax(0,1fr)!important}
+.ag-sheet-layer .ag-sheet.ag-sheet-single-bill .ag-sheet-party{padding:7px!important;gap:8px!important;margin:7px 0!important;border-radius:3px!important}
+.ag-sheet-layer .ag-sheet.ag-sheet-single-bill .ag-sheet-title h2{font-size:13px!important}
+.ag-sheet-single-bill .ag-single-bill-items .ag-cl-items{border-collapse:collapse;width:100%;table-layout:fixed;margin:6px 0 10px}
+.ag-sheet-single-bill .ag-single-bill-items .ag-cl-items :is(th,td){border:1px solid #b9c9cc!important;padding:5px 5px!important;vertical-align:top;overflow-wrap:anywhere}
+.ag-sheet-single-bill .ag-single-bill-items .ag-cl-items th{background:#e9f0f2!important;color:#203e46!important;font-size:10px!important}
+.ag-sheet-single-bill .ag-single-bill-items .ag-cl-items td strong{display:block;font-size:11px!important}
+.ag-sheet-single-bill .ag-single-bill-items .ag-cl-items td small{font-size:9px!important;line-height:1.3!important;display:inline!important;color:#405765!important}
+.ag-single-bill-amounts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:9px 0;break-inside:avoid}
+.ag-single-bill-amounts>div{border:1px solid #aabec1;border-radius:4px;overflow:hidden;min-width:0;background:#fff}
+.ag-single-bill-amounts h3{font-size:10px;letter-spacing:.03em;text-transform:uppercase;color:#274650;background:#eef3f4;margin:0;padding:6px 7px;border-bottom:1px solid #c9d5d8}
+.ag-single-account>small{display:block;font-size:9px;color:#405963;padding:5px 7px 0}
+.ag-single-bill-amounts dl{margin:0;padding:0}
+.ag-single-bill-amounts dl>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:baseline;padding:5px 7px;border-bottom:1px solid #e0e8e8;font-size:10px}
+.ag-single-bill-amounts dl>div:last-child{border-bottom:0}
+.ag-single-bill-amounts dt{overflow-wrap:anywhere;line-height:1.25;color:#324e59}
+.ag-single-bill-amounts dd{margin:0;font-weight:700;text-align:right;white-space:normal;overflow-wrap:anywhere;max-width:108px}
+.ag-single-account dl>div:last-child{background:#eef3f4;font-weight:700}
+.ag-single-account p{font-size:9px;line-height:1.25;color:#405963;margin:5px 7px}
+.ag-single-payable{border-top:2px solid #19664a!important;background:#e5f3ed;font-weight:800!important}
+.ag-single-payable dt,.ag-single-payable dd{color:#12563d!important;font-size:11px;font-weight:800}
+.ag-sheet-single-bill .ag-pr-bank{margin-top:8px;break-inside:avoid}
+.ag-sheet-single-bill .ag-sheet-note{font-size:10px!important;line-height:1.35!important;margin:6px 0!important}
+.ag-sheet-layer .ag-sheet.ag-sheet-single-bill.ag-sheet-a5 .ag-sheet-title{padding:7px!important}
+@media print{.ag-single-bill-amounts,.ag-sheet-single-bill .ag-pr-bank{break-inside:avoid}.ag-single-bill-items thead{display:table-header-group}.ag-single-bill-items tr{break-inside:avoid}}
+
+.ag-challan-signoff{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid #aabec1;margin:9px 0;break-inside:avoid;font-size:10px}.ag-challan-signoff>div{display:grid;align-content:start;gap:5px;padding:8px;min-width:0;border-right:1px solid #aabec1}.ag-challan-signoff>div:last-child{border:0;text-align:center}.ag-challan-signoff span{overflow-wrap:anywhere}.ag-challan-signoff img{max-width:80%;max-height:36px;object-fit:contain;margin:auto}.ag-sheet-thermal .ag-challan-signoff{grid-template-columns:1fr}.ag-sheet-thermal .ag-challan-signoff>div{border-right:0;border-bottom:1px solid #aabec1}
+
+/* Single preview frame for all invoice entry points. Paper stays true-size; grid remains visible behind it. */
+@media screen{
+.ag-sheet-layer.ag-print-dialog{display:flex!important;align-items:center!important;justify-content:center!important;inset:0!important;background:#14233370!important;padding:14px!important;box-sizing:border-box!important}
+.ag-print-frame{width:min(1320px,100%);height:min(900px,94vh);display:flex;flex-direction:column;background:#fff;overflow:hidden;border:1px solid #d7e0e0;border-radius:13px;box-shadow:0 18px 55px #162d3a4a}
+.ag-print-dialog-head{display:flex;align-items:center;justify-content:space-between;padding:12px 17px;border-bottom:1px solid #d8e1e5;flex:none}
+.ag-print-dialog-head strong{display:block;font-size:20px;color:#183347;line-height:1.2}.ag-print-dialog-head small{font-size:11px;color:#627783;display:block;margin-top:3px}
+.ag-sheet-layer.ag-print-dialog .ag-sheet-bar{border-bottom:1px solid #d8e1e5;flex:none;padding:8px 13px!important;background:#fff!important}.ag-sheet-layer.ag-print-dialog .ag-sheet-bar>b{display:none!important}
+.ag-print-frame .ag-print-workspace{flex:1;min-height:0;overflow:hidden}.ag-print-frame .ag-sheet-scroll{min-height:0;max-height:100%!important}
+.ag-print-dialog-foot{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex:none;border-top:1px solid #d8e1e5;padding:10px 14px;background:#fff}
+.ag-print-dialog-foot>span{margin-right:auto;font-size:12px;color:#546a76}.ag-print-dialog-foot button{min-height:36px;padding:8px 15px;border-radius:8px;font-weight:700}
+.ag-print-dialog-foot button:last-child{background:#c62828!important;color:white!important;border-color:#b91c1c!important}
+@media(max-width:600px){.ag-sheet-layer.ag-print-dialog{padding:4px!important}.ag-print-frame{height:98vh;width:100%;border-radius:8px}.ag-print-dialog-foot{gap:5px;padding:8px;flex-wrap:wrap}.ag-print-dialog-foot>span{display:none}.ag-print-dialog-head{padding:8px 11px}.ag-print-dialog-foot button{padding:6px 9px;font-size:12px}}
+}
+@media print{.ag-print-frame,.ag-print-frame .ag-print-workspace{display:block!important;position:static!important;height:auto!important;min-height:0!important;width:auto!important;max-height:none!important;overflow:visible!important;border:0!important;box-shadow:none!important}.ag-print-dialog-head,.ag-print-dialog-foot,.ag-sheet-bar,.ag-print-editor{display:none!important}.ag-vector-preview,.ag-vector-page{display:block!important;width:100%!important;max-width:none!important;box-shadow:none!important;padding:0!important;margin:0!important;overflow:visible!important}.ag-vector-page{break-after:page;break-inside:avoid}.ag-vector-page:last-child{break-after:auto}.ag-vector-page svg{display:block;width:100%!important;height:auto!important}}

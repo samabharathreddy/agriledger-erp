@@ -63,11 +63,11 @@ test("Imported challan uses the common five layouts in both orientations without
   assert.equal(printLayoutId(design),PRINT_LAYOUT_IDS[i]);
   const preview=await invoiceBatchPreview([doc.sourceInvoice],db,paper,{design,orientation,demoBank:true});assert.ok(preview);
   const pdf=await preview.blob.text();samples.push(pdf);
-  assert.ok(pdf.includes("HISTORICAL"));assert.ok(pdf.includes("ODCMS"));assert.ok(pdf.includes("QA PACK"));assert.match(pdf,/Not a valid dispatch authorization/);
-  for(const denied of ["OTHER STORE","PRIVATE ACCOUNT","12345.00","987.65","/QR Do","RECEIVED BY","Authorised signatory"])assert.ok(!pdf.includes(denied),design+" "+denied);
+  assert.ok(pdf.includes("HISTORICAL"));assert.ok(pdf.includes("ODCMS"));assert.ok(pdf.includes("QA PACK"));assert.match(pdf,/Not a valid dispatch authorization/);assert.match(pdf,/RECEIVED BY/);assert.match(pdf,/DELIVERED BY/);assert.match(pdf,/COMPANY/);assert.match(pdf,/MFG. DATE/);assert.match(pdf,/EXP. DATE/);
+  for(const denied of ["OTHER STORE","PRIVATE ACCOUNT","12345.00","987.65","/QR Do","Authorised signatory"])assert.ok(!pdf.includes(denied),design+" "+denied);
  }assert.equal(new Set(samples).size,5);
  }
- const missing=historicalInvoiceDoc({...r,lines:[{...line,qty:0,unit:""}]},db,"challan");assert.equal(missing.sourceInvoice,undefined);assert.equal(missing.table.rows[0][1],"Not recorded");
+ const missing=historicalInvoiceDoc({...r,lines:[{...line,qty:0,unit:""}]},db,"challan");assert.equal(missing.sourceInvoice,undefined);assert.equal(missing.table.rows[0][5],"Not recorded");
 });
 
 test("Mixed-firm PDF batch embeds the right configured QR per payable page and excludes paid/challan pages",async()=>{

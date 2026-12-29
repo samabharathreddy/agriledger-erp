@@ -5,6 +5,7 @@ import {groupedReceiptInterest} from "./ledger-interest";
 import {PaymentReceiptSheet} from "./receipt-print-sheet";
 import {historicalReceiptSourceLabel,receiptPrintData,receiptLabel,receiptBankFields,receiptPrintQr,RECEIPT_LANGUAGES,type ReceiptLanguage,type ReceiptPrintData} from "./receipt-print-model";
 import "./shared-print-layouts.css";
+import "./single-bill-print.css";
 import {receiptAcknowledgementOf,type ReceiptAcknowledgement} from "./receipt-acknowledgement";
 import {cropIntakeOf,INTAKES} from "./crop-intake-model";
 import { paddyOf, cropName, cropAllocationIndex, isPaddyReceipt } from "./paddy-settlement";
@@ -25,7 +26,7 @@ import { invoiceBatchPreview, type InvoiceLayoutOptions } from "./invoice-pdf";
 import { PRINT_DESIGNS,PRINT_DESIGN_LABELS,PRINT_DESIGN_DESCRIPTIONS,printLayoutId,invoiceDesignNumber } from "./invoice-designs";
 import { gReferenceSyntax } from "./ginvoice";
 import {CollectionPrintLayout,COLLECTION_PRINT_DESCRIPTIONS,collectionPrintDesign} from "./collection-print-layout";
-import {historicalInvoiceDoc} from "./historical-invoice-doc";
+import {historicalInvoiceDoc,deliveryChallanTable} from "./historical-invoice-doc";
 import {collectionPrintSourceShop} from "./payment-workspace";
 export { PRINT_DESIGNS } from "./invoice-designs";
 
@@ -36,12 +37,15 @@ export { PRINT_DESIGNS } from "./invoice-designs";
 export interface PrintDoc {
   title: string;
   purchaseBill?: boolean;
+  deliveryChallan?: boolean;
   sourceInvoice?: Row;
   /** Read-only ledger bill pack, displayed and printed from the same projection. */
   farmerBills?: FarmerBillsPrintModel;
   /** Compact collection bill register: preserve all columns on A4/A5 landscape. */
   collectionList?: true;
   collectionSingleBill?: true;
+  collectionAccountSummary?:[string,string][];
+  collectionAccountFirm?:string;
   collectionFirmId?: string;
   collectionHistorical?: boolean;
   collectionOutstanding?: number;
@@ -131,7 +135,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
     case "sales-invoices":
       if(row.sourceImport===true)return historicalInvoiceDoc(row,store,variant==="challan"?"challan":"bill");
       if (variant === "challan") {
-        return { ...base, ...toCustomer, sourceInvoice:{...row,__printKind:"challan"}, documentKind:"challan", title: row.status==="Cancelled"?"Delivery challan (cancelled)":"Delivery challan preview", partyLabel:"Deliver to", partyName:text(row.billTo||row.customer), partyLines:[text(row.deliveryAddress||row.shippingAddress||row.shipToAddress),...customerLines(store,row.customer).filter(v=>!v.startsWith("GSTIN")),row.phone?`Phone ${text(row.phone)}`:""].filter(Boolean), hidePrices:true, total:undefined, gstEnabled:false, meta:[["Against invoice",text(row.no)],["Transporter",text(row.transporter)],["Vehicle",text(row.vehicleNo)],["Delivery location",text(row.deliveryLocation)],["Status",row.status==="Cancelled"?"Cancelled":"Preview only"]], note:"Goods list from original invoice. Preview only; not a payment request.", receiver:"Received the above goods in good condition" };
+        return { ...base, ...toCustomer, sourceInvoice:{...row,__printKind:"challan"}, lines:undefined,table:deliveryChallanTable(row),deliveryChallan:true, documentKind:"challan", title: row.status==="Cancelled"?"Delivery challan (cancelled)":"Delivery challan preview", partyLabel:"Deliver to", partyName:text(row.billTo||row.customer), partyLines:[text(row.deliveryAddress||row.shippingAddress||row.shipToAddress),...customerLines(store,row.customer).filter(v=>!v.startsWith("GSTIN")),row.phone?`Phone ${text(row.phone)}`:""].filter(Boolean), hidePrices:true, total:undefined, gstEnabled:false, meta:[["Against invoice",text(row.no)],["Transporter",text(row.transporter)],["Vehicle",text(row.vehicleNo)],["Delivery location",text(row.deliveryLocation)],["Status",row.status==="Cancelled"?"Cancelled":"Preview only"]], note:"Goods list from original invoice. Preview only; not a payment request.", receiver:undefined };
       }
       return {
         ...base,
@@ -424,12 +428,12 @@ function SheetPage({ doc, store, size, design, options, comparisonPreview=false 
   const rl=(key:Parameters<typeof receiptLabel>[0])=>receiptLabel(key,receiptLanguage);
   const referenceFirm=doc.paymentReceipt?.firmId||(matchedCollectionShop?(text(matchedCollectionShop.firmId)||"main"):doc.collectionFirmId)||"main";
   const inlineBank=(doc.paymentReceipt||doc.collectionList)&&doc.paymentReceipt?.historicalTest!==true&&options?.showBank!==false?receiptBankFields(shop,referenceFirm,receiptLanguage):[];
-  const referenceQr=(doc.paymentReceipt||doc.collectionList)&&doc.paymentReceipt?.historicalTest!==true?receiptPrintQr(shop,referenceFirm,{show:options?.showBankQr===true,demo:options?.demoBank===true,demoQr:DEMO_QR_DATA,outstanding:doc.paymentReceipt?.remaining??doc.collectionOutstanding??0,allowReal:doc.paymentReceipt?doc.paymentReceipt.snapshot&&!doc.paymentReceipt.reversed:!doc.collectionHistorical}):"";
+  const referenceQr=(doc.paymentReceipt||doc.collectionList)&&doc.paymentReceipt?.historicalTest!==true?receiptPrintQr(shop,referenceFirm,{show:options?.showBankQr===true,demo:options?.demoBank===true,demoQr:DEMO_QR_DATA,outstanding:doc.paymentReceipt?.remaining??doc.collectionOutstanding??0,allowReal:doc.paymentReceipt?doc.paymentReceipt.snapshot&&!doc.paymentReceipt.reversed:!doc.collectionHistorical||!!matchedCollectionShop&&doc.collectionSingleBill===true}):"";
   const bankBlock=inlineBank.length>0||referenceQr?<section className="ag-pr-bank ag-pr-bank-with-qr">{referenceQr&&<div className="ag-pr-bank-qr"><img src={referenceQr} alt={options?.demoBank?"Non-payable test QR":"Configured shop QR for outstanding dues"}/><small>{options?.demoBank?"TEST QR · DO NOT PAY":"For outstanding balance only"}</small></div>}<div className="ag-pr-bank-text"><h3>{options?.demoBank?"DEMO BANK DETAILS — DO NOT PAY":doc.collectionList?"Bank details (for reference)":rl("bankDetails")}</h3>{inlineBank.length>0&&<dl>{inlineBank.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}</div></section>:null;
   const partyMeta=(doc.meta??[]).filter(([key,val])=>val&&val!=="—"&&(!taxHeader||(!invoiceMetaKeys.has(key)&&key!=="Copy")));
 
   return (
-    <article data-print-layout={printLayoutId(design||shop?.printDesign)} data-logo-size={options?.logoSize||"72"} data-company-size={options?.companyTextSize||"Medium"} data-accent={options?.accentColor||"default"} data-thermal-width={text(cfg.printThermalWidth)||"3 inch"} className={`ag-sheet ag-sheet-unified ag-sheet-${size.split(" ")[0].toLowerCase()}${doc.farmerBills?" ag-sheet-farmer-bills":""}${doc.collectionList?" ag-sheet-collection-list":""}${doc.paymentReceipt?" ag-sheet-payment-receipt":""}${!size.startsWith("Thermal")&&options?.orientation==="landscape"?" ag-sheet-landscape":""} ag-sheet-design-${designNo}${/cancelled/i.test(doc.title) ? " ag-sheet-cancelled" : ""}`}>
+    <article data-print-layout={printLayoutId(design||shop?.printDesign)} data-logo-size={options?.logoSize||"72"} data-company-size={options?.companyTextSize||"Medium"} data-accent={options?.accentColor||"default"} data-thermal-width={text(cfg.printThermalWidth)||"3 inch"} className={`ag-sheet ag-sheet-unified${doc.collectionSingleBill?" ag-sheet-single-bill":""} ag-sheet-${size.split(" ")[0].toLowerCase()}${doc.farmerBills?" ag-sheet-farmer-bills":""}${doc.collectionList?" ag-sheet-collection-list":""}${doc.paymentReceipt?" ag-sheet-payment-receipt":""}${!size.startsWith("Thermal")&&options?.orientation==="landscape"?" ag-sheet-landscape":""} ag-sheet-design-${designNo}${/cancelled/i.test(doc.title) ? " ag-sheet-cancelled" : ""}`}>
       {/cancelled/i.test(doc.title) && <div className="ag-sheet-cancelled-stamp" aria-hidden="true">CANCELLED</div>}
       <header className={`ag-sheet-head${taxHeader?" ag-tax-invoice-head":""}`}>
         {taxHeader&&<div className="ag-invoice-title-band"><strong>{doc.title}</strong><span>{copyLabel}</span></div>}
@@ -632,7 +636,7 @@ function SheetPage({ doc, store, size, design, options, comparisonPreview=false 
         </section>
       )}
 
-      {doc.collectionList&&bankBlock}{doc.collectionHistorical&&options?.showBank!==false&&!inlineBank.length&&<p className="ag-sheet-note">{matchedCollectionShop?"Bank details are not recorded for this firm.":"Bank and shop contact details are not recorded for this firm."}</p>}
+      {doc.collectionList&&!doc.collectionSingleBill&&bankBlock}{doc.collectionHistorical&&!doc.collectionSingleBill&&options?.showBank!==false&&!inlineBank.length&&<p className="ag-sheet-note">{matchedCollectionShop?"Bank details are not recorded for this firm.":"Bank and shop contact details are not recorded for this firm."}</p>}
       {doc.farmerBills&&<FarmerAllBillsSheet report={doc.farmerBills} options={options} store={store}/>}
       {doc.collectionList&&doc.table?<CollectionPrintLayout doc={doc} design={design} options={options} preview={comparisonPreview}/>:doc.table && (
         <table className="ag-sheet-table">
@@ -677,12 +681,18 @@ function SheetPage({ doc, store, size, design, options, comparisonPreview=false 
         </p>
       )}
 
-      {doc.summary && doc.summary.length>0 && (
+      {doc.collectionSingleBill&&doc.collectionAccountSummary?<section className="ag-single-bill-amounts" aria-label="Bill and account balances">
+        <div className="ag-single-account"><h3>Account balance</h3><small>{doc.collectionAccountFirm} · Recorded bill balances only</small><dl>{doc.collectionAccountSummary.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>Other bills are not included in this bill's payment.</p></div>
+        <div className="ag-single-selected"><h3>Current bill</h3><dl>{(doc.summary??[]).map(([label,value])=><div key={label} className={label==="Total to pay"?"ag-single-payable":""}><dt>{label==="Total to pay"?"To pay this bill":label}</dt><dd>{value}</dd></div>)}</dl></div>
+      </section>:<>      {doc.summary && doc.summary.length>0 && (
         <section className={`ag-sheet-summary${doc.collectionList?" ag-collection-summary":""}${doc.collectionSingleBill?" ag-collection-single-summary":""}`} aria-label="Summary">
           <h3>{doc.collectionList?"Amount details":"Summary"}</h3>
           <dl>{doc.summary.map(([label,value])=>(<div key={label}><dt>{label}</dt><dd>{value}</dd></div>))}</dl>
         </section>
       )}
+      </>}
+      {doc.collectionSingleBill&&bankBlock}
+      {doc.collectionHistorical&&doc.collectionSingleBill&&options?.showBank!==false&&!inlineBank.length&&<p className="ag-sheet-note">{matchedCollectionShop?"Bank details are not recorded for this firm.":"Bank and shop contact details are not recorded for this firm."}</p>}
       {doc.sourceInvoice&&hasActiveRateCorrections(doc.sourceInvoice)&&<p className="ag-sheet-note"><b>Recorded price correction:</b> {invoiceRateSummary(doc.sourceInvoice)}</p>}
       {doc.note && options?.showDescription!==false && <p className="ag-sheet-note">{doc.note}</p>}
       {isBill && !doc.purchaseBill && !doc.documentKind&&show("printShowTerms", options?.showTerms) && (options?.terms ?? shop?.terms) ? <p className="ag-sheet-note">{options?.terms ?? text(shop?.terms)}</p> : null}
@@ -698,6 +708,7 @@ function SheetPage({ doc, store, size, design, options, comparisonPreview=false 
           </div>
         </section>
       )}
+      {doc.deliveryChallan&&<section className="ag-challan-signoff" aria-label="Delivery acknowledgement">{["Received by","Delivered by"].map(label=><div key={label}><b>{label}</b><span>Name: __________________</span><span>Comment: _______________</span><span>Date: ___________________</span><span>Signature: ______________</span></div>)}<div><b>For {text(shop?.shopName)||"Source firm"}</b>{!historicalSourcePrint&&options?.showSignature!==false&&privateRasterImage(shop?.signature)&&<img src={privateRasterImage(shop?.signature)} alt="Configured authorised signature"/>}<span>{historicalSourcePrint?"Historical reference only":"Authorised signatory"}</span></div></section>}
       {doc.receiver && (
         <footer className="ag-sheet-sign">
           <span>{doc.farmerAcknowledgement?.method==="thumb-paper"&&<span className="ag-pr-thumb-box" aria-label="Blank ink thumb impression box"/>}{doc.farmerAcknowledgement?.method==="digital"&&<img src={doc.farmerAcknowledgement.signature} alt="Farmer signature captured on receipt" className="ag-sheet-farmer-sign"/>}{doc.paymentReceipt?rl(doc.farmerAcknowledgement?.method==="thumb-paper"?"thumbSign":"farmerSign"):doc.receiver}{doc.farmerAcknowledgement&&<small className="ag-sheet-ack-status">{doc.paymentReceipt?rl(doc.farmerAcknowledgement.method==="digital"?"signed":doc.farmerAcknowledgement.method==="thumb-paper"?"thumbPending":"paperPending"):doc.farmerAcknowledgement.status}{doc.farmerAcknowledgement.confirmedAt?" · "+new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",hour12:true}).format(new Date(doc.farmerAcknowledgement.confirmedAt))+" IST":""}</small>}</span>
@@ -719,19 +730,20 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
   const farmerReport=!!docs[0]?.farmerBills;
   const reportPrint=collectionList||farmerReport;
   const receiptPrint=Boolean(docs[0]?.paymentReceipt);
+  const singleBillPaper=docs.length>0&&docs.every(entry=>entry.collectionSingleBill===true||entry.deliveryChallan===true||!!entry.sourceInvoice&&!entry.sourceInvoice.__printKind&&!entry.purchaseBill&&(!entry.documentKind||entry.documentKind==="historical-source"));
   const wideGrid=!!docs[0]?.table&&docs[0].table.head.length>9;
-  const regularSize=text(cfg.printPaperSize)||text(shop?.invoiceSize)||"A4"; const thermalDefault=cfg.printDefaultPrinter==="thermal"||regularSize.startsWith("Thermal"); const [size, setSize] = useState(collectionList&&regularSize==="A5"?"A5":wideGrid?"A4":thermalDefault?"Thermal 3 inch":regularSize==="A5"?"A5":"A4"); const thermalMm=text(cfg.printThermalWidth)==="2 inch"?58:text(cfg.printThermalWidth)==="4 inch"?104:80;
+  const regularSize=text(cfg.printPaperSize)||text(shop?.invoiceSize)||"A4"; const thermalDefault=cfg.printDefaultPrinter==="thermal"||regularSize.startsWith("Thermal"); const [size, setSize] = useState(singleBillPaper?"A5":collectionList&&regularSize==="A5"?"A5":wideGrid?"A4":thermalDefault?"Thermal 3 inch":regularSize==="A5"?"A5":"A4"); const thermalMm=text(cfg.printThermalWidth)==="2 inch"?58:text(cfg.printThermalWidth)==="4 inch"?104:80;
   const [design, setDesign] = useState<string>(collectionList?collectionPrintDesign(shop?.printDesign):PRINT_DESIGNS[invoiceDesignNumber(shop?.printDesign)-1]);
   const designChoices=PRINT_DESIGNS;
   const designLabels=PRINT_DESIGN_LABELS;
-  const designDescriptions=collectionList?COLLECTION_PRINT_DESCRIPTIONS:PRINT_DESIGN_DESCRIPTIONS;
+  const designDescriptions=collectionList&&!docs[0]?.collectionSingleBill?COLLECTION_PRINT_DESCRIPTIONS:PRINT_DESIGN_DESCRIPTIONS;
   const [showAll, setShowAll] = useState(false);
   const previewScroll=useRef<HTMLDivElement>(null);
   useEffect(()=>{if(previewScroll.current)previewScroll.current.scrollTop=0;},[showAll,design,size]);
   const [editOpen,setEditOpen]=useState(false);
   const [editorTab,setEditorTab]=useState<"layout"|"details">("layout");
   const [itemOptionsOpen,setItemOptionsOpen]=useState(false);
-  const historicalSale=docs.length>0&&docs.every(entry=>entry.documentKind==="historical-source"&&entry.sourceInvoice?.sourceImport===true&&entry.sourceInvoice.__printKind!=="challan");const relatedDocs=docs.some(entry=>!!entry.documentKind||entry.collectionList||!!entry.paymentReceipt); const initialOptions=():PrintOptions=>({showLogo:cfg.printShowLogo!==false,showBankQr:historicalSale||!relatedDocs,showBank:historicalSale||!relatedDocs||receiptPrint||collectionList,showTerms:cfg.printShowTerms!==false,showLedger:cfg.printCurrentPartyBalance!==false,showAddress:cfg.printShowAddress!==false,showPhone:cfg.printShowPhone!==false,showEmail:cfg.printShowEmail!==false,showLicences:cfg.printShowLicences!==false,showSignature:cfg.printShowSignature!==false,showGstin:cfg.printShowGstin!==false,showHsn:cfg.printShowHsn!==false,showTaxBreakdown:cfg.printShowTax!==false,showReceived:cfg.printShowReceived!==false,showBalance:cfg.printShowBalance!==false,showPaymentMode:cfg.printPaymentMode!==false,showDescription:cfg.printDescription!==false,showQuantityTotal:cfg.printTotalItemQuantity===true,showPageNumbers:cfg.printPageNumbers!==false,companyTextSize:text(cfg.printCompanyNameTextSize)||"Medium",signatureText:text(cfg.printSignatureText)||"Authorised signatory",accentColor:text(cfg.printAccentColor)||"default",orientation:collectionList||wideGrid||cfg.printOrientation==="landscape"?"landscape":"portrait",collectionShowBatch:farmerReport||!!docs[0]?.collectionSingleBill,collectionShowMfg:!!docs[0]?.collectionSingleBill,collectionShowExpiry:farmerReport||!!docs[0]?.collectionSingleBill,collectionShowCompany:!!docs[0]?.collectionSingleBill,collectionShowUnit:farmerReport||!!docs[0]?.collectionSingleBill,reportShowFirm:false,reportShowDueDate:true,receiptLanguage:"en",logoSize:"72",terms:text(shop?.terms)});
+  const historicalSale=docs.length>0&&docs.every(entry=>entry.documentKind==="historical-source"&&entry.sourceInvoice?.sourceImport===true&&entry.sourceInvoice.__printKind!=="challan"&&!entry.collectionSingleBill);const relatedDocs=docs.some(entry=>!!entry.documentKind||entry.collectionList||!!entry.paymentReceipt); const initialOptions=():PrintOptions=>({showLogo:cfg.printShowLogo!==false,showBankQr:docs[0]?.collectionSingleBill===true||historicalSale||!relatedDocs,showBank:historicalSale||!relatedDocs||receiptPrint||collectionList,showTerms:cfg.printShowTerms!==false,showLedger:cfg.printCurrentPartyBalance!==false,showAddress:cfg.printShowAddress!==false,showPhone:cfg.printShowPhone!==false,showEmail:cfg.printShowEmail!==false,showLicences:cfg.printShowLicences!==false,showSignature:cfg.printShowSignature!==false,showGstin:cfg.printShowGstin!==false,showHsn:cfg.printShowHsn!==false,showTaxBreakdown:cfg.printShowTax!==false,showReceived:cfg.printShowReceived!==false,showBalance:cfg.printShowBalance!==false,showPaymentMode:cfg.printPaymentMode!==false,showDescription:cfg.printDescription!==false,showQuantityTotal:cfg.printTotalItemQuantity===true,showPageNumbers:cfg.printPageNumbers!==false,companyTextSize:text(cfg.printCompanyNameTextSize)||"Medium",signatureText:text(cfg.printSignatureText)||"Authorised signatory",accentColor:text(cfg.printAccentColor)||"default",orientation:singleBillPaper?"portrait":collectionList||wideGrid||cfg.printOrientation==="landscape"?"landscape":"portrait",collectionShowBatch:farmerReport||!!docs[0]?.collectionSingleBill,collectionShowMfg:!!docs[0]?.collectionSingleBill,collectionShowExpiry:farmerReport||!!docs[0]?.collectionSingleBill,collectionShowCompany:!!docs[0]?.collectionSingleBill,collectionShowUnit:farmerReport||!!docs[0]?.collectionSingleBill,reportShowFirm:false,reportShowDueDate:true,receiptLanguage:"en",logoSize:"72",terms:text(shop?.terms)});
   const [options,setOptions]=useState<PrintOptions>(initialOptions); const showGstControls=cfg.gstEnabled===true&&cfg.printFarmerGstControls===true&&docs.some(entry=>entry.gstEnabled!==false);
   const setOpt = (patch: Partial<PrintOptions>) => setOptions((o) => ({ ...o, ...patch }));
   const pageLandscape=!size.startsWith("Thermal")&&options.orientation==="landscape";
@@ -760,8 +772,8 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
   }, [onClose]);
 
   const downloadPdf=()=>{if(!renderedPdf)return;const url=URL.createObjectURL(renderedPdf.blob);const a=document.createElement("a");a.href=url;a.download=(docs.length===1?(doc.documentKind?doc.documentKind+"-":"")+(text(doc.number)||"invoice"):"selected-invoices")+(demoBank?"-DEMO-NOT-PAYABLE":"")+".pdf";a.click();window.setTimeout(()=>URL.revokeObjectURL(url),60000);};
+  const openPdf=()=>{if(!renderedPdf)return;const url=URL.createObjectURL(renderedPdf.blob);window.open(url,"_blank","noopener");window.setTimeout(()=>URL.revokeObjectURL(url),120000);};
   const print = () => {
-    if(renderedPdf){const url=URL.createObjectURL(renderedPdf.blob);window.open(url,"_blank","noopener");window.setTimeout(()=>URL.revokeObjectURL(url),120000);return;}
     try {
       window.print();
     } catch {
@@ -770,8 +782,9 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
   };
 
   return createPortal(
-    <div className="ag-sheet-layer">
-      <style>{`@media print { @page { size: ${size.startsWith("A4")?(pageLandscape?"A4 landscape":"A4"):size.startsWith("A5")?(pageLandscape?"A5 landscape":"A5"):`${thermalMm}mm 297mm`}; margin: ${size.startsWith("Thermal")?"4mm":size.startsWith("A5")?"6mm":"10mm"}; } }`}</style>
+    <div className="ag-sheet-layer ag-print-dialog">
+      <style>{`@media print { @page { size: ${size.startsWith("A4")?(pageLandscape?"A4 landscape":"A4"):size.startsWith("A5")?(pageLandscape?"A5 landscape":"A5"):`${thermalMm}mm 297mm`}; margin: ${renderedPdf?"0mm":size.startsWith("Thermal")?"4mm":size.startsWith("A5")?"6mm":"10mm"}; } }`}</style>
+      <section className="ag-print-frame" role="dialog" aria-modal="true" aria-label="Print preview"><div className="ag-print-dialog-head"><div><strong>Preview</strong><small>{doc.title}{doc.number?" · "+doc.number:""}</small></div><button className="ag-icon-btn" aria-label="Close preview" onClick={onClose}><X size={19}/></button></div>
       <div className="ag-sheet-bar">
         <b>{docs.length > 1 ? `${docs.length} documents: ${docs.map((entry) => entry.number).filter(Boolean).join(", ")}` : `${doc.title}${doc.number ? ` ${doc.number}` : ""}`}</b>
         <button type="button" className={`ag-btn ag-btn-primary ag-sheet-edit-btn${editOpen?" ag-on":""}`} aria-expanded={editOpen} onClick={()=>setEditOpen(v=>!v)}>✎ Edit Print</button>
@@ -791,13 +804,6 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
         {(collectionList||farmerReport)&&<div className="ag-collection-print-fields"><button type="button" className="ag-btn ag-btn-outline" aria-expanded={itemOptionsOpen} onClick={()=>{setShowAll(false);setItemOptionsOpen(v=>!v);}}>{farmerReport?"Print fields":"Item fields"} ▾</button>{itemOptionsOpen&&<div className="ag-collection-print-menu" role="group" aria-label={farmerReport?"Optional print fields":"Optional item print fields"}><b>{farmerReport?"Customize printed fields":"Optional item details"}</b><small>Item name, quantity, rate and amount always print. Only optional fields change, not amounts.</small><div className="ag-collection-field-quick"><button type="button" className="ag-btn ag-btn-outline" onClick={()=>setOpt({collectionShowBatch:true,collectionShowMfg:true,collectionShowExpiry:true,collectionShowCompany:true,collectionShowUnit:true,...(farmerReport?{reportShowFirm:true,reportShowDueDate:true}:{})})}>Select all</button><button type="button" className="ag-btn ag-btn-outline" onClick={()=>setOpt({collectionShowBatch:false,collectionShowMfg:false,collectionShowExpiry:false,collectionShowCompany:false,collectionShowUnit:false,...(farmerReport?{reportShowFirm:false,reportShowDueDate:false}:{})})}>Clear all</button></div>{([["collectionShowBatch","Batch number"],["collectionShowMfg","Manufacturing date"],["collectionShowExpiry","Expiry date"],["collectionShowCompany","Company"],["collectionShowUnit","Unit"]] as const).map(([key,label])=><label key={key}><input type="checkbox" checked={options[key]===true} onChange={e=>setOpt({[key]:e.target.checked})}/>{label}</label>)}{farmerReport&&<><b>Bill details</b>{([["reportShowFirm","Source firm"],["reportShowDueDate","Due date"]] as const).map(([key,label])=><label key={key}><input type="checkbox" checked={options[key]===true} onChange={e=>setOpt({[key]:e.target.checked})}/>{label}</label>)}</>}<button type="button" className="ag-btn ag-btn-primary" onClick={()=>setItemOptionsOpen(false)}>Done</button></div>}</div>}
         <button type="button" className="ag-btn ag-btn-soft" aria-pressed={showAll} onClick={()=>setShowAll(v=>!v)}>{showAll?"Return to preview":"Compare designs"}</button>
         {(!relatedDocs||receiptPrint||collectionList)&&<button type="button" className={`ag-btn ag-btn-soft ag-demo-bank-toggle${demoBank?" ag-demo-bank-on":""}`} aria-pressed={demoBank} title="Use non-payable example bank details and QR only on this preview" onClick={()=>setOpt({demoBank:!demoBank,showBank:true,showBankQr:receiptPrint||collectionList?!demoBank:true})}>{demoBank?"Demo QR ON – not payable":"Test bank & QR"}</button>}<span className="ag-grow" />
-        {renderedPdf&&<button type="button" className="ag-btn ag-btn-outline ag-print-download" onClick={downloadPdf}>Download PDF</button>}
-        <button className="ag-btn ag-btn-primary" disabled={showAll||pdfLoading} onClick={print}>
-          <Printer size={17} /> {renderedPdf?"Open PDF / Print":"Print or save as PDF"}
-        </button>
-        <button className="ag-icon-btn" aria-label="Close preview" onClick={onClose}>
-          <X size={18} />
-        </button>
       </div>
       <div className={`ag-print-workspace${editOpen?" ag-print-workspace-edit":""}`}>
       {editOpen&&<aside className="ag-print-editor" aria-label="Print edit options">
@@ -824,6 +830,7 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
         ) : pdfLoading?<div className="ag-pdf-loading">Preparing invoice preview…</div>:renderedPdf?<div className="ag-vector-preview" aria-label="Invoice PDF preview">{renderedPdf.pages.map((svg,index)=><div key={index} className="ag-vector-page" role="img" style={{width:Math.round(renderedPdf.width*1.333)}} aria-label={`Invoice preview page ${index+1} of ${renderedPdf.pages.length}`} dangerouslySetInnerHTML={{__html:svg}}/>)}</div>:printDocs.map((entry,index)=><SheetPage key={`${entry.number||entry.title}-${index}`} doc={entry} store={store} size={size} design={design} options={options} />)}
       </div>
       </div>
+      <footer className="ag-print-dialog-foot"><span>{size} · {size.startsWith("Thermal")?"Roll":pageLandscape?"Landscape":"Portrait"}</span>{renderedPdf&&<button type="button" className="ag-btn ag-btn-outline" disabled={showAll||pdfLoading} onClick={openPdf}>Open PDF</button>}<button type="button" className="ag-btn ag-btn-outline" disabled={showAll||pdfLoading} onClick={print}><Printer size={16}/> Print</button><button type="button" className="ag-btn ag-btn-outline ag-print-download" disabled={showAll||pdfLoading} onClick={renderedPdf?downloadPdf:print}>{renderedPdf?"Save PDF":"Save as PDF"}</button><button type="button" className="ag-btn ag-btn-primary" onClick={onClose}>Close</button></footer></section>
     </div>,
     document.body,
   );

@@ -32,7 +32,7 @@ import {
 import { date, dueOf, linesOf, money, num, text, todayIso, totalsOf } from "./format";
 import { moduleById } from "./modules";
 import { buildDoc, detailDoc, statementDoc } from "./print";
-import {historicalInvoiceDoc} from "./historical-invoice-doc";
+import {historicalInvoiceDoc,invoiceHasPaymentHistory,invoicePaymentHistoryReceipts} from "./historical-invoice-doc";
 import { openInvoicePdf } from "./invoice-pdf";
 import { chronologicalReceipts } from "./invoice-grid-utils";
 import { linkedReturns,returnAvailability,returnStockErrors,historicalReturnReversalProblem } from "./return-plan";
@@ -149,11 +149,11 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
           {label:"G-Invoice",icon:FileText,onSelect:()=>go("e-invoices",false,{sourceInvoiceId:row.id})},
           {label:"Convert To Return",icon:Undo2,onSelect:()=>row.status==="Cancelled"?notify("Cancelled invoices cannot be returned."):!returnAvailability(api.store,row).some(l=>l.remaining>0)?notify("No recorded items remaining to return."):go("sales-returns",true,{customer:row.customer,invoiceNo:row.no,invoiceId:row.id,returnToSales:true,restock:false})},
           {label:"Preview Delivery Challan",icon:Truck,onSelect:()=>ui.print(historicalInvoiceDoc(row,api.store,"challan"))},
-          {label:"Payment History",icon:HandCoins,onSelect:()=>ui.print(historicalInvoiceDoc(row,api.store,"payment"))},
+          ...(invoiceHasPaymentHistory(api.store,row)?[{label:"Payment History",icon:HandCoins,onSelect:()=>ui.print(historicalInvoiceDoc(row,api.store,"payment"))}]:[]),
           {label:"Cancel Invoice",icon:Ban,danger:true,divider:true,onSelect:()=>cancelled?notify("This imported invoice is already cancelled."):ctx.cancelHistoricalInvoice?ctx.cancelHistoricalInvoice():go("sales-invoices",false,{historicalCancelInvoiceId:row.id})},
           {label:"Delete",icon:Trash2,danger:true,onSelect:()=>notify("Imported invoices are retained for audit. Use Cancel Invoice to reverse the working balance.")},
           {label:"Duplicate",icon:Copy,onSelect:()=>go("new-sale",false,{historicalDuplicateInvoiceId:row.id})},
-          {label:"Open PDF",icon:FileDown,onSelect:printSource},
+          {label:"Open PDF",icon:FileDown,onSelect:()=>{if(!openInvoicePdf(row,api.store,true,true))printSource();}},
           {label:"Preview",icon:Eye,onSelect:ctx.previewInvoice??printSource},
           {label:"Print",icon:Printer,onSelect:printSource},
           {label:"View History",icon:History,onSelect:()=>ui.history(row,`Imported invoice ${name}`)},
@@ -190,7 +190,8 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
         notify(`G-Invoice for ${name} — review the source invoice and prepare a draft; no portal filing occurs.`);
       };
       const paymentHistory = () => {
-        const receipts = chronologicalReceipts((api.store.receipts ?? []).filter(r=>r.customer===row.customer&&(text(r.firmId)||"main")===(text(row.firmId)||"main")&&r.status!=="Reversed"&&r.status!=="Cancelled"&&(Array.isArray(r.postedAllocations)?r.postedAllocations.some(a=>a.invoiceId===row.id):r.againstInvoice===row.no)));
+        const allReceipts=invoicePaymentHistoryReceipts(api.store,row);
+        const receipts = chronologicalReceipts(allReceipts.filter(r=>r.status!=="Reversed"&&!(api.store["receipt-reversals"]??[]).some(a=>a.id===r.id)));
         const amounts = receipts.map(r=>Array.isArray(r.postedAllocations)?r.postedAllocations.filter(a=>a.invoiceId===row.id).reduce((n,a)=>n+num(a.amount),0):num(r.appliedAmount??r.amount));
         const atBilling = Math.max(0,num(row.paid)-amounts.reduce((a,b)=>a+b,0));
         const entries: [string,string,string,number,string][] = [
@@ -204,6 +205,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
               return [when, receipt, mode, money(amount), money(running), note];
             })
           : [["—", "No payment yet", "—", money(0), cancelled ? "Cancelled" : money(due), cancelled ? "Invoice cancelled" : "Full amount due"]];
+        for(const r of allReceipts.filter(r=>r.status==="Reversed"||(api.store["receipt-reversals"]??[]).some(a=>a.id===r.id))){if(!entries.length&&rows[0]?.[1]==="No payment yet")rows.length=0;rows.push([date(r.date),text(r.no)+" · REVERSED",text(r.mode)||"—",money(0),cancelled?"Cancelled":money(due),"Reversed payment · not included in totals"]);}
         ui.print({
           title: "Payment history", number: text(row.no), date: text(row.date),
           partyLabel: "Farmer", partyName: text(row.customer),
@@ -226,7 +228,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
         { label: "G-Invoice", icon: FileText, onSelect: generateEInvoice },
         { label: "Convert To Return", icon: Undo2, onSelect: () => cancelled ? notify(`Invoice ${name} is cancelled — return cannot be created`) : !returnAvailability(api.store,row).some(l=>l.remaining>0) ? notify(`All goods on ${name} have already been returned`) : go("sales-returns", true, { customer: row.customer, invoiceNo: row.no, invoiceId: row.id, returnToSales:true }) },
         { label: "Preview Delivery Challan", icon: Truck, onSelect: () => cancelled ? notify(`Invoice ${name} is cancelled — dispatch is not allowed`) : challan ? ui.print(challan) : notify("Delivery challan is not available") },
-        { label: "Payment History", icon: HandCoins, onSelect: paymentHistory },
+        ...(invoiceHasPaymentHistory(api.store,row)?[{ label: "Payment History", icon: HandCoins, onSelect: paymentHistory }]:[]),
         {
           label: "Cancel Invoice", icon: Ban, danger: true, divider: true,
           onSelect: () => cancelled ? notify(`Invoice ${name} is already cancelled`) : hasReceiptLinks ? notify("Reverse linked payment receipts before cancelling this invoice.") : hasSettlementAdjustment ? notify("Reverse the linked settlement before cancelling this invoice.") : hasReturns ? notify("Invoice has linked returns — reverse the credit notes before cancellation.") : ui.confirm({

@@ -6,6 +6,7 @@ import { ledgerSeasonStart, previousLedgerSeason, ledgerBillClass, insideLineVal
 import { NO_INTEREST_POLICY, type InterestCategory, type InterestPolicy } from "./interest-policy";
 import { cashLentInterestEstimate } from "./cash-lent-model";
 import { pendingBillInterest } from "./ledger-interest";
+import {historicalSourcePreviousBillDue,historicalSourceOpenBillDue} from "./historical-firm-balance";
 import type { Row } from "./types";
 export type CollectionScope="all"|"current"|"earlier"|"older";
 export function collectionPeriodLabel(scope:CollectionScope){
@@ -216,9 +217,18 @@ export function collectionListPrint(rows:CollectionBillRow[],scope:CollectionSco
  const round=(n:number)=>Math.round(n*100)/100;
  const payable=round(single.due+selected.interest);
  const newInterest=round(Math.max(0,selected.interest-(single.recordedInterest??0)));
- const summary:[string,string][]=[["Bill amount",money(single.billed)],...(single.settled>0?[["Already paid / adjusted",money(single.settled)],["Balance",money(single.due)]] as [string,string][]:[]),...((single.recordedInterest??0)>0?[["Interest due",money(single.recordedInterest)]] as [string,string][]:[]),...(newInterest>0?[["Interest added",money(newInterest)]] as [string,string][]:[]),["Total to pay",money(payable)]];
+ const sourceBill=billById.get(single.id);
+ const originalPrevious=sourceBill?(sourceBill.sourceImport===true?historicalSourcePreviousBillDue(sourceBill):typeof sourceBill.previousBalance==="number"&&Number.isFinite(sourceBill.previousBalance)?sourceBill.previousBalance:null):null;
+ const allAccountBills=Array.from(billById.values()).filter(b=>b.customer===farmer.name&&(text(b.firmId)||"main")===(text(farmer.firmId)||"main")&&(b.sourceImport===true)===(farmer.sourceImport===true));
+ const firmBills=allAccountBills.filter(b=>farmer.sourceImport!==true||!!text(single.sourceFirm)&&text(b.sourceFirm)===text(single.sourceFirm));
+ const sameFirmDue=sourceBill&&firmBills.some(b=>b.id===sourceBill.id)?farmer.sourceImport===true?historicalSourceOpenBillDue({"sales-invoices":allAccountBills},farmer,text(single.sourceFirm)):round(firmBills.reduce((n,b)=>n+(b.status==="Reversed"?0:ledgerBill(b).due),0)):null;
+ const otherDue=sameFirmDue===null?null:round(Math.max(0,sameFirmDue-single.due));
+ // Historical figures are only verified recorded principal for this source firm.
+ // Keep account context outside the amount payable for the selected invoice.
+ const collectionAccountSummary:[string,string][]=[["Previous balance at billing",originalPrevious===null?"Not recorded":money(originalPrevious)],["Other unpaid bills now",otherDue===null?"Not recorded":money(otherDue)],["Current outstanding (all bills)",sameFirmDue===null?"Not recorded":money(sameFirmDue)]];
+ const summary:[string,string][]=[["Current bill amount",money(single.billed)],["Paid / adjusted",money(single.settled)],["Current bill balance",money(single.due)],...((single.recordedInterest??0)>0?[["Interest due",money(single.recordedInterest)]] as [string,string][]:[]),...(newInterest>0?[["Interest added",money(newInterest)]] as [string,string][]:[]),["Total to pay",money(payable)]];
  const table={...doc.table,head:[...doc.table.head],rows:doc.table.rows.map(r=>[...r]),foot:[...doc.table.foot]};table.head[4]="Bill amount";table.head[5]="Paid / adjusted";table.head[6]="Balance";table.head[7]="Interest";table.rows[0][7]=money(selected.interest);table.foot[7]=money(selected.interest);
- return {...doc,title:"Bill details",number:single.no,summary,table,meta:[["Bill date",date(single.date)||"Not recorded"],["Season",single.season],["Firm",single.sourceFirm||"Current firm"],["Category",single.category],["Print time",selected.printedTime]] as [string,string][],note:"This is not a payment receipt. "+(newInterest>0?"Interest shown is not saved until the payment is saved.":""),collectionSingleBill:true as const};
+ return {...doc,title:"Bill details",number:single.no,date:single.date,summary,collectionAccountSummary,collectionAccountFirm:single.sourceFirm||"Current firm",...(sourceBill&&doc.collectionItems[0]?.length>0&&doc.collectionItems[0].every(item=>item.quantity!==null&&item.rate!==null&&item.amount!==null)?{sourceInvoice:{...sourceBill,__collectionBillPrint:{accountSummary:collectionAccountSummary,interestDue:single.recordedInterest??0,interestAdded:newInterest,payable}}}:{}),table,meta:[["Bill date",date(single.date)||"Not recorded"],["Season",single.season],["Firm",single.sourceFirm||"Current firm"],["Category",single.category],["Payment status",single.cancelled?"Cancelled":single.due<=0?"Paid":single.settled>0?"Partial":"Credit"],["Printed on",date(today)+" · "+selected.printedTime]] as [string,string][],note:"This is not a payment receipt. "+(newInterest>0?"Interest shown is not saved until the payment is saved.":""),collectionSingleBill:true as const};
 
 }
 

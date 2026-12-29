@@ -9,7 +9,7 @@ test("Imported invoice actions print source copy, never an official new invoice 
  const before=JSON.stringify({row,store});
  const doc=historicalInvoiceDoc(row,store);assert.equal(doc.sourceReferenceFirm,"ODCMS");assert.equal(doc.documentKind,"historical-source");assert.equal(doc.sourceInvoice,row);assert.match(doc.note,/not an issued tax invoice/);assert.match(doc.summary.find(([name])=>name==="Recorded pending")[1],/2,000/);
  const payments=historicalInvoiceDoc(row,store,"payment");assert.equal(payments.table.rows.length,0);assert.match(payments.summary[1][1],/640/);
- const challan=historicalInvoiceDoc(row,store,"challan");assert.match(challan.note,/Not a valid dispatch/);assert.deepEqual(challan.table.head,["Item","Quantity","Batch"]);
+ const challan=historicalInvoiceDoc(row,store,"challan");assert.match(challan.note,/Not a valid dispatch/);assert.deepEqual(challan.table.head,["#","Item / batch / lot","Company","Mfg. date","Exp. date","Qty"]);
  assert.equal(JSON.stringify({row,store}),before);
 });
 test("Historical and new invoices use the same five real paper designs without leaking firm credentials or changing the source",async()=>{
@@ -62,4 +62,20 @@ test("payment history distinguishes direct source payment, actual bank/cash, int
  const history=historicalInvoicePaymentHistory(b,st),doc=historicalInvoiceDoc(b,st,"payment");
  assert.equal(history.find(r=>r.receipt==="Direct bill payment (source)").principal,100);
  assert.ok(doc.table.rows.some(r=>r[1].includes("REVERSED")));assert.match(doc.summary.find(([k])=>k==="Verified money allocated to principal")[1],/250/);assert.match(doc.summary.find(([k])=>k==="Interest paid / adjusted")[1],/10/);assert.match(doc.summary.find(([k])=>k==="Verified non-cash principal adjustment")[1],/50/);
+});
+
+test("Payment History action is absent before payment, visible after direct or exactly linked payment and retained after reversal",async()=>{
+ const {invoiceHasPaymentHistory}=await import("../src/features/agri/historical-invoice-doc.ts");
+ const bill={id:"new",no:"INV-1",customer:"QA",firmId:"f",lines:[{product:"Test",qty:1,rate:500,gst:0}],paid:0,status:"Credit"};
+ const db={"sales-invoices":[bill],receipts:[]};
+ assert.equal(invoiceHasPaymentHistory(db,bill),false);assert.equal(invoiceHasPaymentHistory(db,{...bill,paid:100}),true);
+ const receipt={id:"r1",customer:"QA",firmId:"f",amount:100,postedAllocations:[{invoiceId:bill.id,amount:100}],status:"Saved"};
+ assert.equal(invoiceHasPaymentHistory({...db,receipts:[receipt]},bill),true);
+ assert.equal(invoiceHasPaymentHistory({...db,receipts:[{...receipt,firmId:"other"}]},bill),false);
+ assert.equal(invoiceHasPaymentHistory({...db,"receipt-reversals":[{...receipt,status:"Reversed"}]},bill),true);
+ const old={...bill,id:"import",sourceImport:true,sourceFirm:"ODCMS",sourceTotal:500,sourceDue:500,sourceTaxable:500,sourceTax:0};
+ assert.equal(invoiceHasPaymentHistory({"sales-invoices":[old]},old),false);
+ assert.equal(invoiceHasPaymentHistory({"sales-invoices":[old]},{...old,sourceDue:400,paid:100}),true);
+ assert.equal(invoiceHasPaymentHistory({"sales-invoices":[old],receipts:[{...receipt,historicalTest:true,postedAllocations:[{invoiceId:old.id,sourceFirm:"Wrong",amount:100}]}]},old),false);
+ assert.equal(invoiceHasPaymentHistory({"sales-invoices":[old],receipts:[{...receipt,historicalTest:true,postedAllocations:[{invoiceId:old.id,sourceFirm:"ODCMS",amount:100}]}]},old),true);
 });
