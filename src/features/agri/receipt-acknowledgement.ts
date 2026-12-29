@@ -15,7 +15,7 @@ function allocationKey(value:unknown){
 export function receiptAcknowledgementKey(row:Row,farmerId:string){
  return JSON.stringify([farmerId,text(row.firmId)||"main",text(row.customer),text(row.no),text(row.date),text(row.mode),text(row.reference),
   ...["balanceBefore","assessmentInterest","totalDueBefore","amount","principalPaid","interestPaid","otherDuePaid","unappliedAdvance","balanceAfter"].map(k=>rounded(row[k])),
-  allocationKey(row.postedAllocations),allocationKey(row.postedInterestAllocations),...(row.loanPosting?[row.loanPosting]:[])]);
+  allocationKey(row.postedAllocations),allocationKey(row.postedInterestAllocations),...(row.loanPosting?[row.loanPosting]:[]),...(row.historicalTest===true?[text(row.historicalCustomerId),text(row.historicalSourceFirm),Array.isArray(row.scopedBillIds)?[...row.scopedBillIds].sort():[]]:[])]);
 }
 export function isReceiptSignature(value:unknown):value is string{
  return typeof value==="string"&&value.length<=120000&&/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(value);
@@ -34,8 +34,9 @@ export function finalizeReceiptAcknowledgement(store:Store,receipt:Row,draft:unk
  if(draft===undefined||draft===null)return clean;
  if(!draft||typeof draft!=="object")return null;
  const d=draft as ReceiptAckDraft;
- const farmer=(store.customers??[]).find(c=>c.name===receipt.customer&&(text(c.firmId)||"main")===(text(receipt.firmId)||"main"));
- if(!farmer||farmer.sourceImport===true||receipt.sourceImport===true||typeof receipt.balanceBefore!=="number"||typeof receipt.balanceAfter!=="number")return null;
+ const historical=receipt.historicalTest===true;
+ const farmer=(store.customers??[]).find(c=>c.name===receipt.customer&&(text(c.firmId)||"main")===(text(receipt.firmId)||"main")&&(historical?c.id===receipt.historicalCustomerId&&c.sourceImport===true:c.sourceImport!==true));
+ if(!farmer||receipt.sourceImport===true||typeof receipt.balanceBefore!=="number"||typeof receipt.balanceAfter!=="number")return null;
  const key=receiptAcknowledgementKey(receipt,farmer.id);
  if(d.method==="paper")return {...clean,farmerAcknowledgement:{method:"paper",status:"Paper signature pending",key}};
  if(d.method==="thumb-paper")return {...clean,farmerAcknowledgement:{method:"thumb-paper",status:"Thumb impression pending",key}};

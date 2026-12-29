@@ -110,3 +110,35 @@ test("Backdated payment against an independent imported bill uses actual date; o
  assert.match(historicalPaymentProblem(later,request(10,{id:"old",no:"RC-0002",date:"2026-12-20",scopedBillIds:["sri"]}),now),/later payment or interest assessment/);
  assert.equal(openInterestCharges(next.settlements,next.receipts,customer.name,"main").find(c=>c.invoiceId==="sri").due,20);
 });
+
+test("Old Data acknowledgement uses the exact posted receipt and rejects changed payment or firm",async()=>{
+ const {receiptAcknowledgementKey,receiptAcknowledgementOf}=await import("../src/features/agri/receipt-acknowledgement.ts");
+ const png="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lfsAAAAASUVORK5CYII=";
+ const req=request(30,{historicalSourceFirm:"ODCMS",scopedBillIds:["odcms"]});
+ const unsigned=postHistoricalPayment(st,req,"QA",at,now);
+ const draft={method:"digital",signature:png,key:receiptAcknowledgementKey(unsigned.receipts[0],"f1"),confirmedAt:new Date().toISOString()};
+ const signed=postHistoricalPayment(st,{...req,acknowledgementDraft:draft},"QA",at,now);
+ assert.equal(receiptAcknowledgementOf(signed.receipts[0]).status,"Signature captured");
+ assert.equal(dueOf(get(signed,"odcms")),20); assert.equal(dueOf(get(signed,"sri")),100);
+ assert.equal(signed.customers[0].balance,120);
+ assert.equal(postHistoricalPayment(st,{...req,amount:31,acknowledgementDraft:draft},"QA",at,now),st);
+ assert.equal(postHistoricalPayment(st,{...req,historicalSourceFirm:"Sri Venkateswara",scopedBillIds:["sri"],acknowledgementDraft:draft},"QA",at,now),st);
+ const paper=postHistoricalPayment(st,{...req,acknowledgementDraft:{method:"thumb-paper"}},"QA",at,now);
+ assert.equal(receiptAcknowledgementOf(paper.receipts[0]).status,"Thumb impression pending");
+ assert.equal(receiptAcknowledgementOf(paper.receipts[0]).signature,undefined);
+ const reversed=reverseHistoricalReceipt(signed,signed.receipts[0],"QA",at);
+ assert.equal(reversed.customers[0].balance,150);
+ assert.equal(receiptAcknowledgementOf(reversed["receipt-reversals"][0]).status,"Signature captured");
+ assert.equal(st.customers[0].balance,150);
+});
+test("Full historical payment grid keeps a clicked invoice as the only applied bill",async()=>{
+ const {receiptAllocationPreview}=await import("../src/features/agri/farmer-ledger-model.ts");
+ const {collectionWorkspaceRows,collectionRowsWithInterest,collectionViewTotals}=await import("../src/features/agri/payment-workspace.ts");
+ const preview=receiptAllocationPreview([b2],150,30,undefined,["odcms"]);
+ const rows=collectionRowsWithInterest(collectionWorkspaceRows([b1,b2],preview,true,"Rabi 2026-27"),[],[],now);
+ assert.equal(rows.find(r=>r.id==="sri").applied,0);
+ assert.equal(rows.find(r=>r.id==="sri").after,100);
+ assert.equal(rows.find(r=>r.id==="odcms").applied,30);
+ assert.equal(rows.find(r=>r.id==="odcms").after,20);
+ assert.equal(collectionViewTotals(rows).after,120);
+});

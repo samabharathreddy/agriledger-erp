@@ -32,7 +32,7 @@ export function collectionWorkspaceRows(bills:Row[],preview:ReturnType<typeof re
  return bills.map(b=>{
   const d=text(b.date),valid=isValidLedgerDate(d),billSeason=valid?seasonOf(d):"Date not recorded",a=ledgerBill(b),p=allocations.get(b.id),cancelled=b.status==="Cancelled"||b.status==="Reversed";
   const period=collectionBillPeriod(d,season);
-  return {sourceFirm:text(b.sourceFirm),category:ledgerBillClass(b,products),id:b.id,no:text(b.no)||"Unnumbered",date:d,season:billSeason,period,billed:cancelled?totalsOf(b).total:a.billed,settled:a.settled,due:a.due,returned:a.returned,applied:canPreview?p?.applied??0:null,after:canPreview?p?.dueAfter??a.due:null,status:cancelled?"Cancelled":a.due<=0?"Paid / closed":!canPreview?(a.settled>0?"Partial":"Unpaid"):p?.status??"Unpaid",cancelled};
+  return {sourceFirm:text(b.sourceFirm),category:ledgerBillClass(b,products),id:b.id,no:text(b.no)||"Unnumbered",date:d,season:billSeason,period,billed:cancelled?totalsOf(b).total:a.billed,settled:a.settled,due:a.due,returned:a.returned,applied:canPreview?p?.applied??0:null,after:canPreview?p?.dueAfter??a.due:null,status:cancelled?"Cancelled":a.due<=0?"Paid / closed":!canPreview?(a.settled>0?"Partial":"Unpaid"):p?.status??(a.settled>0?"Partial":"Unpaid"),cancelled};
  }).sort((a,b)=>a.date.localeCompare(b.date)||a.no.localeCompare(b.no)||a.id.localeCompare(b.id));
 }
 
