@@ -29,7 +29,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readArchive } from "./vyapar-archive-storage";
 import { hasCurrentHistoricalDirectPayments,refreshHistoricalDirectPayments } from "./vyapar-direct-payments";
 import { buildBulkTestData, overlayBulkTestData,hasCurrentHistoricalPaymentProjection,refreshHistoricalPaymentProjection,markPaymentSourceUnavailable,isHistoricalPaymentIn } from "./vyapar-test-data";
-import { BULK_WORKSPACE_POINTER,readBulkStore, writeBulkStore,writeBulkChanges } from "./vyapar-bulk-store";
+import { BULK_WORKSPACE_POINTER,NEW_WORKSPACE_COPY_POINTER,isNewWorkspaceCopyKey,createNewWorkspaceCopy,readBulkStore, writeBulkStore,writeBulkChanges } from "./vyapar-bulk-store";
 import { dueOf, linesOf, money, nextNumber, num, seasonOf, stamp, text, todayIso, totalsOf, uid, whatsappBillText, whatsappEventText, whatsappLink } from "./format";
 import { MODULES } from "./modules";
 import {installInterestDemoPack} from "./interest-demo-pack";
@@ -711,6 +711,11 @@ export interface AgriStore {
   ready: boolean;
   /** Local copied test workspace from the imported reports. */
   bulkTest?: boolean;
+  /** Mode is independent of imported-data transaction rules. */
+  workspaceMode?: WorkspaceMode;
+  newCopyExists?: boolean;
+  newWorkspaceUnavailable?: boolean;
+  copyOldToNew?:()=>Promise<void>;
   /** Explicit old/new workspace selection; all pending writes finish before navigation. */
   switchWorkspace?: (mode: "old" | "new", screen?: string) => Promise<void>;
   oldWorkspaceUnavailable?: boolean;
@@ -740,6 +745,10 @@ export function useAgriStore(): AgriStore {
   const [ready, setReady] = useState(false);
   const [bulkKey,setBulkKey]=useState("");
   const [oldWorkspaceUnavailable,setOldWorkspaceUnavailable]=useState(false);
+  const [newWorkspaceUnavailable,setNewWorkspaceUnavailable]=useState(false);
+  const [workspaceMode,setWorkspaceMode]=useState<WorkspaceMode>("new");
+  const [newCopyExists,setNewCopyExists]=useState(false);
+  const copyingNew=useRef(false);
   const savedBulk=useRef<Store|null>(null);
   const wantedBulk=useRef<Store|null>(null);
   const writingBulk=useRef(false);
@@ -762,11 +771,21 @@ export function useAgriStore(): AgriStore {
     try{sharedValue=window.localStorage.getItem(WORKSPACE_MODE_KEY)}catch{}
     const requested=workspacePreference(window.location.href,tabValue,sharedValue);
     const remember=(mode:WorkspaceMode)=>{
+      setWorkspaceMode(mode);
       try{window.sessionStorage.setItem(WORKSPACE_TAB_KEY,workspaceFlag(mode))}catch{}
       try{window.history.replaceState(window.history.state,"",workspaceLocation(window.location.href,undefined,mode))}catch{}
     };
     (async()=>{
+      let clonePointer:string|null=null;
+      try{clonePointer=window.localStorage.getItem(NEW_WORKSPACE_COPY_POINTER);setNewCopyExists(!!clonePointer);}catch{}
       try {
+        if(requested==="new"&&clonePointer){
+          if(!isNewWorkspaceCopyKey(clonePointer))throw Error("Invalid New Data copy pointer");
+          const cloned=await readBulkStore(clonePointer);
+          if(!cloned)throw Error("New Data copy unavailable");
+          if(!alive)return;
+          const copy=ensureFirmProfiles(cloned);savedBulk.current=cloned;wantedBulk.current=copy;setBulkKey(clonePointer);setStore(copy);remember("new");setReady(true);return;
+        }
         if(requested!=="new"){
           const pointer=window.localStorage.getItem(BULK_WORKSPACE_POINTER);
           if(pointer){
@@ -809,13 +828,13 @@ export function useAgriStore(): AgriStore {
           }
         }
       }catch(error){console.error("Local bulk test workspace could not load",error)}
-      if(alive){setOldWorkspaceUnavailable(requested==="old");setStore(requested!=="old"?installInterestDemoPack(base,todayIso()):base);remember(requested==="old"?"old":"new");setReady(true)}
+      if(alive){setOldWorkspaceUnavailable(requested==="old");setNewWorkspaceUnavailable(requested==="new"&&!!clonePointer);setStore(requested==="new"&&clonePointer?{}:requested!=="old"?installInterestDemoPack(base,todayIso()):base);remember(requested==="old"?"old":"new");setReady(true)}
     })();
     return()=>{alive=false};
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready||oldWorkspaceUnavailable||newWorkspaceUnavailable) return;
     if(bulkKey){
       wantedBulk.current=store;
       if(!writingBulk.current&&savedBulk.current!==store){
@@ -829,7 +848,7 @@ export function useAgriStore(): AgriStore {
     } catch {
       // Storage can be full or blocked; the app keeps working for this visit.
     }
-  }, [store, ready, bulkKey]);
+  }, [store, ready, bulkKey,oldWorkspaceUnavailable,newWorkspaceUnavailable]);
 
   const create = useCallback((moduleId: string, input: Row) => {
     const row = withHistory({...input,postedAt:stamp()}, "Created", personOf(), [
@@ -1084,13 +1103,28 @@ export function useAgriStore(): AgriStore {
       if(!savedBulk.current)throw Error("Unable to verify saved data.");
       await writeBulkChanges(bulkKey,savedBulk.current,store);
       savedBulk.current=store;wantedBulk.current=store;
-    }else{
+    }else if(!oldWorkspaceUnavailable&&!newWorkspaceUnavailable){
       window.localStorage.setItem(STORAGE_KEY,JSON.stringify(store));
     }
     // Preserve the per-tab mode even when a second tab changes the shared default.
     try{window.sessionStorage.setItem(WORKSPACE_TAB_KEY,workspaceFlag(mode))}catch{}
     try{window.localStorage.setItem(WORKSPACE_MODE_KEY,workspaceFlag(mode))}catch{}
     window.location.assign(workspaceLocation(window.location.href,screen,mode));
-  },[ready,bulkKey,store]);
-  return useMemo(()=>({ store, ready, bulkTest:!!bulkKey, switchWorkspace, oldWorkspaceUnavailable, create, update, remove, replace, settleSeason, cancelInvoice, restoreBackup, resetToSample }),[store,ready,bulkKey,switchWorkspace,oldWorkspaceUnavailable,create,update,remove,replace,settleSeason,cancelInvoice,restoreBackup,resetToSample]);
+  },[ready,bulkKey,store,oldWorkspaceUnavailable,newWorkspaceUnavailable]);
+  const copyOldToNew=useCallback(async()=>{
+    if(!ready||workspaceMode!=="old"||!bulkKey||!savedBulk.current||copyingNew.current)throw Error("Open the imported Old Data first.");
+    copyingNew.current=true;
+    try{
+      while(writingBulk.current)await new Promise(resolve=>setTimeout(resolve,25));
+      await writeBulkChanges(bulkKey,savedBulk.current,store);
+      savedBulk.current=store;wantedBulk.current=store;
+      // Do not write or remove the legacy New Data entry; it remains the backup.
+      const key="new-copy:"+crypto.randomUUID();
+      await createNewWorkspaceCopy(bulkKey,store,window.localStorage,key);
+      setNewCopyExists(true);
+      try{window.sessionStorage.setItem(WORKSPACE_TAB_KEY,workspaceFlag("new"));window.localStorage.setItem(WORKSPACE_MODE_KEY,workspaceFlag("new"));}catch{}
+      window.location.assign(workspaceLocation(window.location.href,"dashboard","new"));
+    }finally{copyingNew.current=false;}
+  },[ready,workspaceMode,bulkKey,store]);
+  return useMemo(()=>({ store, ready, bulkTest:!!bulkKey, workspaceMode,newCopyExists,newWorkspaceUnavailable,copyOldToNew,switchWorkspace, oldWorkspaceUnavailable, create, update, remove, replace, settleSeason, cancelInvoice, restoreBackup, resetToSample }),[store,ready,bulkKey,workspaceMode,newCopyExists,newWorkspaceUnavailable,copyOldToNew,switchWorkspace,oldWorkspaceUnavailable,create,update,remove,replace,settleSeason,cancelInvoice,restoreBackup,resetToSample]);
 }

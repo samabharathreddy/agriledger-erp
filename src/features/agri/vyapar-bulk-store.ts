@@ -26,3 +26,18 @@ export async function writeBulkChanges(key:string,previous:Store,next:Store):Pro
  tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
  })}finally{db.close()}
 }
+
+/** Independent imported test copy. The original New Data localStorage record and
+ * Old Data pointer are deliberately untouched. A durable copy is published only
+ * once the IndexedDB transaction succeeds. */
+export const NEW_WORKSPACE_COPY_POINTER="agri-new-workspace-copy-v1";
+export const isNewWorkspaceCopyKey=(key:unknown):key is string=>typeof key==="string"&&key.startsWith("new-copy:")&&key.length>9;
+export async function createNewWorkspaceCopy(sourceKey:string,store:Store,storage:Pick<Storage,"getItem"|"setItem">,key:string,write:(key:string,store:Store)=>Promise<void>=writeBulkStore):Promise<string>{
+ if(!sourceKey||isNewWorkspaceCopyKey(sourceKey)||!isNewWorkspaceCopyKey(key)||key===sourceKey)throw Error("Open Old Data before making the copy.");
+ if(storage.getItem(NEW_WORKSPACE_COPY_POINTER))throw Error("New Data already has an independent copy.");
+ await write(key,store);
+ // A concurrent copy must not overwrite the first successful pointer.
+ if(storage.getItem(NEW_WORKSPACE_COPY_POINTER))throw Error("New Data already has an independent copy.");
+ storage.setItem(NEW_WORKSPACE_COPY_POINTER,key);
+ return key;
+}
