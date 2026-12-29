@@ -86,3 +86,32 @@ test("imported G-Invoice source review stays local, uses exact firm and recorded
  const s={"sales-invoices":[src,{...src,id:"other",firmId:"other"}],shop:[{shopName:"Other shop",gstin:"SAMPLE_GSTIN"}]};
  const r=importedGInvoiceReviewData(s,"main","imported");assert.equal(r.sourceFirm,"ODCMS");assert.equal(r.recordedTotal,1000);assert.equal(r.recordedGst,0);assert.equal(r.recordedTaxDifference,50);assert.equal(r.due,700);assert.equal(r.settled,300);assert.equal(r.notSubmitted,true);assert.equal(r.notPortalVerified,true);assert.equal(r.sellerGstin,undefined);assert.equal(importedGInvoiceReviewData(s,"main","other"),null);assert.ok(!JSON.stringify(r).includes("SAMPLE_GSTIN"));
 });
+
+test("imported G-Invoice draft saves metadata only, exact source firm, and version checks",async()=>{
+ const {IMPORTED_G_REVIEW,importedGReviewDraft,importedGReviewChanged,saveImportedGReview}=await import("../src/features/agri/imported-ginvoice-model.ts");
+ const src={...sale,id:"import-test",sourceImport:true,sourceFirm:"ODCMS",firmId:"main",sourceTotal:1000,sourceTaxable:1000,sourceTax:0,sourceDue:700};
+ const st={...seed(),shop:[{...shop,shopName:"Wrong shop"},{id:"odcms",shopName:"ODCMS",sourceFirm:"ODCMS",gstin:"36AAABB1111A1Z1"}],"sales-invoices":[src]};
+ const draft=importedGReviewDraft(st,"main",src);
+ assert.equal(draft.sellerGstin,"36AAABB1111A1Z1");
+ assert.equal(draft.buyerGstin,"");
+ assert.equal(importedGReviewChanged(st,draft),false);
+ assert.equal(importedGReviewChanged({...st,"sales-invoices":[{...src,paid:300}]},draft),false);
+ const next=saveImportedGReview(st,{...draft,buyerName:"QA Buyer",itemReview:draft.itemReview.map(x=>({...x,hsn:"31021000",uqc:"BAG"}))},"QA","2026-12-29");
+ assert.notEqual(next,st);
+ for(const k of ["sales-invoices","customers","products","batches","receipts","shop"])assert.equal(next[k],st[k]);
+ assert.equal(next[IMPORTED_G_REVIEW][0].version,1);
+ assert.equal(next[IMPORTED_G_REVIEW][0].notSubmitted,true);
+ assert.equal(next[IMPORTED_G_REVIEW][0].history.length,1);
+ assert.equal(saveImportedGReview(next,draft,"QA","now"),next);
+ assert.equal(saveImportedGReview(st,{...draft,sourceFirm:"Other"},"QA","now"),st);
+ assert.equal(saveImportedGReview(st,{...draft,firmId:"another"},"QA","now"),st);
+ const edited={...st,"sales-invoices":[{...src,sourceTotal:900}]};
+ assert.equal(importedGReviewChanged(edited,draft),true);
+ assert.equal(saveImportedGReview(edited,draft,"QA","now"),edited);
+ const persisted=next[IMPORTED_G_REVIEW][0];
+ assert.equal(saveImportedGReview(next,{...persisted,status:"External reference recorded",irn:"fake"},"QA","now"),next);
+ const ref=saveImportedGReview(next,{...persisted,status:"External reference recorded",irn:"a".repeat(64),ackNo:"12345",ackDate:"2026-12-25"},"QA","now");
+ assert.equal(ref[IMPORTED_G_REVIEW][0].status,"External reference recorded");
+ assert.equal(ref[IMPORTED_G_REVIEW][0].notPortalVerified,true);
+ assert.equal(saveImportedGReview(ref,{...ref[IMPORTED_G_REVIEW][0],buyerName:"Changed"},"QA","now"),ref);
+});

@@ -1,3 +1,4 @@
+import {IMPORTED_G_REVIEW,saveImportedGReview} from "./imported-ginvoice-model";
 import {postHistoricalSeasonPayment} from "./historical-season";
 import {postHistoricalLoan,reverseHistoricalLoan,editHistoricalLoan} from "./historical-loan";
 import {postHistoricalWorkingSale,type HistoricalWorkingSaleRequest} from "./historical-working-sale";
@@ -833,6 +834,7 @@ export function useAgriStore(): AgriStore {
     ]);
     setStore((current) => {
       if(moduleId===AUDIT_ARCHIVE||moduleId===HISTORICAL_STOCK_MOVEMENTS)return current;
+      if(moduleId===IMPORTED_G_REVIEW)return savedBulk.current?saveImportedGReview(current,input,personOf(current),stamp()):current;
       if(moduleId==="historical-working-sale")return savedBulk.current?postHistoricalWorkingSale(current,input as unknown as HistoricalWorkingSaleRequest,personOf(current),stamp()):current;
       if(moduleId===HISTORICAL_STOCK_OPENINGS)return savedBulk.current?applyHistoricalStockOpening(current,input as unknown as Parameters<typeof applyHistoricalStockOpening>[1],personOf(current),stamp()):current;
       if(moduleId===HISTORICAL_STOCK_ADJUSTMENT)return savedBulk.current?applyHistoricalStockAdjustment(current,input as unknown as Parameters<typeof applyHistoricalStockAdjustment>[1],personOf(current),stamp()):current;
@@ -902,6 +904,7 @@ export function useAgriStore(): AgriStore {
 
   const update = useCallback((moduleId: string, row: Row, note = "Edited") => {
     setStore((current) => {
+      if(moduleId===IMPORTED_G_REVIEW)return savedBulk.current?saveImportedGReview(current,row,personOf(current),stamp()):current;
       if(moduleId==="invoice-rate-corrections"||moduleId===AUDIT_ARCHIVE||[HISTORICAL_STOCK_OPENINGS,HISTORICAL_STOCK_MOVEMENTS,HISTORICAL_STOCK_ADJUSTMENT].includes(moduleId))return current;
       const before = (current[moduleId] ?? []).find((existing) => existing.id === row.id);
       if (!before) return current;
@@ -995,6 +998,7 @@ export function useAgriStore(): AgriStore {
 
   const remove = useCallback((moduleId: string, id: string) => {
     setStore((current) => {
+      if(moduleId===IMPORTED_G_REVIEW)return current;
       if(moduleId==="invoice-rate-corrections"||moduleId===AUDIT_ARCHIVE||[HISTORICAL_STOCK_OPENINGS,HISTORICAL_STOCK_MOVEMENTS,HISTORICAL_STOCK_ADJUSTMENT].includes(moduleId))return current;
       const target = (current[moduleId] ?? []).find((row) => row.id === id);
       if(moduleId==="receipts"&&target?.historicalTest===true)return savedBulk.current?reverseHistoricalReceipt(current,target,personOf(current),stamp()):current;
@@ -1049,6 +1053,7 @@ export function useAgriStore(): AgriStore {
 
   const replace = useCallback((moduleId: string, rows: Row[], firmId?:string) => {
     setStore((current) => {
+      if(moduleId===IMPORTED_G_REVIEW)return current;
       if(moduleId===AUDIT_ARCHIVE||moduleId==="invoice-rate-corrections"||moduleId==="sales-invoices"&&((current[moduleId]??[]).some(r=>(!firmId||returnFirmKey(r)===firmId)&&invoiceRateCorrections(r).length)||rows.some(r=>r.rateCorrections!==undefined)))return current;
       return { ...current, [moduleId]: firmId?replaceFirmRows(current[moduleId]??[],rows,firmId):rows };
     });
