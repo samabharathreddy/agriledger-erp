@@ -6811,3 +6811,37 @@ header.ag-sales-head-d4 .ag-d4-datetime::after,header.ag-sales-head-d4 .ag-d4-da
 .ag-sales-grid-card .ag-sales-grid .ag-invoice-resize-handle:focus-visible {
   outline: 2px solid #216b61!important; outline-offset: -2px!important;
 }
+
+/* Ledger theme names also appear on the inner layouts. Never apply the
+   inner three-column grid to the entire page (header, toolbar and KPIs). */
+.ag-fl.ag-fl-village,.ag-fl.ag-fl-collection{
+  display:block!important;min-width:0;width:100%;max-width:100%;
+  container-type:inline-size;
+}
+.ag-fl.ag-fl-village>.ag-fl-village,
+.ag-fl.ag-fl-collection>.ag-fl-collection{
+  min-width:0;max-width:100%;width:100%;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1.1fr);
+}
+.ag-fl.ag-fl-collection>.ag-fl-collection{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.ag-fl.ag-fl-village>.ag-fl-village>*,.ag-fl.ag-fl-collection>.ag-fl-collection>*{min-width:0;max-width:100%}
+.ag-fl.ag-fl-village>.ag-fl-kpis,.ag-fl.ag-fl-collection>.ag-fl-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ag-fl:not(.ag-fl-khataPremium)>.ag-fl-kpis .ag-fl-kpi{position:relative;display:block;min-width:0;padding:13px!important}
+.ag-fl:not(.ag-fl-khataPremium)>.ag-fl-kpis .ag-fl-kpi-icon{position:absolute;right:12px;top:12px}
+.ag-fl:not(.ag-fl-khataPremium)>.ag-fl-kpis .ag-fl-kpi-text>span{padding-right:42px;min-height:32px}
+.ag-fl:not(.ag-fl-khataPremium)>.ag-fl-kpis .ag-fl-kpi-text>b{font-size:clamp(16px,1.45vw,24px);line-height:1.25;white-space:nowrap;overflow-wrap:normal;word-break:normal;letter-spacing:-.035em}
+.ag-fl.ag-fl-village .ag-fl-headbar,.ag-fl.ag-fl-collection .ag-fl-headbar,.ag-fl.ag-fl-village .ag-fl-toolbar,.ag-fl.ag-fl-collection .ag-fl-toolbar{min-width:0;max-width:100%;flex-wrap:wrap}
+.ag-fl.ag-fl-village .ag-fl-villagerow>*,.ag-fl.ag-fl-village .ag-fl-card-main>span{min-width:0}
+.ag-fl.ag-fl-village .ag-fl-card-main .ag-grow b{overflow-wrap:anywhere}
+.ag-fl.ag-fl-village .ag-fl-cards{grid-template-columns:minmax(0,1fr)}
+.ag-fl.ag-fl-village .ag-fl-donutwrap{flex-wrap:wrap}
+@container (max-width:1250px){
+ .ag-fl.ag-fl-village>.ag-fl-village{grid-template-columns:minmax(230px,1fr) minmax(0,2fr)}
+ .ag-fl.ag-fl-village>.ag-fl-village>.ag-fl-side{grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+}
+@container (max-width:850px){
+ .ag-fl.ag-fl-village>.ag-fl-village,.ag-fl.ag-fl-collection>.ag-fl-collection{grid-template-columns:minmax(0,1fr)}
+ .ag-fl.ag-fl-village>.ag-fl-kpis,.ag-fl.ag-fl-collection>.ag-fl-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container (max-width:420px){
+ .ag-fl.ag-fl-village>.ag-fl-kpis,.ag-fl.ag-fl-collection>.ag-fl-kpis{grid-template-columns:minmax(0,1fr)}
+}
