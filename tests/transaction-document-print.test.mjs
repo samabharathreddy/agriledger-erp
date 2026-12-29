@@ -46,3 +46,51 @@ test("reversed imported credit note retains source firm and original figures but
  for(const design of PRINT_DESIGNS){const blob=invoicePdf(r,store,undefined,"A5",{},{design,demoBank:true});assert.ok(blob);const t=await blob.text();
  assert.ok(t.includes("CREDIT NOTE - REVERSED"));assert.ok(t.includes("HISTORY ONLY"));assert.ok(t.includes("NO ACTIVE CREDIT"));assert.ok(t.includes("Original invoice")||t.includes("Original ")||t.includes("Original credit note"));assert.ok(t.includes("ODCMS"));assert.ok(t.includes("REVERSED | SR-0001"));assert.ok(!t.includes("PRIVATE ACCOUNT"));}
 });
+
+test("Imported challan uses the common five layouts in both orientations without prices or authorisation",async()=>{
+ const {historicalInvoiceDoc}=await import("../src/features/agri/historical-invoice-doc.ts");
+ const {PRINT_DESIGN_LABELS,PRINT_LAYOUT_IDS,printLayoutId}=await import("../src/features/agri/invoice-designs.ts");
+ const r={...row,id:"old-qa",sourceImport:true,sourceFirm:"ODCMS",sourceTotal:12345,sourceTaxable:12345,sourceTax:0,sourceDue:12345,sourceStatus:"Unpaid",firmId:"main",paid:0,lines:[line,{...line,product:"QA PACK",qty:5,unit:"pack"}]};
+ const db={...store,shop:[{shopName:"OTHER STORE",accountNo:"PRIVATE ACCOUNT"},{shopName:"ODCMS",sourceFirm:"ODCMS"}],"sales-invoices":[r]};
+ const doc=historicalInvoiceDoc(r,db,"challan");
+ assert.equal(doc.sourceInvoice.__printKind,"challan");
+ assert.equal(doc.hidePrices,true);
+ assert.equal(doc.total,undefined);
+ assert.equal(PRINT_LAYOUT_IDS.length,5);assert.equal(PRINT_DESIGN_LABELS.length,5);
+ for(const paper of ["A4","A5"])for(const orientation of ["portrait","landscape"]){
+ const samples=[];
+ for(const [i,design] of PRINT_DESIGNS.entries()){
+  assert.equal(printLayoutId(design),PRINT_LAYOUT_IDS[i]);
+  const preview=await invoiceBatchPreview([doc.sourceInvoice],db,paper,{design,orientation,demoBank:true});assert.ok(preview);
+  const pdf=await preview.blob.text();samples.push(pdf);
+  assert.ok(pdf.includes("HISTORICAL"));assert.ok(pdf.includes("ODCMS"));assert.ok(pdf.includes("QA PACK"));assert.match(pdf,/Not a valid dispatch authorization/);
+  for(const denied of ["OTHER STORE","PRIVATE ACCOUNT","12345.00","987.65","/QR Do","RECEIVED BY","Authorised signatory"])assert.ok(!pdf.includes(denied),design+" "+denied);
+ }assert.equal(new Set(samples).size,5);
+ }
+ const missing=historicalInvoiceDoc({...r,lines:[{...line,qty:0,unit:""}]},db,"challan");assert.equal(missing.sourceInvoice,undefined);assert.equal(missing.table.rows[0][1],"Not recorded");
+});
+
+test("Mixed-firm PDF batch embeds the right configured QR per payable page and excludes paid/challan pages",async()=>{
+ const originalImage=globalThis.Image,originalDocument=globalThis.document;
+ const srcA="data:image/png;base64,AA==",srcB="data:image/png;base64,AQ==";
+ // Isolate the browser's image/canvas boundary; each synthetic image encodes distinct bytes.
+ globalThis.Image=class{naturalWidth=100;naturalHeight=100;async decode(){}};
+ globalThis.document={createElement(){let source="";return {width:0,height:0,getContext(){return {fillRect(){},drawImage(im){source=im.src;}};},toDataURL(){return "data:image/jpeg;base64,"+(source===srcA?"QUFB":"QkJC");}};}};
+ try{
+ const a={...row,id:"a",no:"A-001",sourceImport:true,sourceFirm:"ODCMS",sourceTotal:1000,sourceTaxable:1000,sourceTax:0,sourceDue:1000,paid:0,status:"Credit",lines:[{...line,sourceAmount:1000,sourceTax:0}]};
+ const b={...a,id:"b",no:"B-001",sourceFirm:"SRI"};
+ const paid={...b,id:"p",no:"B-PAID",sourceDue:0,paid:1000,status:"Paid"};
+ const challan={...a,id:"c",no:"A-CHALLAN",__printKind:"challan"};
+ const db={...store,shop:[{shopName:"ODCMS",sourceFirm:"ODCMS",bankQr:srcA},{shopName:"SRI",sourceFirm:"SRI",bankQr:srcB}],"sales-invoices":[a,b,paid]};
+ const result=await invoiceBatchPreview([a,b,paid,challan],db,"A4",{showBankQr:true});
+ assert.ok(result);
+ const find=(ref)=>result.pages.find(p=>p.includes(ref));
+ assert.ok(find("A-001")?.includes("data:image/jpeg;base64,QUFB"));
+ assert.ok(!find("A-001")?.includes("data:image/jpeg;base64,QkJC"));
+ assert.ok(find("B-001")?.includes("data:image/jpeg;base64,QkJC"));
+ assert.ok(!find("B-001")?.includes("data:image/jpeg;base64,QUFB"));
+ assert.ok(!find("B-PAID")?.includes("data:image/jpeg;base64,"));
+ assert.ok(!find("A-CHALLAN")?.includes("data:image/jpeg;base64,"));
+ const pdf=await result.blob.text();assert.match(pdf,/414141>/);assert.match(pdf,/424242>/);
+ }finally{if(originalImage===undefined)delete globalThis.Image;else globalThis.Image=originalImage;if(originalDocument===undefined)delete globalThis.document;else globalThis.document=originalDocument;}
+});
