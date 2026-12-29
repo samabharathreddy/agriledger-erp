@@ -491,9 +491,9 @@ test("Selected imported bill print shows original source, farmer details, full b
  const opt={paymentDate:"2026-12-29",method:"Cash",interest:100,applied:1000,remaining:2070,accountBefore:5000,accountAfter:4100,printedTime:"08:30 pm"};
  const doc=collectionListPrint(rows,"all",farmer,"Rabi 2026-27","2026-12-29",new Map(),new Map([[b.id,b]]),opt);
  assert.equal(doc.sourceReferenceFirm,"ODCMS");assert.equal(doc.number,"RAB26-27461");assert.equal(doc.collectionSingleBill,true);assert.match(doc.partyLines.join(" "),/9000000000.*QA Village/);assert.equal(doc.collectionItems[0][0].quantity,9);
- assert.match(doc.summary.find(r=>r[0]==="Total to pay")[1],/3,070/);assert.match(doc.summary.find(r=>r[0]==="Payment entered (not saved)")[1],/1,000/);assert.match(doc.summary.find(r=>r[0]==="Bill balance after payment")[1],/2,070/);assert.match(doc.note,/not a payment receipt/);
+ assert.match(doc.summary.find(r=>r[0]==="Total to pay")[1],/3,070/);assert.match(doc.summary.find(r=>r[0]==="Interest added")[1],/100/);assert.equal(doc.summary.some(r=>r[0].includes("Farmer total")||r[0].includes("Payment entered")),false);assert.match(doc.note,/not a payment receipt/);
  const shop={id:"s",shopName:"Sri Venkateswara Agro",bankName:"Wrong bank"},od={id:"o",shopName:"ODCMS",bankName:"Correct bank"};
  assert.equal(collectionPrintSourceShop("ODCMS",[shop]),undefined);assert.equal(collectionPrintSourceShop("ODCMS",[shop,od]),od);assert.equal(collectionPrintSourceShop("ODCMS",[od,{...od,id:"duplicate"}]),undefined);
- const invalid=collectionListPrint(rows,"all",farmer,"Rabi 2026-27","2026-12-29",new Map(),new Map([[b.id,b]]),{...opt,applied:null,remaining:null,accountAfter:null});
- assert.equal(invalid.summary.some(r=>r[0]==="Payment entered (not saved)"),false);
+ const invalid=collectionListPrint(rows,"all",farmer,"Rabi 2026-27","2026-12-29",new Map(),new Map([[b.id,b]]),{...opt,interest:0,applied:null,remaining:null,accountAfter:null});
+ assert.equal(invalid.summary.some(r=>r[0].includes("Interest")||r[0].includes("Payment entered")),false);assert.equal(invalid.summary.length,2);
 });

@@ -677,8 +677,8 @@ function SheetPage({ doc, store, size, design, options, comparisonPreview=false 
       )}
 
       {doc.summary && doc.summary.length>0 && (
-        <section className="ag-sheet-summary" aria-label="Summary">
-          <h3>Summary</h3>
+        <section className={`ag-sheet-summary${doc.collectionList?" ag-collection-summary":""}${doc.collectionSingleBill?" ag-collection-single-summary":""}`} aria-label="Summary">
+          <h3>{doc.collectionList?"Amount details":"Summary"}</h3>
           <dl>{doc.summary.map(([label,value])=>(<div key={label}><dt>{label}</dt><dd>{value}</dd></div>))}</dl>
         </section>
       )}
