@@ -1,3 +1,4 @@
+import {importedPayables} from "./imported-payables";
 import {ledgerBill} from "./farmer-ledger-model";
 import {historicalCashbookEntries,workingCashTotals} from "./historical-cashbook";
 import {historicalGstReport} from "./historical-gst-report";
@@ -266,6 +267,7 @@ export function Dashboard({ api, go }: ScreenProps) {
   const accountReceivable=sum(customers,c=>Math.max(0,num(c.balance)));
   const nonInvoiceDue=sum(customers,c=>Math.max(0,num(c.balance)-invoiceDueOf(text(c.name))));
   const payable = sum((store.suppliers??[]).filter(r=>!api.bulkTest||r.sourceImport===true), (s) => num(s.balance));
+  const sourcePayables=useMemo(()=>api.bulkTest?importedPayables((api.allFirmsStore??store).customers??[]):null,[api.bulkTest,api.allFirmsStore?.customers,store.customers]);
   const paddyPayable=paddyPendingPayable(paddyReceipts)+(store[INTAKES]??[]).filter(r=>api.bulkTest?r.historicalTest===true:r.historicalTest!==true).reduce((n,r)=>n+Math.max(0,cropIntakeBalance(store,r).available),0);
   /* Amount to Get/Pay calendar filters: due date = promise/due date on the
      bill, else bill date + farmer credit days. Filters really filter. */
@@ -622,6 +624,14 @@ export function Dashboard({ api, go }: ScreenProps) {
           <div className="ag-muse-foot"><button className="ag-muse-collect ag-collect-action" onClick={()=>go("dues")}>Collect</button><button className="ag-muse-link orange" onClick={()=>go("dues")}>All Dues <ArrowRight size={15}/></button></div>
         </section>
         <section className="ag-muse-card ag-widget-amount" data-widget="amountPay" style={{display:widgetOn("amountPay")?undefined:"none",order:orderOf("amountPay")}}>
+          {api.bulkTest&&!supplierRows.length&&sourcePayables?<>
+            <div className="ag-muse-head"><div><h2>Amount to Pay</h2><p>All parties · Vyapar balance report{paddyPayable>0?` · Farmer crop payout pending ${money(paddyPayable)} (separate)`:""}</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Truck size={20}/></span></div>
+            <b className="ag-muse-big ag-muse-orange">{money(sourcePayables.total)}</b>
+            <p className="ag-muse-sub">{sourcePayables.balances.length} payable accounts · Firm-wise balances not available</p>
+            <ul className="ag-muse-rows">{sourcePayables.balances.slice(0,8).map(x=><li key={x.id}><span><b>{x.name}</b><small>Recorded payable balance</small></span><b className="ag-muse-orange">{money(x.amount)}</b></li>)}</ul>
+            <div className="ag-muse-note">From the imported Party Report. Purchase bills, payment dates and current supplier dues still need verification.</div>
+            <div className="ag-muse-foot"><button className="ag-muse-pay" onClick={()=>go("vyapar-archive")}>View balances</button><button className="ag-muse-link" onClick={()=>go("purchase-bills")}>Purchases &amp; Suppliers <ArrowRight size={15}/></button></div>
+          </>:<>
           <div className="ag-muse-head"><div><h2>Amount to Pay</h2><p>You owe suppliers this money{paddyPayable>0?` · Farmer crop payout pending ${money(paddyPayable)} (separate)`:""}</p></div><span className="ag-muse-ic ag-muse-ic-peach"><Truck size={20}/></span></div>
           <b className="ag-muse-big ag-muse-orange">{api.bulkTest&&!supplierRows.length?"Not verified":money(payAmount)}</b>
           <p className="ag-muse-sub">{supplierRows.length} of {supplierRows.length} suppliers · {overdueBills.length?`${overdueBills.length} overdue`:"Nothing overdue"} · Oldest due {supplierRows.length?date(text(bills.filter(b=>Math.max(0,totalsOf(b).total-num(b.paid))>0).map(b=>text(b.dueDate)||text(b.date)).sort()[0]||viewDate)):date(viewDate)}</p>
@@ -629,6 +639,7 @@ export function Dashboard({ api, go }: ScreenProps) {
           <ul className="ag-muse-rows">{supplierRows.slice(0,8).map(x=>{const bb=bills.filter(b=>text(b.supplier)===text(x.name)&&Math.max(0,totalsOf(b).total-num(b.paid))>0).map(b=>text(b.dueDate)||text(b.date)).sort()[0]||viewDate;const dleft=daysUntil(bb,viewDate);return <li key={text(x.name)}><span><b>{text(x.name)}</b><small>{dleft<0?`${-dleft} days overdue`:`Due in ${dleft} days`} · {fmtDay(bb)}</small></span><b className="ag-muse-orange">{money(num(x.balance))}</b></li>})}</ul>
           <div className="ag-muse-note">{supplierRows.length?`Next payment: ${money(num(supplierRows[0].balance))} to ${text(supplierRows[0].name)} — pay in due-date order to keep supply running.`:api.bulkTest?"Supplier purchase and payable source data not verified.":"No supplier dues. Purchases are fully paid."}</div>
           <div className="ag-muse-foot"><button className="ag-muse-pay" onClick={()=>go("purchase-bills")}>Pay</button><button className="ag-muse-link" onClick={()=>go("purchase-bills")}>All Suppliers <ArrowRight size={15}/></button></div>
+          </>}
         </section>
       </div>
 
