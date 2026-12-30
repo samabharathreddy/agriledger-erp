@@ -260,7 +260,7 @@ export function SalesInvoices(props: PageProps) {
     return () => window.clearTimeout(timer);
   }, [editId]);
   const [today,setToday]=useState(todayIso);
-  const datePrefKey=invoiceDatePreferenceKey(!!api.bulkTest,api.firmId||"main");
+  const datePrefKey=invoiceDatePreferenceKey(api,api.firmId||"main");
   const loadDatePreference=():InvoiceDatePreference=>{
     try {const saved=readInvoiceDatePreference(JSON.parse(localStorage.getItem(datePrefKey)||"null"));if(saved)return saved;}catch{}
     return createInvoiceDatePreference("Today",null,[today,today],today);

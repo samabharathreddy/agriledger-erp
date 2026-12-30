@@ -17,4 +17,6 @@ export function resolveInvoiceCustomRange(p:InvoiceDatePreference,today:string):
  const end=today>=p.custom[0]?today:p.custom[0];
  return [p.followStart?end:p.custom[0],end];
 }
-export const invoiceDatePreferenceKey=(old:boolean,firm:string)=>"agriledger-sales-date-v1:"+JSON.stringify([old?"old":"new",firm||"main"]);
+// Imported behavior and workspace identity are independent: a New Data copy is also bulkTest.
+export const invoiceDatePreferenceKey=(workspace:{workspaceMode?:"old"|"new";bulkTest?:boolean},firm:string)=>
+ "agriledger-sales-date-v1:"+JSON.stringify([workspace.workspaceMode??(workspace.bulkTest?"old":"new"),firm||"main"]);
