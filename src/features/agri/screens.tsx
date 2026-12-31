@@ -24,7 +24,7 @@ import { SmallCalendar } from "./new-farmer";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, sum, text, todayIso, totalsOf, uid, productInvoiceAmount, netImportedProductInvoiceAmount, invoiceEmbeddedInterest } from "./format";
 import { CATEGORIES, PAY_MODES } from "./modules";
-import { buildDoc, statementDoc, statementEntries } from "./print";
+import { buildDoc } from "./print";
 import type { ScreenProps } from "./shell";
 import type { Line, Row } from "./types";
 import { Empty, ExpiryCell, Pill, ProductMark, Stats, pickBatch, priceLine, productSubline } from "./ui";
@@ -856,116 +856,7 @@ function NormalStockOverview({ api, go }: ScreenProps) {
 /* Dues and ledger                                                     */
 /* ================================================================== */
 
-export function Dues({ api, go, ui }: ScreenProps) {
-  const { store } = api;
-  const customers = (store.customers ?? []).filter((c) => num(c.balance) > 0).sort((a, b) => num(b.balance) - num(a.balance));
-  const suppliers = (store.suppliers ?? []).filter((s) => num(s.balance) > 0).sort((a, b) => num(b.balance) - num(a.balance));
-  const [duePage,setDuePage]=useState(1);
-  const customerPage=boundedPage(customers,duePage,50);
-  const [picked, setPicked] = useState<{ side: "customer" | "supplier"; name: string } | null>(
-    customers[0] ? { side: "customer", name: text(customers[0].name) } : null,
-  );
-
-  const statement = useMemo(
-    () => (picked ? [...statementEntries(store, picked.side, picked.name)].reverse() : []),
-    [picked, store],
-  );
-
-  const list = (side: "customer" | "supplier", rows: Row[]) =>
-    rows.length === 0 ? (
-      <Empty title="No dues">{side === "customer" ? "Every customer has paid in full." : "You have paid every supplier in full."}</Empty>
-    ) : (
-      <ul className="ag-party-list">
-        {rows.map((row) => {
-          const over = side === "customer" && num(row.creditLimit) > 0 && num(row.balance) > num(row.creditLimit);
-          return (
-            <li key={row.id}>
-              <button className={picked?.side === side && picked.name === row.name ? "ag-on" : ""} onClick={() => setPicked({ side, name: text(row.name) })}>
-                <span className="ag-two ag-grow">
-                  <span className="ag-strong">{text(row.name)}</span>
-                  <small>{side === "customer" ? `${text(row.village) || text(row.type)}, ${num(row.creditDays)} days credit` : `${text(row.city)}, ${num(row.creditDays)} days credit`}</small>
-                </span>
-                {over && <Pill value="Over limit" tone="bad" />}
-                <b className="ag-num">{money(row.balance)}</b>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    );
-
-  return (
-    <>
-      <header className="ag-page-head">
-        <div>
-          <h1>Dues and ledger</h1>
-          <p>Who owes you, and whom you owe. Choose a name to see its statement.</p>
-        </div>
-        <div className="ag-actions">
-          <button className="ag-btn ag-btn-soft" onClick={() => go("supplier-payments", true)}>
-            Pay a supplier
-          </button>
-          <button className="ag-btn ag-btn-primary" onClick={() => go("receipts", true)}>
-            <Plus size={17} /> Record a receipt
-          </button>
-        </div>
-      </header>
-      <div className="ag-two-col">
-        <section className="ag-card">
-          <header className="ag-card-head">
-            <h2>Customers owe you</h2>
-            <b className="ag-num ag-tone-good">{money(sum(customers, (c) => num(c.balance)))}</b>
-          </header>
-          {list("customer",api.bulkTest?customerPage.rows:customers)}
-          {api.bulkTest&&customerPage.pages>1&&<footer className="ag-grid-foot"><button className="ag-btn ag-btn-soft" disabled={customerPage.page<=1} onClick={()=>setDuePage(customerPage.page-1)}>Previous</button><span>Page {customerPage.page} of {customerPage.pages} · {customerPage.total} customers</span><button className="ag-btn ag-btn-soft" disabled={customerPage.page>=customerPage.pages} onClick={()=>setDuePage(customerPage.page+1)}>Next</button></footer>}
-        </section>
-        <section className="ag-card">
-          <header className="ag-card-head">
-            <h2>You owe suppliers</h2>
-            <b className="ag-num ag-tone-warn">{money(sum(suppliers, (s) => num(s.balance)))}</b>
-          </header>
-          {list("supplier", suppliers)}
-        </section>
-      </div>
-      {picked && (
-        <section className="ag-card ag-table-card">
-          <header className="ag-card-head ag-card-head-pad">
-            <h2>Statement for {picked.name}</h2>
-            <button className="ag-btn ag-btn-soft" onClick={() => ui.print(statementDoc(store, picked.side, picked.name))}>
-              <Printer size={16} /> Print statement
-            </button>
-          </header>
-          {statement.length === 0 ? (
-            <Empty title="No entries yet">This balance was entered as an opening balance.</Empty>
-          ) : (
-            <div className="ag-table-scroll">
-              <table className="ag-table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Entry</th>
-                    <th className="ag-r">{picked.side === "customer" ? "Billed" : "Bill amount"}</th>
-                    <th className="ag-r">{picked.side === "customer" ? "Received or returned" : "Paid or returned"}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {statement.map((entry, index) => (
-                    <tr key={index}>
-                      <td>{date(entry.date)}</td>
-                      <td className="ag-strong">{entry.what}</td>
-                      <td className="ag-r ag-num">{entry.added ? money(entry.added) : ""}</td>
-                      <td className="ag-r ag-num ag-tone-good">{entry.settled ? money(entry.settled) : ""}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      )}
-    </>
-  );
-}
+export { CollectionPlanner as Dues } from "./collection-planner";
 
 /* ================================================================== */
 /* Cash and bank book                                                  */

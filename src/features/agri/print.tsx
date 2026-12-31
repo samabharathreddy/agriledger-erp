@@ -1,3 +1,4 @@
+import {paddyPurchaseEvents,paddyKgByFarmer,paddyTonnesLabel} from "./farmer-paddy-tonnes";
 import {sourceReceiptBalance} from "./historical-receipt-scope";
 import {hasActiveRateCorrections,invoiceRateSummary} from "./format";
 import {privateRasterImage} from "./private-media";
@@ -355,7 +356,11 @@ export const statementEntries = (store: Store, side: "customer" | "supplier", na
 
 export const statementDoc = (store: Store, side: "customer" | "supplier", name: string): PrintDoc => {
   const entries = statementEntries(store, side, name);
-  const party = (store[side === "customer" ? "customers" : "suppliers"] ?? []).find((row) => row.name === name);
+  const matches=(store[side === "customer" ? "customers" : "suppliers"] ?? []).filter(row=>row.name===name);
+  const party=matches[0];
+  // Ambiguous legacy name matches must never combine farmer purchase weights.
+  const farmer=side==="customer"&&matches.length===1?party:undefined;
+  const paddyKg=farmer?paddyKgByFarmer(paddyPurchaseEvents(store,{workspace:farmer.sourceImport===true?"old":"new",bulkTest:farmer.sourceImport===true,firmId:text(farmer.firmId)||"main"})).get(farmer.id)??0:0;
   const added = entries.reduce((s, e) => s + e.added, 0);
   const settled = entries.reduce((s, e) => s + e.settled, 0);
   return {
@@ -364,6 +369,7 @@ export const statementDoc = (store: Store, side: "customer" | "supplier", name: 
     partyLabel: "Account of",
     partyName: name,
     partyLines: side === "customer" ? customerLines(store, name) : supplierLines(store, name),
+    ...(side==="customer"?{meta:[["Paddy purchased (all seasons)",paddyKg>0?paddyTonnesLabel(paddyKg):"Not recorded"]] as [string,string][]}:{}),
     table: {
       head: ["Date", "Entry", side === "customer" ? "Debits (bills / adjustments)" : "Bill amount", side === "customer" ? "Received or returned" : "Paid or returned"],
       rows: entries.map((e) => [date(e.date), e.what, e.added ? money(e.added) : "", e.settled ? money(e.settled) : ""]),

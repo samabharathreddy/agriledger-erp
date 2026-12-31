@@ -1,0 +1,70 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {registerHooks} from "node:module";
+registerHooks({resolve(specifier,context,next){try{return next(specifier,context)}catch(e){if(specifier.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return next(specifier+".ts",context);throw e;}}});
+const {paddyPurchaseEvents,paddyKgByFarmer,paddyTonnesLabel,paddyWeightTitle}=await import("../src/features/agri/farmer-paddy-tonnes.ts");
+const farmer=(id,name,extra={})=>({id,name,firmId:"main",...extra});
+const lot=(crop,netKg,extra={})=>({crop,details:{netKg,...extra},unit:"quintal",quantity:typeof netKg==="number"?netKg/100:0,rate:0,gross:0});
+const intake=(id,customerId,lots,extra={})=>({id,no:"CP-"+id,customerId,customer:"Farmer A",status:"Active",firmId:"main",date:"2026-12-28",cropIntake:{lots,slip:"SLIP-"+id,valuationPending:true},...extra});
+const legacy=(id,quantity,unit,extra={})=>({id,no:"RC-"+id,customer:"Farmer A",firmId:"main",date:"2026-12-28",mode:"Paddy settlement",status:"Paid",amount:100,reference:"W-"+id,paddySettlement:{crop:"Paddy",slip:"W-"+id,quantity,unit,rate:10,offset:100,payout:0},...extra});
+const newScope={workspace:"new",bulkTest:false,firmId:"main"};
+
+test("active intake paddy lot weight once by id/includes pending rate; maize and cancelled/reversed/invalid weights excluded",()=>{
+ const one=intake("one","a",[lot("Paddy",2000.005),lot(" paddy ",300.1),lot("Maize",9000),lot("Paddy",null)]);
+ const s={customers:[farmer("a","Farmer A"),farmer("d","Farmer A"),farmer("b","Farmer B")],"crop-intakes":[one,{...one},intake("cancel","a",[lot("Paddy",500)],{status:"Cancelled"}),intake("reverse","a",[lot("Paddy",250)],{status:"Reversed"}),intake("b","b",[lot("Paddy",600)]),intake("unknown","missing",[lot("Paddy",9999)]),intake("draft","a",[lot("Paddy",500)],{status:"Draft"})]};
+ const events=paddyPurchaseEvents(s,newScope),map=paddyKgByFarmer(events);
+ assert.equal(events.length,2);assert.equal(map.get("a"),2300.105);assert.equal(map.get("b"),600);assert.equal(map.has("d"),false);
+ assert.equal(events.find(e=>e.recordId==="one").reference,"SLIP-one");
+ assert.equal(paddyTonnesLabel(map.get("a")),"2.300105 t");
+ assert.equal(paddyTonnesLabel(0),"—");
+ assert.match(paddyWeightTitle(0),/No verified/);
+});
+test("workspace name is independent of imported data mode, source firm and billing firm are strictly scoped",()=>{
+ const a=farmer("x","Imported A",{sourceImport:true}),m=farmer("m","Live A"),b=farmer("y","Imported B",{sourceImport:true,firmId:"other"});
+ const hist=(id,source,kg,customer="x",firmId="main")=>intake(id,customer,[lot("Paddy",kg)],{historicalTest:true,historicalCustomerId:customer,sourceFirm:source,firmId});
+ const base={customers:[a,m,b],"crop-intakes":[hist("s","Sri",1000),hist("o","ODCMS",2500),hist("other","Sri",10000,"y","other"),hist("bad","",800),intake("normal","m",[lot("Paddy",200)])]};
+ const old=paddyPurchaseEvents(base,{workspace:"old",bulkTest:true,firmId:"main"});
+ const newCopy=paddyPurchaseEvents(base,{workspace:"new",bulkTest:true,firmId:"main"});
+ assert.deepEqual(newCopy,old);assert.equal(paddyKgByFarmer(newCopy).get("x"),3500);
+ assert.equal(paddyKgByFarmer(paddyPurchaseEvents(base,{workspace:"new",bulkTest:true,firmId:"main",sourceFirm:"Sri"})).get("x"),1000);
+ assert.equal(paddyKgByFarmer(paddyPurchaseEvents(base,newScope)).get("m"),200);
+ const independent={...base,"crop-intakes":[hist("copy","Sri",11)]};
+ assert.equal(paddyKgByFarmer(paddyPurchaseEvents(independent,{workspace:"new",bulkTest:true,firmId:"main"})).get("x"),11);
+});
+test("linked intake receipts and mill receipts cannot add tonnes; orphan linked slip also reserved",()=>{
+ const i=intake("one","a",[lot("Paddy",1000)]);
+ const copied=legacy("copy",1000,"kg",{cropIntakeId:"one",reference:"SLIP-one",paddySettlement:{...legacy("copy",1000,"kg").paddySettlement,slip:"SLIP-one"}});
+ const disguised=legacy("disguise",1000,"kg",{reference:"SLIP-one",paddySettlement:{...legacy("disguise",1000,"kg").paddySettlement,slip:"SLIP-one"}});
+ const orphan=legacy("orphan",1000,"kg",{cropIntakeId:"missing",reference:"legacy-slip",paddySettlement:{...legacy("orphan",1000,"kg").paddySettlement,slip:"legacy-slip"}});
+ const orphanCopy=legacy("orphanCopy",1000,"kg",{reference:"legacy-slip",paddySettlement:{...legacy("orphanCopy",1000,"kg").paddySettlement,slip:"legacy-slip"}});
+ const mill=legacy("mill",1000,"kg"),standalone=legacy("legacy",10.25,"quintal");
+ const s={customers:[farmer("a","Farmer A")],"crop-intakes":[i],receipts:[copied,disguised,orphan,orphanCopy,mill,standalone],"crop-shipments":[{id:"ship",firmId:"main",cropShipment:{receipts:[{id:"mill",amount:100}]}}]};
+ const e=paddyPurchaseEvents(s,newScope);
+ assert.deepEqual(e.map(p=>[p.id,p.kg]),[["intake:one",1000],["legacy:legacy",1025]]);
+ assert.equal(e.find(p=>p.source==="legacy").no,"RC-legacy");
+ assert.equal(paddyKgByFarmer(e).get("a"),2025);
+});
+test("standalone legacy rows require exact quantity/unit, unique slip and verified farmer; no guessed crop/weight",()=>{
+ const ok=legacy("ok",500,"kg");
+ const bag=legacy("bag",25,"bag");
+ const conflict=legacy("conflict",500,"kg",{paddySettlement:{...legacy("conflict",500,"kg").paddySettlement,details:{netKg:499}}});
+ const goodDetails=legacy("good",1.505,"quintal",{paddySettlement:{...legacy("good",1.505,"quintal").paddySettlement,details:{netKg:150.5}}});
+ const invalidKg=legacy("bad",undefined,"kg");
+ const ambiguous=legacy("duplicate",100,"kg");
+ const duplicate2={...ambiguous,id:"dupe-other"};
+ const reversed=legacy("rev",1000,"kg",{status:"Reversed"});
+ const maize=legacy("maize",1000,"kg",{mode:"Crop settlement",paddySettlement:{...legacy("maize",1000,"kg").paddySettlement,crop:"Maize"}});
+ const unknownCrop=legacy("unknown",1000,"kg",{mode:"Crop settlement",paddySettlement:{...legacy("unknown",1000,"kg").paddySettlement,crop:""}});
+ const unverified=legacy("unverified",1000,"kg",{paddySettlement:undefined});
+ const forcedNull=legacy("null",null,"kg");
+ const s={customers:[farmer("a","Farmer A")],receipts:[ok,bag,conflict,goodDetails,invalidKg,ambiguous,duplicate2,reversed,maize,unknownCrop,unverified,forcedNull]};
+ assert.deepEqual(paddyPurchaseEvents(s,newScope).map(p=>[p.id,p.kg]),[["legacy:good",150.5],["legacy:ok",500]]);
+ assert.equal(paddyPurchaseEvents({...s,customers:[...s.customers,farmer("dup","  FARMER  A ")]},newScope).length,0);
+});
+test("ambiguous intake id/reused slip and invalid date fail closed",()=>{
+ const a=intake("a","a",[lot("Paddy",100)]),b={...a,id:"b",no:"CP-b"};
+ const conflict={...a,cropIntake:{...a.cropIntake,lots:[lot("Paddy",1000)]}};
+ const s={customers:[farmer("a","Farmer A")],"crop-intakes":[a,b,conflict,intake("invalid","a",[lot("Paddy",200)],{date:"2026-02-31"})]};
+ assert.equal(paddyPurchaseEvents(s,newScope).length,0);
+ assert.equal(paddyPurchaseEvents({customers:s.customers,receipts:[legacy("archived",200,"kg")],"receipt-reversals":[legacy("archived",200,"kg",{status:"Reversed"})]},newScope).length,0);
+});

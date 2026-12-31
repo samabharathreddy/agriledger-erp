@@ -1,3 +1,4 @@
+import { paddyPurchaseEvents,paddyKgByFarmer,paddyTonnesLabel,paddyWeightTitle } from "./farmer-paddy-tonnes";
 import {createInvoiceDatePreference,readInvoiceDatePreference,resolveInvoiceCustomRange,invoiceDatePreferenceKey,type InvoiceDatePreference} from "./invoice-date-filter";
 import {historicalSourceCredits} from "./historical-firm-balance";
 import {invoiceSearchMatches} from "./invoice-grid-utils";
@@ -1167,6 +1168,8 @@ export function Customers(props: PageProps) {
   },[firmMenu,allFirmRecords]);
   const firmCounts=(id:string)=>firmStats.get(id)??{farmers:0,bills:0,products:0,due:0,advance:0};
   const customers = (api.store.customers ?? []).filter(inFirm);
+  const paddyWeights=useMemo(()=>paddyKgByFarmer(paddyPurchaseEvents(api.store,{workspace:api.workspaceMode??(api.bulkTest?"old":"new"),bulkTest:api.bulkTest,firmId:activeFirm.id})),[api.store,api.bulkTest,api.workspaceMode,activeFirm.id]);
+  const farmerPaddyKg=(c:Row)=>paddyWeights.get(c.id)??0;
   const invoices = useMemo(()=>live((api.store["sales-invoices"] ?? []).filter(r=>(text(r.firmId)||"main")===activeFirm.id)),[api.store["sales-invoices"],activeFirm.id]);
   const invoicesByParty=useMemo(()=>{const m=new Map<string,Row[]>();for(const r of invoices){const k=text(r.customer),a=m.get(k)??[];a.push(r);m.set(k,a)}return m},[invoices]);
   const today = todayIso();
@@ -1278,7 +1281,7 @@ export function Customers(props: PageProps) {
       <button className="ag-fl-icon ag-fl-edit" title="Edit farmer" onClick={() => setFarmerForm(c.id)}><Pencil size={14} /></button>
     </span>
   );
-  const farmerMeta = (c: Row) => [text(c.phone), text(c.crops), text(c.gstin) ? `GSTIN ${text(c.gstin)}` : ""].filter(Boolean).join(" · ");
+  const farmerMeta = (c: Row) => [text(c.phone), text(c.crops), text(c.gstin) ? `GSTIN ${text(c.gstin)}` : "",`Paddy purchased: ${paddyTonnesLabel(farmerPaddyKg(c))}`].filter(Boolean).join(" · ");
   const villageBadge = (c: Row) => villageKey(c)!==MISSING_VILLAGE ? <span className="ag-fl-village-badge"><MapPin size={13} />{villageLabel(villageKey(c))}</span> : <span className="ag-fl-village-badge ag-fl-village-missing"><MapPin size={13} />Village not added</span>;
   const creditMeter = (c: Row) => {
     const used = num(c.creditLimit) > 0 ? Math.max(0,Math.min(100, (displayBalance(c) / num(c.creditLimit)) * 100)) : 0;
@@ -1371,7 +1374,7 @@ export function Customers(props: PageProps) {
   const ageingDonut = (<section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>Ageing Summary</h2></header><div className="ag-fl-donutwrap"><div className="ag-fl-donut" style={{ background: donut }}><span><b>{moneyShort(ageingActual)}</b><small>Bill due</small></span></div><ul className="ag-mini ag-grow">{ageing.map((b, i) => <li key={b.label}><span className="ag-grow"><i className="ag-fl-dot" style={{ background: ageingColors[i] }} />{b.label}</span><b className="ag-num">{money(b.value)}</b><small>{Math.round((b.value / ageingTotal) * 100)}%</small></li>)}</ul></div>{overdue60 > 0 && <p className="ag-fl-alert">⚠ {money(overdue60)} overdue for more than 60 days. Follow up this week.</p>}</section>);
   const topDues = (<section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2><Trophy size={17} className="ag-fl-icon-gold" /> Top 5 Dues</h2></header><ul className="ag-mini">{debtors.slice(0, 5).map((c, i) => <li key={c.id}><button className="ag-mini-open" onClick={() => { setLedgerPick(c.id); setOpenId(c.id); }}><span className="ag-fl-rank">{i + 1}</span><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b>{villageBadge(c)}</span><b className="ag-num ag-fl-red">{money(displayBalance(c))}</b></button></li>)}</ul></section>);
   const targetPanel = (<section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2><Target size={17} className="ag-fl-icon-orange" /> Collection Target</h2></header><div className="ag-fl-target"><b>{targetPct}%</b><span>{money(collectedMonth)} collected<small>of {money(target)} (collected + due)</small></span></div><span className="ag-fl-meter"><i style={{ width: `${targetPct}%` }} /></span><p className="ag-fl-meta">Remaining <b>{money(totalDue)}</b> · {debtors.length} farmers to collect</p></section>);
-  const rankedRows = ()=>(<div className="ag-fl-ranked">{boundedFarmers.map((c, i) => { const lp = lastPaidOf(c); return (<article key={c.id} className={`ag-fl-rankrow ${selectedFarmer?.id === c.id ? "ag-fl-selected" : ""}`}><span className="ag-fl-rank">{(farmerPage.page-1)*farmerPageSize+i+1}</span><button className="ag-fl-card-main ag-grow" onClick={() => setLedgerPick(c.id)}><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b><span className="ag-fl-rank-meta">{villageBadge(c)}{text(c.phone) ? <small>{text(c.phone)}</small> : null}</span></span></button>{agePill(c)}<span className="ag-fl-amount"><small>BALANCE DUE</small><b>{money(displayBalance(c))}</b><small>{lp ? `Last paid: ${money(lp.amount)} · ${date(lp.date)}` : "No payment yet"}</small></span>{farmerActions(c)}</article>); })}{debtors.length === 0 && <Empty title="No customer owes you" />}</div>);
+  const rankedRows = ()=>(<div className="ag-fl-ranked">{boundedFarmers.map((c, i) => { const lp = lastPaidOf(c); return (<article key={c.id} className={`ag-fl-rankrow ${selectedFarmer?.id === c.id ? "ag-fl-selected" : ""}`}><span className="ag-fl-rank">{(farmerPage.page-1)*farmerPageSize+i+1}</span><button className="ag-fl-card-main ag-grow" onClick={() => setLedgerPick(c.id)}><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b><span className="ag-fl-rank-meta">{villageBadge(c)}{text(c.phone) ? <small>{text(c.phone)}</small> : null}<small title={paddyWeightTitle(farmerPaddyKg(c))}>Paddy purchased: {paddyTonnesLabel(farmerPaddyKg(c))}</small></span></span></button>{agePill(c)}<span className="ag-fl-amount"><small>BALANCE DUE</small><b>{money(displayBalance(c))}</b><small>{lp ? `Last paid: ${money(lp.amount)} · ${date(lp.date)}` : "No payment yet"}</small></span>{farmerActions(c)}</article>); })}{debtors.length === 0 && <Empty title="No customer owes you" />}</div>);
 
   const above = (
     <>
@@ -1562,7 +1565,7 @@ export function Customers(props: PageProps) {
                   <span className="ag-fl-p-village"><span className="ag-fl-p-contact-icon"><MapPin size={15}/></span><span><b>{villageLabel(villageKey(c))}</b>{text(c.mandal)&&text(c.mandal)!==text(c.village)&&<small>{text(c.mandal)}</small>}</span></span>
                   <span className="ag-fl-p-phone"><span className="ag-fl-p-contact-icon"><Phone size={14}/></span>{text(c.phone)?c.sourceImport===true?<b>{text(c.phone)}</b>:<a href={`tel:${text(c.phone).replace(/\s/g,"")}`}>{text(c.phone)}</a>:<small>Phone not added</small>}</span>
                 </div>
-                <div className="ag-fl-p-crops"><span className="ag-fl-p-contact-icon"><Wheat size={15}/></span><b>{text(c.crops)||"No crop set"}</b>{c.creditDays!=null&&text(c.creditDays).trim()!==""&&<small>· {num(c.creditDays)} days credit</small>}</div>
+                <div className="ag-fl-p-crops"><span className="ag-fl-p-contact-icon"><Wheat size={15}/></span><b>{text(c.crops)||"No crop set"}</b>{c.creditDays!=null&&text(c.creditDays).trim()!==""&&<small>· {num(c.creditDays)} days credit</small>}<small title={paddyWeightTitle(farmerPaddyKg(c))} aria-label={`Paddy purchased: ${paddyTonnesLabel(farmerPaddyKg(c))}`}>· Paddy purchased: {paddyTonnesLabel(farmerPaddyKg(c))}</small></div>
               </div>
               <div className="ag-fl-cardstrip">
                 <span><small><ReceiptText size={11}/> Bills</small><b>{billCount}</b></span>

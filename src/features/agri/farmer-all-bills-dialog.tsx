@@ -1,7 +1,8 @@
+import { paddyPurchaseEvents,paddyKgByFarmer,paddyTonnesLabel,paddyWeightTitle } from "./farmer-paddy-tonnes";
 import { firmCategoryTerms, interestEligibility, type InterestPolicy, type InterestCategory } from "./interest-policy";
 import { InterestPolicyFields } from "./interest-policy-fields";
 import { useMemo, useState } from "react";
-import { CalendarDays, Check, Printer, ReceiptText, X, ListFilter, Layers, FileText, HandCoins, CircleX, Percent, CircleCheck, Clock3, Wallet, Info, AlertCircle, IndianRupee, Search } from "lucide-react";
+import { CalendarDays, Check, Printer, ReceiptText, X, ListFilter, Layers, FileText, HandCoins, CircleX, Percent, CircleCheck, Clock3, Wallet, Info, AlertCircle, IndianRupee, Search, Scale } from "lucide-react";
 import { date, money, seasonOf, text, todayIso } from "./format";
 import { defaultAllBillsOptions, buildFarmerBillsPrintModel, OLDER_PRINT_SEASONS, printSeasonMatches, printSeasonLabel, selectablePrintInterestBills, bulkPrintInterestSelection, type AllBillsOptions } from "./farmer-all-bills-print";
 import type { PrintDoc } from "./print";
@@ -37,6 +38,8 @@ export function FarmerAllBillsDialog({customer,bills,receipts,api,ui,onClose,ini
     try{window.localStorage.setItem(optsKey,JSON.stringify({itemWise:next.itemWise,payments:next.payments}));}catch{/* private mode */}
     return next;
   });
+  const paddyFirm=text(customer.firmId)||api.firmId||"main";
+  const paddyPeriodKg=useMemo(()=>paddyKgByFarmer(paddyPurchaseEvents(api.store,{workspace:api.workspaceMode??(api.bulkTest?"old":"new"),bulkTest:api.bulkTest,firmId:paddyFirm}).filter(e=>printSeasonMatches(e.date,opts.season,current))).get(customer.id)??0,[api.store,api.bulkTest,api.workspaceMode,paddyFirm,customer.id,opts.season,current]);
   const categoryIndex=useMemo(()=>ledgerProductClassIndex(api.store.products??[],api.store["sales-invoices"]??[]),[api.store.products,api.store["sales-invoices"]]);
   const model=useMemo(()=>buildFarmerBillsPrintModel(customer,bills,receipts,opts,today,api.store.settlements??[],api.store.products??[],categoryIndex),[customer,bills,receipts,opts,today,api.store.settlements,api.store.products,categoryIndex]);
   const eligibleInterest=useMemo(()=>selectablePrintInterestBills(model.blocks,api.store.products??[],opts.interestPolicy),[model.blocks,api.store.products,opts.interestPolicy]);
@@ -57,7 +60,7 @@ export function FarmerAllBillsDialog({customer,bills,receipts,api,ui,onClose,ini
       title:initialStatement?"HISTORICAL ACCOUNT STATEMENT":opts.itemWise?"ALL BILLS — ITEM-WISE":"ALL BILLS — SUMMARY",
       date:today,partyLabel:"Farmer",partyName:text(customer.name),
       partyLines:[text(customer.fatherName)?`Father: ${text(customer.fatherName)}`:"",[customer.village,customer.mandal,customer.district,customer.state].map(text).filter(Boolean).join(", "),customer.phone?`Phone: ${text(customer.phone)}`:"",customer.gstin?`GSTIN: ${text(customer.gstin)}`:""].filter(Boolean),
-      meta:[["Season",printSeasonLabel(opts.season,current)],["Scope",model.scopeLabel],["Printed",date(today)]],
+      meta:[["Season",printSeasonLabel(opts.season,current)],["Scope",model.scopeLabel],["Paddy purchased (period)",paddyPeriodKg>0?paddyTonnesLabel(paddyPeriodKg):"Not recorded"],["Printed",date(today)]],
       farmerBills:model,
       total:model.payable,
       receiver:"Farmer signature",
@@ -123,6 +126,7 @@ export function FarmerAllBillsDialog({customer,bills,receipts,api,ui,onClose,ini
         </div>
         <dl className="ag-lpb-breakdown">
           <div><dt><FileText size={15}/> Bills / item lines</dt><dd>{model.billCount} / {model.itemCount}</dd></div>
+          <div title={paddyWeightTitle(paddyPeriodKg)}><dt><Scale size={15}/> Paddy purchased (period)</dt><dd>{paddyTonnesLabel(paddyPeriodKg)}</dd></div>
           <div><dt><IndianRupee size={15}/> Net billed</dt><dd>{money(model.totalBilled)}</dd></div>
           <div className="ag-lpb-line-paid"><dt><CircleCheck size={15}/> Paid / settled</dt><dd>{money(model.settled)}</dd></div>
           <div className="ag-lpb-line-pending"><dt><Clock3 size={15}/> Bill pending</dt><dd>{money(model.pending)}</dd></div>

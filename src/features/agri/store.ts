@@ -1,3 +1,4 @@
+import { PLANS, planProblem, plannerEvents, firmKey, type PlanKind } from "./collection-planner-model";
 import {refreshSharedStockSnapshot,SHARED_STOCK_META} from "./shared-stock";
 import {refreshImportedVillages} from "./vyapar-village";
 import {IMPORTED_G_REVIEW,saveImportedGReview} from "./imported-ginvoice-model";
@@ -857,6 +858,10 @@ export function useAgriStore(): AgriStore {
     ]);
     setStore((current) => {
       if(moduleId===AUDIT_ARCHIVE||moduleId===HISTORICAL_STOCK_MOVEMENTS)return current;
+      if(moduleId===PLANS){
+        if((current[PLANS]??[]).some(p=>p.id===row.id)||planProblem(row,current,plannerEvents(current,row.kind as PlanKind,firmKey(row),!!savedBulk.current)))return current;
+        return {...current,[PLANS]:[row,...(current[PLANS]??[])]};
+      }
       if(moduleId===IMPORTED_G_REVIEW)return savedBulk.current?saveImportedGReview(current,input,personOf(current),stamp()):current;
       if(moduleId==="historical-working-sale")return savedBulk.current?postHistoricalWorkingSale(current,input as unknown as HistoricalWorkingSaleRequest,personOf(current),stamp()):current;
       if(moduleId===HISTORICAL_STOCK_OPENINGS)return savedBulk.current?applyHistoricalStockOpening(current,input as unknown as Parameters<typeof applyHistoricalStockOpening>[1],personOf(current),stamp()):current;
@@ -931,6 +936,12 @@ export function useAgriStore(): AgriStore {
       if(moduleId==="invoice-rate-corrections"||moduleId===AUDIT_ARCHIVE||[HISTORICAL_STOCK_OPENINGS,HISTORICAL_STOCK_MOVEMENTS,HISTORICAL_STOCK_ADJUSTMENT].includes(moduleId))return current;
       const before = (current[moduleId] ?? []).find((existing) => existing.id === row.id);
       if (!before) return current;
+      if(moduleId===PLANS){
+        if(firmKey(row)!==firmKey(before)||row.kind!==before.kind||before.status==="Cancelled")return current;
+        const updated=row.status==="Cancelled"?{...before,status:"Cancelled"}:row;
+        if(row.status!=="Cancelled"&&planProblem(row,current,plannerEvents(current,row.kind as PlanKind,firmKey(row),!!savedBulk.current)))return current;
+        return {...current,[PLANS]:(current[PLANS]??[]).map(p=>p.id===row.id?withHistory(updated,note,personOf(current),diffDetails(before,updated)):p)};
+      }
       if(moduleId==="purchase-bills" || moduleId==="supplier-payments"&&before.purchaseBillId || moduleId==="goods-receipts"&&(current["purchase-bills"]??[]).some(b=>b.purchasePostingVersion===1&&b.grnNo===before.no&&returnFirmKey(b)===returnFirmKey(before)))return current;
       if(moduleId===SHIPMENTS){if((before.historicalTest===true)!==!!savedBulk.current)return current;if(note==="Mill receipt reversed")return applyMillReceiptReversal(current,before,text(row.millReceiptReversalId),text(row.millReceiptReversalReason),personOf(current),stamp());if(shipmentUpdateProblem(current,before,row))return current;const a=shipmentValuation(shipmentOf(before)!),b=shipmentValuation(shipmentOf(row)!);return {...current,[SHIPMENTS]:(current[SHIPMENTS]??[]).map(v=>v.id===row.id?withHistory(row,note||"Crop shipment updated",personOf(current),["Mill received "+(a.received??"Pending")+" → "+(b.received??"Pending")+" kg","Mill value "+(a.net===null?"Pending":money(a.net))+" → "+(b.net===null?"Pending":money(b.net)),"Actual received "+money(a.paid)+" → "+money(b.paid)]):v)};}
       if(moduleId===CROP_MASTERS)return current;

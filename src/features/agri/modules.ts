@@ -1143,7 +1143,7 @@ export const MODULES: ModuleDef[] = [
     ],
   },
   { id: "season", title: "Season settlement", singular: "", description: "Collect dues at the end of the crop season, and decide what happens to any part left unpaid.", icon: Sprout, kind: "custom" },
-  { id: "dues", title: "Dues and ledger", singular: "", description: "Who owes you, and whom you owe, in one place.", icon: BookOpenText, kind: "custom" },
+  { id: "dues", title: "Collection Planner", singular: "", description: "Plan farmer collections and paddy purchases.", icon: BookOpenText, kind: "custom" },
   { id: "cashbook", title: "Cash and bank book", singular: "", description: "Money in and out, day by day, built from receipts, payments and expenses.", icon: ReceiptIndianRupee, kind: "custom" },
 
   /* ---------------- Compliance ---------------- */
