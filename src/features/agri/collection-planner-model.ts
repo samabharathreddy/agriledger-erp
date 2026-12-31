@@ -25,9 +25,13 @@ export function paymentPlanEvents(store:Store):PlanEvent[]{
  const reversed=new Set((store["receipt-reversals"]??[]).map(r=>r.id));
  return (store.receipts??[]).flatMap(r=>{
   const source=isHistoricalPaymentIn(r);
-  // Split sale receipts persist only the received amount (not credit). Accept
-  // a split only when its recorded billing allocation exactly matches it.
-  const billingSplit=/^Split \(Cash /i.test(text(r.mode))&&text(r.notes)==="Received at billing"&&!!text(r.againstInvoice)&&Array.isArray(r.postedAllocations)&&r.postedAllocations.length===1&&text(r.postedAllocations[0]?.no)===text(r.againstInvoice)&&Number(r.postedAllocations[0]?.amount)===Number(r.amount);
+  // Split billing labels record the exact cash and UPI legs; credit is not
+  // received. Verify both legs against the receipt itself, including older
+  // valid records that pre-date allocation metadata.
+  const split=text(r.mode).match(/^Split \(Cash ₹\s*([\d,]+(?:\.\d{1,2})?) \+ UPI ₹\s*([\d,]+(?:\.\d{1,2})?)(?: \+ Credit ₹\s*[\d,]+(?:\.\d{1,2})?)?\)$/i);
+  const splitPaise=split?Math.round(Number(split[1].replace(/,/g,""))*100)+Math.round(Number(split[2].replace(/,/g,""))*100):0;
+  const allocationValid=!Array.isArray(r.postedAllocations)||r.postedAllocations.length===0||Math.round(r.postedAllocations.reduce((n,a)=>n+num(a.amount),0)*100)===Math.round(num(r.amount)*100);
+  const billingSplit=!!split&&splitPaise>0&&splitPaise===Math.round(num(r.amount)*100)&&allocationValid;
   if(seen.has(r.id)||reversed.has(r.id)||["cancelled","canceled","reversed","void","draft","deleted"].includes(text(r.status).toLowerCase())||!isValidLedgerDate(r.date)||isPaddyReceipt(r)||r.loanId||r.sourceImport===true&&!source||!source&&!billingSplit&&!["cash","upi","bank transfer","cheque","card","online","bank","neft","rtgs","imps"].includes(text(r.mode).toLowerCase())||!Number.isFinite(Number(r.amount))||num(r.amount)<=0)return [];
   const exact=text(r.historicalCustomerId)||text(r.customerId)||text(r.sourcePartyId),candidates=byName.get(firmKey(r)+"\0"+text(r.customer))??[],f=exact?byId.get(exact):candidates.length===1?candidates[0]:undefined;
   if(!f||firmKey(f)!==firmKey(r)||text(f.name)!==text(r.customer)||f.sourceImport===true&&!exact)return [];

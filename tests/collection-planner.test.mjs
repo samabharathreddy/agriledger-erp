@@ -50,5 +50,7 @@ test("week/month cross-year and leap year boundaries are exact",()=>{
 test("split billing receipts count only the recorded cash/UPI amount, never the credit portion",()=>{
  const split={...receipt,mode:"Split (Cash ₹ 500 + UPI ₹ 500 + Credit ₹ 1,527)",notes:"Received at billing",againstInvoice:"S1",amount:1000,postedAllocations:[{invoiceId:"bill",no:"S1",amount:1000}]};
  assert.equal(paymentPlanEvents({customers:[farmer],receipts:[split]})[0].amount,1000);
+ assert.equal(paymentPlanEvents({customers:[farmer],receipts:[{...split,postedAllocations:undefined,notes:"Older recorded payment"}]})[0].amount,1000);
+ assert.equal(paymentPlanEvents({customers:[farmer],receipts:[{...split,postedAllocations:undefined,amount:2527}]}).length,0);
  assert.equal(paymentPlanEvents({customers:[farmer],receipts:[{...split,postedAllocations:[{no:"S1",amount:2527}]}]}).length,0);
 });
