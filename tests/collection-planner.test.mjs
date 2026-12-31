@@ -47,3 +47,8 @@ test("week/month cross-year and leap year boundaries are exact",()=>{
  assert.deepEqual(planRange("2026-12-31","Week"),{from:"2026-12-28",to:"2027-01-03"});
  assert.deepEqual(planRange("2028-02-17","Month"),{from:"2028-02-01",to:"2028-02-29"});
 });
+test("split billing receipts count only the recorded cash/UPI amount, never the credit portion",()=>{
+ const split={...receipt,mode:"Split (Cash ₹ 500 + UPI ₹ 500 + Credit ₹ 1,527)",notes:"Received at billing",againstInvoice:"S1",amount:1000,postedAllocations:[{invoiceId:"bill",no:"S1",amount:1000}]};
+ assert.equal(paymentPlanEvents({customers:[farmer],receipts:[split]})[0].amount,1000);
+ assert.equal(paymentPlanEvents({customers:[farmer],receipts:[{...split,postedAllocations:[{no:"S1",amount:2527}]}]}).length,0);
+});

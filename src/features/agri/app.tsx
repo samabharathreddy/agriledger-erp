@@ -380,7 +380,7 @@ export function AgriApp() {
       batches: api.bulkTest?0:batches.filter((b) => num(b.qty) > 0 && daysUntil(b.expiryDate) <= 30).length,
       stock: api.bulkTest?importedWorkingStock.filter(p=>p.balance!==null&&p.balance<=0).length:products.filter((p) => num(p.stock) <= num(p.reorder)).length,
       licences: licences.filter((l) => l.expiryDate && daysUntil(l.expiryDate) <= 60).length,
-      estimates: (api.store.estimates ?? []).filter((e) => mine(e)&&e.status === "Open").length, dues:(api.store.customers??[]).filter(c=>mine(c)&&num(c.balance)>0).length, batches2:0,
+      estimates: (api.store.estimates ?? []).filter((e) => mine(e)&&e.status === "Open").length, batches2:0,
     } as Record<string, number>;
   }, [api.store,todayKey,activeFirmId,todaySales.count,api.bulkTest,importedWorkingStock]);
 
