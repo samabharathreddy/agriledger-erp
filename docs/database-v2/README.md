@@ -2,7 +2,7 @@
 
 This is an independent database schema in the existing PostgreSQL project. Existing
 public/legacy operational tables are not reused for posting. Private source staging
-retains immutable input evidence; the fresh `agri_core` schema contains 73 relational
+retains immutable input evidence; the fresh `agri_core` schema contains 75 relational
 tables, with all tables protected by forced row-level security and no anonymous,
 authenticated, or service-role direct table grants.
 
@@ -33,7 +33,7 @@ authenticated, or service-role direct table grants.
 
 8. `07-import-identity-review.sql` / `07b-populate-identity-review.sql`: separate, immutable candidate evidence for originally unlinked invoices. Only exact normalized name plus phone is recorded as identity-matched; phone-only, ambiguous or missing identity remains for review. These are not approvals to post balances.
 
-Source observations are not operational transactions. Recorded unallocated receipts
+9. `08-live-connection-readiness.sql` extends the actual shop-scoped read endpoint with identity, missing-item, receipt-attribution and posted-transaction counts. The live Settings → Database screen uses the publishable key and owner sign-in; access tokens remain in memory only. The browser working store still remains the current transaction source.\n\n10. `09-receipt-firm-review.sql` and `09b-receipt-firm-evidence.sql` isolate exact receipt firm parts from existing allocations, verifying invoice party, firm and fully allocated amount. Unlinked or partly attributed receipts remain reviewable. No payments are posted.\n\nSource observations are not operational transactions. Recorded unallocated receipts
 are preserved, not guessed. Missing account or product links remain null or
 reviewable. The original import is immutable. Before cutover, independently validate
 party identities, direct payments, unlinked receipt amounts, missing invoices/item
@@ -48,7 +48,7 @@ or receipt simply to make figures match.
 - Select one validated working dataset at pilot cutover, preserve the other independently; never combine balances. Catch up transaction deltas after the captured snapshots before activation.
 
 ## Tests
-Run `npm ci` in this directory, `node test.mjs` and `node test-principal.mjs`. The tests create a disposable
+Run `npm ci` in this directory, `node test.mjs`, `node test-principal.mjs` and `node test-connection.mjs`. The tests create a disposable
 PGlite database with synthetic users and records. They check constraints, RLS/grants,
 exact-money journals, same-name farmers, cross-firm allocation, idempotency,
 immutable evidence and the workspace activation gate. They do not prove production
