@@ -1102,24 +1102,49 @@ export function Customers(props: PageProps) {
     return()=>{document.removeEventListener("mousedown",outside);document.removeEventListener("keydown",escape);};
   },[firmMenu]);
   const [villageMore, setVillageMore] = useState(false);
-  const [villageMoreUp, setVillageMoreUp] = useState(false);
+  const [villageMorePosition, setVillageMorePosition] = useState<CSSProperties>({visibility:"hidden"});
   const villageMoreRef = useRef<HTMLSpanElement>(null);
+  const villagePanelRef = useRef<HTMLDivElement>(null);
+  const villageInputRef = useRef<HTMLInputElement>(null);
   const placeVillageMore = useCallback(() => {
     const el = villageMoreRef.current; if (!el) return;
     const rect = el.getBoundingClientRect();
-    const menuH = 330;
-    // Near the top there is room below: open downward. Near the bottom,
-    // flip upward so the menu is never clipped by the viewport.
-    setVillageMoreUp(rect.bottom + menuH > window.innerHeight && rect.top > menuH);
+    const margin = 12, gap = 8;
+    const width = Math.min(560, Math.max(0, window.innerWidth - margin * 2));
+    const left = Math.max(margin, Math.min(rect.right - width, window.innerWidth - width - margin));
+    const above = rect.top - margin - gap, below = window.innerHeight - rect.bottom - margin - gap;
+    const openUp = below < 440 && above > below;
+    const available = openUp ? above : below;
+    const maxHeight = Math.min(490, Math.max(0, available));
+    const style: CSSProperties = available < 220
+      ? {left, width, top:margin, maxHeight:Math.max(0,window.innerHeight-margin*2)}
+      : {left, width, maxHeight, ...(openUp ? {bottom:window.innerHeight-rect.top+gap} : {top:rect.bottom+gap})};
+    setVillageMorePosition(style);
+  }, []);
+  const closeVillageMore = useCallback((restoreFocus = true) => {
+    setVillageMore(false);
+    if (restoreFocus) villageMoreRef.current?.querySelector("button")?.focus();
   }, []);
   useEffect(() => {
     if (!villageMore) return;
     placeVillageMore();
+    villageInputRef.current?.focus({preventScroll:true});
+    const scroll = (event: Event) => { if (!(event.target instanceof Node) || !villagePanelRef.current?.contains(event.target)) placeVillageMore(); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") closeVillageMore(); };
+    const down = (e: MouseEvent) => {
+      if (!villageMoreRef.current?.contains(e.target as Node) && !villagePanelRef.current?.contains(e.target as Node)) closeVillageMore(false);
+    };
     window.addEventListener("resize", placeVillageMore);
-    window.addEventListener("scroll", placeVillageMore, true);
-    return () => { window.removeEventListener("resize", placeVillageMore); window.removeEventListener("scroll", placeVillageMore, true); };
-  }, [villageMore, placeVillageMore]);
-  useEffect(() => { if (!villageMore) return; const key = (e: KeyboardEvent) => { if (e.key === "Escape") setVillageMore(false); }; const down = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest(".ag-fl-villagemorewrap")) setVillageMore(false); }; document.addEventListener("keydown", key); document.addEventListener("mousedown", down); return () => { document.removeEventListener("keydown", key); document.removeEventListener("mousedown", down); }; }, [villageMore]);
+    window.addEventListener("scroll", scroll, true);
+    document.addEventListener("keydown", key);
+    document.addEventListener("mousedown", down);
+    return () => {
+      window.removeEventListener("resize", placeVillageMore);
+      window.removeEventListener("scroll", scroll, true);
+      document.removeEventListener("keydown", key);
+      document.removeEventListener("mousedown", down);
+    };
+  }, [villageMore, placeVillageMore, closeVillageMore]);
   const [villageSearch, setVillageSearch] = useState("");
   const [ledgerStatus, setLedgerStatus] = useState("All");
   const [ledgerSort, setLedgerSort] = useState(()=>{try{return ledgerSortOf(window.localStorage.getItem(LEDGER_SORT_KEY))}catch{return "Due first"}});
@@ -1533,21 +1558,29 @@ export function Customers(props: PageProps) {
               <button className="ag-fl-chip-on" onClick={() => setLedgerVillage("All villages")}><MapPin size={14} /> {villageLabel(ledgerVillage)} ✕</button>)}
             {recordedVillageFull.length > 5 && (
               <span className="ag-fl-villagemorewrap" ref={villageMoreRef}>
-                <button type="button" aria-label={`Browse all ${recordedVillageFull.length} villages`} aria-expanded={villageMore} onClick={() => {setVillageSearch("");setVillageMore((v) => !v)}}><MapPin size={14}/><span>+{recordedVillageFull.length - 5} Villages</span><ChevronDown size={14} /></button>
-                {villageMore && (
-                  <span className={`ag-fl-villagemore${villageMoreUp ? " ag-fl-villagemore-up" : ""}`}>
-                    <span className="ag-fl-villagemore-header"><b><MapPin size={15}/> All {recordedVillageFull.length} villages</b><small>Choose a village</small></span>
-                    <label className="ag-fl-search"><Search size={14} /><input aria-label="Search all villages" value={villageSearch} onChange={(e) => setVillageSearch(e.target.value)} placeholder={`Search ${recordedVillageFull.length} villages...`} /></label>
-                    <span className="ag-fl-villagelist">
-                      {recordedVillageFull.filter((r) => r.village.toLowerCase().includes(villageSearch.trim().toLowerCase())).map((row) => (
-                        <button key={row.village} type="button" className={ledgerVillage === row.village ? "ag-fl-chip-on" : ""}
-                          onClick={() => { setLedgerVillage(row.village); setVillageMore(false); }}>
-                          <MapPin size={13} /> <span className="ag-grow">{row.village}</span><b>{row.farmers}</b><small>{money(row.due)} due{row.cash>0?` · principal lent ${money(row.cash)}`:""}</small>
+                <button type="button" aria-label={`Browse all ${recordedVillageFull.length} villages`} aria-expanded={villageMore} aria-haspopup="dialog" aria-controls={villageMore ? "ag-fl-village-picker" : undefined} onClick={() => {if(villageMore){closeVillageMore();return;}setVillageSearch("");placeVillageMore();setVillageMore(true)}}><MapPin size={14}/><span>+{recordedVillageFull.length - 5} Villages</span><ChevronDown size={14} /></button>
+                {villageMore && createPortal(
+                  <div id="ag-fl-village-picker" className="ag-village-picker" ref={villagePanelRef} role="dialog" aria-label="Choose a village" style={villageMorePosition}>
+                    <div className="ag-village-picker-head">
+                      <span className="ag-village-picker-pin"><MapPin size={20}/></span>
+                      <div className="ag-village-picker-title"><strong>Choose a village</strong><small>{recordedVillageFull.length} villages available</small></div>
+                      <button type="button" className="ag-village-picker-close" aria-label="Close village selector" onClick={()=>closeVillageMore()}><CircleX size={20}/></button>
+                    </div>
+                    <div className="ag-village-picker-search"><Search size={18}/><input ref={villageInputRef} aria-label="Search all villages" value={villageSearch} onChange={e=>setVillageSearch(e.target.value)} placeholder="Search villages..."/>{villageSearch&&<button type="button" aria-label="Clear village search" onClick={()=>{setVillageSearch("");villageInputRef.current?.focus()}}><CircleX size={16}/></button>}</div>
+                    <div className="ag-village-picker-tablehead"><span>Village name</span><span>Farmers</span><span>Total due</span></div>
+                    <div className="ag-village-picker-rows">
+                      {recordedVillageFull.filter(r=>r.village.toLowerCase().includes(villageSearch.trim().toLowerCase())).map(row=>(
+                        <button key={row.village} type="button" className={`ag-village-picker-row${ledgerVillage===row.village?" is-selected":""}`} aria-pressed={ledgerVillage===row.village} onClick={()=>{setLedgerVillage(row.village);closeVillageMore();}}>
+                          <span className="ag-village-picker-name"><span className="ag-village-picker-rowicon">{ledgerVillage===row.village?<Check size={15}/>:<MapPin size={15}/>}</span><span>{row.village}</span></span>
+                          <span className="ag-village-picker-count"><span className="ag-village-picker-mobilelabel">Farmers </span><b>{row.farmers}</b></span>
+                          <span className="ag-village-picker-due"><span className="ag-village-picker-mobilelabel">Due </span><b>{money(row.due)}</b>{row.cash>0&&<small>Principal lent {money(row.cash)}</small>}</span>
                         </button>))}
-                      {!recordedVillageFull.some(r=>r.village.toLowerCase().includes(villageSearch.trim().toLowerCase())) && <small className="ag-fl-meta">No villages match your search.</small>}
-                    </span>
-                  </span>
+                      {!recordedVillageFull.some(r=>r.village.toLowerCase().includes(villageSearch.trim().toLowerCase()))&&<div className="ag-village-picker-empty">No villages match your search.</div>}
+                    </div>
+                    <div className="ag-village-picker-foot"><span>{recordedVillageFull.filter(r=>r.village.toLowerCase().includes(villageSearch.trim().toLowerCase())).length} of {recordedVillageFull.length} villages</span><button type="button" onClick={()=>{setLedgerVillage(ALL_VILLAGES);closeVillageMore();}}>Show all farmers</button></div>
+                  </div>, document.body
                 )}
+
               </span>
             )}
           </div>

@@ -47,3 +47,58 @@
 .ag-fl .ag-fl-trend{padding:8px!important;gap:5px!important}
 .ag-fl .ag-fl-trend-svg{height:88px!important}
 .ag-fl .ag-fl-trend-recon{font-size:10px!important;margin:4px 0!important}
+
+/* Village picker: a viewport-safe, independent overlay with aligned numeric columns. */
+.ag-village-picker {
+  position:fixed; z-index:12000; display:flex; flex-direction:column; box-sizing:border-box;
+  background:#fff; color:#183b39; border:1px solid #cfdedb; border-radius:16px;
+  overflow:hidden; box-shadow:0 18px 48px rgba(18,56,52,.22),0 3px 12px rgba(18,56,52,.09);
+  font:inherit; font-size:13px; line-height:1.4;
+}
+.ag-village-picker *, .ag-village-picker *::before, .ag-village-picker *::after {box-sizing:border-box}
+.ag-village-picker button, .ag-village-picker input {font:inherit}
+.ag-village-picker button {cursor:pointer}
+.ag-village-picker-head {display:flex; align-items:center; gap:11px; padding:14px 16px 12px; flex:none; background:linear-gradient(115deg,#f0faf8,#fff 72%)}
+.ag-village-picker-pin {display:grid; place-items:center; width:38px; height:38px; border-radius:11px; background:#d9efea; color:#087971; flex:none}
+.ag-village-picker-title {display:flex; flex-direction:column; gap:2px; min-width:0; flex:1}
+.ag-village-picker-title strong {font-size:17px; font-weight:750; color:#163f3c}
+.ag-village-picker-title small {font-size:12px; color:#617675}
+.ag-village-picker-close, .ag-village-picker-search button {display:grid; place-items:center; width:30px; height:30px; border:0; border-radius:8px; background:transparent; color:#627a79; flex:none}
+.ag-village-picker-close:hover, .ag-village-picker-search button:hover {background:#e9f2f0;color:#174a46}
+.ag-village-picker-search {display:flex; align-items:center; gap:9px; margin:0 16px 12px; padding:0 11px; height:42px; flex:none; border:1px solid #cfdedb; border-radius:9px; background:#fafcfb; color:#387870}
+.ag-village-picker-search:focus-within {border-color:#129184; box-shadow:0 0 0 3px #d8f1ec}
+.ag-village-picker-search input {flex:1; min-width:0; padding:0; color:#183b39; border:0; background:none; outline:none; height:100%}
+.ag-village-picker-search input::placeholder {color:#7a8e8c}
+.ag-village-picker-tablehead, .ag-village-picker-row {display:grid; grid-template-columns:minmax(0,1fr) 72px 168px; align-items:center; column-gap:12px; padding:10px 16px}
+.ag-village-picker-tablehead {flex:none; background:#f0f5f4; border-block:1px solid #e2ebe9; font-size:11px; color:#526f6b; font-weight:750; text-transform:uppercase; letter-spacing:.035em}
+.ag-village-picker-tablehead>:nth-child(2) {text-align:center}
+.ag-village-picker-tablehead>:last-child {text-align:right}
+.ag-village-picker-rows {min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-gutter:stable}
+.ag-village-picker-tablehead {padding-right:24px}
+.ag-village-picker-row {width:100%; min-height:54px; border:0; border-bottom:1px solid #edf2f1; background:#fff; color:#183b39; text-align:left; transition:background .12s ease}
+.ag-village-picker-row:hover {background:#f1faf8}
+.ag-village-picker-row.is-selected {background:#e4f6f1; box-shadow:inset 3px 0 #087c70}
+.ag-village-picker-row:focus-visible, .ag-village-picker-close:focus-visible,.ag-village-picker-foot button:focus-visible {outline:2px solid #087c70; outline-offset:-2px}
+.ag-village-picker-name {display:flex; align-items:center; gap:9px; font-weight:700; min-width:0}
+.ag-village-picker-name>span:last-child {overflow-wrap:anywhere}
+.ag-village-picker-rowicon {display:grid; place-items:center; width:27px; height:27px; border-radius:8px; background:#eef5f4; color:#18786e; flex:none}
+.ag-village-picker-row.is-selected .ag-village-picker-rowicon {background:#087c70;color:white}
+.ag-village-picker-count {text-align:center; color:#1b5c80; font-variant-numeric:tabular-nums}
+.ag-village-picker-count b {display:inline-block; min-width:29px; border-radius:7px; padding:3px 7px; background:#eaf2fb; font-weight:750}
+.ag-village-picker-due {text-align:right; color:#a34b0b; font-variant-numeric:tabular-nums; min-width:0}
+.ag-village-picker-due b {font-weight:750; white-space:nowrap}
+.ag-village-picker-due small {display:block; font-size:10px; color:#667a78; overflow-wrap:anywhere}
+.ag-village-picker-mobilelabel {display:none}
+.ag-village-picker-empty {padding:26px 16px; text-align:center; color:#617675}
+.ag-village-picker-foot {display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 16px; border-top:1px solid #e2ebe9; background:#f9fbfb; color:#5e7672; flex:none; font-size:12px}
+.ag-village-picker-foot button {border:1px solid #c8e3dd; border-radius:8px; padding:6px 10px; background:#e9f7f3; color:#096d62; font-weight:750}
+.ag-village-picker-foot button:hover {background:#d7efe8}
+@media(max-width:480px){
+  .ag-village-picker-tablehead {display:none}
+  .ag-village-picker-row {grid-template-columns:minmax(0,1fr) auto; gap:5px 9px; padding:10px 12px}
+  .ag-village-picker-name {grid-column:1/-1}
+  .ag-village-picker-count {text-align:left;padding-left:36px}
+  .ag-village-picker-mobilelabel {display:inline;color:#617675;font-size:11px;font-weight:500}
+  .ag-village-picker-foot,.ag-village-picker-head {padding-inline:12px}
+  .ag-village-picker-search {margin-inline:12px}
+}
