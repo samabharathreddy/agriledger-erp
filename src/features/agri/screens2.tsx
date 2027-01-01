@@ -1599,6 +1599,7 @@ export function Customers(props: PageProps) {
                   <span className="ag-fl-p-village"><span className="ag-fl-p-contact-icon"><MapPin size={15}/></span><span><b>{villageLabel(villageKey(c))}</b>{text(c.mandal)&&text(c.mandal)!==text(c.village)&&<small>{text(c.mandal)}</small>}</span></span>
                   <span className="ag-fl-p-phone"><span className="ag-fl-p-contact-icon"><Phone size={14}/></span>{text(c.phone)?c.sourceImport===true?<b>{text(c.phone)}</b>:<a href={`tel:${text(c.phone).replace(/\s/g,"")}`}>{text(c.phone)}</a>:<small>Phone not added</small>}</span>
                 </div>
+                <div className="ag-fl-p-crops"><span className="ag-fl-p-contact-icon"><CreditCard size={14}/></span><b>Aadhaar: {maskAadhaar(c.aadhaarLast4||c.aadhaarNo||c.aadhaar)||"Not added"}</b></div>
                 <div className="ag-fl-p-crops"><span className="ag-fl-p-contact-icon"><Wheat size={15}/></span><b>{text(c.crops)||"No crop set"}</b>{c.creditDays!=null&&text(c.creditDays).trim()!==""&&<small>· {num(c.creditDays)} days credit</small>}<small title={paddyWeightTitle(farmerPaddyKg(c))} aria-label={`Paddy purchased: ${paddyTonnesLabel(farmerPaddyKg(c))}`}>· Paddy purchased: {paddyTonnesLabel(farmerPaddyKg(c))}</small></div>
               </div>
               <div className="ag-fl-cardstrip">

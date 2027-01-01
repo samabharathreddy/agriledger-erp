@@ -2,6 +2,7 @@ import { PRINT_DESIGNS, PRINT_DESIGN_LABELS } from "./invoice-designs";
 import { useState } from "react";
 import { ReceiptText, Settings2, Store } from "lucide-react";
 import { General } from "./settings-general";
+import { DatabaseConnectionPanel } from "./database-connection-panel";
 import type { ScreenProps } from "./shell";
 
 const DEFAULTS: Record<string, unknown> = {
@@ -48,7 +49,7 @@ const DEFAULTS: Record<string, unknown> = {
   transactionMessage: { provider: "vyapar", sendToParty: true, sendCopyToSelf: true, sendUpdate: true, autoShare: false, phone: "", includeBalance: true, includeInvoiceLink: true, includePaymentLink: false, automatic: { sales: true, purchase: true, salesReturn: true, purchaseReturn: true, paymentIn: true, paymentOut: true, saleOrder: true, purchaseOrder: false, estimate: false, proformaInvoice: false, deliveryChallan: false, cancelledInvoice: true }, templates: { sales: { header: "Thanks for your purchase with us!!\nPurchase Details:", body: "Sale Invoice:\n\nInvoice Amount: {amount}\nBalance: {balance}", footer: "" } } },
 };
 
-const TABS = ["General","Transaction","Print","Taxes & GST","Transaction Message","Party","Item","Service Reminders","Accounting","Multi Currency","Module Mapping","Security Centre"] as const;
+const TABS = ["General","Transaction","Print","Taxes & GST","Transaction Message","Party","Item","Service Reminders","Accounting","Multi Currency","Module Mapping","Security Centre","Database"] as const;
 const GROUPS: Record<string, [string, string[]][]> = {
   Transaction: [["Billing", ["txnInvoiceNumber","txnAddTime","txnPrintTime","txnCashDefault","txnBillingName","txnCustomerPo","txnTaxOnRate","txnPurchasePrice","txnLastSalePrices","txnLastPurchasePrices","txnFreeQty","txnCaseQty","txnWiseTax","txnWiseDiscount","txnRoundOff","txnEwayBill","txnQuickEntry","txnHideInvoicePreview","txnRepeatInvoices","txnDiscountDuringPayments","txnLinkPayments","txnDueDates","txnShowProfit","txnTermsEnabled","txnAdditionalFields","txnTransportation","txnAdditionalCharges"]], ["Names & prefixes", ["txnCaseLabel","txnRoundMode","txnRoundTo","txnBillingType","txnSalePrefix","txnCreditNotePrefix","txnSaleOrderPrefix","txnPurchaseOrderPrefix","txnEstimatePrefix","txnPaymentInPrefix","txnTerms"]]],
   Print: [
@@ -116,9 +117,10 @@ export function Settings({ api, go, notify }: ScreenProps) {
         <button onClick={() => go("tax-settings")}><ReceiptText size={15}/> Tax rates</button></>}
       </nav></aside>
     <main className="ag-settings-workspace">
-      <div className="ag-settings-page-head"><div><h1>{tab}</h1><p>Settings saved here are used across AgriLedger modules.</p></div>
-      <div className="ag-settings-head-actions"><button className="ag-btn ag-btn-primary" onClick={save}>Save settings</button></div></div>
+      <div className="ag-settings-page-head"><div><h1>{tab}</h1><p>{tab==="Database"?"Connect securely to the new cloud database.":"Settings saved here are used across AgriLedger modules."}</p></div>
+      <div className="ag-settings-head-actions">{tab!=="Database"&&<button className="ag-btn ag-btn-primary" onClick={save}>Save settings</button>}</div></div>
       {tabQuery.trim() ? (() => { const q = tabQuery.trim().toLowerCase(); const hits = Object.entries(GROUPS).flatMap(([t, groups]) => groups.flatMap(([title, keys]) => keys.filter((k) => labelOf(k).toLowerCase().includes(q) || title.toLowerCase().includes(q) || t.toLowerCase().includes(q)).map((k) => ({ t, title, k })))); const tabHits = TABS.filter((t) => t.toLowerCase().includes(q)); return hits.length || tabHits.length ? <div className="ag-settings-content ag-settings-content-full"><section className="ag-settings-card"><h2>Matching settings</h2><div className="ag-settings-grid">{hits.map(({ t, k }) => <span key={t+k} onClick={() => setTab(t)}>{field(k)}</span>)}{!hits.length && tabHits.map((t) => <button key={t} type="button" className="ag-btn ag-btn-soft" onClick={() => { setTab(t); setTabQuery(""); }}>Open {t}</button>)}</div></section></div> : <div className="ag-settings-placeholder"><h2>No results</h2><p>No setting matches “{tabQuery}”. Clear the search to see all settings.</p><button type="button" className="ag-btn ag-btn-primary" onClick={() => setTabQuery("")}>Clear search</button></div>; })()
+      : tab === "Database" ? <DatabaseConnectionPanel />
       : tab === "General" ? <General values={values} set={set} toggle={toggle} firms={firms} go={(s) => go(s === "firms" ? "shop" : s)} backup={backup} notify={notify} />
       : tab === "Party" ? nested("partySettings")
       : tab === "Item" ? nested("itemSettings")
