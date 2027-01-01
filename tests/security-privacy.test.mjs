@@ -50,3 +50,12 @@ test("Aadhaar checksum is a format check only and rejects truncated or malformed
  assert.equal(aadhaarChecksumOk("x"+checksumExample),false);
  assert.equal(aadhaarChecksumOk("000000000000"),false);
 });
+test("Aadhaar entry converts full transient input to last four without storing the full number",async()=>{
+ const {aadhaarEntryReference,aadhaarReferenceProblem}=await import("../src/features/agri/aadhaar-reference.ts");
+ const {aadhaarChecksumOk}=await import("../src/features/agri/aadhaar-format.ts");
+ const candidate=Array.from({length:10},(_,i)=>"23456789012"+i).find(aadhaarChecksumOk);
+ assert.ok(candidate);assert.equal(aadhaarEntryReference(candidate,""),candidate.slice(-4));
+ assert.equal(aadhaarEntryReference("","1234"),"1234");assert.equal(aadhaarEntryReference("9876",""),"9876");
+ assert.equal(aadhaarEntryReference(candidate+"1",""),null);assert.ok(aadhaarReferenceProblem(candidate));
+ assert.equal(aadhaarReferenceProblem(candidate.slice(-4)),null);
+});

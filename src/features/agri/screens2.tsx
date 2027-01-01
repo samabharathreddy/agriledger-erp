@@ -1,4 +1,4 @@
-import {shopFarmerIdValue} from "./shop-farmer-id";
+
 import { paddyPurchaseEvents,paddyKgByFarmer,paddyTonnesLabel,paddyWeightTitle } from "./farmer-paddy-tonnes";
 import {createInvoiceDatePreference,readInvoiceDatePreference,resolveInvoiceCustomRange,invoiceDatePreferenceKey,type InvoiceDatePreference} from "./invoice-date-filter";
 import {historicalSourceCredits} from "./historical-firm-balance";
@@ -12,7 +12,7 @@ import { ALL_VILLAGES, MISSING_VILLAGE, villageKey, villageLabel, villageMatches
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, Palette, Ban, Contrast, Table2, Wheat, CloudRain, LayoutDashboard, CheckCheck, Split, Timer, CircleX, Filter, BookOpen, CheckCircle2, Trophy, Target, Users, Columns2, Rows3, History, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappLink , displayPartyName } from "./format";
+import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappLink , displayPartyName } from "./format";
 import { FirmSetupDialog } from "./firm-setup";
 import { NewFarmerEntry, RangeCalendar } from "./new-farmer";
 import { ledgerBill, ledgerBillTotals, invoiceCashReceived, invoiceAccountAfter, invoiceNonCashSettled } from "./farmer-ledger-model";
@@ -1574,7 +1574,7 @@ export function Customers(props: PageProps) {
                   <span className="ag-fl-p-village"><span className="ag-fl-p-contact-icon"><MapPin size={15}/></span><span><b>{villageLabel(villageKey(c))}</b>{text(c.mandal)&&text(c.mandal)!==text(c.village)&&<small>{text(c.mandal)}</small>}</span></span>
                   <span className="ag-fl-p-phone"><span className="ag-fl-p-contact-icon"><Phone size={14}/></span>{text(c.phone)?c.sourceImport===true?<b>{text(c.phone)}</b>:<a href={`tel:${text(c.phone).replace(/\s/g,"")}`}>{text(c.phone)}</a>:<small>Phone not added</small>}</span>
                 </div>
-                <div className="ag-fl-p-crops"><span className="ag-fl-p-contact-icon"><CreditCard size={14}/></span><b>ID: {shopFarmerIdValue(c.shopFarmerId)||"Not added"}</b></div>
+                <div className="ag-fl-p-crops"><span className="ag-fl-p-contact-icon"><CreditCard size={14}/></span><b>Aadhaar: {maskAadhaar(c.aadhaarLast4||c.aadhaarNo||c.aadhaar)||"Not added"}</b></div>
                 <div className="ag-fl-p-crops"><span className="ag-fl-p-contact-icon"><Wheat size={15}/></span><b>{text(c.crops)||"No crop set"}</b>{c.creditDays!=null&&text(c.creditDays).trim()!==""&&<small>· {num(c.creditDays)} days credit</small>}<small title={paddyWeightTitle(farmerPaddyKg(c))} aria-label={`Paddy purchased: ${paddyTonnesLabel(farmerPaddyKg(c))}`}>· Paddy purchased: {paddyTonnesLabel(farmerPaddyKg(c))}</small></div>
               </div>
               <div className="ag-fl-cardstrip">

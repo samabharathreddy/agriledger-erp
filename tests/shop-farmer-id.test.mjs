@@ -31,9 +31,9 @@ test("duplicate shop references rejected within firm but allowed across firms",(
  const s={customers:[farmer,{id:"other",name:"Other QA",firmId:"main",shopFarmerId:id}]};
  assert.strictEqual(editHistoricalFarmerProfile(s,{id:"qa",firmId:"main",shopFarmerId:id}),s);
 });
-test("farmer ledger and sale search use the saved shop ID, not masked identity",()=>{
+test("farmer ledger and sale search omit retired shop ID and masked identity",()=>{
  const c={...farmer,shopFarmerId:id};
- assert.equal(farmerSearchMatches(id,c),true);assert.equal(farmerMatchesSearch(c,id),true);
+ assert.equal(farmerSearchMatches(id,c),false);assert.equal(farmerMatchesSearch(c,id),false);
  assert.equal(farmerSearchMatches("1234",farmer),false);assert.equal(farmerMatchesSearch(farmer,"1234"),false);
 });
 test("free text supports spaces and ordinary punctuation unchanged",()=>{

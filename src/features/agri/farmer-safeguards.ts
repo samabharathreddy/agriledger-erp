@@ -1,3 +1,4 @@
+import {aadhaarReferenceProblem} from "./aadhaar-reference";
 import {shopFarmerIdProblem,shopFarmerIdValue} from "./shop-farmer-id";
 import { num, text,todayIso } from "./format";
 import { cashLentTermsProblem } from "./cash-lent-model";
@@ -33,6 +34,7 @@ export function farmerDeleteProblem(store:Store,farmer:Row):string|null {
 export function farmerProfileProblem(store:Store,row:Row,before?:Row):string|null {
   const firm=returnFirmKey(row),name=normalizeFarmerName(row.name);
   if(!name)return "Enter the farmer name.";
+  const aadhaarIssue=aadhaarReferenceProblem(row.aadhaarLast4);if(aadhaarIssue)return aadhaarIssue;
   const idProblem=shopFarmerIdProblem(row.shopFarmerId);if(idProblem)return idProblem;
   const shopId=shopFarmerIdValue(row.shopFarmerId);
   if(shopId&&(store.customers??[]).some(c=>c.id!==row.id&&returnFirmKey(c)===firm&&shopFarmerIdValue(c.shopFarmerId).toLowerCase()===shopId.toLowerCase()))return "This shop ID already belongs to another farmer." ;

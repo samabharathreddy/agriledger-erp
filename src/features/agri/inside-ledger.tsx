@@ -1,4 +1,4 @@
-import {shopFarmerIdValue} from "./shop-farmer-id";
+
 import { paddyPurchaseEvents,paddyKgByFarmer,paddyTonnesLabel,paddyWeightTitle } from "./farmer-paddy-tonnes";
 import {historicalSourceCredits,historicalGrossCollectableBalance} from "./historical-firm-balance";
 import {historicalReturnDetail} from "./historical-return-detail";
@@ -37,7 +37,7 @@ import { cashLentInterestEstimate } from "./cash-lent-model";
 import { pendingBillInterest,openInterestCharges,allocateInterestCharges,interestFirstPlan,interestDueByInvoice,groupedReceiptInterest,billInterestBalanceIndex,type InterestBillScope } from "./ledger-interest";
 import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HandCoins, Landmark, MapPin, Palette, Pencil, Phone, Plus, Printer, ReceiptText, Scale, Search, Settings2, Sprout, Tractor, Wallet, X, Undo2, Clock3, Package, BadgeIndianRupee, FileText, CalendarClock, CreditCard, CircleHelp, MessageCircle, IndianRupee, BookOpen, Users, TrendingUp, TrendingDown, Copy, ShieldCheck, Wheat, Layers, ChevronDown, FlaskConical, Filter } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, seasonOf, stampText, sum, text, todayIso, totalsOf, uid , displayPartyName } from "./format";
+import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, stampText, sum, text, todayIso, totalsOf, uid , displayPartyName } from "./format";
 import { buildDoc, statementDoc } from "./print";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
@@ -498,7 +498,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
                 <span className="ag-il-profile-name"><b title={displayPartyName(name)}>{displayPartyName(name)}</b><em>{text(customer.type) || "Farmer"}</em></span>
                 <small className="ag-il-profile-contact"><MapPin size={14} aria-hidden="true"/>{[text(customer.village), text(customer.mandal), text(customer.district)].filter(Boolean).join(", ") || "Village not added"}</small>
                 {phone&&<small className="ag-il-profile-contact"><Phone size={14} aria-hidden="true"/>{text(customer.phone)}</small>}
-                <small className="ag-il-profile-contact"><CreditCard size={14} aria-hidden="true"/>ID: {shopFarmerIdValue(customer.shopFarmerId)||"Not added"}</small>
+                <small className="ag-il-profile-contact"><CreditCard size={14} aria-hidden="true"/>Aadhaar: {maskAadhaar(customer.aadhaarLast4||customer.aadhaarNo||customer.aadhaar)||"Not added"}</small>
                 <span className="ag-il-profile-meta">{num(customer.landAcres)>0&&<small><Tractor size={13} aria-hidden="true"/>{num(customer.landAcres)} acres</small>}{!!text(customer.crops)&&<small><Sprout size={13} aria-hidden="true"/>{text(customer.crops)}</small>}<small title={paddyWeightTitle(purchasedPaddyKg)}><Wheat size={13} aria-hidden="true"/>Paddy purchased · {paddyTonnesLabel(purchasedPaddyKg)}</small></span>
               </span>
             </div>
@@ -623,7 +623,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
           <div className="ag-il-details-stack">
             <article>
               <h3><span><MapPin size={16}/> Farmer details</span><button className="ag-il-act" onClick={onEdit}><Pencil size={13}/> Edit</button></h3>
-              <dl className="ag-il-farmer-fields">{[["Name",displayPartyName(customer.name)],["Mobile",customer.phone],["Village",customer.village],["Mandal",customer.mandal],["District",customer.district],["State",customer.state],["Crops",customer.crops],["Paddy purchased (all seasons)",paddyTonnesLabel(purchasedPaddyKg)],["Land",customer.landAcres??customer.acres??customer.land],["GSTIN",customer.gstin],["Credit days",creditTermsKnown?customer.creditDays:"Not recorded"],["Credit limit",text(customer.creditLimit).trim()!==""?money(limit):"Not recorded"],["Farmer ID",shopFarmerIdValue(customer.shopFarmerId)||"Not added"]].map(([l,v])=><div key={String(l)}><dt>{String(l)}</dt><dd>{text(v)||"Not added"}</dd></div>)}</dl>
+              <dl className="ag-il-farmer-fields">{[["Name",displayPartyName(customer.name)],["Mobile",customer.phone],["Village",customer.village],["Mandal",customer.mandal],["District",customer.district],["State",customer.state],["Crops",customer.crops],["Paddy purchased (all seasons)",paddyTonnesLabel(purchasedPaddyKg)],["Land",customer.landAcres??customer.acres??customer.land],["GSTIN",customer.gstin],["Credit days",creditTermsKnown?customer.creditDays:"Not recorded"],["Credit limit",text(customer.creditLimit).trim()!==""?money(limit):"Not recorded"],["Aadhaar",maskAadhaar(customer.aadhaarLast4||customer.aadhaarNo||customer.aadhaar)||"Not added"]].map(([l,v])=><div key={String(l)}><dt>{String(l)}</dt><dd>{text(v)||"Not added"}</dd></div>)}</dl>
             </article>
             <article><h3><span><Package size={16}/> Purchases by Category</span><small>Billed item value</small></h3>
               {categoryTotal>0?<div className="ag-il-top-products ag-il-category-summary">{categoryPurchases.map(({category,value})=>{const Icon=category==="Fertilizer"?Sprout:category==="Pesticide"?ShieldCheck:category==="Seed"?Wheat:ReceiptText;return <button type="button" key={category} className={`ag-il-product-category ag-il-category-${category.toLowerCase()}`} aria-label={`View ${category==="Unclassified"?"unclassified":category} invoice items`} onClick={()=>setCategoryDetail(category)} disabled={value<=0}><span className="ag-il-product-rank"><Icon size={17}/></span><span className="ag-il-product-content"><span><b>{category==="Unclassified"?"Category not recorded":category}</b><strong>{money(value)}</strong></span><span className="ag-il-product-track"><i style={{width:`${value/categoryTotal*100}%`}}/></span></span><ChevronRight className="ag-il-category-link" size={15} aria-hidden="true"/></button>})}</div>:<p className="ag-il-details-note">No recorded item values are available.</p>}

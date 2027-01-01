@@ -1,4 +1,4 @@
-import {shopFarmerIdProblem} from "./shop-farmer-id";
+import {aadhaarReferenceProblem} from "./aadhaar-reference";
 import {historicalLoanProblem,historicalLoanEditProblem,historicalLoanReversalProblem} from "./historical-loan";
 import {historicalCropSourceFirms} from "./crop-intake-model";
 import {historicalReceiptReversalProblem} from "./historical-payment";
@@ -68,7 +68,7 @@ const validate = (module: ModuleDef, values: Values): Record<string, string> => 
   if ((module.id === "sales-invoices" || module.id === "purchase-bills") && num(values.paid) > totalsOf(values).total) {
     errors.paid = `This is more than the bill total of ${money(totalsOf(values).total)}.`;
   }
-  if (module.id==="customers") { const issue=shopFarmerIdProblem(values.shopFarmerId);if(issue)errors.shopFarmerId=issue; }
+  if (module.id==="customers") { const issue=aadhaarReferenceProblem(values.aadhaarLast4);if(issue)errors.aadhaarLast4=issue; }
   if (module.id === "products" && num(values.mrp) > 0 && num(values.sellPrice) > num(values.mrp)) {
     errors.sellPrice = "Selling price is above MRP. Selling above MRP is not allowed.";
   }

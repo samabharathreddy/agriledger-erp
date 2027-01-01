@@ -1,4 +1,3 @@
-import {shopFarmerIdValue} from "./shop-farmer-id";
 import {safeCsvCell} from "./spreadsheet-safety";
 import type { Row } from "./types";
 import { addDays, daysUntil, num, text, seasonOf, displayPartyName } from "./format";
@@ -60,7 +59,7 @@ const mobileLocal=(value:unknown)=>{
 export function farmerMatchesSearch(farmer:Row,query:string){
   const q=query.trim().toLocaleLowerCase().replace(/\s+/g," ");
   if(!q)return true;
-  const data=[shopFarmerIdValue(farmer.shopFarmerId),farmer.name,villageLabel(villageKey(farmer)),farmer.phone,farmer.altPhone,farmer.mobile,farmer.crops].map(text).join(" ").toLocaleLowerCase().replace(/\s+/g," ");
+  const data=[farmer.name,villageLabel(villageKey(farmer)),farmer.phone,farmer.altPhone,farmer.mobile,farmer.crops].map(text).join(" ").toLocaleLowerCase().replace(/\s+/g," ");
   if(data.includes(q))return true;
   // Only normalize phone-shaped queries, not digits embedded in a name/crop search.
   if(!/^[+\d\s().-]+$/.test(q))return false;

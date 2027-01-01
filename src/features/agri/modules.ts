@@ -537,11 +537,11 @@ export const MODULES: ModuleDef[] = [
         ],
       },
       {
-        title: "Photo and Farmer ID",
+        title: "Photo and Aadhaar",
         description: "Helps you recognise the customer before giving credit. Take the customer's consent before saving these.",
         fields: [
           { key: "photo", label: "Customer photo", type: "image", span: 3 },
-          { key: "shopFarmerId", label: "Farmer ID", type: "text", span: 3, placeholder: "000000000123", hint: "Optional shop-issued ID." },
+          { key: "aadhaarLast4", label: "Aadhaar (last four digits)", type: "text", span: 3, placeholder: "1234", hint: "Optional masked reference." },
           { key: "fatherName", label: "Father's or husband's name", type: "text", span: 3 },
         ],
       },

@@ -46,3 +46,12 @@ test("full-page form allows profile metadata including credit settings without c
  const result=editHistoricalFarmerProfile(state,{id:"old",firmId:"main",fatherName:"QA",gender:"Female",creditLimit:5000,creditDays:30,landAcres:2,consentOffers:true,balance:0,name:"Wrong"});
  const saved=result.customers[0];assert.equal(saved.fatherName,"QA");assert.equal(saved.gender,"Female");assert.equal(saved.creditLimit,5000);assert.equal(saved.creditDays,30);assert.equal(saved.landAcres,2);assert.equal(saved.consentOffers,true);assert.equal(saved.balance,1200);assert.equal(saved.name,old.name);
 });
+test("existing profile saves masked Aadhaar only and preserves separate retired shop ID",()=>{
+ const before={...old,shopFarmerId:"Retired ref",aadhaarLast4:"1234",aadhaarVerified:true};
+ const data={...state,customers:[before,other]};
+ const updated=editHistoricalFarmerProfile(data,{id:"old",firmId:"main",aadhaarLast4:"4567",aadhaarNo:"987654321012"});
+ assert.equal(updated.customers[0].aadhaarLast4,"4567");
+ assert.equal(updated.customers[0].aadhaarNo,undefined);assert.equal(updated.customers[0].aadhaarVerified,false);
+ assert.equal(updated.customers[0].shopFarmerId,"Retired ref");assert.equal(updated.customers[0].balance,1200);
+ assert.strictEqual(editHistoricalFarmerProfile(data,{id:"old",firmId:"main",aadhaarLast4:"987654321012"}),data);
+});
