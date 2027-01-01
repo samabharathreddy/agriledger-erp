@@ -32,7 +32,7 @@ export function DatabaseConnectionPanel(){
   return <div className="ag-settings-content ag-settings-content-full ag-db-panel">
     <section className="ag-settings-card ag-db-intro">
       <div className="ag-db-banner"><span className="ag-db-icon"><Database size={23}/></span><div><h2>Cloud database</h2><p>Secure Supabase connection · separate shops and workspaces</p></div><span className={`ag-db-state ${rows?.length?"ag-db-connected":""}`}>{rows?.length?"Connected":signedIn?"No authorized shop":"Not signed in"}</span></div>
-      <p className="ag-db-note"><Lock size={17}/> Sign in once to your shop. The secure session connects automatically when you reopen AgriLedger.</p>
+      <p className="ag-db-note"><Lock size={17}/> Sign in once to your shop. The active session reconnects automatically when you refresh or change screens.</p>
       {!signedIn?<form className="ag-db-login" method="post" onSubmit={login}>
         <label className="ag-setting-field"><span>Shop account email</span><input aria-label="Shop account email" name="email" type="email" autoComplete="username" required placeholder="Owner email"/></label>
         <label className="ag-setting-field"><span>Password</span><input aria-label="Shop account password" name="password" type="password" autoComplete="current-password" required placeholder="Shop account password"/></label>

@@ -48,3 +48,24 @@ test("expired access rotates refresh tokens without exposing them",async()=>{
  const res=await handleAgriCloudSession(req("session","GET",null,"__Secure-agri-access=old-access; __Secure-agri-refresh=old-refresh"),fake);
  assert.equal(res.status,200);assert.deepEqual(await res.json(),{workspaces:data});assert.equal(res.headers.getSetCookie().length,2);
 });
+
+test("gateway outage falls back to real Supabase auth and restores current tab session",async()=>{
+ const calls=[];const fake=async(url,opts)=>{calls.push({url,opts});
+ if(url==="/api/agri-cloud/login")return response({error:"Cloud unavailable."},503);
+ if(url.includes("grant_type=password"))return response({access_token:"test-access",refresh_token:"test-refresh",expires_in:3600});
+ if(url.includes("/logout"))return response(null,204);
+ return response(data)};
+ assert.deepEqual(await connectDatabase("qa@example.invalid","synthetic",fake),data);
+ assert.ok(calls[1].url.startsWith("https://frljrnpeidnbhwruzowe.supabase.co/auth/v1/token"));
+ assert.match(calls[1].opts.headers.apikey,/^sb_publishable_/);
+ assert.equal(calls[2].opts.headers.Authorization,"Bearer test-access");
+ assert.deepEqual(await databaseOverview(fake),data);
+ assert.ok(calls[3].url.endsWith("/rest/v1/rpc/agri_core_workspace_overview_v1"));
+ await disconnectDatabase(fake);
+ assert.equal(hasDatabaseSession(),false);
+});
+test("invalid credentials never trigger alternate authentication",async()=>{
+ let count=0;
+ await assert.rejects(connectDatabase("qa@example.invalid","synthetic",async()=>{count++;return response({error:"Incorrect email or password"},401)}),/Incorrect email or password/);
+ assert.equal(count,1);assert.equal(hasDatabaseSession(),false);
+});
