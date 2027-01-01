@@ -54,7 +54,7 @@ export function sourcePaymentOutLoans(store:Store,customer:Row,today=todayIso())
  const netOther=round(num(customer.balance)+credits.total-existingBills.reduce((n,b)=>n+dueOf(b),0)-interest-actualStates.reduce((n,a)=>n+a.due,0));
  const missing=rows.filter(r=>r.sourceEventType!=="Payment-Out"),expected=round(sourceStates.reduce((n,a)=>n+a.due,0)+missing.reduce((n,a)=>n+num(a.amount),0));
  if(credits.problem||[...sourceStates,...actualStates].some(s=>s.problem)||netOther!==expected)return {loans:[] as Row[],rows:[] as Row[],verified:false};
- const adjusted=loans.map((l,i)=>({...rows.find(r=>r.id===l.sourceDebitId)!,amount:sourceStates[i].due,sourceLoanId:l.id,sourcePrincipal:sourceStates[i].principal,sourceInterest:sourceStates[i].interest})).filter(r=>num(r.amount)>0);
+ const adjusted=loans.map((l,i)=>({...rows.find(r=>r.id===l.sourceDebitId)!,amount:sourceStates[i].due,given:num(l.amount),sourceLoanId:l.id,sourcePrincipal:sourceStates[i].principal,sourceInterest:sourceStates[i].interest,sourceFrom:sourceStates[i].from})).filter(r=>num(r.amount)>0);
  return {loans,rows:[...missing,...adjusted],verified:true};
 }
 export function loanPaymentPreview(store:Store,loan:Row,options:{date:string;addInterest:boolean;rate:number;period:"Monthly"|"Annual";amount:number}){
