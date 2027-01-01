@@ -28,15 +28,15 @@ export function DatabaseConnectionPanel(){
     catch(error){setSignedIn(false);setError(error instanceof Error?error.message:"Connection failed.");}
     finally{setBusy(false)}
   };
-  const logout=async()=>{setBusy(true);setRows(null);setSignedIn(false);setError("");await disconnectDatabase();setBusy(false)};
+  const logout=async()=>{setBusy(true);setRows(null);setSignedIn(false);setError("");try{await disconnectDatabase()}catch{setError("Could not complete sign-out. Try again.")}finally{setBusy(false)}};
   return <div className="ag-settings-content ag-settings-content-full ag-db-panel">
     <section className="ag-settings-card ag-db-intro">
       <div className="ag-db-banner"><span className="ag-db-icon"><Database size={23}/></span><div><h2>Cloud database</h2><p>Secure Supabase connection · separate shops and workspaces</p></div><span className={`ag-db-state ${rows?.length?"ag-db-connected":""}`}>{rows?.length?"Connected":signedIn?"No authorized shop":"Not signed in"}</span></div>
-      <p className="ag-db-note"><Lock size={17}/> Database sign-in is independent of the current local shop session. Passwords and tokens are not saved in browser storage.</p>
+      <p className="ag-db-note"><Lock size={17}/> Sign in once to your shop. The secure session connects automatically when you reopen AgriLedger.</p>
       {!signedIn?<form className="ag-db-login" method="post" onSubmit={login}>
-        <label className="ag-setting-field"><span>Database account email</span><input aria-label="Database account email" name="email" type="email" autoComplete="username" required placeholder="Owner email"/></label>
-        <label className="ag-setting-field"><span>Password</span><input aria-label="Database account password" name="password" type="password" autoComplete="current-password" required placeholder="Database account password"/></label>
-        <button type="submit" className="ag-btn ag-btn-primary" disabled={busy}><ShieldCheck size={16}/>{busy?"Connecting…":"Connect database"}</button>
+        <label className="ag-setting-field"><span>Shop account email</span><input aria-label="Shop account email" name="email" type="email" autoComplete="username" required placeholder="Owner email"/></label>
+        <label className="ag-setting-field"><span>Password</span><input aria-label="Shop account password" name="password" type="password" autoComplete="current-password" required placeholder="Shop account password"/></label>
+        <button type="submit" className="ag-btn ag-btn-primary" disabled={busy}><ShieldCheck size={16}/>{busy?"Connecting…":"Sign in to shop"}</button>
       </form>:<div className="ag-db-actions"><button type="button" className="ag-btn ag-btn-primary" onClick={load} disabled={busy}><RefreshCw size={15}/> Refresh connection</button><button type="button" className="ag-btn ag-btn-outline" onClick={logout} disabled={busy}>Disconnect</button>{checked&&<small>Checked at {checked}</small>}</div>}
       {error&&<p role="alert" className="ag-db-error">{error}</p>}
       {rows?.length===0&&<p role="status">This login has no authorized AgriLedger shop. Contact the shop owner.</p>}

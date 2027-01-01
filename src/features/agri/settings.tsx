@@ -68,10 +68,10 @@ const GROUPS: Record<string, [string, string[]][]> = {
 };
 const labelOf = (key: string) => key==="printFarmerGstControls"?"Show GST controls in farmer invoice print":key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()).replace(/Txn /, "").replace(/Gst/g, "GST").replace(/Hsn/g, "HSN");
 
-export function Settings({ api, go, notify }: ScreenProps) {
+export function Settings({ api, go, notify, prefill }: ScreenProps) {
   const saved = (api.store.settings ?? [])[0];
   const [values, setValues] = useState<Record<string, unknown>>({ ...DEFAULTS, ...(saved ?? {}) });
-  const [tab, setTab] = useState<string>("General");
+  const [tab, setTab] = useState<string>(prefill?.database===true?"Database":"General");
   const [tabQuery, setTabQuery] = useState("");
   const shop = (api.store.shop ?? [])[0];
   const [shopValues, setShopValues] = useState<Record<string, unknown>>({ ...(shop ?? {}) });

@@ -27,6 +27,7 @@ import { Settings } from "./settings";
 import type { Go, ScreenProps, Ui } from "./shell";
 import type { HistoryEntry, SettlementInput } from "./store";
 import { useAgriStore } from "./store";
+import { databaseOverview,hasDatabaseSession } from "./database-connection";
 import type { Row } from "./types";
 import { Modal } from "./ui";
 import "./mobile-tablet-responsive.css";
@@ -100,6 +101,8 @@ interface Confirm {
 
 export function AgriApp() {
   const api = useAgriStore();
+  const [cloudConnected,setCloudConnected]=useState(false);
+  useEffect(()=>{const changed=()=>setCloudConnected(hasDatabaseSession());window.addEventListener("agri-cloud-connection",changed);void databaseOverview().catch(()=>{});return()=>window.removeEventListener("agri-cloud-connection",changed)},[]);
   const [activeId, setActiveId] = useState("dashboard");
   useEffect(() => { try { const q = new URLSearchParams(window.location.search).get("screen"); if (q && moduleById(q).id===q) setActiveId(q); } catch {} }, []);
   const [visit, setVisit] = useState(0);
@@ -456,11 +459,12 @@ export function AgriApp() {
             <span className="ag-avatar ag-owner-avatar">{text(currentUser?.name || shop?.owner).slice(0, 1) || "A"}</span>
             <span className="ag-two ag-grow">
               <b>{text(currentUser?.name) || text(shop?.owner) || "Shop owner"}</b>
-              <small>{text(currentUser?.role) || "Owner"} · local demo</small>
+              <small>{text(currentUser?.role) || "Owner"} · {cloudConnected?"Cloud connected":"Local workspace"}</small>
             </span>
             <Lock size={15} className="ag-owner-icon" />
             <button className="ag-icon-btn" disabled={api.bulkTest} title={api.bulkTest?"Original test copy is preserved":"Restore the sample data"} aria-label="Restore the sample data" onClick={() => setConfirm({ title: "Restore the sample data?", body: "Everything you have entered in this browser is replaced by the sample shop.", action: "Restore", danger: true, onConfirm: () => { api.resetToSample(); notify("Sample data restored"); } })}><RefreshCw size={15} /></button>
           </div>
+          {isOwner&&<button type="button" className="ag-all-modules" title="Cloud shop sign-in" onClick={()=>go("settings",false,{database:true})}><Lock size={14}/>{cloudConnected?"Cloud database":"Shop login"}</button>}
           <div className="ag-build-stamp" title="App version">Build 25 Dec · Sidebar update</div>
           <div className="ag-theme">
             <button className="ag-theme-card" aria-label={`Theme: ${THEMES.find(t=>t.id===theme)?.label}. Change side menu design`} title="Change side menu design" aria-expanded={themeOpen} onClick={() => { setAllOpen(false); window.dispatchEvent(new Event("ag-close-dashboard-pops")); setThemeOpen((open) => !open); }}>
