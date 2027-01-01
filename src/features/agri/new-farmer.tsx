@@ -16,6 +16,7 @@ const phone10 = (v: unknown) => { let d = digits(v, 12); if (d.length > 10 && d.
 const phoneFmt = (v: unknown) => { const d = phone10(v); return d.length > 5 ? `${d.slice(0, 5)} ${d.slice(5)}` : d; };
 
 import {shopFarmerIdProblem,shopFarmerIdValue} from "./shop-farmer-id";
+import {historicalFarmerPatch,historicalProfileFieldProblem} from "./historical-profile-fields";
 export {aadhaarChecksumOk} from "./aadhaar-format";
 
 /* Offline pincode fallback for common Telangana pincodes; the postal API
@@ -176,7 +177,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
   const [mapPoint, setMapPoint] = useState<{lat:number;lon:number;label:string;exact:boolean}>({lat:18.0059,lon:79.5582,label:"Hanamkonda",exact:false});
   const [form, setForm] = useState<Form>(()=>{const f=privateFarmerDraft(restored?.form??farmerBase(customer));if(customer&&farmerIdentityLocked(api.store,customer))return {...f,name:text(customer.name)};return f;});
 
-  const [pending,setPending]=useState<{kind:"save";row:Row}|{kind:"delete";row:Row}|null>(null);
+  const [pending,setPending]=useState<{kind:"save";row:Row;historical?:boolean}|{kind:"delete";row:Row}|null>(null);
   const liveCustomer=customer?(api.store.customers??[]).find(c=>c.id===customer.id):undefined;
   const deleteIssue=liveCustomer?farmerDeleteProblem(api.store,liveCustomer):null;
   const lockedName=Boolean(liveCustomer&&farmerIdentityLocked(api.store,liveCustomer));
@@ -189,7 +190,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
       try{window.localStorage.removeItem(draftKey);}catch{}
       notify("Farmer deleted");onBack();return;
     }
-    if(!current||Object.keys(blankForm()).some(k=>k!=="balance"&&current[k]!==pending.row[k])){
+    if(!current||(pending.historical?Object.keys(pending.row).filter(k=>k!=="firmId").some(k=>current[k]!==pending.row[k]):Object.keys(blankForm()).some(k=>k!=="balance"&&current[k]!==pending.row[k]))){
       notify("Farmer not saved. The account or linked financial records may have changed.");return;
     }
     try{window.localStorage.removeItem(draftKey);}catch{}
@@ -288,9 +289,11 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
     if(customer&&!liveCustomer){notify("This farmer no longer exists in the current firm.");return;}
     const idProblem=shopFarmerIdProblem(form.shopFarmerId);if(idProblem){notify(idProblem);goStep(0);return;}
     if (!form.name.trim()) { notify("Farmer name is required"); goStep(0); return; }
-    if (form.phone.length !== 10) { notify("Mobile number must be 10 digits"); goStep(0); return; }
-    if (!form.village.trim()) { notify("Village is required"); goStep(0); return; }
-    if(splitInvalid){notify("Irrigated and rainfed acres cannot exceed total land.");goStep(1);return;}
+    const historical=liveCustomer?.sourceImport===true;
+    const baseline=farmerBase(liveCustomer);
+    if ((!historical||form.phone!==baseline.phone) && form.phone.length !== 10) { notify("Mobile number must be 10 digits"); goStep(0); return; }
+    if ((!historical||form.village!==baseline.village) && !form.village.trim()) { notify("Village is required"); goStep(0); return; }
+    if(splitInvalid&&(!historical||["landAcres","landUnit","irrigated","rainfed"].some(k=>form[k]!==baseline[k]))){notify("Irrigated and rainfed acres cannot exceed total land.");goStep(1);return;}
     const row: Row = {
       ...(customer ?? {}),
       id: customer?.id ?? uid(),
@@ -308,6 +311,13 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
       creditLimit: num(form.creditLimit), creditDays: num(form.creditDays),
       balance: liveCustomer ? num(liveCustomer.balance) : num(form.balance), status: form.status,
     };
+    if(historical&&liveCustomer){
+      const patch=historicalFarmerPatch(liveCustomer,baseline,form,row);
+      const issue=historicalProfileFieldProblem(patch);if(issue){notify(issue);return;}
+      const id=shopFarmerIdValue(patch.shopFarmerId);if(id&&(api.store.customers??[]).some(c=>c.id!==liveCustomer.id&&(text(c.firmId)||"main")===(text(liveCustomer.firmId)||"main")&&shopFarmerIdValue(c.shopFarmerId).toLowerCase()===id.toLowerCase())){notify("This shop ID already belongs to another farmer.");return;}
+      if(Object.keys(patch).length===2){notify("No changes to save");onSaved(liveCustomer);return;}
+      setPending({kind:"save",row:patch,historical:true});api.update("customers",patch,"Historical farmer profile edited");return;
+    }
     const issue=farmerProfileProblem(api.store,row,liveCustomer);
     if(issue){notify(issue);goStep(0);return;}
     setPending({kind:"save",row});
@@ -359,7 +369,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
       <div className="ag-nf-intro">
       <div className="ag-nf-titlebar">
         <div className="ag-grow"><h2>{customer ? "Edit Farmer" : "New Farmer Entry"} <Leaf size={18} className="ag-nf-leaf" /></h2>
-          <p>Create a complete farmer profile to start billing, credit, advisory & reminders.</p></div>
+          <p>{customer?"Update farmer details, farm information and credit settings.":"Create a complete farmer profile to start billing, credit, advisory & reminders."}</p></div>
         <span className="ag-nf-typetabs" role="tablist" aria-label="Customer type">
           {([["Farmer", "Farmer"], ["Retail customer", "Retail customer"], ["Dealer", "Dealer"]] as const).map(([value, label]) => (
             <button key={value} type="button" role="tab" aria-selected={form.type === value}
@@ -553,7 +563,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
             <button type="button" className="ag-btn ag-nf-draftbtn" onClick={saveDraft}><Clock size={15}/> Save Draft</button>
             {step > 0 && <button type="button" className="ag-btn ag-btn-soft" onClick={() => goStep(step - 1)}>Back</button>}
             {step < 4 && <button type="button" className="ag-btn ag-nf-continue" onClick={() => goStep(step + 1)}>Continue to {["Farm Details","Crops","Family Details","Review"][step]} <ArrowRight size={15}/></button>}
-            <button type="button" className="ag-btn ag-nf-savenow" disabled={!!pending} onClick={save}><Check size={15} /> {pending?"Saving…":"Save Farmer Now"}</button>
+            <button type="button" className="ag-btn ag-nf-savenow" disabled={!!pending} onClick={save}><Check size={15} /> {pending?"Saving…":customer?"Save changes":"Save Farmer Now"}</button>
           </footer>
         </div>
         <aside className="ag-nf-side">

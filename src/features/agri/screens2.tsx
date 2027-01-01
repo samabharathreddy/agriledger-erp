@@ -1,4 +1,4 @@
-import {shopFarmerIdProblem,shopFarmerIdValue} from "./shop-farmer-id";
+import {shopFarmerIdValue} from "./shop-farmer-id";
 import { paddyPurchaseEvents,paddyKgByFarmer,paddyTonnesLabel,paddyWeightTitle } from "./farmer-paddy-tonnes";
 import {createInvoiceDatePreference,readInvoiceDatePreference,resolveInvoiceCustomRange,invoiceDatePreferenceKey,type InvoiceDatePreference} from "./invoice-date-filter";
 import {historicalSourceCredits} from "./historical-firm-balance";
@@ -1044,32 +1044,6 @@ const LEDGER_SORT_MODES=["Due first","Name A-Z","Village","Bought high"] as cons
 const LEDGER_SORT_KEY="agriledger-ledger-sort";
 const ledgerSortOf=(value:unknown):string=>LEDGER_SORT_MODES.some(mode=>mode===value)?String(value):"Due first";
 
-const HISTORICAL_PROFILE_FIELDS=[["shopFarmerId","Farmer ID"],["phone","Mobile number"],["altPhone","Alternate mobile"],["email","Email"],["village","Village"],["mandal","Mandal"],["district","District"],["state","State"],["pin","PIN code"],["address","Address"],["crops","Crops"]] as const;
-
-function HistoricalFarmerProfile({customer,api,notify,onBack}: Pick<ScreenProps,"api"|"notify"> & {customer:Row;onBack:()=>void}) {
-  const [form,setForm]=useState<Record<string,string>>(()=>Object.fromEntries(HISTORICAL_PROFILE_FIELDS.map(([key])=>[key,text(customer[key])])));
-  const save=()=>{
-    const changed:Row={id:customer.id,firmId:customer.firmId};
-    for(const [key] of HISTORICAL_PROFILE_FIELDS){
-      const value=key==="shopFarmerId"?form[key]:form[key].trim();
-      if(key==="shopFarmerId"){const issue=shopFarmerIdProblem(value);if(issue){notify(issue);return;}if(value&&(api.store.customers??[]).some(c=>c.id!==customer.id&&(text(c.firmId)||"main")===(text(customer.firmId)||"main")&&shopFarmerIdValue(c.shopFarmerId).toLowerCase()===value.toLowerCase())){notify("This shop ID already belongs to another farmer.");return;}}
-      if(value===text(customer[key]))continue;
-      if((key==="phone"||key==="altPhone")&&value&&!/^(?:91)?[6-9][0-9]{9}$/.test(value.replace(/[+\s()-]/g,""))){notify("Enter a valid 10-digit mobile number");return;}
-      if(key==="pin"&&value&&!/^\d{6}$/.test(value)){notify("Enter a valid 6-digit PIN code");return;}
-      changed[key]=value;
-    }
-    if(Object.keys(changed).length===2){notify("No profile changes to save");onBack();return;}
-    api.update("customers",changed,"Historical farmer profile edited");
-    notify("Farmer profile updated");
-    onBack();
-  };
-  return <Modal title="Edit farmer profile" onClose={onBack} footer={<div className="ag-muse-collect-foot"><button type="button" className="ag-btn ag-btn-outline" onClick={onBack}>Cancel</button><button type="button" className="ag-btn ag-btn-primary" onClick={save}><Check size={16}/> Save changes</button></div>}>
-    <div className="ag-muse-collect"><div className="ag-muse-collect-cards"><div><small>Farmer / party</small><b>{displayPartyName(customer.name)}</b></div><div><small>Historical balance (protected)</small><b>{money(customer.balance)}</b></div></div>
-    <p className="ag-muse-collect-notice">Edit contact and farming details here. Imported bills, balances, party name and original source data are protected.</p>
-    <div className="ag-muse-collect-fields">{HISTORICAL_PROFILE_FIELDS.map(([key,label])=><label key={key} className={key==="address"||key==="crops"?"ag-muse-wide":undefined}>{label}<input value={form[key]} onChange={e=>setForm(prev=>({...prev,[key]:e.target.value}))} inputMode={key==="phone"||key==="altPhone"?"tel":key==="pin"?"numeric":undefined}/></label>)}</div></div>
-  </Modal>;
-}
-
 export function Customers(props: PageProps) {
   const { api, go } = props;
   const [openId, setOpenId] = useState(text(props.prefill?.openId));
@@ -1225,8 +1199,7 @@ export function Customers(props: PageProps) {
   }, [api.store["cash-advances"]]);
 
   const editing=farmerForm&&farmerForm!=="new"?customers.find(c=>c.id===farmerForm):undefined;
-  const historicalEdit=editing?.sourceImport===true?<HistoricalFarmerProfile key={editing.id} customer={editing} api={api} notify={props.notify} onBack={()=>setFarmerForm("")}/>:null;
-  if (farmerForm&&!historicalEdit) {
+  if (farmerForm) {
     if(farmerForm!=="new"&&!editing)return <><Empty title="Farmer not found"/><button className="ag-btn ag-btn-outline" onClick={()=>setFarmerForm("")}>Back to farmers</button></>;
     return <NewFarmerEntry {...props} customer={editing} firmId={activeFirm.id} shopName={text(activeFirm.shopName)}
       onBack={() => setFarmerForm("")} onSaved={(row) => { setFarmerForm(""); setOpenId(row.id); }} />;
@@ -1238,7 +1211,7 @@ export function Customers(props: PageProps) {
         customer={picked}
         onBack={() => setOpenId("")}
         onEdit={() => setFarmerForm(picked.id)}
-      />{historicalEdit}</>
+      /></>
     );
   }
 
@@ -1678,6 +1651,6 @@ export function Customers(props: PageProps) {
     </>
   );
 
-  return <>{above}{historicalEdit}</>;
+  return <>{above}</>;
 }
 

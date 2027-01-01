@@ -1,4 +1,5 @@
-import {shopFarmerIdProblem,shopFarmerIdValue} from "./shop-farmer-id";
+import {historicalProfileFieldProblem,mergeHistoricalFarmerMetadata} from "./historical-profile-fields";
+import {shopFarmerIdValue} from "./shop-farmer-id";
 import { PLANS, planProblem, plannerEvents, firmKey, type PlanKind } from "./collection-planner-model";
 import {refreshSharedStockSnapshot,SHARED_STOCK_META} from "./shared-stock";
 import {refreshImportedVillages} from "./vyapar-village";
@@ -45,12 +46,10 @@ import { prepareSalesReturn, returnInvoice, returnStockErrors, historicalReturnR
 export function editHistoricalFarmerProfile(current:Store,row:Row):Store{
   const before=(current.customers??[]).find(c=>c.id===row.id&&returnFirmKey(c)===returnFirmKey(row));
   if(!before||before.sourceImport!==true)return current;
-  if(shopFarmerIdProblem(row.shopFarmerId))return current;
+  if(historicalProfileFieldProblem(row))return current;
   const id=shopFarmerIdValue(row.shopFarmerId);if(id&&(current.customers??[]).some(c=>c.id!==row.id&&returnFirmKey(c)===returnFirmKey(row)&&shopFarmerIdValue(c.shopFarmerId).toLowerCase()===id.toLowerCase()))return current;
-  const fields=["shopFarmerId","phone","altPhone","email","village","mandal","district","state","pin","address","crops"];
-  const profile:Row={...before};
-  let changed=false;
-  for(const key of fields)if(typeof row[key]==="string"&&row[key]!==before[key]){profile[key]=row[key];changed=true;}
+  const profile=mergeHistoricalFarmerMetadata(before,row);
+  const changed=Object.keys(profile).some(k=>profile[k]!==before[k]);
   if(!changed)return current;
   return {...current,customers:(current.customers??[]).map(existing=>existing===before?withHistory(profile,"Historical farmer profile edited",personOf(current),diffDetails(before,profile)):existing)};
 }
