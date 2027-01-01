@@ -1,0 +1,135 @@
+-- Run only for the two latest VERIFIED staged snapshots of ONE shop, once.
+-- New operational financial tables remain empty. Source observations cannot
+-- create cash, unpaid balances, or stock movements. Nothing from old operational
+-- public tables is migrated except the already-authorized owner's auth identity.
+begin;
+do $$ begin
+ if exists(select 1 from agri_core.shops) then raise exception 'Core shop must be empty for initial import'; end if;
+ if (select count(distinct shop_id) from private.agri_migration_datasets where state='VERIFIED')<>1 then raise exception 'Explicit tenant selection required'; end if;
+ if (select count(distinct workspace) from private.agri_migration_datasets where state='VERIFIED')<>2 then raise exception 'Both verified workspaces required'; end if;
+end $$;
+create temp table import_datasets on commit drop as
+ select distinct on (workspace) id,shop_id,workspace,snapshot_sha256,expected_counts,expected_totals,captured_at
+ from private.agri_migration_datasets where state='VERIFIED' order by workspace,captured_at desc;
+insert into agri_core.shops(code,name)
+ select upper(regexp_replace(r.data->>'shopName','[^a-zA-Z0-9]+','-','g')),r.data->>'shopName' from import_datasets d join private.agri_migration_records r on r.dataset_id=d.id
+ where d.workspace='new' and r.entity='shop' and r.source_id='shop';
+insert into agri_core.memberships(shop_id,user_id,display_name)
+ select s.id,old.owner_user_id,'Shop owner' from agri_core.shops s cross join (select distinct shop_id from import_datasets) d
+ join public.agri_shops old on old.id=d.shop_id join auth.users au on au.id=old.owner_user_id;
+do $$ begin if (select count(*) from agri_core.memberships)<>1 then raise exception 'Valid existing owner login required'; end if; end $$;
+insert into agri_core.roles(shop_id,code,label) select s.id,v.code,v.label from agri_core.shops s cross join
+ (values ('OWNER','Owner'),('BILLER','Billing'),('COLLECTOR','Collection'),('STOCK','Stock manager'),('ACCOUNTANT','Accountant'),('VIEWER','Read only')) v(code,label);
+insert into agri_core.permissions(code,description) values
+ ('SHOP_ADMIN','Manage authorized shop settings and memberships'),('FARMER_READ','Read assigned shop parties'),('FARMER_EDIT','Edit farmer contact details'),
+ ('SALE_POST','Post atomic sale'),('SALE_CANCEL','Cancel or reverse sale with reason'),('SALE_RETURN','Post product return'),('RATE_ADJUST','Correct posted rates with audit'),
+ ('PAYMENT_POST','Record payment'),('PAYMENT_REVERSE','Reverse payment with compensating journal'),('PAYMENT_READ','Read receipts'),
+ ('INTEREST_ASSESS','Assess authorized bill interest'),('LOAN_POST','Post loan or repayment'),('CROP_POST','Post crop purchase or settlement'),
+ ('PURCHASE_POST','Post supplier purchase'),('STOCK_READ','Read inventory'),('STOCK_ADJUST','Post stock adjustment'),('REPORT_READ','Read financial reports'),('AUDIT_READ','Read immutable audit history');
+insert into agri_core.role_permissions select r.shop_id,r.id,p.code from agri_core.roles r cross join agri_core.permissions p
+ where r.code='OWNER' or (r.code='BILLER' and p.code in ('FARMER_READ','FARMER_EDIT','SALE_POST','STOCK_READ')) or
+ (r.code='COLLECTOR' and p.code in ('FARMER_READ','PAYMENT_POST','PAYMENT_READ')) or
+ (r.code='STOCK' and p.code in ('STOCK_READ','STOCK_ADJUST','PURCHASE_POST')) or
+ (r.code='ACCOUNTANT' and p.code in ('FARMER_READ','PAYMENT_READ','REPORT_READ','AUDIT_READ')) or
+ (r.code='VIEWER' and p.code in ('FARMER_READ','STOCK_READ'));
+insert into agri_core.member_roles select m.shop_id,m.user_id,r.id from agri_core.memberships m join agri_core.roles r on r.shop_id=m.shop_id and r.code='OWNER';
+insert into agri_core.workspaces(shop_id,code,label,status)
+ select s.id,d.workspace,case d.workspace when 'old' then 'Old Data' else 'New Data' end,'STAGING' from agri_core.shops s cross join import_datasets d;
+insert into agri_core.import_runs(workspace_id,source_snapshot_hash,status,manifest)
+ select w.id,d.snapshot_sha256,'STAGING',jsonb_build_object('expected_counts',d.expected_counts,'expected_totals',d.expected_totals,'captured_at',d.captured_at)
+ from import_datasets d join agri_core.workspaces w on w.code=d.workspace;
+create temp table import_scope on commit drop as select d.id dataset_id,w.id workspace_id,i.id import_id
+ from import_datasets d join agri_core.workspaces w on w.code=d.workspace join agri_core.import_runs i on i.workspace_id=w.id and i.source_snapshot_hash=d.snapshot_sha256;
+-- Exact source-firm labels from original bill report, not demo firm labels.
+insert into agri_core.firms(workspace_id,code,name)
+ select distinct s.workspace_id,upper(regexp_replace(r.data->>'sourceFirm','[^a-zA-Z0-9]+','-','g')),r.data->>'sourceFirm'
+ from import_scope s join private.agri_migration_records r on r.dataset_id=s.dataset_id where r.entity='sales-invoices' and nullif(r.data->>'sourceFirm','') is not null;
+insert into agri_core.warehouses(workspace_id,code,name) select workspace_id,'SHARED','Shared stock warehouse' from import_scope;
+insert into agri_core.units(workspace_id,code,label) select workspace_id,'UNRECORDED','Source unit not recorded' from import_scope;
+insert into agri_core.villages(workspace_id,name)
+ select distinct s.workspace_id,trim(r.data->>'village') from import_scope s join private.agri_migration_records r on r.dataset_id=s.dataset_id where r.entity='customers' and nullif(trim(r.data->>'village'),'') is not null;
+-- One durable UUID per exact source identity in each independent workspace.
+insert into agri_core.source_links(workspace_id,import_id,entity,source_key,target_id,source_hash,resolution)
+ select s.workspace_id,s.import_id,r.entity,r.source_id,gen_random_uuid(),r.record_sha256,'VERIFIED'
+ from import_scope s join private.agri_migration_records r on r.dataset_id=s.dataset_id where r.entity in ('customers','vyapar-shared-stock-items');
+insert into agri_core.parties(workspace_id,id,party_type,name,phone,email,father_name,village_id,address,gstin,credit_limit)
+ select s.workspace_id,l.target_id,'UNCLASSIFIED',coalesce(nullif(r.data->>'sourceName',''),r.data->>'name'),
+ nullif(r.data->>'phone',''),nullif(r.data->>'email',''),nullif(r.data->>'fatherName',''),v.id,
+ jsonb_build_object('original_address',coalesce(r.data->>'address','')),nullif(r.data->>'gstin',''),
+ case when (r.data->>'creditLimit')::numeric>=0 then round((r.data->>'creditLimit')::numeric*100)::bigint else null end
+ from import_scope s join private.agri_migration_records r on r.dataset_id=s.dataset_id and r.entity='customers'
+ join agri_core.source_links l on l.workspace_id=s.workspace_id and l.import_id=s.import_id and l.entity=r.entity and l.source_key=r.source_id
+ left join agri_core.villages v on v.workspace_id=s.workspace_id and v.name=trim(r.data->>'village');
+insert into agri_core.import_party_balances(workspace_id,import_id,party_id,source_key,receivable_paise,payable_paise,source_party_type)
+ select s.workspace_id,s.import_id,l.target_id,r.source_id,round(coalesce((r.data->>'balance')::numeric,0)*100)::bigint,
+ round(coalesce((r.data->>'sourcePayable')::numeric,0)*100)::bigint,r.data->>'type'
+ from import_scope s join private.agri_migration_records r on r.dataset_id=s.dataset_id and r.entity='customers'
+ join agri_core.source_links l on l.workspace_id=s.workspace_id and l.import_id=s.import_id and l.entity=r.entity and l.source_key=r.source_id;
+insert into agri_core.products(workspace_id,id,sku,name,base_unit_id)
+ select s.workspace_id,l.target_id,'SRC-'||r.source_id,r.data->>'name',u.id
+ from import_scope s join private.agri_migration_records r on r.dataset_id=s.dataset_id and r.entity='vyapar-shared-stock-items'
+ join agri_core.source_links l on l.workspace_id=s.workspace_id and l.import_id=s.import_id and l.entity=r.entity and l.source_key=r.source_id
+ join agri_core.units u on u.workspace_id=s.workspace_id and u.code='UNRECORDED';
+insert into agri_core.import_stock_items(workspace_id,import_id,source_key,product_id,reported_qty,available_qty,reserved_qty,sell_price_paise,purchase_price_paise,reported_value_paise)
+ select s.workspace_id,s.import_id,r.source_id,l.target_id,(r.data->>'reportedQty')::numeric,(r.data->>'availableQty')::numeric,(r.data->>'reservedQty')::numeric,
+ round((r.data->>'sellPrice')::numeric*100)::bigint,round((r.data->>'purchasePrice')::numeric*100)::bigint,round((r.data->>'stockValue')::numeric*100)::bigint
+ from import_scope s join private.agri_migration_records r on r.dataset_id=s.dataset_id and r.entity='vyapar-shared-stock-items'
+ join agri_core.source_links l on l.workspace_id=s.workspace_id and l.import_id=s.import_id and l.entity=r.entity and l.source_key=r.source_id;
+-- Exact source labels only: ambiguous product names remain unassigned.
+create temp table exact_product_match on commit drop as select workspace_id,name,min(id::text)::uuid id from agri_core.products group by workspace_id,name having count(*)=1;
+create temp table exact_party_match on commit drop as select s.workspace_id,s.import_id,r.data->>'name' name,min(l.target_id::text)::uuid id
+ from import_scope s join private.agri_migration_records r on r.dataset_id=s.dataset_id and r.entity='customers'
+ join agri_core.source_links l on l.workspace_id=s.workspace_id and l.import_id=s.import_id and l.entity=r.entity and l.source_key=r.source_id
+ group by s.workspace_id,s.import_id,r.data->>'name' having count(*)=1;
+insert into agri_core.import_stock_batches(workspace_id,import_id,source_key,product_id,product_label,batch_label,lot_label,manufacture_raw,expiry_raw,company,reported_qty)
+ select s.workspace_id,s.import_id,r.source_id,p.id,r.data->>'product',r.data->>'batch',r.data->>'lot',r.data->>'mfg',r.data->>'expiry',r.data->>'company',(r.data->>'reportedQty')::numeric
+ from import_scope s join private.agri_migration_records r on r.dataset_id=s.dataset_id and r.entity='vyapar-shared-stock-batches'
+ left join exact_product_match p on p.workspace_id=s.workspace_id and p.name=r.data->>'product';
+insert into agri_core.import_sales_records(workspace_id,import_id,source_key,firm_id,party_id,customer_label,original_name,invoice_no,invoice_on,original_date,source_status,total_paise,reported_due_paise,linked_receipt_paise,original_paid_paise,tax_paise,source_row,resolution)
+ select s.workspace_id,s.import_id,r.source_id,f.id,coalesce(l.target_id,n.id),r.data->>'customer',r.data->>'sourceName',coalesce(nullif(r.data->>'no',''),r.source_id),
+ case when pg_input_is_valid(r.data->>'date','date') then (r.data->>'date')::date end,r.data->>'sourceDate',r.data->>'sourceStatus',
+ round(coalesce((r.data->>'sourceTotal')::numeric,0)*100)::bigint, round(coalesce((r.data->>'sourceDue')::numeric,0)*100)::bigint,
+ round(coalesce((r.data->>'historicalPaymentApplied')::numeric,0)*100)::bigint,round((r.data->>'paid')::numeric*100)::bigint,
+ round(coalesce((r.data->>'sourceTax')::numeric,0)*100)::bigint, (r.data->>'sourceRow')::int,
+ case when f.id is not null and coalesce(l.target_id,n.id) is not null and nullif(r.data->>'no','') is not null and pg_input_is_valid(r.data->>'date','date') and jsonb_array_length(coalesce(r.data->'lines','[]'))>0 then 'SOURCE_LINKED' else 'REVIEW' end
+ from import_scope s join private.agri_migration_records r on r.dataset_id=s.dataset_id and r.entity='sales-invoices'
+ left join agri_core.firms f on f.workspace_id=s.workspace_id and f.name=r.data->>'sourceFirm'
+ left join exact_party_match n on n.workspace_id=s.workspace_id and n.import_id=s.import_id and n.name=r.data->>'customer'
+ left join agri_core.source_links l on l.workspace_id=s.workspace_id and l.import_id=s.import_id and l.entity='customers' and l.source_key=r.data->>'sourceResolvedPartyId';
+insert into agri_core.import_sales_items(workspace_id,import_id,sale_source_key,line_no,product_id,product_label,unit_label,batch_label,quantity,unit_price_paise,line_total_paise,tax_paise,tax_rate)
+ select s.workspace_id,s.import_id,r.source_id,a.i,p.id,a.line->>'product',a.line->>'unit',a.line->>'batch',(a.line->>'qty')::numeric,
+ round((a.line->>'rate')::numeric*100)::bigint,round((a.line->>'sourceAmount')::numeric*100)::bigint,round((a.line->>'sourceTax')::numeric*100)::bigint,(a.line->>'gst')::numeric
+ from import_scope s join private.agri_migration_records r on r.dataset_id=s.dataset_id and r.entity='sales-invoices'
+ cross join lateral jsonb_array_elements(coalesce(r.data->'lines','[]')) with ordinality as a(line,i)
+ left join exact_product_match p on p.workspace_id=s.workspace_id and p.name=a.line->>'product';
+insert into agri_core.import_receipts(workspace_id,import_id,source_key,party_id,firm_id,receipt_no,receipt_on,original_date,customer_label,source_status,method,amount_paise,allocated_paise,unallocated_paise)
+ select s.workspace_id,s.import_id,r.source_id,l.target_id,f.id,coalesce(r.data->>'sourceReferenceNo',r.data->>'no'),
+ case when pg_input_is_valid(r.data->>'date','date') then (r.data->>'date')::date end,r.data->>'sourceDate',r.data->>'customer',r.data->>'sourceStatus',r.data->>'mode',
+ round((r.data->>'amount')::numeric*100)::bigint,round(coalesce((r.data->>'sourceAutoAllocatedAmount')::numeric,0)*100)::bigint,
+ round((r.data->>'sourceAutoUnusedAfter')::numeric*100)::bigint
+ from import_scope s join private.agri_migration_records r on r.dataset_id=s.dataset_id and r.entity='receipts'
+ left join agri_core.source_links l on l.workspace_id=s.workspace_id and l.import_id=s.import_id and l.entity='customers' and l.source_key=r.data->>'sourcePartyId'
+ left join agri_core.firms f on f.workspace_id=s.workspace_id and f.name=r.data->>'sourceFirm';
+insert into agri_core.import_receipt_allocations(workspace_id,import_id,receipt_source_key,line_no,sale_reference,sale_source_key,firm_id,amount_paise,due_before_paise,due_after_paise)
+ select s.workspace_id,s.import_id,r.source_id,a.i,a.line->>'invoiceId',b.source_key,f.id,round((a.line->>'amount')::numeric*100)::bigint,
+ round((a.line->>'dueBefore')::numeric*100)::bigint,round((a.line->>'dueAfter')::numeric*100)::bigint
+ from import_scope s join private.agri_migration_records r on r.dataset_id=s.dataset_id and r.entity='receipts'
+ cross join lateral jsonb_array_elements(coalesce(r.data->'postedAllocations','[]')) with ordinality as a(line,i)
+ left join agri_core.import_sales_records b on b.workspace_id=s.workspace_id and b.import_id=s.import_id and b.source_key=a.line->>'invoiceId'
+ left join agri_core.firms f on f.workspace_id=s.workspace_id and f.name=a.line->>'sourceFirm';
+insert into agri_core.import_other_debits(workspace_id,import_id,source_key,party_id,firm_id,transaction_type,reference_no,recorded_on,source_status,amount_paise)
+ select s.workspace_id,s.import_id,r.source_id,l.target_id,f.id,r.data->>'sourceEventType',r.data->>'sourceReferenceNo',
+ case when pg_input_is_valid(r.data->>'date','date') then (r.data->>'date')::date end,r.data->>'sourceStatus',round((r.data->>'amount')::numeric*100)::bigint
+ from import_scope s join private.agri_migration_records r on r.dataset_id=s.dataset_id and r.entity='vyapar-account-debits' and r.source_id<>'source-account-debits-summary'
+ left join agri_core.source_links l on l.workspace_id=s.workspace_id and l.import_id=s.import_id and l.entity='customers' and l.source_key=r.data->>'sourcePartyId'
+ left join agri_core.firms f on f.workspace_id=s.workspace_id and f.name=r.data->>'sourceFirm';
+insert into agri_core.import_direct_payments(workspace_id,import_id,source_key,sale_source_key,party_id,firm_id,recorded_on,amount_paise,cash_paise,upi_paise,unverified_credit_paise)
+ select s.workspace_id,s.import_id,r.source_id,b.source_key,l.target_id,f.id,case when pg_input_is_valid(r.data->>'date','date') then (r.data->>'date')::date end,
+ round((r.data->>'amount')::numeric*100)::bigint,round((r.data->>'cash')::numeric*100)::bigint,round((r.data->>'upi')::numeric*100)::bigint,round((r.data->>'unverifiedCredit')::numeric*100)::bigint
+ from import_scope s join private.agri_migration_records r on r.dataset_id=s.dataset_id and r.entity='vyapar-direct-payments' and r.data ? 'billId'
+ left join agri_core.import_sales_records b on b.workspace_id=s.workspace_id and b.import_id=s.import_id and b.source_key=r.data->>'billId'
+ left join agri_core.source_links l on l.workspace_id=s.workspace_id and l.import_id=s.import_id and l.entity='customers' and l.source_key=r.data->>'sourcePartyId'
+ left join agri_core.firms f on f.workspace_id=s.workspace_id and f.name=r.data->>'sourceFirm';
+-- Mark REVIEW, never PROMOTED: source totals are copied, no journal or cash is posted.
+update agri_core.import_runs set status='REVIEW' where status='STAGING';
+commit;
