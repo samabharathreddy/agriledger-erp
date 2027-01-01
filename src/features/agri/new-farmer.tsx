@@ -415,7 +415,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
             <section className="ag-nf-card ag-nf-personal">
               <header><i className="ag-nf-num">01</i><div className="ag-grow"><h3>Personal Information</h3><p>Name, mobile & language for bills, credit and reminders</p></div><small className="ag-nf-required-pill">{[form.name.trim(),form.phone.length===10,form.gender,form.language].filter(Boolean).length} of 4 required</small></header>
               <div className="ag-nf-grid ag-nf-grid-2">
-                {field("Full Name", "name", { required: true, placeholder: "e.g. Ramesh Reddy",readOnly:lockedName })}{lockedName&&<small role="note">Farmer name is locked to preserve existing financial history.</small>}
+                {field("Full Name", "name", { required: true, placeholder: "e.g. Ramesh Reddy",readOnly:lockedName })}
                 {field("Father / Spouse Name", "fatherName", { placeholder: "Father’s or husband’s name" })}
                 <label className="ag-nf-field"><span>Gender *</span><span className="ag-nf-seg">
                   {["Male", "Female", "Other"].map((g) => <button key={g} type="button" className={form.gender === g ? "ag-nf-seg-on" : ""} onClick={() => set("gender", g)}>{g}</button>)}
