@@ -206,3 +206,17 @@ test("Payment-Out status filters original amounts and settled records without tr
  assert.deepEqual(select("all","ODCMS").map(r=>r.id),["b"]);assert.equal(select("all","","","Seed").length,0);
  assert.equal(scopedCollectionRows(collectionWorkspaceRows([invoice("b","QA","F-1","2026-12-09",1000,1000)],receiptAllocationPreview([],0,0),true,"Rabi 2026-27"),"all",true,"","all","paymentout").length,0);
 });
+
+test("large account debit index reuses exact evidence and updates after a new invoice array",()=>{
+ const customers=Array.from({length:1909},(_,i)=>party("p"+i,"Farm "+i,100));
+ const bills=Array.from({length:17181},(_,i)=>invoice("b"+i,"Farm "+Math.floor(i/9),"X"+i,"2026-01-01",10,10));
+ const r=customers.map((c,i)=>srcRow(i+1,"2026-01-01","M"+i,c.name,"Sale",11,0,"",11,"Unpaid"));
+ const original=refreshSourceAccountDebits(store(customers,bills,[]),archive(r));
+ for(const c of customers)assert.equal(sourceAccountDebitProof(original,c,day),1100);
+ const c=customers[0],next={...original,"sales-invoices":[...bills,invoice("new",c.name,"m0","2026-01-01",10,10)]};
+ assert.equal(sourceAccountDebitProof(next,c,day),0);
+ assert.equal(sourceAccountDebitProof(original,c,day),1100);
+ assert.equal(sourceAccountDebitProof(next,customers[1],day),1100);
+ next["sales-invoices"]=bills;
+ assert.equal(sourceAccountDebitProof(next,c,day),1100);
+});

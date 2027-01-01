@@ -36,9 +36,9 @@ export const date = (value: unknown): string => {
 };
 
 const IST = "Asia/Kolkata";
+const istFormatter = new Intl.DateTimeFormat("en-GB", { timeZone: IST, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const istParts = (when = new Date()) => Object.fromEntries(
-  new Intl.DateTimeFormat("en-GB", { timeZone: IST, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-    .formatToParts(when).map((part) => [part.type, part.value]),
+  istFormatter.formatToParts(when).map((part) => [part.type, part.value]),
 );
 export const todayIso = (): string => {
   const p = istParts();

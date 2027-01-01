@@ -47,11 +47,24 @@ export function refreshSourceAccountDebits(store:Store,source?:ArchiveFile):Stor
  const safe=result.filter(r=>{if(r.sourceEventType==="Missing Sale"&&missingKeys.get(text(r.sourceMatchKey))!==1){invalid.add(text(r.sourcePartyId));return false}return true});
  return {...store,[SOURCE_ACCOUNT_DEBITS]:[{id:SUMMARY,version:VERSION,sourceHash:source.hash,status:"loaded",invalidPartyIds:[...invalid]},...safe]};
 }
+// A reconciliation pass asks for evidence across many farmers. Index the
+// immutable working-copy arrays once rather than scanning every invoice and
+// source debit for each farmer. A new store or replaced module gets a new index.
+const debitIndexes=new WeakMap<Store,{invoices:Row[]|undefined;debits:Row[]|undefined;hash:string;byCustomer:Map<string,Row[]>;byAccount:Map<string,Set<string>>}>();
+function debitIndex(store:Store){
+ const invoices=store["sales-invoices"],debits=store[SOURCE_ACCOUNT_DEBITS],hash=sourceHash(store);
+ const cached=debitIndexes.get(store);
+ if(cached&&cached.invoices===invoices&&cached.debits===debits&&cached.hash===hash)return cached;
+ const byCustomer=new Map<string,Row[]>(),byAccount=new Map<string,Set<string>>();
+ for(const row of debits??[]){if(row.sourceHash!==hash)continue;const id=text(row.sourcePartyId),rows=byCustomer.get(id)??[];rows.push(row);byCustomer.set(id,rows);}
+ for(const row of invoices??[]){const k=JSON.stringify([firm(row),typeof row.customer,row.customer]),nos=byAccount.get(k)??new Set<string>();nos.add(text(row.no).toLowerCase());byAccount.set(k,nos);}
+ const next={invoices,debits,hash,byCustomer,byAccount};debitIndexes.set(store,next);return next;
+}
 export function sourceAccountDebits(store:Store,customer:Row):Row[]{
  if(!sourceDebitProjectionCurrent(store)||customer.sourceImport!==true)return [];
- const invoices=(store["sales-invoices"]??[]).filter(b=>b.customer===customer.name&&firm(b)===firm(customer));
- const known=new Set(invoices.map(b=>key(name(customer),text(b.no))));
- return (store[SOURCE_ACCOUNT_DEBITS]??[]).filter(r=>r.sourcePartyId===customer.id&&r.sourceHash===sourceHash(store)&&firm(r)===firm(customer)&&(r.sourceEventType==="Payment-Out"||(r.sourceEventType==="Missing Sale"&&!known.has(text(r.sourceMatchKey)))));
+ const i=debitIndex(store),nos=i.byAccount.get(JSON.stringify([firm(customer),typeof customer.name,customer.name]))??new Set<string>();
+ const known=new Set([...nos].map(no=>key(name(customer),no)));
+ return (i.byCustomer.get(customer.id)??[]).filter(r=>r.sourcePartyId===customer.id&&firm(r)===firm(customer)&&(r.sourceEventType==="Payment-Out"||(r.sourceEventType==="Missing Sale"&&!known.has(text(r.sourceMatchKey)))));
 }
 /** Exact independent debit evidence. No amount is derived from the discrepancy. */
 export function sourceAccountDebitProof(store:Store,customer:Row,today:string):number|null{
@@ -76,12 +89,13 @@ export function reconcileSourceAliasBills(store:Store,at=new Date().toISOString(
  if(!pending.length)return store;
  const cents=(v:unknown)=>typeof v==="number"&&Number.isFinite(v)?Math.round(v*100):null;
  const mobile=(v:unknown)=>{const n=text(v).replace(/[^0-9]/g,"");return n.length===10?n:n.length===12&&n.startsWith("91")?n.slice(2):""};
- const index=new Map<string,Row[]>(),byAccount=new Map<string,Row[]>(),byName=new Map<string,Row[]>();
+ const index=new Map<string,Row[]>(),byAccount=new Map<string,Row[]>(),byName=new Map<string,Row[]>(),invoiceIds=new Map<string,number>(),pendingKeys=new Map<string,number>();
  const add=(map:Map<string,Row[]>,k:string,r:Row)=>{const rows=map.get(k)??[];rows.push(r);map.set(k,rows)};
  const partyKey=(r:Row,n:string)=>JSON.stringify([firm(r),normalizeParty(n)]);
  const billKey=(r:Row,no:string,d:string,total:number|null)=>JSON.stringify([firm(r),no.trim().toLowerCase(),d,total]);
  for(const c of customers){add(byName,partyKey(c,text(c.name)),c);if(name(c)!==normalizeParty(text(c.name)))add(byName,partyKey(c,name(c)),c);}
- for(const b of invoices){add(byAccount,partyKey(b,text(b.customer)),b);if(b.sourceImport===true&&b.historicalWorkingSale!==true)add(index,billKey(b,text(b.no),text(b.date),cents(b.sourceTotal)),b);}
+ for(const d of pending){const k=billKey(d,text(d.no),text(d.date),cents(d.amount));pendingKeys.set(k,(pendingKeys.get(k)??0)+1);}
+ for(const b of invoices){invoiceIds.set(b.id,(invoiceIds.get(b.id)??0)+1);add(byAccount,partyKey(b,text(b.customer)),b);if(b.sourceImport===true&&b.historicalWorkingSale!==true)add(index,billKey(b,text(b.no),text(b.date),cents(b.sourceTotal)),b);}
  const upgrades=new Map<string,Row>(),eligible=new Map<string,boolean>(),byId=new Map(customers.map(c=>[c.id,c]));
  for(const d of pending){
    const c=byId.get(text(d.sourcePartyId));if(!c||c.sourceImport!==true||firm(c)!==firm(d)||d.customer!==c.name||byName.get(partyKey(c,text(c.name)))?.length!==1||!mobile(c.phone))continue;
@@ -95,9 +109,9 @@ export function reconcileSourceAliasBills(store:Store,at=new Date().toISOString(
    const matches=index.get(billKey(d,text(d.no),text(d.date),cents(d.amount)))??[];
    if(matches.length!==1)continue;
    const b=matches[0],recordedName=text(b.sourceName)||text(b.customer),alias=recordedName.match(/^(.+?)\s*\(([^()]+)\)$/);
-   if(!alias||normalizeParty(alias[1])!==name(c)||normalizeParty(recordedName)!==normalizeParty(text(b.customer))||byName.has(partyKey(b,text(b.customer)))||mobile(b.phone)!==mobile(c.phone)||!text(b.sourceFirm)||text(d.sourceFirm)&&normalizeParty(text(d.sourceFirm))!==normalizeParty(text(b.sourceFirm))||!Array.isArray(b.lines)||!b.lines.length||b.status!=="Credit"||norm(b.sourceStatus)!=="unpaid"||cents(b.sourceDue)!==cents(d.amount)||cents(dueOf(b))!==cents(d.amount)||num(b.paid)!==0||num(b.historicalPaymentApplied)!==0||num(b.historicalAmountDelta)!==0||num(b.historicalReturnDueReduction)!==0||b.historicalCancellation||Array.isArray(b.sourceReceiptAllocationLinks)&&b.sourceReceiptAllocationLinks.length||upgrades.has(b.id)||invoices.filter(x=>x.id===b.id).length!==1)continue;
+   if(!alias||normalizeParty(alias[1])!==name(c)||normalizeParty(recordedName)!==normalizeParty(text(b.customer))||byName.has(partyKey(b,text(b.customer)))||mobile(b.phone)!==mobile(c.phone)||!text(b.sourceFirm)||text(d.sourceFirm)&&normalizeParty(text(d.sourceFirm))!==normalizeParty(text(b.sourceFirm))||!Array.isArray(b.lines)||!b.lines.length||b.status!=="Credit"||norm(b.sourceStatus)!=="unpaid"||cents(b.sourceDue)!==cents(d.amount)||cents(dueOf(b))!==cents(d.amount)||num(b.paid)!==0||num(b.historicalPaymentApplied)!==0||num(b.historicalAmountDelta)!==0||num(b.historicalReturnDueReduction)!==0||b.historicalCancellation||Array.isArray(b.sourceReceiptAllocationLinks)&&b.sourceReceiptAllocationLinks.length||upgrades.has(b.id)||invoiceIds.get(b.id)!==1)continue;
    // Exclude a second source event with the same invoice identity.
-   if(pending.filter(r=>billKey(r,text(r.no),text(r.date),cents(r.amount))===billKey(d,text(d.no),text(d.date),cents(d.amount))).length!==1)continue;
+   if(pendingKeys.get(billKey(d,text(d.no),text(d.date),cents(d.amount)))!==1)continue;
    upgrades.set(b.id,{...b,customer:c.name,sourceResolvedPartyId:c.id,sourceResolvedPartyHash:d.sourceHash,history:[...(Array.isArray(b.history)?b.history:[]),{at,by:"System",what:"Original invoice linked to verified farmer",details:["Original sales name: "+recordedName,"Verified party: "+text(c.name),"Exact transaction reference, date, total and mobile matched; no amount changed."]}]});
  }
  return upgrades.size?{...store,"sales-invoices":invoices.map(b=>upgrades.get(b.id)??b)}:store;
