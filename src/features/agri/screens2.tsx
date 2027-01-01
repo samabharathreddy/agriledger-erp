@@ -1051,7 +1051,7 @@ function HistoricalFarmerProfile({customer,api,notify,onBack}: Pick<ScreenProps,
   const save=()=>{
     const changed:Row={id:customer.id,firmId:customer.firmId};
     for(const [key] of HISTORICAL_PROFILE_FIELDS){
-      const value=form[key].trim();
+      const value=key==="shopFarmerId"?form[key]:form[key].trim();
       if(key==="shopFarmerId"){const issue=shopFarmerIdProblem(value);if(issue){notify(issue);return;}if(value&&(api.store.customers??[]).some(c=>c.id!==customer.id&&(text(c.firmId)||"main")===(text(customer.firmId)||"main")&&shopFarmerIdValue(c.shopFarmerId).toLowerCase()===value.toLowerCase())){notify("This shop ID already belongs to another farmer.");return;}}
       if(value===text(customer[key]))continue;
       if((key==="phone"||key==="altPhone")&&value&&!/^(?:91)?[6-9][0-9]{9}$/.test(value.replace(/[+\s()-]/g,""))){notify("Enter a valid 10-digit mobile number");return;}

@@ -36,3 +36,9 @@ test("farmer ledger and sale search use the saved shop ID, not masked identity",
  assert.equal(farmerSearchMatches(id,c),true);assert.equal(farmerMatchesSearch(c,id),true);
  assert.equal(farmerSearchMatches("1234",farmer),false);assert.equal(farmerMatchesSearch(farmer,"1234"),false);
 });
+test("free text supports spaces and ordinary punctuation unchanged",()=>{
+ for(const x of ["Customer #18 • Rabi", "F / 2026: 007", "  Shop Ref 7  ", "000000000123"]){
+   assert.equal(shopFarmerIdProblem(x),null);assert.equal(shopFarmerIdValue(x),x);assert.equal(privateFarmerDraft({shopFarmerId:x}).shopFarmerId,x);
+ }
+ for(const x of ["2345 6789 0123", "2345/6789/0123", "２３４５６７８９０１２３"])assert.ok(shopFarmerIdProblem(x));
+});

@@ -2,10 +2,10 @@
  * accounting key. Preserve the exact characters, including leading zeros. */
 export function shopFarmerIdProblem(value:unknown):string|null {
   if(value==null||value==="")return null;
-  if(typeof value!=="string"||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(value))return "Use up to 32 letters, digits, hyphens or underscores for the shop ID.";
+  if(typeof value!=="string"||value.length>32||/[\u0000-\u001f\u007f]/.test(value))return "Enter a shop ID of up to 32 characters.";
   // A 12-digit shop number may start with 0 or 1; never treat Aadhaar-like
   // numbers as custom IDs or allow disguising them with separators.
-  if(/[2-9]\d{11}/.test(value.replace(/[-_]/g,"")))return "Use a shop-issued ID, e.g. 000000000123.";
+  if(/[2-9]\d{11}/.test(value.normalize("NFKC").replace(/\D/g,"")))return "Use a shop-issued ID, e.g. 000000000123.";
   return null;
 }
 export function shopFarmerIdValue(value:unknown):string {
