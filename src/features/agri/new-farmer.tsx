@@ -15,16 +15,8 @@ const digits = (v: unknown, max: number) => text(v).replace(/\D/g, "").slice(0, 
 const phone10 = (v: unknown) => { let d = digits(v, 12); if (d.length > 10 && d.startsWith("91")) d = d.slice(2); if (d.length > 10 && d.startsWith("0")) d = d.slice(1); return d.slice(0, 10); };
 const phoneFmt = (v: unknown) => { const d = phone10(v); return d.length > 5 ? `${d.slice(0, 5)} ${d.slice(5)}` : d; };
 
-/** Verhoeff checksum — typing check only, never a UIDAI verification. */
-const VERHOEFF_D = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
-const VERHOEFF_P = [[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]];
-export const aadhaarChecksumOk = (v: unknown) => {
-  const d = digits(v, 12);
-  if (d.length !== 12 || /^[01]/.test(d)) return false;
-  let c = 0;
-  d.split("").reverse().forEach((ch, i) => { c = VERHOEFF_D[c][VERHOEFF_P[i % 8][Number(ch)]]; });
-  return c === 0;
-};
+import {aadhaarChecksumOk} from "./aadhaar-format";
+export {aadhaarChecksumOk} from "./aadhaar-format";
 
 /* Offline pincode fallback for common Telangana pincodes; the postal API
    fills mandal/district/state for the rest when online. */
@@ -183,6 +175,10 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
   const [villageOpen, setVillageOpen] = useState(false); const [villageQuery, setVillageQuery] = useState("");
   const [mapPoint, setMapPoint] = useState<{lat:number;lon:number;label:string;exact:boolean}>({lat:18.0059,lon:79.5582,label:"Hanamkonda",exact:false});
   const [form, setForm] = useState<Form>(()=>{const f=privateFarmerDraft(restored?.form??farmerBase(customer));if(customer&&farmerIdentityLocked(api.store,customer))return {...f,name:text(customer.name)};return f;});
+  // Full Aadhaar is transient input only, never part of form or draft storage.
+  const [aadhaarTyping,setAadhaarTyping]=useState("");
+  const [aadhaarFormat,setAadhaarFormat]=useState<"unchecked"|"valid"|"invalid">("unchecked");
+
   const [pending,setPending]=useState<{kind:"save";row:Row}|{kind:"delete";row:Row}|null>(null);
   const liveCustomer=customer?(api.store.customers??[]).find(c=>c.id===customer.id):undefined;
   const deleteIssue=liveCustomer?farmerDeleteProblem(api.store,liveCustomer):null;
@@ -427,7 +423,14 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
                 {field("Alternate Mobile", "altPhone", { placeholder: "Optional", inputMode: "numeric", maxLength: 13, transform: phone10 })}
                 {field("Email Address", "email", { placeholder: "farmer@example.com", type: "email" })}
                 {select("Preferred Language", "language", ["Telugu", "Hindi", "English", "Urdu"])}
-                <label className="ag-nf-field ag-nf-aadhaar"><span>Aadhaar Number (optional)</span><span className="ag-nf-aadhaar-line"><span className="ag-nf-input-icon"><CreditCard size={16}/><input aria-label="Aadhaar last four digits" inputMode="numeric" autoComplete="off" placeholder="Last 4 digits" value={form.aadhaarLast4??""} onChange={e=>{if(/^\d{0,4}$/.test(e.target.value))set("aadhaarLast4",e.target.value);}}/></span><span className="ag-nf-aadhaar-status">{aadhaarLastFour(form.aadhaarLast4)?"Recorded":"Optional"}</span></span><small className="ag-nf-aadhaar-note">Only the last 4 digits are saved. Aadhaar identity verification requires a secure service and is not enabled.</small></label>
+                <div className="ag-nf-field ag-nf-aadhaar">
+                  <label htmlFor="ag-nf-aadhaar-check">Aadhaar format check (optional)</label>
+                  <span className="ag-nf-aadhaar-line"><span className="ag-nf-input-icon"><CreditCard size={16}/><input id="ag-nf-aadhaar-check" aria-label="Aadhaar number for temporary format check" inputMode="numeric" autoComplete="off" placeholder="Enter 12 digits" value={aadhaarTyping} onChange={e=>{if(/^\d{0,12}$/.test(e.target.value)){setAadhaarTyping(e.target.value);setAadhaarFormat("unchecked");}}}/></span><button type="button" className="ag-nf-aadhaar-check" disabled={aadhaarTyping.length!==12} onClick={()=>{if(aadhaarChecksumOk(aadhaarTyping)){set("aadhaarLast4",aadhaarTyping.slice(-4));setAadhaarFormat("valid");}else{setAadhaarFormat("invalid");}setAadhaarTyping("");}}>Check format</button></span>
+                  {aadhaarFormat!=="unchecked"&&<small role="status" className={`ag-nf-aadhaar-result ${aadhaarFormat==="valid"?"ag-nf-aadhaar-valid":"ag-nf-aadhaar-invalid"}`}>{aadhaarFormat==="valid"?"Format valid • identity not verified. Last four digits ready to save.":"Invalid Aadhaar format. Check the digits and try again."}</small>}
+                  <label htmlFor="ag-nf-aadhaar-last4">Last 4 digits to save</label>
+                  <span className="ag-nf-aadhaar-line"><span className="ag-nf-input-icon"><input id="ag-nf-aadhaar-last4" aria-label="Aadhaar last four digits" inputMode="numeric" autoComplete="off" placeholder="Optional" value={form.aadhaarLast4??""} onChange={e=>{if(/^\d{0,4}$/.test(e.target.value)){set("aadhaarLast4",e.target.value);setAadhaarFormat("unchecked");}}}/></span></span>
+                  <small className="ag-nf-aadhaar-note">The 12-digit input is checked on this device and cleared. Only the last four digits are saved; official identity verification is not enabled.</small>
+                </div>
                 
                 {form.type === "Dealer" && field("GSTIN", "gstin", { placeholder: "15-character GSTIN", maxLength: 15, transform: (v) => v.toUpperCase().replace(/[^A-Z0-9]/g, "") })}
               </div>

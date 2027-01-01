@@ -38,3 +38,15 @@ test("Optional Aadhaar last four digits only; raw numbers never enter drafts",()
  assert.equal(privateFarmerDraft({aadhaarNo:"123412341234",aadhaarLast4:"1234"}).aadhaarNo,"");
  assert.equal(privateFarmerDraft({aadhaarLast4:"123412341234"}).aadhaarLast4,"");
 });
+
+test("Aadhaar checksum is a format check only and rejects truncated or malformed input",async()=>{
+ const {aadhaarChecksumOk}=await import("../src/features/agri/aadhaar-format.ts");
+ const syntheticPrefix="23456789012";
+ const possibilities=Array.from({length:10},(_,i)=>syntheticPrefix+i);
+ assert.equal(possibilities.filter(aadhaarChecksumOk).length,1);
+ const checksumExample=possibilities.find(aadhaarChecksumOk);
+ assert.equal(aadhaarChecksumOk(checksumExample+"5"),false);
+ assert.equal(aadhaarChecksumOk("1"+checksumExample.slice(1)),false);
+ assert.equal(aadhaarChecksumOk("x"+checksumExample),false);
+ assert.equal(aadhaarChecksumOk("000000000000"),false);
+});

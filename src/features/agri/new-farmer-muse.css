@@ -348,3 +348,8 @@
 
 .ag-nf-muse .ag-nf-aadhaar-status{flex:none;border:1px solid #dbe6df;border-radius:10px;background:#f0f5f1;color:#355c4b;padding:9px;font-size:12px;font-weight:750}
 .ag-nf-muse .ag-nf-aadhaar-note{margin-top:5px;text-align:left;line-height:1.4}
+
+.ag-nf-muse .ag-nf-aadhaar-check:not(:disabled){background:#0a765c;color:white;cursor:pointer}
+.ag-nf-muse .ag-nf-aadhaar-result{display:block;padding:7px 9px;border-radius:7px;font-size:11px;line-height:1.4;font-weight:750}
+.ag-nf-muse .ag-nf-aadhaar-valid{background:#edf8f0;color:#245e42}
+.ag-nf-muse .ag-nf-aadhaar-invalid{background:#fff1ef;color:#a33128}
