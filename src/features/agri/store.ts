@@ -2,7 +2,7 @@ import { PLANS, planProblem, plannerEvents, firmKey, type PlanKind } from "./col
 import {refreshSharedStockSnapshot,SHARED_STOCK_META} from "./shared-stock";
 import {refreshImportedVillages} from "./vyapar-village";
 import {reconcileUnusedSourceReceipts} from "./source-receipt-allocation";
-import {refreshSourceAccountDebits,sourceDebitProjectionCurrent,SOURCE_ACCOUNT_DEBITS} from "./vyapar-account-debits";
+import {refreshSourceAccountDebits,reconcileSourceAliasBills,sourceDebitProjectionCurrent,SOURCE_ACCOUNT_DEBITS} from "./vyapar-account-debits";
 import {IMPORTED_G_REVIEW,saveImportedGReview} from "./imported-ginvoice-model";
 import {postHistoricalSeasonPayment} from "./historical-season";
 import {postHistoricalLoan,reverseHistoricalLoan,editHistoricalLoan} from "./historical-loan";
@@ -789,7 +789,7 @@ export function useAgriStore(): AgriStore {
           if(!alive)return;
           let withDebits=cloned;
           if(!sourceDebitProjectionCurrent(cloned))try{withDebits=refreshSourceAccountDebits(cloned,(await readArchive(["transactions"])).find(f=>f.role==="transactions"));}catch(error){console.error("Source debit evidence unavailable",error);}
-          let reconciled=reconcileUnusedSourceReceipts(withDebits);
+          let reconciled=reconcileSourceAliasBills(reconcileUnusedSourceReceipts(withDebits));
           if(reconciled!==cloned)try{await writeBulkChanges(clonePointer,cloned,reconciled,["customers","receipts","sales-invoices",SOURCE_ACCOUNT_DEBITS]);}catch(error){console.error("Existing receipt allocation was not saved; preserving the original working copy",error);reconciled=await readBulkStore(clonePointer)??cloned;}
           if(!alive)return;
           const copy=ensureFirmProfiles(reconciled);savedBulk.current=reconciled;wantedBulk.current=copy;setBulkKey(clonePointer);setStore(copy);remember("new");setReady(true);return;
@@ -814,7 +814,7 @@ export function useAgriStore(): AgriStore {
               const beforeDebits=refreshed;
               if(!sourceDebitProjectionCurrent(refreshed))try{refreshed=refreshSourceAccountDebits(refreshed,(await readArchive(["transactions"])).find(f=>f.role==="transactions"));}catch(error){console.error("Source debit evidence unavailable",error);}
               const beforeAllocation=refreshed;
-              refreshed=reconcileUnusedSourceReceipts(refreshed);
+              refreshed=reconcileSourceAliasBills(reconcileUnusedSourceReceipts(refreshed));
               const allocated=refreshed!==beforeAllocation||beforeDebits!==beforeAllocation;
               let copy=ensureFirmProfiles(refreshed);
               let persisted=copy;
@@ -833,7 +833,7 @@ export function useAgriStore(): AgriStore {
             if(!projected)throw Error("Incomplete bulk source files");
             const beforeDebits=refreshImportedVillages(refreshHistoricalDirectPayments(projected,files));
             const beforeAllocation=refreshSourceAccountDebits(beforeDebits,files.find(f=>f.role==="transactions"));
-            let copy=reconcileUnusedSourceReceipts(beforeAllocation);
+            let copy=reconcileSourceAliasBills(reconcileUnusedSourceReceipts(beforeAllocation));
             const allocated=copy!==beforeAllocation||beforeAllocation!==beforeDebits;
             try{copy=refreshSharedStockSnapshot(copy,files);}catch(error){console.error("Shared stock import validation failed",error);}
             if(!prior)await writeBulkStore(key,copy);

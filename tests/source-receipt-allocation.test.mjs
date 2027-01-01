@@ -139,3 +139,24 @@ test("unallocated advance can settle later source bills only when equation prove
  const future=refreshSourceAccountDebits(store([c],[{...b,date:"2027-02-01"}],[r]),archive([]));assert.equal(run(future),future);
  const working=refreshSourceAccountDebits(store([c],[{...b,historicalWorkingSale:true}],[r]),archive([]));assert.equal(run(working),working);
 });
+
+test("Existing alias invoice recovers the original bill with exact party proof, retaining all monetary and stock records",async()=>{
+ const {reconcileSourceAliasBills}=await import("../src/features/agri/vyapar-account-debits.ts");
+ const c=party("a","QA FARMER",555440,{phone:"9876543210"});
+ const alias=invoice("alias","QA FARMER (BILLING ALIAS)","SEED-402","2025-06-09",11400,11400,"Sri Venkateswara",{sourceStatus:"Unpaid",phone:"9876543210",lines:[{product:"Seed A",qty:6,rate:1100,gst:0},{product:"Seed B",qty:4,rate:1200,gst:0}]});
+ const b=invoice("b",c.name,"F-1","2026-12-20",192040,192040);
+ const rows=[srcRow(1,"2025-01-26","",c.name,"Payment-Out",352000,"",352000,"","Unused"),srcRow(2,"2025-06-09","SEED-402",c.name,"Sale",11400,0,"",11400,"Unpaid")];
+ const initial=refreshSourceAccountDebits(store([c],[alias,b],[]),archive(rows));
+ const n=reconcileSourceAliasBills(initial,at,day),restored=n["sales-invoices"][0];
+ assert.equal(restored.customer,c.name);assert.equal(restored.sourceName,alias.sourceName);assert.equal(restored.id,alias.id);
+ assert.equal(restored.lines,alias.lines);assert.equal(dueOf(restored),11400);assert.equal(n.customers,initial.customers);assert.equal(n.products,initial.products);assert.equal(n.receipts,initial.receipts);assert.equal(n["sales-invoices"].length,2);
+ assert.equal(sourceAccountDebitProof(n,c,day),35200000);assert.equal(sumDue(n)+352000,c.balance);
+ assert.equal(reconcileSourceAliasBills(n,at,day),n);
+ assert.equal(collectionScopeSelection(n["sales-invoices"],"older","Rabi 2026-27","",c.balance,day).due,11400);
+ for(const other of [{...alias,phone:"9876543211"},{...alias,sourceDue:11399},{...alias,sourceResolvedPartyId:"other",customer:"QA FARMER (OTHER)"},{...alias,sourceFirm:""},{...alias,historicalPaymentApplied:1}]){
+   const s=refreshSourceAccountDebits(store([c],[other,b],[]),archive(rows));assert.equal(reconcileSourceAliasBills(s,at,day),s);
+ }
+ const collision=refreshSourceAccountDebits(store([c],[alias,{...alias,id:"duplicate"},b],[]),archive(rows));assert.equal(reconcileSourceAliasBills(collision,at,day),collision);
+ const foreign=refreshSourceAccountDebits(store([c,party("foreign",alias.customer,11400,{phone:c.phone})],[alias,b],[]),archive(rows));assert.equal(reconcileSourceAliasBills(foreign,at,day),foreign);
+ const mismatch=refreshSourceAccountDebits(store([{...c,balance:c.balance+1}],[alias,b],[]),archive(rows));assert.equal(reconcileSourceAliasBills(mismatch,at,day),mismatch);
+});

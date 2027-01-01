@@ -123,7 +123,7 @@ export function reconcileUnusedSourceReceipts(store:Store,at=new Date().toISOStr
   // Without that evidence retain the strict receipt-date cutoff.
   if(provenGap<=0||available>provenGap||(!fullProof&&priorByReceipt.size>0))continue;
   let remainingGap=provenGap;
-  const eligible=activeBills.filter(b=>b.historicalWorkingSale!==true&&isDate(b.date)&&b.date<=today&&text(b.sourceFirm)&&text(b.no)&&normalizeParty(text(b.sourceName)||text(b.customer))===normalizeParty(text(c.sourceName)||text(c.name)))
+  const eligible=activeBills.filter(b=>b.historicalWorkingSale!==true&&isDate(b.date)&&b.date<=today&&text(b.sourceFirm)&&text(b.no)&&(normalizeParty(text(b.sourceName)||text(b.customer))===normalizeParty(text(c.sourceName)||text(c.name))||b.sourceResolvedPartyId===c.id&&b.sourceResolvedPartyHash===sourceHash))
    .sort((a,b)=>text(a.date).localeCompare(text(b.date))||text(a.no).localeCompare(text(b.no),undefined,{numeric:true})||a.id.localeCompare(b.id));
   for(const r of candidates.slice().sort((a,b)=>text(a.date).localeCompare(text(b.date))||num(a.sourceRow)-num(b.sourceRow)||a.id.localeCompare(b.id))){
    let left=Math.min(remainingGap,availableByReceipt.get(r.id)??0);
