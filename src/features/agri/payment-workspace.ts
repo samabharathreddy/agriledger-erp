@@ -101,15 +101,22 @@ export function scopedCollectionRows<T extends CollectionBillRow>(rows:T[],scope
  const q=query.trim().toLowerCase();
  return rows.filter(r=>(scope==="all"||r.period===scope)&&(includeClosed||!r.cancelled&&r.due+(r.recordedInterest??0)>0)&&collectionRowStatusMatches(r,status)&&(category==="all"||(category==="other"?r.category==="Mixed"||r.category==="Unclassified":r.category===category))&&(!q||[r.no,r.season,r.date,r.category].some(v=>v.toLowerCase().includes(q))));
 }
+/** Amount shown in filtered bill KPIs. Paid shows the recorded settled amount,
+ * while unpaid and other views retain the recorded outstanding amount. */
+export function collectionFilteredSummary(rows:CollectionBillRow[],status:CollectionStatusFilter){
+ const totals=collectionViewTotals(rows);
+ const due=Math.round(rows.filter(r=>!r.cancelled).reduce((n,r)=>n+r.due+(r.recordedInterest??0),0)*100)/100;
+ const settled=totals.settled??0;
+ return {count:rows.length,billed:totals.billed??0,due,settled,amount:status==="closed"?settled:due,amountLabel:status==="closed"?"paid":"due"};
+}
 /** Source-firm dropdown describes the same filtered records as the grid.
  * These display counts never change the outstanding payment allocation target. */
 export function collectionSourceFirmOptions(rows:CollectionBillRow[],firms:string[],scope:CollectionScope,query:string,category:CollectionCategoryFilter,status:CollectionStatusFilter){
  const matching=scopedCollectionRows(rows,scope,true,query,category,status);
  return ["",...firms].map(value=>{
    const visible=value?matching.filter(r=>r.sourceFirm===value):matching;
-   const totals=collectionViewTotals(visible);
-   const due=Math.round(visible.filter(r=>!r.cancelled).reduce((n,r)=>n+r.due+(r.recordedInterest??0),0)*100)/100;
-   return {value,count:visible.length,billed:totals.billed??0,due,label:`${value||"All source firms"} · ${visible.length} ${visible.length===1?"bill":"bills"} · ${money(due)} due`};
+   const summary=collectionFilteredSummary(visible,status);
+   return {value,...summary,label:`${value||"All source firms"} · ${summary.count} ${summary.count===1?"bill":"bills"} · ${money(summary.amount)} ${summary.amountLabel}`};
  });
 }
 const natural = new Intl.Collator("en-IN",{numeric:true,sensitivity:"base"});

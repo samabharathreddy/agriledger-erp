@@ -523,3 +523,19 @@ test("Single bill A5 print separates previous and current balances from selected
  assert.deepEqual(unverified.collectionAccountSummary.map(x=>x[1]),["Not recorded","Not recorded"]);
  assert.match(unverified.summary.find(r=>r[0]==="Total to pay")[1],/3,070/);
 });
+
+
+test("Paid KPI and firm labels show actual settled amounts, other filters show due",async()=>{
+ const {collectionFilteredSummary,collectionSourceFirmOptions}=await import("../src/features/agri/payment-workspace.ts");
+ const rows=[bill("1","F-1","2026-12-01",1200,1200,{sourceFirm:"ODCMS"}),bill("2","P-2","2026-08-01",700,700,{sourceFirm:"Sri Venkateswara"}),bill("3","F-3","2026-12-01",1000,100,{sourceFirm:"ODCMS"}),bill("4","P-4","2026-12-01",300,0,{status:"Cancelled",sourceFirm:"ODCMS"})];
+ const table=collectionWorkspaceRows(rows,receiptAllocationPreview(rows,900,0),true,"Rabi 2026-27");
+ const closed=scopedCollectionRows(table,"all",true,"","all","closed");
+ assert.deepEqual(collectionFilteredSummary(closed,"closed"),{count:2,billed:1900,due:0,settled:1900,amount:1900,amountLabel:"paid"});
+ assert.equal(collectionFilteredSummary(scopedCollectionRows(table,"current",true,"","all","closed"),"closed").amount,1200);
+ assert.equal(collectionFilteredSummary(scopedCollectionRows(table,"all",true,"F-1","all","closed"),"closed").amount,1200);
+ assert.equal(collectionFilteredSummary(scopedCollectionRows(table,"all",true,"","all","outstanding"),"outstanding").amount,900);
+ assert.equal(collectionFilteredSummary([], "closed").amount,0);
+ const firms=collectionSourceFirmOptions(table,["ODCMS","Sri Venkateswara"],"all","","all","closed");
+ assert.deepEqual(firms.map(f=>[f.count,f.due,f.amount,f.amountLabel]),[[2,0,1900,"paid"],[1,0,1200,"paid"],[1,0,700,"paid"]]);
+ assert.match(firms[0].label,/1,900 paid/);
+});
