@@ -548,3 +548,23 @@ test("Whole account recorded totals separate listed invoice dues and net other b
  assert.deepEqual(collectionRecordedAccountSummary(900,1000,0),{total:900,billDue:1000,other:-100});
  assert.deepEqual(collectionRecordedAccountSummary(-100,0,0),{total:-100,billDue:0,other:-100});
 });
+
+
+test("Collection category index preserves direct catalog classification across 220 mixed or archived bills",async()=>{
+ const {ledgerBillClass}=await import("../src/features/agri/inside-ledger-ui.ts");
+ const products=Array.from({length:767},(_,i)=>({id:"p"+i,name:"Product "+i,category:["Fertilizer","Pesticide","Seed"][i%3]}));
+ products.push({id:"conflict",name:" PRODUCT  1 ",category:"Seed"});
+ const rows=Array.from({length:220},(_,i)=>bill("b"+i,i%4===0?"F-"+i:"Bill-"+i,"2026-12-01",600,0,{sourceImport:i%4===0,lines:[0,1,2].map(j=>({product:"Product "+((i+j*110)%767),qty:1,rate:200,gst:0,category:j===1&&i%5===0?"Fertilizer":undefined}))}));
+ const table=collectionWorkspaceRows(rows,receiptAllocationPreview(rows,132000,0),true,"Rabi 2026-27",products),byId=new Map(table.map(r=>[r.id,r]));
+ for(const r of rows)assert.equal(byId.get(r.id).category,ledgerBillClass(r,products));
+ assert.equal(table.length,220);
+ assert.equal(table.reduce((n,r)=>n+r.due,0),132000);
+});
+
+
+test("Selected period loads precisely its own invoices, with older due only before last season",()=>{
+ const rows=[bill("c","F-1","2026-12-01",1000),bill("l","F-2","2026-07-01",2000),bill("o","F-3","2025-12-01",3000),bill("p","F-4","2025-12-01",500,500)];
+ const table=collectionWorkspaceRows(rows,receiptAllocationPreview(rows,6000,0),true,"Rabi 2026-27");
+ for(const [scope,ids,due] of [["current",["c"],1000],["earlier",["l"],2000],["older",["o"],3000]]){const found=scopedCollectionRows(table,scope,true,"","all","outstanding");assert.deepEqual(found.map(x=>x.id),ids);assert.equal(found.reduce((n,x)=>n+x.due,0),due);}
+ assert.deepEqual(scopedCollectionRows(table,"older",true,"","all","closed").map(x=>x.id),["p"]);
+});

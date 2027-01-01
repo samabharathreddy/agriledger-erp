@@ -3,7 +3,7 @@ import {hasActiveRateCorrections} from "./format";
 import { date, dueOf, linesOf, money, num, seasonOf, text, totalsOf } from "./format";
 import { ledgerBill, oldestLedgerBills, receiptAllocationPreview } from "./farmer-ledger-model";
 import { isValidLedgerDate } from "./farmer-ledger-analytics";
-import { ledgerSeasonStart, previousLedgerSeason, ledgerBillClass, insideLineValue, ledgerLineRate } from "./inside-ledger-ui";
+import { ledgerSeasonStart, previousLedgerSeason, ledgerBillClass, ledgerProductClassIndex, insideLineValue, ledgerLineRate } from "./inside-ledger-ui";
 import { NO_INTEREST_POLICY, type InterestCategory, type InterestPolicy } from "./interest-policy";
 import { cashLentInterestEstimate } from "./cash-lent-model";
 import { pendingBillInterest } from "./ledger-interest";
@@ -31,10 +31,12 @@ export type CollectionSort={key:CollectionSortKey;direction:"asc"|"desc"};
 export type CollectionBillRow={sourceFirm?:string;category:CollectionCategory;id:string;no:string;date:string;season:string;period:"current"|"earlier"|"older"|"other";billed:number;settled:number;due:number;returned:number;applied:number|null;after:number|null;status:string;cancelled:boolean;recordedInterest?:number};
 export function collectionWorkspaceRows(bills:Row[],preview:ReturnType<typeof receiptAllocationPreview>,canPreview:boolean,season:string,products:Row[]=[]):CollectionBillRow[]{
  const allocations=new Map(preview.bills.map(p=>[p.id,p]));
+ // Catalog-only evidence preserves matching rules; index once instead of scanning every product for every line.
+ const categoryIndex=ledgerProductClassIndex(products,[]);
  return bills.map(b=>{
   const d=text(b.date),valid=isValidLedgerDate(d),billSeason=valid?seasonOf(d):"Date not recorded",a=ledgerBill(b),p=allocations.get(b.id),cancelled=b.status==="Cancelled"||b.status==="Reversed";
   const period=collectionBillPeriod(d,season);
-  return {sourceFirm:text(b.sourceFirm),category:ledgerBillClass(b,products),id:b.id,no:text(b.no)||"Unnumbered",date:d,season:billSeason,period,billed:cancelled?totalsOf(b).total:a.billed,settled:a.settled,due:a.due,returned:a.returned,applied:canPreview?p?.applied??0:null,after:canPreview?p?.dueAfter??a.due:null,status:cancelled?"Cancelled":a.due<=0?"Paid / closed":!canPreview?(a.settled>0?"Partial":"Unpaid"):p?.status??(a.settled>0?"Partial":"Unpaid"),cancelled};
+  return {sourceFirm:text(b.sourceFirm),category:ledgerBillClass(b,categoryIndex),id:b.id,no:text(b.no)||"Unnumbered",date:d,season:billSeason,period,billed:cancelled?totalsOf(b).total:a.billed,settled:a.settled,due:a.due,returned:a.returned,applied:canPreview?p?.applied??0:null,after:canPreview?p?.dueAfter??a.due:null,status:cancelled?"Cancelled":a.due<=0?"Paid / closed":!canPreview?(a.settled>0?"Partial":"Unpaid"):p?.status??(a.settled>0?"Partial":"Unpaid"),cancelled};
  }).sort((a,b)=>a.date.localeCompare(b.date)||a.no.localeCompare(b.no)||a.id.localeCompare(b.id));
 }
 
