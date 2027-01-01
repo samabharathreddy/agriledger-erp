@@ -1123,13 +1123,14 @@ export function Customers(props: PageProps) {
   }, []);
   const closeVillageMore = useCallback((restoreFocus = true) => {
     setVillageMore(false);
-    if (restoreFocus) villageMoreRef.current?.querySelector("button")?.focus();
+    if (restoreFocus) villageMoreRef.current?.querySelector("button")?.focus({preventScroll:true});
   }, []);
   useEffect(() => {
     if (!villageMore) return;
     placeVillageMore();
     villageInputRef.current?.focus({preventScroll:true});
-    const scroll = (event: Event) => { if (!(event.target instanceof Node) || !villagePanelRef.current?.contains(event.target)) placeVillageMore(); };
+    // Keep the inner list scrollable; close the dropdown when the page or sidebar scrolls.
+    const scroll = (event: Event) => { if (!(event.target instanceof Node) || !villagePanelRef.current?.contains(event.target)) closeVillageMore(false); };
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") closeVillageMore(); };
     const down = (e: MouseEvent) => {
       if (!villageMoreRef.current?.contains(e.target as Node) && !villagePanelRef.current?.contains(e.target as Node)) closeVillageMore(false);
