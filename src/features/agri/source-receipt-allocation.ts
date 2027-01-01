@@ -2,6 +2,7 @@ import {dueOf, money, num, text, todayIso, totalsOf} from "./format";
 import {normalizeParty} from "./vyapar-archive-model";
 import {hasCurrentHistoricalPaymentProjection,isHistoricalPaymentIn, PAYMENT_IMPORT_MODULE} from "./vyapar-test-data";
 import type {Row,Store} from "./types";
+import {sourceAccountDebitProof} from "./vyapar-account-debits";
 
 type Allocation={invoiceId:string;no:string;sourceFirm:string;amount:number;dueBefore:number;dueAfter:number};
 type BillLink={receiptId:string;sourceHash:string;reference:string;date:string;amount:number;dueBefore:number;dueAfter:number};
@@ -40,7 +41,7 @@ export function unusedSourceReceiptAmount(r:Row):number{
   if(raw&&raw!=="-"&&raw!=="—"&&unused!==amount)return 0;
   return amount/100;
  }
- if(["partiallyused","partialused","partused"].includes(status)&&unused!==null&&unused>0&&unused<amount)return unused/100;
+ if(["partial","partiallyused","partialused","partused"].includes(status)&&unused!==null&&unused>0&&unused<amount)return unused/100;
  return 0;
 }
 function appendIndex<T>(map:Map<string,T[]>,k:string,v:T){const a=map.get(k);if(a)a.push(v);else map.set(k,[v]);}
@@ -89,8 +90,13 @@ export function reconcileUnusedSourceReceipts(store:Store,at=new Date().toISOStr
   const available=candidates.reduce((n,r)=>n+Math.round(unusedSourceReceiptAmount(r)*100),0);
   // If the source receipt would overstate the account credit, don't pretend
   // the discrepancy proves which money was already used.
-  if(gap<=0||available>gap)continue;
-  let remainingGap=gap;
+  // Account debit evidence is an independent original source transaction,
+  // not a balancing plug. Only extend the allowance when the full equation
+  // independently proves the proposed unused receipts (including Payment-Out).
+  const debitProof=available>gap?sourceAccountDebitProof(store,c,today):null;
+  const provenGap=debitProof!==null&&debitProof>0&&gap+debitProof===available?available:gap;
+  if(provenGap<=0||available>provenGap)continue;
+  let remainingGap=provenGap;
   const eligible=activeBills.filter(b=>b.historicalWorkingSale!==true&&isDate(b.date)&&text(b.sourceFirm)&&text(b.no)&&normalizeParty(text(b.sourceName)||text(b.customer))===normalizeParty(text(c.sourceName)||text(c.name)))
    .sort((a,b)=>text(a.date).localeCompare(text(b.date))||text(a.no).localeCompare(text(b.no),undefined,{numeric:true})||a.id.localeCompare(b.id));
   for(const r of candidates.slice().sort((a,b)=>text(a.date).localeCompare(text(b.date))||num(a.sourceRow)-num(b.sourceRow)||a.id.localeCompare(b.id))){

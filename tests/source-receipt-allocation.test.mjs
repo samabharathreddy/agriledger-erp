@@ -67,3 +67,46 @@ test("confirmed excess remains account credit, not negative bill due; payment ca
  const n=run(store([c],[b],[r]));assert.equal(sumDue(n),0);assert.equal(n.customers[0].balance,-20);assert.equal(n.receipts[0].sourceAutoUnusedAfter,20);
  const w=invoice("w","A","2","2026-01-01",100,100,"Sri Venkateswara",{historicalWorkingSale:true});const s=store([c],[w],[r]);assert.equal(run(s),s);
 });
+
+const {refreshSourceAccountDebits,sourceAccountDebits,sourceAccountDebitProof,SOURCE_ACCOUNT_DEBITS}=await import("../src/features/agri/vyapar-account-debits.ts");
+const srcHeaders=["Date","Reference No","Party Name","Type","Total","Received","Paid","Balance","Payment Status","Payment Type","Description"];
+const srcRow=(row,date,ref,party,type,total,received,paid,balance,status)=>({row,cells:[date,ref,party,type,String(total),String(received),String(paid),String(balance),status,"Cash",""]});
+const archive=rows=>({role:"transactions",filename:"source.xlsx",hash,sheets:[{name:"Custom Report",headers:srcHeaders,rows,footer:[]}]});
+test("verified Payment-Out and missing sale evidence explains excessive unlinked receipt guard exactly",()=>{
+ const c=party("g","Farmer G",555440);
+ const b=invoice("bill",c.name,"A","2024-10-01",1765922,1765922);
+ const receipts=[receipt("117",c.name,c.id,"2025-02-06",296030),receipt("303",c.name,c.id,"2025-06-28",575452),receipt("835",c.name,c.id,"2026-07-26",702400)];
+ const input=store([c],[b],receipts);
+ assert.equal(run(input),input);
+ const rows=[2000,50000,10000,100000,130000,50000,10000].map((x,i)=>srcRow(i+1,"2025-01-26","",c.name,"Payment-Out",x,"",x,"","Unused"));
+ rows.push(srcRow(8,"2025-06-09","S402",c.name,"Sale",11400,0,"",11400,"Unpaid"));
+ const p=refreshSourceAccountDebits(input,archive(rows));
+ assert.equal(sourceAccountDebitProof(p,c,day),36340000);
+ const n=run(p);
+ assert.equal(sumDue(n),192040);
+ assert.equal(n.receipts.reduce((s,r)=>s+r.sourceAutoAllocatedAmount,0),1573882);
+ assert.equal(sourceAccountDebits(n,c).reduce((s,r)=>s+r.amount,0)+sumDue(n),555440);
+ assert.equal(n.customers,input.customers);
+ assert.equal(n.products,input.products);
+ assert.equal(n["sales-invoices"].length,1);
+ assert.equal(run(n),n);
+});
+test("outgoing payments linked to purchases, conflicting or duplicate source rows and missing evidence never close extra bills",()=>{
+ const c=party("g","G",80),b=invoice("b",c.name,"A","2024-10-01",100,100),r=receipt("1",c.name,c.id,"2026-01-01",40),base=store([c],[b],[r]);
+ for(const raw of [
+ [srcRow(1,"2025-01-01","",c.name,"Payment-Out",20,"",20,0,"Used")],
+ [srcRow(1,"2025-01-01","",c.name,"Payment-Out",20,"",21,"","Unused")],
+ [srcRow(1,"2025-01-01","",c.name,"Payment-Out",10,"",10,"","Unused"),srcRow(1,"2025-01-01","",c.name,"Payment-Out",10,"",10,"","Unused")],
+ [srcRow(2,"2025-01-01","A",c.name,"Sale",20,0,"",20,"Unpaid")],
+ [srcRow(2,"2025-01-01","M",c.name,"Sale",20,5,"",20,"Unpaid")],
+ ]){
+  const p=refreshSourceAccountDebits(base,archive(raw));assert.equal(run(p),p);
+ }
+});
+test("account debit evidence is refreshed only for the exact archived receipt source hash",()=>{
+ const c=party("g","G",80),b=invoice("b",c.name,"A","2024-10-01",100,100),r=receipt("1",c.name,c.id,"2026-01-01",40),base=store([c],[b],[r]);
+ const orig=archive([srcRow(1,"2025-01-01","",c.name,"Payment-Out",20,"",20,"","Unused")]);
+ assert.equal(refreshSourceAccountDebits(base,{...orig,hash:"different"}),base);
+ const p=refreshSourceAccountDebits(base,orig);assert.equal(sumDue(run(p)),60);
+ assert.equal(refreshSourceAccountDebits(p,orig),p);
+});

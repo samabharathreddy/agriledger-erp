@@ -1,0 +1,65 @@
+/** Read-only evidence from existing transaction workbook. A Payment-Out is not a
+ * sale, cash loan, new payout, or supplier payment. Missing sale entries remain
+ * source evidence until the original invoice/item/firm details can be imported. */
+import {num,text} from "./format";
+import {normalizeParty,expectedHeaders,column,value,type ArchiveFile} from "./vyapar-archive-model";
+import {sourceDate,PAYMENT_IMPORT_MODULE} from "./vyapar-test-data";
+import type {Row,Store} from "./types";
+export const SOURCE_ACCOUNT_DEBITS="vyapar-account-debits";
+const VERSION=1,SUMMARY="source-account-debits-summary";
+const norm=(s:unknown)=>text(s).trim().toLowerCase().replace(/[^a-z0-9]/g,"");
+const amount=(s:unknown):number|null=>{const x=text(s).trim().replace(/[₹,\s]/g,"");if(!x||x==="-"||x==="—")return null;if(!/^\d+(\.\d{1,2})?$/.test(x))return null;const n=Math.round(Number(x)*100);return Number.isSafeInteger(n)?n:null};
+const firm=(r:Row)=>text(r.firmId)||"main";
+const name=(r:Row)=>normalizeParty(text(r.sourceName)||text(r.name));
+const sourceHash=(store:Store)=>text((store[PAYMENT_IMPORT_MODULE]??[]).find(r=>r.id==="vyapar-payment-import-summary")?.sourceHash);
+const key=(s:string,n:string)=>JSON.stringify([s,n.toLowerCase()]);
+export const sourceDebitProjectionCurrent=(store:Store)=>{const s=(store[SOURCE_ACCOUNT_DEBITS]??[]).find(r=>r.id===SUMMARY);return !!s&&s.version===VERSION&&s.sourceHash===sourceHash(store)&&s.status==="loaded"};
+export function refreshSourceAccountDebits(store:Store,source?:ArchiveFile):Store{
+ if(sourceDebitProjectionCurrent(store))return store;
+ if(!source||source.role!=="transactions"||!source.hash||source.hash!==sourceHash(store))return store;
+ const sheets=source.sheets.filter(s=>expectedHeaders("transactions",s.name).every(h=>column(s,h)>=0));
+ if(!sheets.length)return store;
+ const parties=new Map<string,Row[]>();for(const c of store.customers??[]){if(c.sourceImport!==true||firm(c)!=="main")continue;const a=parties.get(name(c))??[];a.push(c);parties.set(name(c),a)}
+ const bills=new Map<string,Row[]>(),billDateAmount=new Set<string>();for(const b of store["sales-invoices"]??[]){if(b.sourceImport!==true||b.historicalWorkingSale===true||firm(b)!=="main")continue;const n=normalizeParty(text(b.sourceName)||text(b.customer)),k=key(n,text(b.no));const a=bills.get(k)??[];a.push(b);bills.set(k,a);billDateAmount.add(JSON.stringify([n,sourceDate(text(b.sourceDate)||text(b.date)),Math.round(num(b.sourceTotal)*100)]))}
+ const result:Row[]=[],invalid=new Set<string>(),seen=new Set<string>(),missingKeys=new Map<string,number>();
+ for(const sheet of sheets)for(const r of sheet.rows){const get=(h:string)=>value(sheet,r,h).trim();const t=norm(get("Type"));if(t!=="paymentout"&&t!=="sale")continue;
+  const n=normalizeParty(get("Party Name")),cs=parties.get(n)??[];if(cs.length!==1)continue;const c=cs[0];
+  const status=get("Payment Status"),st=norm(status),ref=get("Reference No"),date=sourceDate(get("Date")),total=amount(get("Total")),paid=amount(get("Paid")),received=amount(get("Received")),balance=amount(get("Balance")),rawBalance=get("Balance");
+  if(/cancel|void|revers|fail|reject/i.test(status))continue;
+  const moneyMalformed=["Total","Paid","Received","Balance"].some(h=>{const raw=get(h);return raw!==""&&raw!=="-"&&raw!=="—"&&amount(raw)===null;});
+  const physical=sheet.name+":"+r.row;if(seen.has(physical)){invalid.add(c.id);continue}seen.add(physical);
+  const fields={sourcePartyId:c.id,customer:c.name,firmId:firm(c),sourceImport:true,sourceHash:source.hash,sourceWorkbook:source.filename,sourceSheet:sheet.name,sourceRow:r.row,sourceStatus:status,sourceReferenceNo:ref,sourceFirm:get("Firm Name")||get("Business Name")||get("Company Name"),sourceDescription:get("Description"),date,no:ref,mode:get("Payment Type")};
+  if(t==="paymentout"){
+   // Used outgoing payments may be linked to purchases; do not infer a farmer debit.
+   if(st!=="unused")continue;
+   if(moneyMalformed||!date||total===null||total<=0||(paid!==null&&paid!==total)||(received!==null&&received!==0)||(rawBalance&&rawBalance!=="-"&&rawBalance!=="—"&&balance!==total)){invalid.add(c.id);continue;}
+   result.push({...fields,id:"source-payment-out-"+encodeURIComponent(physical),sourceEventType:"Payment-Out",amount:total/100,status:"Recorded"});continue;
+  }
+  // Identify exact existing invoice by party and number. If the reference exists,
+  // do not create another debit, even where reports disagree.
+  const k=key(n,ref);if(bills.has(k))continue;
+  // A source-only UNPAID sale is valid debit evidence, not a reconstructed invoice.
+  if(st!=="unpaid")continue;
+  if(moneyMalformed||!ref||!date||total===null||total<=0||billDateAmount.has(JSON.stringify([n,date,total]))||(received!==null&&received!==0)||(paid!==null&&paid!==0)||(rawBalance&&rawBalance!=="-"&&rawBalance!=="—"&&balance!==total)){invalid.add(c.id);continue;}
+  missingKeys.set(k,(missingKeys.get(k)??0)+1);
+  result.push({...fields,id:"source-unlisted-sale-"+encodeURIComponent(physical),sourceEventType:"Missing Sale",amount:total/100,status:"Recorded",sourceMatchKey:k});
+ }
+ const safe=result.filter(r=>{if(r.sourceEventType==="Missing Sale"&&missingKeys.get(text(r.sourceMatchKey))!==1){invalid.add(text(r.sourcePartyId));return false}return true});
+ return {...store,[SOURCE_ACCOUNT_DEBITS]:[{id:SUMMARY,version:VERSION,sourceHash:source.hash,status:"loaded",invalidPartyIds:[...invalid]},...safe]};
+}
+export function sourceAccountDebits(store:Store,customer:Row):Row[]{
+ if(!sourceDebitProjectionCurrent(store)||customer.sourceImport!==true)return [];
+ const invoices=(store["sales-invoices"]??[]).filter(b=>b.customer===customer.name&&firm(b)===firm(customer));
+ const known=new Set(invoices.map(b=>key(name(customer),text(b.no))));
+ return (store[SOURCE_ACCOUNT_DEBITS]??[]).filter(r=>r.sourcePartyId===customer.id&&r.sourceHash===sourceHash(store)&&firm(r)===firm(customer)&&(r.sourceEventType==="Payment-Out"||(r.sourceEventType==="Missing Sale"&&!known.has(text(r.sourceMatchKey)))));
+}
+/** Exact independent debit evidence. No amount is derived from the discrepancy. */
+export function sourceAccountDebitProof(store:Store,customer:Row,today:string):number|null{
+ if(!sourceDebitProjectionCurrent(store))return null;
+ const summary=(store[SOURCE_ACCOUNT_DEBITS]??[]).find(r=>r.id===SUMMARY);
+ if(Array.isArray(summary?.invalidPartyIds)&&summary.invalidPartyIds.includes(customer.id))return null;
+ const rows=sourceAccountDebits(store,customer);
+ if(rows.some(r=>text(r.date)>today||!text(r.date)||num(r.amount)<=0))return null;
+ const cents=rows.reduce((n,r)=>n+Math.round(num(r.amount)*100),0);
+ return Number.isSafeInteger(cents)?cents:null;
+}

@@ -14,7 +14,7 @@ export const insideThemeOf=(value:unknown):InsideTheme=>INSIDE_LEDGER_THEMES.som
 
 export const ENTRY_FILTERS=[
   {key:"all",label:"All Entries"},{key:"bill",label:"Bills"},{key:"payment",label:"Payments"},
-  {key:"return",label:"Returns"},{key:"cash",label:"Cash lent"},{key:"settlement",label:"Settlements"},
+  {key:"return",label:"Returns"},{key:"cash",label:"Cash lent"},{key:"source",label:"Other transactions"},{key:"settlement",label:"Settlements"},
 ] as const;
 type FilterEntry={kind:string;row?:Row};
 export const insideEntryMatches=(entry:FilterEntry,key:string)=>key==="all"||(key==="settlement"

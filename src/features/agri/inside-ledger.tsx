@@ -30,6 +30,7 @@ import "./inside-ledger-muse.css";
 import "./ledger-carry.css";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import { historicalPaymentImportInfo, isHistoricalPaymentIn } from "./vyapar-test-data";
+import {sourceAccountDebits} from "./vyapar-account-debits";
 import { historicalDirectPayments } from "./vyapar-direct-payments";
 import { cashLentInterestEstimate } from "./cash-lent-model";
 import { pendingBillInterest,openInterestCharges,allocateInterestCharges,interestFirstPlan,interestDueByInvoice,groupedReceiptInterest,billInterestBalanceIndex,type InterestBillScope } from "./ledger-interest";
@@ -48,7 +49,7 @@ import { returnLedgerCredit, roundMoney, historicalReturnReversalProblem } from 
    Money rule (Bharath): payments settle the OLDEST bills first; the pending
    balance carries to the next crop and interest is charged on it. */
 
-type Kind = "bill" | "payment" | "return" | "cash" | "interest" | "discount" | "opening";
+type Kind = "bill" | "payment" | "return" | "cash" | "interest" | "discount" | "opening" | "source";
 interface Entry {
   id: string; date: string; kind: Kind; title: string; sub: string; category: string;
   item: string; qty: string; rate: number; rateInfo?: LedgerRateSummary; credit: number; debit: number;
@@ -126,6 +127,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   const invoices = useMemo(() => (store["sales-invoices"] ?? []).filter((r) => r.customer === name), [store, name]);
   const history=useMemo(()=>customer.sourceImport===true?historicalPaymentImportInfo(store,customer):null,[store,customer]);
   const direct=useMemo(()=>historicalDirectPayments(store,customer),[store,customer]);
+  const sourceDebits=useMemo(()=>sourceAccountDebits(store,customer),[store,customer]);
   const receipts = useMemo(() => (store.receipts ?? []).filter((r) => isHistoricalPaymentIn(r)?r.sourcePartyId===customer.id:r.historicalTest===true?r.historicalCustomerId===customer.id:r.customer===name&&customer.sourceImport!==true), [store, name,customer.id]);
   const reversedReceipts=useMemo(()=>(store["receipt-reversals"]??[]).filter(r=>r.historicalTest===true?r.historicalCustomerId===customer.id:r.customer===name&&customer.sourceImport!==true),[store,name,customer.id]);
   const returns = useMemo(() => (store["sales-returns"] ?? []).filter((r) => r.customer === name), [store, name]);
@@ -183,6 +185,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
       qty: "—", rate: 0, credit: num(r.amount), debit: (loanPostingOf(r)?.newInterest??0)+(linkedReceiptInterest.byReceipt.get(r.id)?.amount??0), status: "Paid", statusTone: "paid",
       row: r, season: ledgerSeason(r.date),
     }));
+    sourceDebits.forEach(r=>list.push({id:"source-"+r.id,date:text(r.date),kind:"source",title:r.sourceEventType==="Payment-Out"?"Payment-Out":"Sale not in bill list",sub:(text(r.sourceReferenceNo)?text(r.sourceReferenceNo)+" · ":"")+(text(r.mode)||"Recorded transaction"),category:r.sourceEventType==="Payment-Out"?"Payment-Out":"Missing sale",item:text(r.sourceDescription)||"—",qty:"—",rate:0,credit:0,debit:num(r.amount),status:"Recorded",statusTone:"pending",row:r,season:ledgerSeason(r.date)}));
     reversedReceipts.forEach(r=>list.push({id:`reversed-${r.id}`,date:text(r.date),kind:"payment",title:"Receipt reversed",sub:`${text(r.no)} · ${money(r.amount)} originally ${isPaddyReceipt(r)?"adjusted":"received"} · reversed ${stampText(r.reversedAt)}`,category:"Reversal",item:"Archived, not counted",qty:"—",rate:0,credit:0,debit:0,status:"Reversed",statusTone:"pending",row:r,season:ledgerSeason(r.date),cancelled:true}));
     returns.forEach((r) => list.push({
       id: `ret-${r.id}`, date: text(r.date), kind: "return", title: r.status==="Reversed"?"Return reversed":"Sales return",
@@ -207,7 +210,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
     list.sort(ledgerChronologicalCompare);
     const net = list.reduce((s, e) => s + e.debit - e.credit, 0);
     return { entries: list, opening: roundMoney(balance - net) };
-  }, [invoices, receipts, reversedReceipts, returns, lent, settlements, allocById, receiptSplit, balance, products,direct,billInterestById,linkedReceiptInterest]);
+  }, [invoices, receipts, reversedReceipts, returns, lent, settlements, allocById, receiptSplit, balance, products,direct,sourceDebits,billInterestById,linkedReceiptInterest]);
 
   const seasons = useMemo(() => [...new Set([presentSeason(), ...entries.map((e) => e.season)])].sort((a,b)=>(ledgerSeasonStart(b)??"").localeCompare(ledgerSeasonStart(a)??"")), [entries]);
   const [season, setSeason] = useState(presentSeason());
@@ -368,6 +371,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
   };
 
   const expandRow = (e: (typeof pageRows)[number]) => {
+    if(e.kind==="source"&&e.row)return <div className="ag-il-expand"><b>{e.title}</b><div className="ag-il-expand-totals"><span><small>Date</small><b>{date(e.date)}</b></span><span><small>Amount</small><b>{money(e.debit)}</b></span><span><small>Reference</small><b>{text(e.row.sourceReferenceNo)||"Not recorded"}</b></span></div><p>{e.row.sourceEventType==="Payment-Out"?"Existing money paid out. Not a new payout or cash loan.":"An original sale transaction is recorded, but its full invoice details are not present in the sales report."}</p></div>;
     if(e.row?.historicalCorrectionEvent===true){return <div className="ag-il-expand ag-il-invoice-detail"><div className="ag-il-expanded-header"><b>Bill amount correction · {text(e.row.no)}</b><span>{text(e.row.sourceFirm)} · {date(e.date)}</span></div><ul className="ag-il-split">{[["Reason",e.item],["Amount added",money(e.debit)],["Amount reduced",money(e.credit)]].map(([label,value])=><li key={label}><span>{label}</span><b>{value}</b></li>)}</ul></div>;}
     if(e.row?.historicalCancellationEvent===true){
       const c=historicalCancellationOf(e.row);if(c)return <div className="ag-il-expand ag-il-invoice-detail"><div className="ag-il-expanded-header"><b>Cancellation details · {text(e.row.no)}</b><span>{c.sourceFirm} · {date(c.date)}</span><button type="button" className="ag-btn ag-btn-outline" onClick={()=>printBill(e.row!)}><Printer size={15}/> Print cancelled bill</button></div><ul className="ag-il-split">{[["Reason",c.reason],["Amount received before cancellation",money(c.settledBefore)],["Pending amount removed",money(c.dueBefore)],["Test refund",money(c.refundAmount)],["Credit to farmer",money(c.creditAmount)],["Farmer balance before",money(c.balanceBefore)],["Farmer balance after",money(c.balanceAfter)],["Stock restored",String(c.stockQuantity)+(c.stockPending?" · opening pending":"")]].map(([label,value])=><li key={label}><span>{label}</span><b>{value}</b></li>)}</ul></div>;
@@ -557,7 +561,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
 
         {tab!=="details"&&<div className="ag-il-toolbar">
           {tab==="all"&&<div className="ag-il-filters" role="group" aria-label="Entry type">
-            {ENTRY_FILTERS.map(({key,label})=>{const FilterIcon={all:Layers,bill:ReceiptText,payment:HandCoins,return:Undo2,cash:Banknote,settlement:Scale}[key];return <button type="button" key={key} data-entry-type={key} aria-pressed={entryType===key&&!logicFilter} className={entryType===key&&!logicFilter?"ag-il-filter-on":""} onClick={()=>{setEntryType(key);setLogicFilter("");setExpanded("");setPage(1);}}><FilterIcon size={14} aria-hidden="true"/><span>{label}</span><small>{entryCounts[key]??0}</small></button>;})}
+            {ENTRY_FILTERS.filter(f=>f.key!=="source"||sourceDebits.length>0).map(({key,label})=>{const FilterIcon={all:Layers,bill:ReceiptText,payment:HandCoins,return:Undo2,cash:Banknote,source:ArrowUpRight,settlement:Scale}[key];return <button type="button" key={key} data-entry-type={key} aria-pressed={entryType===key&&!logicFilter} className={entryType===key&&!logicFilter?"ag-il-filter-on":""} onClick={()=>{setEntryType(key);setLogicFilter("");setExpanded("");setPage(1);}}><FilterIcon size={14} aria-hidden="true"/><span>{label}</span><small>{entryCounts[key]??0}</small></button>;})}
           </div>}
           {tab==="all"&&logicFilter&&<button type="button" className="ag-il-act ag-il-detail-filter" aria-label="Clear detail filter" onClick={()=>{setLogicFilter("");setPage(1);setExpanded("");}}>{ledgerDetailLabels[logicFilter]||"Detail filter"}<X size={13}/></button>}
           {tab==="bills"&&<div className="ag-il-bill-date-filters" role="group" aria-label="Filter invoices by date">
@@ -582,7 +586,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
           </div>
         </div>}
         {tab==="details"?<div className="ag-fl-details-panel ag-il-details">
-          {history&&<details className="ag-ci-unknown"><summary>Imported payment audit (optional)</summary>{history&&<div className={`ag-il-source-payments ${history.status==="loaded"?"ag-il-source-loaded":""}`}><span className="ag-il-source-pay-icon"><HandCoins size={19}/></span><span><b>{history.status==="loaded"?`${history.count} recorded Payment-In events · ${money(history.total)}`:"Payment-In source history not loaded"}</b><small>{history.status==="loaded"?`All seasons · original transaction rows · no invoice allocations inferred${history.issues.length?` · ${history.issues.length} excluded source rows`:""}. Account balance preserved.`:"Load or refresh the All Transactions workbook from Vyapar History to display genuine payment dates and amounts."}</small><small>{direct.loaded?`Direct bill payments (Cash / UPI): ${direct.count} bills · ${money(direct.total)} · ${Math.abs(opening)<0.005?"Amounts match":`Amount difference ${money(opening)}`}${direct.unverified>0?` · Unverified source CREDIT / overlap ${money(direct.unverified)}`:""}`:"Direct bill payment source not loaded"}</small></span>{history.status==="loaded"?<button type="button" className="ag-il-source-payment-btn" onClick={()=>{setSeason("All seasons");clearBillDates();setTab("all");setEntryType("payment");setLogicFilter("");setPage(1);setExpanded("");setQuery("");}}>View all payments <ChevronRight size={14}/></button>:<button type="button" className="ag-il-source-payment-btn" onClick={()=>go("vyapar-archive")}>Load transactions <ChevronRight size={14}/></button>}</div>}</details>}
+          {history&&<details className="ag-ci-unknown"><summary>Imported payment audit (optional)</summary>{history&&<div className={`ag-il-source-payments ${history.status==="loaded"?"ag-il-source-loaded":""}`}><span className="ag-il-source-pay-icon"><HandCoins size={19}/></span><span><b>{history.status==="loaded"?`${history.count} recorded Payment-In events · ${money(history.total)}`:"Payment-In source history not loaded"}</b><small>{history.status==="loaded"?`All seasons · original transaction rows · verified existing receipt links${history.issues.length?` · ${history.issues.length} excluded source rows`:""}. Account balance preserved.`:"Load or refresh the All Transactions workbook from Vyapar History to display genuine payment dates and amounts."}</small><small>{direct.loaded?`Direct bill payments (Cash / UPI): ${direct.count} bills · ${money(direct.total)} · ${Math.abs(opening)<0.005?"Amounts match":`Amount difference ${money(opening)}`}${direct.unverified>0?` · Unverified source CREDIT / overlap ${money(direct.unverified)}`:""}`:"Direct bill payment source not loaded"}</small></span>{history.status==="loaded"?<button type="button" className="ag-il-source-payment-btn" onClick={()=>{setSeason("All seasons");clearBillDates();setTab("all");setEntryType("payment");setLogicFilter("");setPage(1);setExpanded("");setQuery("");}}>View all payments <ChevronRight size={14}/></button>:<button type="button" className="ag-il-source-payment-btn" onClick={()=>go("vyapar-archive")}>Load transactions <ChevronRight size={14}/></button>}</div>}</details>}
           <div className="ag-il-details-stack">
             <article>
               <h3><span><CalendarClock size={16}/> Due ageing</span><small>All seasons</small></h3>
