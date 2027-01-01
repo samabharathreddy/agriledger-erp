@@ -1109,21 +1109,16 @@ export function Customers(props: PageProps) {
   const placeVillageMore = useCallback(() => {
     const el = villageMoreRef.current; if (!el) return;
     const rect = el.getBoundingClientRect();
-    const margin = 12, gap = 8;
-    const width = Math.min(560, Math.max(0, window.innerWidth - margin * 2));
-    const left = Math.max(margin, Math.min(rect.right - width, window.innerWidth - width - margin));
+    const margin = 10, gap = 6;
+    const width = Math.min(420, Math.max(0, window.innerWidth - margin * 2));
+    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
     const above = rect.top - margin - gap, below = window.innerHeight - rect.bottom - margin - gap;
-    const openUp = below < 440 && above > below;
+    const openUp = below < 320 && above > below;
     const available = openUp ? above : below;
-    const preferredHeight = Math.min(490, Math.max(0, window.innerHeight - margin * 2));
-    const sideLeft = window.innerWidth - rect.right - gap - margin >= width ? rect.right + gap
-      : rect.left - gap - margin >= width ? rect.left - gap - width : null;
-    const sideTop = Math.max(margin, Math.min(rect.top, window.innerHeight - preferredHeight - margin));
-    const style: CSSProperties = available < 440 && sideLeft !== null
-      ? {left:sideLeft, width, top:sideTop, maxHeight:preferredHeight}
-      : available < 300
-      ? {left, width, top:sideTop, maxHeight:preferredHeight}
-      : {left, width, maxHeight:Math.min(preferredHeight,available), ...(openUp ? {bottom:window.innerHeight-rect.top+gap} : {top:rect.bottom+gap})};
+    const height = Math.min(342, Math.max(0, available));
+    const style: CSSProperties = available < 180
+      ? {left, width, top: Math.max(margin, Math.min(rect.top, window.innerHeight - 342 - margin)), maxHeight:Math.min(342,window.innerHeight-margin*2)}
+      : {left, width, maxHeight:height, ...(openUp ? {bottom:window.innerHeight-rect.top+gap} : {top:rect.bottom+gap})};
     setVillageMorePosition(style);
   }, []);
   const closeVillageMore = useCallback((restoreFocus = true) => {
@@ -1567,9 +1562,9 @@ export function Customers(props: PageProps) {
                 {villageMore && createPortal(
                   <div id="ag-fl-village-picker" className="ag-village-picker" ref={villagePanelRef} role="dialog" aria-label="Choose a village" style={villageMorePosition}>
                     <div className="ag-village-picker-head">
-                      <span className="ag-village-picker-pin"><MapPin size={20}/></span>
-                      <div className="ag-village-picker-title"><strong>Choose a village</strong><small>{recordedVillageFull.length} villages available</small></div>
-                      <button type="button" className="ag-village-picker-close" aria-label="Close village selector" onClick={()=>closeVillageMore()}><CircleX size={20}/></button>
+                      <MapPin className="ag-village-picker-pin" size={15}/>
+                      <div className="ag-village-picker-title"><strong>All {recordedVillageFull.length} villages</strong></div>
+                      <button type="button" className="ag-village-picker-close" aria-label="Close village selector" onClick={()=>closeVillageMore()}><CircleX size={16}/></button>
                     </div>
                     <div className="ag-village-picker-search"><Search size={18}/><input ref={villageInputRef} aria-label="Search all villages" value={villageSearch} onChange={e=>setVillageSearch(e.target.value)} placeholder="Search villages..."/>{villageSearch&&<button type="button" aria-label="Clear village search" onClick={()=>{setVillageSearch("");villageInputRef.current?.focus()}}><CircleX size={16}/></button>}</div>
                     <div className="ag-village-picker-tablehead"><span>Village name</span><span>Farmers</span><span>Total due</span></div>
