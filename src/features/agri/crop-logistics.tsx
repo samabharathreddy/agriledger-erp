@@ -38,7 +38,7 @@ import { CropMasterSelect } from "./crop-master-select";
 import { MuseDatePicker, MuseSelect } from "./muse-controls";
 import { ReceiptDocuments } from "./receipt-documents";
 import { receiptAttachments, type ReceiptAttachment } from "./payment-receipt";
-import { date, money, num, text, todayIso, uid } from "./format";
+import { date, money, num, text, todayIso, uid , displayPartyName } from "./format";
 import type { Row } from "./types";
 import type { ScreenProps } from "./shell";
 import type { PrintDoc } from "./print";
@@ -853,7 +853,7 @@ export function CropLogistics(props: ScreenProps) {
                     return (
                       <tr key={keyOf(l.intakeId, l.lotIndex)}>
                         <td>{text(r?.no)}</td>
-                        <td>{text(r?.customer)}</td>
+                        <td>{displayPartyName(r?.customer)}</td>
                         <td>
                           {lot?.crop} · {lot?.details.variety}
                         </td>

@@ -3,7 +3,7 @@ import { firmCategoryTerms, interestEligibility, type InterestPolicy, type Inter
 import { InterestPolicyFields } from "./interest-policy-fields";
 import { useMemo, useState } from "react";
 import { CalendarDays, Check, Printer, ReceiptText, X, ListFilter, Layers, FileText, HandCoins, CircleX, Percent, CircleCheck, Clock3, Wallet, Info, AlertCircle, IndianRupee, Search, Scale } from "lucide-react";
-import { date, money, seasonOf, text, todayIso } from "./format";
+import { date, money, seasonOf, text, todayIso , displayPartyName } from "./format";
 import { defaultAllBillsOptions, buildFarmerBillsPrintModel, OLDER_PRINT_SEASONS, printSeasonMatches, printSeasonLabel, selectablePrintInterestBills, bulkPrintInterestSelection, type AllBillsOptions } from "./farmer-all-bills-print";
 import type { PrintDoc } from "./print";
 import type { ScreenProps } from "./shell";
@@ -58,7 +58,7 @@ export function FarmerAllBillsDialog({customer,bills,receipts,api,ui,onClose,ini
     if(disabled)return;
     const doc:PrintDoc={
       title:initialStatement?"HISTORICAL ACCOUNT STATEMENT":opts.itemWise?"ALL BILLS — ITEM-WISE":"ALL BILLS — SUMMARY",
-      date:today,partyLabel:"Farmer",partyName:text(customer.name),
+      date:today,partyLabel:"Farmer",partyName:displayPartyName(customer.name),
       partyLines:[text(customer.fatherName)?`Father: ${text(customer.fatherName)}`:"",[customer.village,customer.mandal,customer.district,customer.state].map(text).filter(Boolean).join(", "),customer.phone?`Phone: ${text(customer.phone)}`:"",customer.gstin?`GSTIN: ${text(customer.gstin)}`:""].filter(Boolean),
       meta:[["Season",printSeasonLabel(opts.season,current)],["Scope",model.scopeLabel],["Paddy purchased (period)",paddyPeriodKg>0?paddyTonnesLabel(paddyPeriodKg):"Not recorded"],["Printed",date(today)]],
       farmerBills:model,
@@ -72,7 +72,7 @@ export function FarmerAllBillsDialog({customer,bills,receipts,api,ui,onClose,ini
   const extras=seasons.filter(season=>!periodOptions.some(p=>p.key===season));
   const periodMetrics=useMemo(()=>Object.fromEntries(periodOptions.map(p=>{const scoped=bills.filter(b=>printSeasonMatches(b.date,p.key,current)&&!["cancelled","canceled","void","reversed"].includes(text(b.status).trim().toLowerCase()));return [p.key,{count:scoped.length,due:ledgerBillTotals(scoped).due}]})),[bills,current,last]);
 
-  return <Modal title={`${initialStatement?"Historical statement":"Print all bills"} — ${text(customer.name)}`} onClose={onClose} footer={<div className="ag-lpb-footer"><div className="ag-lpb-footer-count"><FileText size={19}/><span><b>{model.billCount} {model.billCount===1?"bill":"bills"} · ~{model.pageEstimate} A4 {model.pageEstimate===1?"page":"pages"}</b><small>Actual pages depend on paper and printer.</small></span></div><button type="button" className="ag-lpb-cancel" onClick={onClose}><X size={15}/> Cancel</button><button type="button" className="ag-lpb-previewbtn" onClick={print} disabled={disabled}><Printer size={17}/> Print preview</button></div>}>
+  return <Modal title={`${initialStatement?"Historical statement":"Print all bills"} — ${displayPartyName(customer.name)}`} onClose={onClose} footer={<div className="ag-lpb-footer"><div className="ag-lpb-footer-count"><FileText size={19}/><span><b>{model.billCount} {model.billCount===1?"bill":"bills"} · ~{model.pageEstimate} A4 {model.pageEstimate===1?"page":"pages"}</b><small>Actual pages depend on paper and printer.</small></span></div><button type="button" className="ag-lpb-cancel" onClick={onClose}><X size={15}/> Cancel</button><button type="button" className="ag-lpb-previewbtn" onClick={print} disabled={disabled}><Printer size={17}/> Print preview</button></div>}>
     <div className="ag-lpb-form ag-lpb-redesign">
       <div className="ag-lpb-settings">
         <section className="ag-lpb-section ag-lpb-select-section">

@@ -7,7 +7,7 @@ import {
   cropPayouts,
 } from "./crop-intake-model";
 import { cropDetailRows } from "./crop-weighment";
-import { money, text, date } from "./format";
+import { money, text, date, displayPartyName } from "./format";
 export function cropIntakePrint(r: Row, s: Store): PrintDoc {
   const p = cropIntakeOf(r)!,
     b = cropIntakeBalance(s, r);
@@ -20,7 +20,7 @@ export function cropIntakePrint(r: Row, s: Store): PrintDoc {
       number: text(r.no),
       date: text(r.date),
       partyLabel: "Farmer",
-      partyName: text(r.customer),
+      partyName: displayPartyName(r.customer),
       meta: [
         ["Warehouse", p.warehouse],
         ["Season", p.season],
@@ -46,7 +46,7 @@ export function cropIntakePrint(r: Row, s: Store): PrintDoc {
     number: text(r.no),
     date: text(r.date),
     partyLabel: "Farmer",
-    partyName: text(r.customer),
+    partyName: displayPartyName(r.customer),
     voucher: {
       sentence: "Physical crop intake — not a sale invoice or a cash receipt.",
       amount: p.net,

@@ -11,7 +11,7 @@ import { ALL_VILLAGES, MISSING_VILLAGE, villageKey, villageLabel, villageMatches
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, Palette, Ban, Contrast, Table2, Wheat, CloudRain, LayoutDashboard, CheckCheck, Split, Timer, CircleX, Filter, BookOpen, CheckCircle2, Trophy, Target, Users, Columns2, Rows3, History, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappLink } from "./format";
+import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappLink , displayPartyName } from "./format";
 import { FirmSetupDialog } from "./firm-setup";
 import { NewFarmerEntry, RangeCalendar } from "./new-farmer";
 import { ledgerBill, ledgerBillTotals, invoiceCashReceived, invoiceAccountAfter, invoiceNonCashSettled } from "./farmer-ledger-model";
@@ -447,7 +447,7 @@ export function SalesInvoices(props: PageProps) {
         <header>
           <div>
             <span className="ag-id">{text(selected.no)}</span>
-            <h2>{text(selected.customer)}</h2>
+            <h2>{displayPartyName(selected.customer)}</h2>
             <small>{[text(customer?.village), date(selected.date), text(selected.saleType)].filter(Boolean).join(" · ")}</small>
           </div>
           <Pill value={text(selected.status)} />
@@ -575,7 +575,7 @@ export function SalesInvoices(props: PageProps) {
   const reminderRows=selectedLive.filter(row=>!api.bulkTest&&row.sourceImport!==true&&dueOf(row)>0&&reminderPhone(row));
   const printSelected=()=>{const docs=selectedBills.map(row=>buildDoc("sales-invoices",row,api.store)).filter((doc):doc is NonNullable<typeof doc>=>!!doc);if(docs.length)ui.print(docs);};
   const selectionBar=selectedBills.length>0&&<div className="ag-grid-selection-bar" role="region" aria-label="Selected invoice actions"><div className="ag-grid-selection-summary"><b>{selectedBills.length} selected</b><span>Total <strong>{money(selectedTotal)}</strong></span><span>Balance <strong>{money(selectedBalance)}</strong></span></div><div className="ag-grid-selection-actions"><button type="button" onClick={()=>exportCsv(selectedBills,"selected-sales-invoices.csv")}><Download size={15}/> Export CSV</button><button type="button" onClick={printSelected}><Printer size={15}/> Print bills</button><button type="button" disabled={!reminderRows.length} onClick={()=>setRemindersOpen(true)}><WhatsAppIcon size={16}/> WhatsApp reminders</button><button type="button" className="ag-selection-clear" onClick={()=>setChecked([])}>Clear</button></div></div>;
-  const reminderModal=remindersOpen&&<Modal title="WhatsApp payment reminders" onClose={()=>setRemindersOpen(false)} footer={<button type="button" className="ag-btn ag-btn-outline" onClick={()=>setRemindersOpen(false)}>Close</button>}><div className="ag-grid-reminder-list"><p>Review each outstanding invoice. Open WhatsApp to send its individual reminder.</p>{reminderRows.map(row=><article key={row.id}><div><b>{text(row.customer)}</b><small>{text(row.no)} · {money(dueOf(row))} due</small></div><a className="ag-btn ag-btn-primary" href={whatsappLink(reminderPhone(row),`Namaste ${text(row.customer)}, payment of ${money(dueOf(row))} is pending for invoice ${text(row.no)}. Please pay when possible. Thank you.`)} target="_blank" rel="noreferrer"><WhatsAppIcon size={16}/> Open WhatsApp</a></article>)}</div></Modal>;
+  const reminderModal=remindersOpen&&<Modal title="WhatsApp payment reminders" onClose={()=>setRemindersOpen(false)} footer={<button type="button" className="ag-btn ag-btn-outline" onClick={()=>setRemindersOpen(false)}>Close</button>}><div className="ag-grid-reminder-list"><p>Review each outstanding invoice. Open WhatsApp to send its individual reminder.</p>{reminderRows.map(row=><article key={row.id}><div><b>{displayPartyName(row.customer)}</b><small>{text(row.no)} · {money(dueOf(row))} due</small></div><a className="ag-btn ag-btn-primary" href={whatsappLink(reminderPhone(row),`Namaste ${displayPartyName(row.customer)}, payment of ${money(dueOf(row))} is pending for invoice ${text(row.no)}. Please pay when possible. Thank you.`)} target="_blank" rel="noreferrer"><WhatsAppIcon size={16}/> Open WhatsApp</a></article>)}</div></Modal>;
   const toggleColumn = (key:InvoiceColumn) => setColumns(prev=>prev.includes(key) ? (prev.length>1?prev.filter(c=>c!==key):prev) : key==="actions"?[...prev,"actions"]:[...prev.filter(c=>c!=="actions"),key,...(prev.includes("actions")?["actions" as InvoiceColumn]:[])]);
   const moveColumn = (key: InvoiceColumn, dir: -1 | 1) => setColumns((prev) => {
     if (key === "actions" || !prev.includes(key)) return prev;
@@ -623,7 +623,7 @@ export function SalesInvoices(props: PageProps) {
         </div>;
       }
       case "products": { const summary=itemsSummary(row)||"—"; return <span className="ag-products-cell" title={summary}>{summary.replace(/ • Qty (\d+(?:\.\d+)?)/g," •\u00a0Qty\u00a0$1")}</span>; }
-      case "farmer": return <span className="ag-farmer-cell"><span className={`ag-farmer-avatar ag-av-${avatarTone(text(row.customer))}`}>{initialsOf(text(row.customer))}</span><span className="ag-two"><b title={text(row.customer)}>{text(row.customer)}</b><small title={maskedPhone(customer?.phone)}>{maskedPhone(customer?.phone)}</small></span></span>;
+      case "farmer": return <span className="ag-farmer-cell"><span className={`ag-farmer-avatar ag-av-${avatarTone(text(row.customer))}`}>{initialsOf(text(row.customer))}</span><span className="ag-two"><b title={displayPartyName(row.customer)}>{displayPartyName(row.customer)}</b><small title={maskedPhone(customer?.phone)}>{maskedPhone(customer?.phone)}</small></span></span>;
       case "village": return <span className="ag-village"><span className="ag-village-pin"><MapPin size={16} strokeWidth={2.6} fill="currentColor"/></span><span className="ag-village-name" title={text(customer?.village)||"—"}>{text(customer?.village)||"—"}</span></span>;
       case "phone": return <span className="ag-masked-phone" title={maskedPhone(customer?.phone)||"—"}>{maskedPhone(customer?.phone)||"—"}</span>;
       case "date": return <span>{date(row.date)}</span>;
@@ -929,7 +929,7 @@ export function SalesInvoices(props: PageProps) {
       return (
         <article key={row.id} className={`ag-bill-card${selected?.id === row.id ? " ag-on" : ""}${row.status==="Cancelled" ? " ag-card-cancelled" : ""}`} onClick={() => setSelectedId(row.id)}>
           <span className={`ag-farmer-avatar ag-av-${avatarTone(text(row.customer))}`}>{initialsOf(text(row.customer))}</span>
-          <span className="ag-two ag-grow"><b>{text(row.customer)}</b>
+          <span className="ag-two ag-grow"><b>{displayPartyName(row.customer)}</b>
             <small className="ag-village"><span className="ag-village-pin"><MapPin size={11} fill="currentColor" /></span>{text(customer?.village) || "—"} · {text(row.no)} · {date(row.date)}</small></span>
           <span className="ag-two ag-invoice-card-money"><b className="ag-num">{money(totalsOf(row).total)}</b>
             <small className={row.status==="Cancelled" ? "ag-cancelled-text" : due > 0 ? "ag-tone-bad" : "ag-tone-good"}>{row.status==="Cancelled" ? "⦸ CANCELLED" : due > 0 ? `${money(due)} due` : "Paid"}</small></span>
@@ -999,7 +999,7 @@ export function SalesInvoices(props: PageProps) {
               <button key={row.id} className={`ag-invoice-card${selected?.id === row.id ? " ag-on" : ""}${row.status==="Cancelled" ? " ag-card-cancelled" : ""}`} onClick={() => setSelectedId(row.id)}>
                 <span className="ag-avatar ag-avatar-soft">{text(row.customer).slice(0, 1)}</span>
                 <span className="ag-two ag-grow">
-                  <b>{text(row.customer)}</b>
+                  <b>{displayPartyName(row.customer)}</b>
                   <small>{text(row.no)} · {date(row.date)} · {text(customerOf(row)?.village) || text(row.saleType)}</small>
                 </span>
                 <span className="ag-two ag-invoice-card-money">
@@ -1062,7 +1062,7 @@ function HistoricalFarmerProfile({customer,api,notify,onBack}: Pick<ScreenProps,
     onBack();
   };
   return <Modal title="Edit farmer profile" onClose={onBack} footer={<div className="ag-muse-collect-foot"><button type="button" className="ag-btn ag-btn-outline" onClick={onBack}>Cancel</button><button type="button" className="ag-btn ag-btn-primary" onClick={save}><Check size={16}/> Save changes</button></div>}>
-    <div className="ag-muse-collect"><div className="ag-muse-collect-cards"><div><small>Farmer / party</small><b>{text(customer.name)}</b></div><div><small>Historical balance (protected)</small><b>{money(customer.balance)}</b></div></div>
+    <div className="ag-muse-collect"><div className="ag-muse-collect-cards"><div><small>Farmer / party</small><b>{displayPartyName(customer.name)}</b></div><div><small>Historical balance (protected)</small><b>{money(customer.balance)}</b></div></div>
     <p className="ag-muse-collect-notice">Edit contact and farming details here. Imported bills, balances, party name and original source data are protected.</p>
     <div className="ag-muse-collect-fields">{HISTORICAL_PROFILE_FIELDS.map(([key,label])=><label key={key} className={key==="address"||key==="crops"?"ag-muse-wide":undefined}>{label}<input value={form[key]} onChange={e=>setForm(prev=>({...prev,[key]:e.target.value}))} inputMode={key==="phone"||key==="altPhone"?"tel":key==="pin"?"numeric":undefined}/></label>)}</div></div>
   </Modal>;
@@ -1301,7 +1301,7 @@ export function Customers(props: PageProps) {
   const farmerActions = (c: Row) => c.sourceImport===true?<span className="ag-fl-actions"><button className="ag-fl-collect ag-collect-action" disabled={displayBalance(c)<=0} title="Collect payment" onClick={()=>setCollectId(c.id)}><HandCoins size={14}/> Collect</button><button className="ag-fl-icon ag-fl-ledger" title="Ledger" onClick={()=>setOpenId(c.id)}><BookOpen size={14}/> Ledger</button><button className="ag-fl-icon ag-fl-edit" title="Edit farmer" onClick={()=>setFarmerForm(c.id)}><Pencil size={14}/></button></span>:(
     <span className="ag-fl-actions">
       <button className="ag-fl-collect ag-collect-action" disabled={displayBalance(c)<=0} onClick={() => setCollectId(c.id)}><HandCoins size={14} /> Collect</button>
-      {text(c.phone) && <a className="ag-fl-icon ag-fl-wa" title="WhatsApp" target="_blank" rel="noreferrer" href={whatsappLink(c.phone, `Namaste ${text(c.name)}, your balance due is ${money(displayBalance(c))}. Please pay when possible.`)}><WhatsAppIcon size={16} /></a>}
+      {text(c.phone) && <a className="ag-fl-icon ag-fl-wa" title="WhatsApp" target="_blank" rel="noreferrer" href={whatsappLink(c.phone, `Namaste ${displayPartyName(c.name)}, your balance due is ${money(displayBalance(c))}. Please pay when possible.`)}><WhatsAppIcon size={16} /></a>}
       {text(c.phone) && <a className="ag-fl-icon ag-fl-call" title="Call" href={`tel:${text(c.phone).replace(/\s/g, "")}`}><Phone size={14} /></a>}
       <button className="ag-fl-icon ag-fl-ledger" title="Ledger" onClick={() => setOpenId(c.id)}><BookOpen size={14} /> Ledger</button>
       <button className="ag-fl-icon ag-fl-edit" title="Edit farmer" onClick={() => setFarmerForm(c.id)}><Pencil size={14} /></button>
@@ -1317,7 +1317,7 @@ export function Customers(props: PageProps) {
     <article key={c.id} className={`ag-fl-card ${displayBalance(c) > 0 ? "ag-fl-due" : "ag-fl-clear"}`}>
       <button className="ag-fl-card-main" onClick={() => { setLedgerPick(c.id); setOpenId(c.id); }}>
         <span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span>
-        <span className="ag-grow"><b>{text(c.name)}</b>{villageBadge(c)}<small>{farmerMeta(c) || text(c.type)}</small></span>
+        <span className="ag-grow"><b>{displayPartyName(c.name)}</b>{villageBadge(c)}<small>{farmerMeta(c) || text(c.type)}</small></span>
         <span className="ag-fl-amount"><b>{money(displayBalance(c))}</b>{firmCredit(c)>0&&<small>Firm credit {money(firmCredit(c))}</small>}<small>{displayBalance(c) > 0 ? "Due" : displayBalance(c)<0?"Advance":"Clear"}</small></span>
       </button>
       {creditMeter(c)}
@@ -1326,7 +1326,7 @@ export function Customers(props: PageProps) {
   );
   const miniLedger = () => selectedFarmer ? (
     <section className="ag-card ag-fl-mini">
-      <header className="ag-card-head"><h2>{text(selectedFarmer.name)}</h2><b className="ag-num">{money(displayBalance(selectedFarmer))} due</b></header>
+      <header className="ag-card-head"><h2>{displayPartyName(selectedFarmer.name)}</h2><b className="ag-num">{money(displayBalance(selectedFarmer))} due</b></header>
       <p className="ag-fl-meta ag-fl-mini-meta">{villageBadge(selectedFarmer)}<span>{farmerMeta(selectedFarmer)}</span></p>
       {creditMeter(selectedFarmer)}
       <ul className="ag-mini">{statementEntries(api.store, "customer", text(selectedFarmer.name)).slice(-6).reverse().map((entry, i) => (
@@ -1339,7 +1339,7 @@ export function Customers(props: PageProps) {
     <section className="ag-card"><header className="ag-card-head"><h2>Ageing</h2></header>
       <ul className="ag-mini">{ageing.map((bucket) => <li key={bucket.label}><span className="ag-grow">{bucket.label}</span><b className="ag-num">{money(bucket.value)}</b></li>)}</ul>
       <header className="ag-card-head"><h2>Top dues</h2></header>
-      <ul className="ag-mini">{debtors.slice(0, 5).map((c) => <li key={c.id}><button className="ag-mini-open" onClick={() => setOpenId(c.id)}><span className="ag-grow"><b>{text(c.name)}</b><small>{text(c.village)}</small></span><b className="ag-num">{money(displayBalance(c))}</b></button></li>)}</ul>
+      <ul className="ag-mini">{debtors.slice(0, 5).map((c) => <li key={c.id}><button className="ag-mini-open" onClick={() => setOpenId(c.id)}><span className="ag-grow"><b>{displayPartyName(c.name)}</b><small>{[text(c.village),text(c.phone)].filter(Boolean).join(" · ")}</small></span><b className="ag-num">{money(displayBalance(c))}</b></button></li>)}</ul>
     </section>
   );
 
@@ -1398,9 +1398,9 @@ export function Customers(props: PageProps) {
   const kpiIcons = [Wallet, Clock3, CheckCircle2, Users];
   const kpiRow = (items: [string, string, string][]) => (<div className="ag-fl-kpis">{items.map(([label, value, sub], i) => { const Icon = kpiIcons[i % kpiIcons.length]; return (<div key={label} className={`ag-fl-kpi ag-fl-kpi-${i}`}><span className="ag-fl-kpi-icon"><Icon size={18} /></span><span className="ag-fl-kpi-text"><span>{label}</span><b>{value}</b><small>{sub}</small></span></div>); })}</div>);
   const ageingDonut = (<section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>Ageing Summary</h2></header><div className="ag-fl-donutwrap"><div className="ag-fl-donut" style={{ background: donut }}><span><b>{moneyShort(ageingActual)}</b><small>Bill due</small></span></div><ul className="ag-mini ag-grow">{ageing.map((b, i) => <li key={b.label}><span className="ag-grow"><i className="ag-fl-dot" style={{ background: ageingColors[i] }} />{b.label}</span><b className="ag-num">{money(b.value)}</b><small>{Math.round((b.value / ageingTotal) * 100)}%</small></li>)}</ul></div>{overdue60 > 0 && <p className="ag-fl-alert">⚠ {money(overdue60)} overdue for more than 60 days. Follow up this week.</p>}</section>);
-  const topDues = (<section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2><Trophy size={17} className="ag-fl-icon-gold" /> Top 5 Dues</h2></header><ul className="ag-mini">{debtors.slice(0, 5).map((c, i) => <li key={c.id}><button className="ag-mini-open" onClick={() => { setLedgerPick(c.id); setOpenId(c.id); }}><span className="ag-fl-rank">{i + 1}</span><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b>{villageBadge(c)}</span><b className="ag-num ag-fl-red">{money(displayBalance(c))}</b></button></li>)}</ul></section>);
+  const topDues = (<section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2><Trophy size={17} className="ag-fl-icon-gold" /> Top 5 Dues</h2></header><ul className="ag-mini">{debtors.slice(0, 5).map((c, i) => <li key={c.id}><button className="ag-mini-open" onClick={() => { setLedgerPick(c.id); setOpenId(c.id); }}><span className="ag-fl-rank">{i + 1}</span><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{displayPartyName(c.name)}</b>{villageBadge(c)}</span><b className="ag-num ag-fl-red">{money(displayBalance(c))}</b></button></li>)}</ul></section>);
   const targetPanel = (<section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2><Target size={17} className="ag-fl-icon-orange" /> Collection Target</h2></header><div className="ag-fl-target"><b>{targetPct}%</b><span>{money(collectedMonth)} collected<small>of {money(target)} (collected + due)</small></span></div><span className="ag-fl-meter"><i style={{ width: `${targetPct}%` }} /></span><p className="ag-fl-meta">Remaining <b>{money(totalDue)}</b> · {debtors.length} farmers to collect</p></section>);
-  const rankedRows = ()=>(<div className="ag-fl-ranked">{boundedFarmers.map((c, i) => { const lp = lastPaidOf(c); return (<article key={c.id} className={`ag-fl-rankrow ${selectedFarmer?.id === c.id ? "ag-fl-selected" : ""}`}><span className="ag-fl-rank">{(farmerPage.page-1)*farmerPageSize+i+1}</span><button className="ag-fl-card-main ag-grow" onClick={() => setLedgerPick(c.id)}><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b><span className="ag-fl-rank-meta">{villageBadge(c)}{text(c.phone) ? <small>{text(c.phone)}</small> : null}<small title={paddyWeightTitle(farmerPaddyKg(c))}>Paddy purchased: {paddyTonnesLabel(farmerPaddyKg(c))}</small></span></span></button>{agePill(c)}<span className="ag-fl-amount"><small>BALANCE DUE</small><b>{money(displayBalance(c))}</b><small>{lp ? `Last paid: ${money(lp.amount)} · ${date(lp.date)}` : "No payment yet"}</small></span>{farmerActions(c)}</article>); })}{debtors.length === 0 && <Empty title="No customer owes you" />}</div>);
+  const rankedRows = ()=>(<div className="ag-fl-ranked">{boundedFarmers.map((c, i) => { const lp = lastPaidOf(c); return (<article key={c.id} className={`ag-fl-rankrow ${selectedFarmer?.id === c.id ? "ag-fl-selected" : ""}`}><span className="ag-fl-rank">{(farmerPage.page-1)*farmerPageSize+i+1}</span><button className="ag-fl-card-main ag-grow" onClick={() => setLedgerPick(c.id)}><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{displayPartyName(c.name)}</b><span className="ag-fl-rank-meta">{villageBadge(c)}{text(c.phone) ? <small>{text(c.phone)}</small> : null}<small title={paddyWeightTitle(farmerPaddyKg(c))}>Paddy purchased: {paddyTonnesLabel(farmerPaddyKg(c))}</small></span></span></button>{agePill(c)}<span className="ag-fl-amount"><small>BALANCE DUE</small><b>{money(displayBalance(c))}</b><small>{lp ? `Last paid: ${money(lp.amount)} · ${date(lp.date)}` : "No payment yet"}</small></span>{farmerActions(c)}</article>); })}{debtors.length === 0 && <Empty title="No customer owes you" />}</div>);
 
   const above = (
     <>
@@ -1485,7 +1485,7 @@ export function Customers(props: PageProps) {
                 <button className="ag-fl-vd-ghost" title={`Download ${ledgerRows.length} ${isListFiltered?"filtered":"all"} farmers across all pages`} onClick={()=>{const csv=farmerLedgerCSV(ledgerRows,bought,creditByParty);const url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8;"}));const a=document.createElement("a");a.href=url;a.download=isListFiltered?"farmer-ledger-filtered.csv":"farmer-ledger-all.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}><Download size={15}/> {isListFiltered?`Download filtered (${ledgerRows.length})`:`Download Ledger (${ledgerRows.length})`}</button>
               </div>
               <div className="ag-fl-vd-hero-foot"><div className="ag-fl-vd-trust"><span className="ag-fl-trust-icon"><Users size={20}/></span><span><b>{ledgerVillage===MISSING_VILLAGE?"Village not added":`${villages.length} villages`} · {named.length} farmers</b><small>{text(activeFirm.shopName)} · {clearCount} clear accounts{advanceCount>0?` · ${advanceCount} with advance`:""}</small></span></div>
-                <div className="ag-fl-vd-recent"><Wallet size={19}/><span><b>Latest Payment</b><small>{latestLedgerReceipt ? `${money(latestLedgerReceipt.amount)} · ${text(latestLedgerReceipt.customer)}` : "No receipt recorded"}</small></span><time>{latestLedgerReceipt?date(latestLedgerReceipt.date):"—"}</time></div></div>
+                <div className="ag-fl-vd-recent"><Wallet size={19}/><span><b>Latest Payment</b><small>{latestLedgerReceipt ? `${money(latestLedgerReceipt.amount)} · ${displayPartyName(latestLedgerReceipt.customer)}` : "No receipt recorded"}</small></span><time>{latestLedgerReceipt?date(latestLedgerReceipt.date):"—"}</time></div></div>
             </div>
             <section className="ag-fl-vd-overview" aria-label="Village dues overview">
               <header><span className="ag-fl-vd-home"><Building2 size={20} /></span><span className="ag-grow"><b>Village Dues Overview</b><small><MapPin size={12} /> {villageLabel(ledgerVillage)} · Updated today</small></span><span className="ag-fl-vd-live">● Live Ledger</span></header>
@@ -1592,7 +1592,7 @@ export function Customers(props: PageProps) {
             <article key={c.id} className={`ag-fl-premium-card ag-fl-card-small ${displayBalance(c)>0?"ag-fl-due":"ag-fl-clear"}`}>
               <div className="ag-fl-premium-top">
                 <div className="ag-fl-p-card-identity">{text(c.photo) ? <img className="ag-fl-cardphoto" src={text(c.photo)} alt="" /> : <span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span>}
-                  <div className="ag-grow"><b title={text(c.name)}>{text(c.name)}</b><small className="ag-fl-card-subline">{text(c.type)||"Party"} · {billCount} bills</small></div>
+                  <div className="ag-grow"><b title={displayPartyName(c.name)}>{displayPartyName(c.name)}</b><small className="ag-fl-card-subline">{text(c.type)||"Party"} · {billCount} bills</small></div>
                   {ledgerView!=="list"&&<span className={`ag-fl-p-card-status ${statusTone(c)}`} title={statusTitle(c)}>{displayBalance(c)<=0?<CheckCircle2 size={13}/>:<Clock3 size={13}/>}{statusLabel(c)}</span>}
                 </div>
                 <div className="ag-fl-p-contact-row">
@@ -1612,7 +1612,7 @@ export function Customers(props: PageProps) {
               {(cashMap.get(text(c.name)) ?? 0) > 0 && <small className="ag-fl-cashnote">Principal lent {money(cashMap.get(text(c.name)) ?? 0)} (not in Bought)</small>}<div className="ag-fl-premium-money"><span><small>Bought</small><FitAmount value={boughtAmt}/></span><span><small>Bill settled</small><FitAmount value={paidAmt}/></span><span><small>{displayBalance(c)<0?"Advance Credit":"Balance Due"}</small><FitAmount className={displayBalance(c)>0?"ag-fl-red":"ag-fl-green"} value={Math.abs(displayBalance(c))}/>{firmCredit(c)>0&&<small>Separate firm credit {money(firmCredit(c))}</small>}</span></div>
               <div className="ag-fl-p-actions">
                 <button type="button" className="ag-fl-collect ag-collect-action" disabled={displayBalance(c)<=0} title={c.sourceImport===true?"Collect payment":"Collect payment"} aria-label="Collect payment" onClick={()=>setCollectId(c.id)}><HandCoins size={ledgerView==="list"?22:16}/>{ledgerView!=="list"&&" Collect"}</button>
-                {c.sourceImport===true||!text(c.phone)?<button type="button" className="ag-fl-wa" disabled title={c.sourceImport===true?"WhatsApp unavailable":"Phone not added"} aria-label="WhatsApp unavailable"><WhatsAppIcon size={ledgerView==="list"?23:19}/></button>:<a className="ag-fl-wa" title="WhatsApp" aria-label="WhatsApp" target="_blank" rel="noreferrer" href={whatsappLink(c.phone,`Namaste ${text(c.name)}, your balance due is ${money(displayBalance(c))}. Please pay when possible.`)}><WhatsAppIcon size={ledgerView==="list"?23:19}/></a>}
+                {c.sourceImport===true||!text(c.phone)?<button type="button" className="ag-fl-wa" disabled title={c.sourceImport===true?"WhatsApp unavailable":"Phone not added"} aria-label="WhatsApp unavailable"><WhatsAppIcon size={ledgerView==="list"?23:19}/></button>:<a className="ag-fl-wa" title="WhatsApp" aria-label="WhatsApp" target="_blank" rel="noreferrer" href={whatsappLink(c.phone,`Namaste ${displayPartyName(c.name)}, your balance due is ${money(displayBalance(c))}. Please pay when possible.`)}><WhatsAppIcon size={ledgerView==="list"?23:19}/></a>}
                 {c.sourceImport===true||!text(c.phone)?<button type="button" className="ag-fl-call" disabled title={c.sourceImport===true?"Calling unavailable":"Phone not added"} aria-label="Call unavailable"><Phone size={ledgerView==="list"?21:15}/>{ledgerView!=="list"&&" Call"}</button>:<a className="ag-fl-call" title="Call" aria-label="Call" href={`tel:${text(c.phone).replace(/\s/g,"")}`}><Phone size={ledgerView==="list"?21:15}/>{ledgerView!=="list"&&" Call"}</a>}
                 <button type="button" className="ag-fl-ledger" title="Ledger" onClick={()=>setOpenId(c.id)}><BookOpen size={15}/> Ledger</button>
               </div>
@@ -1623,7 +1623,7 @@ export function Customers(props: PageProps) {
         </>)}
         {ledgerDesign === "khata" && (<>
           {kpiRow([["Total Farmers", String(named.length), `${debtors.length} with dues`], ["Total Dues Outstanding", money(totalDue), `from ${debtors.length} farmers · ${money(overdue60)} overdue`], ["Collected This Month", money(collectedMonth), `${receiptsAll.filter((r) => !isPaddyReceipt(r)&&text(r.date).slice(0, 7) === monthKey).length} money payments${paddyMonth?" · Crop adjusted "+money(paddyMonth):""}`], ["Clear Accounts", String(clearCount), `${named.length ? Math.round((clearCount / named.length) * 100) : 0}% of farmers`]])}
-          <div className="ag-fl-collection"><section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>Farmer Cards</h2><small>{debtors.length} with dues</small></header><div className="ag-fl-cards ag-fl-cards-one">{boundedFarmers.map((c) => (<article key={c.id} className="ag-fl-khatacard"><button className="ag-fl-card-main ag-grow" onClick={() => setLedgerPick(c.id)}><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{text(c.name)}</b>{villageBadge(c)}<small>{farmerMeta(c)}</small></span></button><span className="ag-fl-amount"><small>Balance Due</small><b>{money(displayBalance(c))}</b></span>{agePill(c)}{farmerActions(c)}</article>))}</div></section>
+          <div className="ag-fl-collection"><section className="ag-card ag-fl-panel"><header className="ag-card-head"><h2>Farmer Cards</h2><small>{debtors.length} with dues</small></header><div className="ag-fl-cards ag-fl-cards-one">{boundedFarmers.map((c) => (<article key={c.id} className="ag-fl-khatacard"><button className="ag-fl-card-main ag-grow" onClick={() => setLedgerPick(c.id)}><span className="ag-avatar ag-avatar-soft">{initialsOf(text(c.name))}</span><span className="ag-grow"><b>{displayPartyName(c.name)}</b>{villageBadge(c)}<small>{farmerMeta(c)}</small></span></button><span className="ag-fl-amount"><small>Balance Due</small><b>{money(displayBalance(c))}</b></span>{agePill(c)}{farmerActions(c)}</article>))}</div></section>
           <div className="ag-fl-side">{miniLedger()}{targetPanel}{topDues}</div></div>
         </>)}
         {ledgerDesign === "village" && (<>

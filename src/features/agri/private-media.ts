@@ -9,8 +9,12 @@ export function privateRasterImage(value:unknown):string{
 export function canUploadPrivateRaster(file:{type:string;size:number}){
  return ["image/jpeg","image/png","image/webp"].includes(file.type)&&Number.isSafeInteger(file.size)&&file.size>0&&file.size<=2*1024*1024;
 }
+/** Only the optional last four digits may enter a new browser-local profile. */
+export function aadhaarLastFour(value:unknown):string{
+ return typeof value==="string"&&/^\d{4}$/.test(value)?value:"";
+}
 /** Historical sensitive identity fields are retained as-is for migration, but
  * new drafts must not carry raw government ID numbers or government ID images. */
 export function privateFarmerDraft<T extends Record<string,unknown>>(form:T):T{
- return {...form,aadhaarNo:"",aadhaarPhoto:""};
+ return {...form,aadhaarNo:"",aadhaarPhoto:"",...("aadhaarLast4" in form?{aadhaarLast4:aadhaarLastFour(form.aadhaarLast4)}:{})};
 }

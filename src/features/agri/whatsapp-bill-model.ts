@@ -1,7 +1,7 @@
 import {historicalSourcePreviousBillDue,historicalSourceBillSnapshotDue,historicalSourceOpenBillDue} from "./historical-firm-balance";
 import { cropAllocationIndex } from "./paddy-settlement";
 import { invoiceCashReceived, invoiceAccountAfter, ledgerBill } from "./farmer-ledger-model";
-import {hasActiveRateCorrections,invoiceRateSummary,date,dueOf,lineTax,lineTaxable,linesOf,money,num,text,totalsOf} from "./format";
+import {hasActiveRateCorrections,invoiceRateSummary,date,dueOf,lineTax,lineTaxable,linesOf,money,num,text,totalsOf, displayPartyName } from "./format";
 import type {Row,Store} from "./types";
 
 export const WA_FORMATS = [
@@ -62,7 +62,7 @@ export function buildWaBill(row:Row,store:Store){
   const bank=cancelled||due<=0?[]:parts([[shop.bankName,shop.bankBranch].filter(Boolean).join(" · "),shop.accountName&&"A/c name "+text(shop.accountName),shop.accountNo&&"A/c "+text(shop.accountNo),shop.ifsc&&"IFSC "+text(shop.ifsc),shop.upiId&&"UPI "+text(shop.upiId)]);
   return {
     id:row.id,number:text(row.no)||"invoice",date:date(row.date),time:text(row.time),type:historical?"Imported bill - TEST PREVIEW":row.billKind==="g-invoice"?"G-Invoice":gst?"Tax invoice":hasActiveRateCorrections(row)?"Corrected bill of supply":"Bill of supply",
-    customer:text(row.billTo||row.customer)||"Walk-in customer",customerName:text(row.customer)||"Walk-in customer",phone,
+    customer:displayPartyName(row.billTo||row.customer)||"Walk-in customer",customerName:displayPartyName(row.customer)||"Walk-in customer",phone,
     address:parts([row.village||party?.village,row.taluka||party?.taluka,row.district||party?.district]).join(" · "),
     shop:text(shop.shopName||shop.name)||"Your shop",shopPhone:config.printShowPhone!==false?text(shop.phone):"",shopGstin:gst&&config.printShowGstin!==false?text(shop.gstin):"",shopAddress:config.printShowAddress===false?"":text(shop.gstAddress||shop.address)||parts([shop.town,shop.district,shop.state,shop.pin]).join(", "),
     logo:config.printShowLogo===false?"":dataImage(shop.logo),bank,bankQr:cancelled||due<=0?"":dataImage(shop.bankQr),showHsn:config.printShowHsn!==false,

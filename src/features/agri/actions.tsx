@@ -29,7 +29,7 @@ import {
   Truck,
   Undo2,
 } from "lucide-react";
-import { date, dueOf, linesOf, money, num, text, todayIso, totalsOf } from "./format";
+import { date, dueOf, linesOf, money, num, text, todayIso, totalsOf , displayPartyName } from "./format";
 import { moduleById } from "./modules";
 import { buildDoc, detailDoc, statementDoc } from "./print";
 import {historicalInvoiceDoc,invoiceHasPaymentHistory,invoicePaymentHistoryReceipts} from "./historical-invoice-doc";
@@ -329,7 +329,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
         edit,
         { label: "Order more", icon: FileText, onSelect: () => go("purchase-orders", true, { lines: [{ product: row.name, batch: "", qty: Math.max(1, num(row.reorder) * 2 - num(row.stock)), rate: num(row.purchasePrice), gst: num(row.gst) }] }) },
         { label: "Adjust stock", icon: ClipboardCheck, onSelect: () => go("stock-adjustments", true, { product: row.name }) },
-        { label: "Duplicate", icon: Copy, onSelect: () => go(moduleId, true, { ...duplicateOf(row), name: `${text(row.name)} (copy)`, stock: 0, status: "Active" }) },
+        { label: "Duplicate", icon: Copy, onSelect: () => go(moduleId, true, { ...duplicateOf(row), name: `${displayPartyName(row.name)} (copy)`, stock: 0, status: "Active" }) },
         ...print,
         history,
         remove,

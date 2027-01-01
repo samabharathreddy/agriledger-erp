@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Ban } from "lucide-react";
 import { recordedCropAllocation,returnedGoodsSaleableProblem,returnAvailability } from "./return-plan";
-import { date, money, num, text } from "./format";
+import { date, money, num, text , displayPartyName } from "./format";
 import { historicalCancelAmounts, historicalCancelInput, historicalCancellationOf, historicalCancellationPlan, HISTORICAL_CANCEL_MODES, type HistoricalCancelMode } from "./historical-cancel";
 import type { ScreenProps } from "./shell";
 import type { Row } from "./types";
@@ -33,7 +33,7 @@ export function HistoricalCancelModal({row, api, notify, onClose}:Pick<ScreenPro
  return <Modal title={`Cancel invoice ${text(row.no)}`} onClose={saving?()=>{}:onClose}
    footer={<><button type="button" className="ag-btn ag-btn-outline" disabled={saving} onClick={onClose}>Keep invoice</button><button type="button" className="ag-btn ag-btn-primary" style={{background:"#b91c1c",borderColor:"#b91c1c"}} disabled={saving} onClick={post}><Ban size={16}/>{saving?"Saving cancellation…":"Cancel invoice"}</button></>}>
   <div style={{display:"grid",gap:12}}>
-   <div style={{fontSize:13,color:"#596579"}}>{text(row.sourceFirm)||"Firm not recorded"} · {text(row.customer)} · {date(row.date)}<br/>The cancellation and original bill are retained in audit history.</div>
+   <div style={{fontSize:13,color:"#596579"}}>{text(row.sourceFirm)||"Firm not recorded"} · {displayPartyName(row.customer)} · {date(row.date)}<br/>The cancellation and original bill are retained in audit history.</div>
    {amounts.problem?<p className="ag-form-error" role="alert">{amounts.problem}</p>:<div className="ag-muse-preview-cards">
     <div><small>REMAINING BILL</small><b>{money(amounts.net)}</b></div>
     <div><small>AMOUNT SETTLED</small><b>{money(amounts.settled)}</b></div>

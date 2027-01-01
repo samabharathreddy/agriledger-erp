@@ -900,3 +900,28 @@
 @container inside-ledger (max-width:350px){
  .ag-il.ag-il-muse .ag-il-cards{grid-template-columns:1fr}
 }
+
+/* Clear account overview: display only, with all-season amounts and no empty column. */
+.ag-il.ag-il-muse .ag-il-balance-overview,.ag-il.ag-il-muse .ag-il-payment-review{grid-column:1/-1;min-width:0}
+.ag-il.ag-il-muse .ag-il-balance-equation{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ag-il.ag-il-muse .ag-il-balance-part{container-type:inline-size;display:grid;gap:6px;background:#eff6ff;border:1px solid #d7e5f5;border-radius:10px;padding:13px;min-width:0;color:#1f5484}
+.ag-il.ag-il-muse .ag-il-other-net{background:#fff6e9;border-color:#f0dec0;color:#845419}
+.ag-il.ag-il-muse .ag-il-balance-result{background:#e7f4ee;border-color:#bde0d0;color:#176342}
+.ag-il.ag-il-muse .ag-il-balance-part small{font-size:12px;font-weight:750;color:inherit}
+.ag-il.ag-il-muse .ag-il-balance-part .ag-fit-amount{font-size:min(24px,calc(115cqi / var(--ag-amount-units,10)))!important;font-weight:850;color:inherit;line-height:1.2}
+.ag-il.ag-il-muse .ag-il-balance-part>span:last-child{font-size:11px;line-height:1.4;color:inherit}
+.ag-il.ag-il-muse .ag-il-balance-explanation,.ag-il.ag-il-muse .ag-il-reconcile-state{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;font-size:12px;margin-top:10px;color:var(--il-muted)}
+.ag-il.ag-il-muse .ag-il-balance-explanation>span{flex:1 1 245px;line-height:1.45}
+.ag-il.ag-il-muse .ag-il-reconcile-state{border-radius:8px;padding:9px 11px;font-weight:700}
+.ag-il.ag-il-muse .ag-il-reconcile-state b{margin-left:8px;white-space:nowrap}
+.ag-il.ag-il-muse .ag-il-reconcile-ok{background:#e9f6ef;color:#1e6745}
+.ag-il.ag-il-muse .ag-il-reconcile-review{background:#fff2e0;color:#8b4e0e}
+.ag-il.ag-il-muse .ag-il-payment-review{margin:0;background:white;padding:12px;border:1px solid var(--il-border);border-radius:10px}
+.ag-il.ag-il-muse .ag-il-payment-review summary{font-size:13px;font-weight:750;cursor:pointer;color:var(--il-ink)}
+.ag-il.ag-il-muse .ag-il-payment-review[open] summary{margin-bottom:10px}
+@media(max-width:660px){.ag-il.ag-il-muse .ag-il-details{grid-template-columns:minmax(0,1fr)}.ag-il.ag-il-muse .ag-il-balance-equation{grid-template-columns:minmax(0,1fr)}.ag-il.ag-il-muse .ag-il-balance-part{padding:10px}.ag-il.ag-il-muse .ag-il-balance-part .ag-fit-amount{font-size:20px!important}}
+
+.ag-il.ag-il-muse .ag-il-other-records{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-top:10px;padding:10px 11px;border:1px solid var(--il-border);border-radius:8px;background:#f7faf9}
+.ag-il.ag-il-muse .ag-il-other-records>span{flex:1 1 180px;display:grid;gap:3px;color:var(--il-muted);font-size:11px}
+.ag-il.ag-il-muse .ag-il-other-records>span b{color:var(--il-ink);font-size:14px}
+.ag-il.ag-il-muse .ag-il-other-records>small{flex-basis:100%;color:var(--il-muted);font-size:10.5px}

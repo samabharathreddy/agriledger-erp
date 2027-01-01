@@ -12,7 +12,7 @@ import { pendingBillInterest,openInterestCharges,type InterestBillScope } from "
 import "./ledger-carry.css";
 import { Printer, Sprout, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { addDays, date, daysUntil, dueOf, live, money, moneyShort, nextNumber, num, seasonOf, sum, text, todayIso, totalsOf } from "./format";
+import { addDays, date, daysUntil, dueOf, live, money, moneyShort, nextNumber, num, seasonOf, sum, text, todayIso, totalsOf , displayPartyName } from "./format";
 import { PAY_MODES } from "./modules";
 import { buildDoc, statementDoc } from "./print";
 import type { ScreenProps } from "./shell";
@@ -183,7 +183,7 @@ export function SeasonSettlement(props:ScreenProps) {
                   <tr key={customer.id} onClick={() => open(text(customer.name))}>
                     <td>
                       <span className="ag-two">
-                        <span className="ag-strong">{text(customer.name)}</span>
+                        <span className="ag-strong">{displayPartyName(customer.name)}</span>
                         <small>{[customer.village, customer.phone].map(text).filter(Boolean).join(", ")}</small>
                       </span>
                     </td>
@@ -214,7 +214,7 @@ export function SeasonSettlement(props:ScreenProps) {
                       <button
                         className="ag-icon-btn ag-icon-btn-quiet"
                         title="Print statement"
-                        aria-label={`Print statement for ${text(customer.name)}`}
+                        aria-label={`Print statement for ${displayPartyName(customer.name)}`}
                         onClick={(event) => {
                           event.stopPropagation();
                           if(api.bulkTest)setHistoricalStatement(customer);else ui.print(statementDoc(store, "customer", text(customer.name)));
@@ -270,7 +270,7 @@ export function SeasonSettlement(props:ScreenProps) {
                           <small>{text(row.season)}</small>
                         </span>
                       </td>
-                      <td className="ag-strong">{text(row.customer)}</td>
+                      <td className="ag-strong">{displayPartyName(row.customer)}</td>
                       <td>{date(row.date)}</td>
                       <td className="ag-r ag-num">{money(shownDue)}{api.bulkTest&&!selectedKnown&&<small> · Account</small>}</td>
                       <td className="ag-r ag-num ag-tone-good">
@@ -295,7 +295,7 @@ export function SeasonSettlement(props:ScreenProps) {
           </div>
         )}
       </section>
-      {(store["settlement-reversals"]??[]).length>0&&<section className="ag-card"><header className="ag-card-head"><h2>Reversed settlements (audit history)</h2></header><ul className="ag-mini">{(store["settlement-reversals"]??[]).map(r=><li key={r.id}><span className="ag-grow"><b>{text(r.no)} · {text(r.customer)}</b><small>Reversed {date(text(r.reversedAt).slice(0,10))} · not counted</small></span><Pill value="Reversed" tone="warn"/></li>)}</ul></section>}
+      {(store["settlement-reversals"]??[]).length>0&&<section className="ag-card"><header className="ag-card-head"><h2>Reversed settlements (audit history)</h2></header><ul className="ag-mini">{(store["settlement-reversals"]??[]).map(r=><li key={r.id}><span className="ag-grow"><b>{text(r.no)} · {displayPartyName(r.customer)}</b><small>Reversed {date(text(r.reversedAt).slice(0,10))} · not counted</small></span><Pill value="Reversed" tone="warn"/></li>)}</ul></section>}
 
       {form && party && (
         <Modal

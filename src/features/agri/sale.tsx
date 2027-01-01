@@ -16,7 +16,7 @@ import { invoiceReturnPrefill, dailySalesSummary } from "./invoice-grid-utils";
 import { Banknote, CalendarDays, Check, ChevronDown, CloudRain, Sun, Wallet, ReceiptText, Ruler, CalendarClock, Clock3, CreditCard, Minus, ImagePlus, Landmark, NotebookText, Plus, Printer, Save, Search, Settings, Share2, Smartphone, Trash2, UserPlus, X, Bell, BookOpen, Box, Building2, FileText, FlaskConical, IdCard, Layers, LayoutGrid, MapPin, Package, PackagePlus, Palette, PauseCircle, Phone, BadgeCheck, ScanBarcode, Sprout, UserRound, Wheat } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { counterSeasonOptions, effectiveCounterSeason, nextCounterInvoiceNumber, farmerInitials, farmerPopupPlacement, farmerSearchMatches, productSearchMatches, invoiceSearchMatches, saleGlobalSearch, saleProductCategory } from "./sale-search";
-import { date, daysUntil, inWords, istTime, linesOf, lineTaxable, lineTax, live, maskAadhaar, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
+import { date, daysUntil, inWords, istTime, linesOf, lineTaxable, lineTax, live, maskAadhaar, money, nextNumber, num, text, todayIso, totalsOf, uid , displayPartyName } from "./format";
 import { GST_RATES, PAY_MODES, UNITS } from "./modules";
 import { buildDoc } from "./print";
 import type { PrintDoc } from "./print";
@@ -732,7 +732,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     if (gInvoice && (bill.supplyType || "B2B") === "B2B" && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]{3}$/i.test((bill.buyerGstin || text(party?.gstin)).trim()))
       return "Enter the buyer shop GSTIN (15 characters) for a B2B G-Invoice.";
     if (restricted.length && !bill.restrictedOk) return "Tick the restricted product check before saving.";
-    if (overLimit && !bill.creditOverride) return `${bill.customer} will cross the credit limit of ${money(party?.creditLimit)}. Tick the credit-limit override to save anyway.`;
+    if (overLimit && !bill.creditOverride) return `${displayPartyName(bill.customer)} will cross the credit limit of ${money(party?.creditLimit)}. Tick the credit-limit override to save anyway.`;
     return "";
   };
 
@@ -823,8 +823,8 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     const lowAfter=draftLowStock.map(prod=>prod.name);
     notify(
       rows.length === 1
-        ? `${gInvoice ? "G-Invoice" : "Bill"} saved successfully · ${text(rows[0].no)} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`
-        : `${rows.length} bills saved successfully · ${rows.map((row) => text(row.no)).join(" + ")} · ${bill.customer} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`);
+        ? `${gInvoice ? "G-Invoice" : "Bill"} saved successfully · ${text(rows[0].no)} · ${displayPartyName(bill.customer)} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`
+        : `${rows.length} bills saved successfully · ${rows.map((row) => text(row.no)).join(" + ")} · ${displayPartyName(bill.customer)} · ${money(total)}${balance > 0 ? ` · Balance ${money(balance)}` : " · Paid"}`);
     if(!editingRow&&bill.date!==today)notify(`Bill saved for ${date(bill.date)} · excluded from today’s sales`);
     if(lowAfter.length)notify(`Low stock: ${lowAfter.join(", ")}`);
     if (editingRow) returnToInvoices();
@@ -971,7 +971,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
     notify(`${text(profile.shopName)} firm added successfully · Shop profile saved`);
   };
   const shareText = [
-    `*${shopTitle}*`,`Namaste ${bill.customer},`,`Bill: *${seasonPrefix}* · ${date(bill.date)} · ${billTimeValue} IST`,
+    `*${shopTitle}*`,`Namaste ${displayPartyName(bill.customer)},`,`Bill: *${seasonPrefix}* · ${date(bill.date)} · ${billTimeValue} IST`,
     ...items.map((item,index)=>{const line=draftSaleLineAmounts({...item,qty:num(item.qty),price:num(item.price)});return `${index+1}. ${item.product}${item.batch?` (${item.batch})`:""} × ${num(item.qty)} = ${money(line.net)}${line.percent>0?` (${line.percent}% discount on ${money(line.gross)})`:""}`;}),
     ...(billDiscount>0?[`Bill discount: −${money(round2(billDiscount))}`]:[]),
     ...(freightAmt>0?[`Delivery: ${money(round2(freightAmt))}`]:[]),
@@ -1052,7 +1052,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
       {editingRow && !historicalRow && <div className="ag-muse-edit-banner"><span className="ag-muse-icon blue"><NotebookText size={17}/></span><div><b><span style={{background:"#b45309",color:"#fff",borderRadius:5,padding:"3px 7px",marginRight:8,fontSize:11}}>EDIT MODE</span> Editing invoice {text(editingRow.no)}</b><small>Same invoice number and existing payments stay. Every change is saved in View History.</small></div><button type="button" className="ag-invoice-edit-back" onClick={returnToInvoices}>‹ Back to Sales Invoices</button></div>}
       <section className="ag-bl-sheet">
         {/* ---------- Exact fields from the current billing software ---------- */}
-        {!gInvoice && <div className="ag-muse-title"><span className="ag-muse-title-icon"><NotebookText size={23}/></span><div><small>Home › Sale Bill</small><h2>{historicalRow?(historicalEditing?"Edit Sale Bill":"View Sale Bill"):editingRow?"Edit Sale Bill":"New Sale Bill"} <em>{editingRow?text(editingRow.no):"Create fertilizer bill for farmer"}</em></h2></div><div className="ag-muse-title-tools" data-historical-nav={historicalRow?true:undefined}><button type="button" onClick={()=>{setGlobalOpen(!globalOpen);setGlobalQuery("")}}><Search size={16}/> Search product, farmer, bill no… <kbd>Ctrl K</kbd></button>{globalOpen && <div className="ag-muse-global" role="dialog" aria-label="Global sale search"><div className="ag-sale-global-search"><Search size={17}/><input autoFocus aria-label="Search product, farmer, bill number" placeholder="Search products, farmers, invoices…" value={globalQuery} onChange={e=>setGlobalQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Escape")setGlobalOpen(false)}}/><button type="button" aria-label="Close search" onClick={()=>setGlobalOpen(false)}><X size={16}/></button></div>{!globalNeedle?<p className="ag-sale-search-hint">Search by name, phone, village, product code or invoice number.</p>:<>{globalProducts.length>0&&<><h4>PRODUCTS</h4>{globalProducts.map(p=><button type="button" key={p.id} disabled={!!historicalRow&&(!canEditHistorical||historicalLocked||!imported)} onClick={()=>{add(text(p.name));setGlobalOpen(false)}}><Package size={15}/><span><b>{text(p.name)}</b><small>{[text(p.brand),text(p.category)].filter(Boolean).join(" · ")}</small></span></button>)}</>}{globalFarmers.length>0&&<><h4>FARMERS &amp; SHOPS</h4>{globalFarmers.map(c=><button type="button" key={c.id} disabled={!!historicalRow&&!canEditHistorical} onClick={()=>{chooseFarmer(text(c.name),text(c.phone),c.id);setGlobalOpen(false)}}><UserRound size={15}/><span><b>{text(c.name)}</b><small>{[text(c.village),text(c.phone)].filter(Boolean).join(" · ")}</small></span></button>)}</>}{globalInvoices.length>0&&<><h4>INVOICES</h4>{globalInvoices.map(i=><button type="button" key={i.id} onClick={()=>{if(confirmLeaveHistorical()){setGlobalOpen(false);go("sales-invoices",false,{query:text(i.no)})}}}><FileText size={15}/><span><b>{text(i.no)}</b><small>{text(i.customer)}</small></span></button>)}</>}{!(globalProducts.length||globalFarmers.length||globalInvoices.length)&&<p className="ag-sale-search-hint">No matching products, farmers or invoices.</p>}</>}</div>}<button type="button" onClick={()=>{if(confirmLeaveHistorical())go("sales-invoices",false,{today:true})}} title="Today’s invoices"><Bell size={18}/></button><div className="ag-muse-clock"><CalendarDays size={18}/><span><b>{date(today)}</b><small><LiveIstClock seconds/></small></span></div></div></div>}
+        {!gInvoice && <div className="ag-muse-title"><span className="ag-muse-title-icon"><NotebookText size={23}/></span><div><small>Home › Sale Bill</small><h2>{historicalRow?(historicalEditing?"Edit Sale Bill":"View Sale Bill"):editingRow?"Edit Sale Bill":"New Sale Bill"} <em>{editingRow?text(editingRow.no):"Create fertilizer bill for farmer"}</em></h2></div><div className="ag-muse-title-tools" data-historical-nav={historicalRow?true:undefined}><button type="button" onClick={()=>{setGlobalOpen(!globalOpen);setGlobalQuery("")}}><Search size={16}/> Search product, farmer, bill no… <kbd>Ctrl K</kbd></button>{globalOpen && <div className="ag-muse-global" role="dialog" aria-label="Global sale search"><div className="ag-sale-global-search"><Search size={17}/><input autoFocus aria-label="Search product, farmer, bill number" placeholder="Search products, farmers, invoices…" value={globalQuery} onChange={e=>setGlobalQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Escape")setGlobalOpen(false)}}/><button type="button" aria-label="Close search" onClick={()=>setGlobalOpen(false)}><X size={16}/></button></div>{!globalNeedle?<p className="ag-sale-search-hint">Search by name, phone, village, product code or invoice number.</p>:<>{globalProducts.length>0&&<><h4>PRODUCTS</h4>{globalProducts.map(p=><button type="button" key={p.id} disabled={!!historicalRow&&(!canEditHistorical||historicalLocked||!imported)} onClick={()=>{add(text(p.name));setGlobalOpen(false)}}><Package size={15}/><span><b>{text(p.name)}</b><small>{[text(p.brand),text(p.category)].filter(Boolean).join(" · ")}</small></span></button>)}</>}{globalFarmers.length>0&&<><h4>FARMERS &amp; SHOPS</h4>{globalFarmers.map(c=><button type="button" key={c.id} disabled={!!historicalRow&&!canEditHistorical} onClick={()=>{chooseFarmer(text(c.name),text(c.phone),c.id);setGlobalOpen(false)}}><UserRound size={15}/><span><b>{displayPartyName(c.name)}</b><small>{[text(c.village),text(c.phone)].filter(Boolean).join(" · ")}</small></span></button>)}</>}{globalInvoices.length>0&&<><h4>INVOICES</h4>{globalInvoices.map(i=><button type="button" key={i.id} onClick={()=>{if(confirmLeaveHistorical()){setGlobalOpen(false);go("sales-invoices",false,{query:text(i.no)})}}}><FileText size={15}/><span><b>{text(i.no)}</b><small>{displayPartyName(i.customer)}</small></span></button>)}</>}{!(globalProducts.length||globalFarmers.length||globalInvoices.length)&&<p className="ag-sale-search-hint">No matching products, farmers or invoices.</p>}</>}</div>}<button type="button" onClick={()=>{if(confirmLeaveHistorical())go("sales-invoices",false,{today:true})}} title="Today’s invoices"><Bell size={18}/></button><div className="ag-muse-clock"><CalendarDays size={18}/><span><b>{date(today)}</b><small><LiveIstClock seconds/></small></span></div></div></div>}
         <div className="ag-bl-exact-top">
           {gInvoice ? (
             <div className="ag-bl-kindpick" aria-label="G-Invoice">
@@ -1099,7 +1099,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
                   className="ag-bl-farmer-btn"
                   onClick={() => { setPlusOpen(false); setMoreOpen(false); setShareOpen(false); setFinderOpen(false); setFarmerOpen((open) => !open); setFarmerQuery(""); }}
                 >
-                  <span className={walkIn ? "ag-bl-farmer-placeholder" : ""}>{!gInvoice && <span className="ag-bl-farmer-avatar ag-sale-selected-avatar">{!walkIn && text(party?.photo) ? <img src={text(party?.photo)} alt=""/> : walkIn ? <UserRound size={16}/> : farmerInitials(bill.customer)}</span>}<span><b>{walkIn ? (gInvoice ? "Select buyer shop *" : "Select farmer") : bill.customer}</b>{!gInvoice && <small>{walkIn ? "Search and select" : [text(party?.village),text(party?.phone)].filter(Boolean).join(" · ")}</small>}</span></span>
+                  <span className={walkIn ? "ag-bl-farmer-placeholder" : ""}>{!gInvoice && <span className="ag-bl-farmer-avatar ag-sale-selected-avatar">{!walkIn && text(party?.photo) ? <img src={text(party?.photo)} alt=""/> : walkIn ? <UserRound size={16}/> : farmerInitials(bill.customer)}</span>}<span><b>{walkIn ? (gInvoice ? "Select buyer shop *" : "Select farmer") : displayPartyName(bill.customer)}</b>{!gInvoice && <small>{walkIn ? "Search and select" : [text(party?.village),text(party?.phone)].filter(Boolean).join(" · ")}</small>}</span></span>
                   <span className="ag-muse-chevron"><ChevronDown size={15}/></span>
                 </button>
                 {farmerOpen ? (
@@ -1133,7 +1133,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
                         >
                           {text(c.photo) ? <img src={text(c.photo)} alt="" /> : <span className="ag-bl-farmer-avatar">{farmerInitials(text(c.name))}</span>}
                           <span className="ag-bl-farmer-meta">
-                            <b>{text(c.name)}</b>
+                            <b>{displayPartyName(c.name)}</b>
                             <small>{[text(c.village), text(c.type)].filter(Boolean).join(" · ") || "No village saved"}</small>
                           </span>
                           <span className="ag-muse-farmer-right"><b>{text(c.phone)||"—"}</b><em className={num(c.balance) > 0 ? "ag-bl-due" : ""}>{num(c.balance) > 0 ? `Due ${money(c.balance)}` : "No due"}</em></span>
@@ -1193,8 +1193,8 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
             {walkIn || gInvoice ? null : (
               <>
                 <div className="ag-bl-farmer">
-                  {text(party?.photo) ? <img src={text(party?.photo)} alt={`Photo of ${bill.customer}`} /> : <span>{bill.customer.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>}
-                  <div><b>{bill.customer}</b><small>{[party?.village, party?.phone, party?.type].map(text).filter(Boolean).join(" · ") || "No contact details saved"}</small></div>
+                  {text(party?.photo) ? <img src={text(party?.photo)} alt={`Photo of ${displayPartyName(bill.customer)}`} /> : <span>{bill.customer.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>}
+                  <div><b>{displayPartyName(bill.customer)}</b><small>{[party?.village, party?.phone, party?.type].map(text).filter(Boolean).join(" · ") || "No contact details saved"}</small></div>
                   <em className={num(party?.balance) > 0 ? "ag-bl-due" : ""}>{num(party?.balance) > 0 ? `Due ${money(party?.balance)}` : "No dues"}</em>
                 </div>
                 <dl className="ag-bl-facts">
@@ -1663,7 +1663,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
             )}
             {overLimit && (
               <p className="ag-notice ag-notice-warn">
-                This bill takes {bill.customer} over the credit limit of {money(party?.creditLimit)}.
+                This bill takes {displayPartyName(bill.customer)} over the credit limit of {money(party?.creditLimit)}.
                 <label style={{ display: "flex", gap: 8, marginTop: 6 }}>
                   <input type="checkbox" checked={Boolean(bill.creditOverride)} onChange={(e) => set({ creditOverride: e.target.checked })} />
                   Owner approved — save over the credit limit

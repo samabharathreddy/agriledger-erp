@@ -26,7 +26,7 @@ import {
 } from "./paddy-settlement";
 import { CollectModal } from "./inside-ledger";
 import { buildDoc } from "./print";
-import { date, money, num, text, todayIso } from "./format";
+import { date, money, num, text, todayIso , displayPartyName } from "./format";
 import { receiptReversalProblem, linkedReceiptSettlement, settlementReversalProblem } from "./farmer-ledger-model";
 import { farmerPostingProblem } from "./farmer-safeguards";
 import type { ScreenProps } from "./shell";
@@ -411,7 +411,7 @@ export function LegacyCropPurchases(
               {candidates.map((f) => (
                 <button type="button" key={f.id} onClick={() => openFarmer(f)}>
                   <span>
-                    <b>{text(f.name)}</b>
+                    <b>{displayPartyName(f.name)}</b>
                     <small>
                       {text(f.village) || "Village not recorded"} · {text(f.phone) || "No mobile"}
                     </small>

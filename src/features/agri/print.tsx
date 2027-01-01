@@ -20,7 +20,7 @@ import { Printer, X, RectangleHorizontal, RectangleVertical } from "lucide-react
 import { Fragment, useEffect, useRef, useState } from "react";
 import {MuseSelect} from "./muse-controls";
 import { createPortal } from "react-dom";
-import { date, dueOf, inWords, inWordsExact, lineTax, lineTaxable, linesOf, maskAadhaar, money, num, text, todayIso, totalsOf } from "./format";
+import { date, dueOf, inWords, inWordsExact, lineTax, lineTaxable, linesOf, maskAadhaar, money, num, text, todayIso, totalsOf , displayPartyName } from "./format";
 import type { Column, Line, ModuleDef, Row, Store } from "./types";
 import { cellText } from "./ui";
 import { DEMO_BANK, DEMO_QR_DATA, DEMO_PAYMENT_LABEL } from "./invoice-bank-demo";
@@ -126,7 +126,7 @@ const supplierLines = (store: Store, name: unknown): string[] => {
 /** Builds the printable document for one record, or null when that module has no print. */
 export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "challan"): PrintDoc | null => {
   const base = { number: text(row.no), date: text(row.date), lines: linesOf(row), total: totalsOf(row).total };
-  const toCustomer = { partyLabel: "Billed to", partyName: text(row.customer), partyLines: customerLines(store, row.customer) };
+  const toCustomer = { partyLabel: "Billed to", partyName: displayPartyName(row.customer), partyLines: customerLines(store, row.customer) };
   const toSupplier = { partyLabel: "Supplier", partyName: text(row.supplier), partyLines: supplierLines(store, row.supplier) };
   const discount: [string, number][] = [
     ...(num(row.discount) ? [["Discount", -num(row.discount)] as [string, number]] : []),
@@ -180,7 +180,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
     case "receipts":
       if(isHistoricalPaymentIn(row))return {
         title:"Historical Payment-In record",number:text(row.no)||"Not recorded",date:text(row.date),partyLabel:"Source account",
-        partyName:text(row.customer),partyLines:customerLines(store,row.customer),
+        partyName:displayPartyName(row.customer),partyLines:customerLines(store,row.customer),
         voucher:{sentence:"Recorded in imported Vyapar source (read-only)",amount:num(row.amount),rows:[
           ["Mode",text(row.sourcePaymentType)||text(row.mode)||"Not recorded"],["Source reference",text(row.sourceReferenceNo)||"Not recorded"],
           ["Source status",text(row.sourceStatus)||"Not recorded"],["Workbook",text(row.sourceWorkbook)],["Source row",text(row.sourceSheet)+" · row "+text(row.sourceRow)],
@@ -188,7 +188,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
           ...(row.sourceAutoAllocationVersion===1?[["Applied to bills",money(row.sourceAutoAllocatedAmount)],["Remaining unused",money(row.sourceAutoUnusedAfter)],...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[])] as [string,string][]:[]),
         ]},note:(row.sourceAutoAllocationVersion===1?"Existing receipt applied to bills; no money collected again and no account balance change.":"Historical reference only. No new receipt, invoice allocation or balance change was posted.")+(row.sourceDescription?" Source description: "+text(row.sourceDescription):""),
       };
-      {const linked=row.cropIntakeId?(store[INTAKES]??[]).find(v=>v.id===row.cropIntakeId):undefined;const intake=linked&&cropIntakeOf(linked);if(linked&&intake)return {sourceReferenceFirm:row.historicalTest===true?text(row.historicalSourceFirm):undefined,title:(row.historicalTest===true?"Crop settlement receipt — TEST ONLY":"Crop settlement receipt")+(row.status==="Reversed"?" (REVERSED)":""),number:text(row.no),date:text(row.date),partyLabel:"Farmer",partyName:text(row.customer),voucher:{sentence:"Non-cash adjustment against saved crop purchase",amount:num(row.amount),rows:[["Purchase voucher",text(linked.no)],["Weighment slip",intake.slip],["Original purchase value",money(intake.net)],["Applied through this receipt",money(row.amount)],...(num(row.assessmentInterest)>0?[["New interest assessed",money(row.assessmentInterest)] as [string,string]]:[]),...(num(row.interestPaid)>0?[["Interest adjusted (non-cash)",money(row.interestPaid)] as [string,string]]:[]),["Principal adjusted",money(row.principalPaid)],["Farmer due after adjustment",money(sourceReceiptBalance(row)?.after??(row.seasonSettlement?row.balanceAfter:paddyOf(row)?.remainingDue??row.balanceAfter))],...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[])]},note:"No cash received. Original crop voucher is separate.",receiver:"Farmer's signature"};const p=paddyOf(row);if(p)return {title:cropName(p)+" purchase / settlement voucher"+(row.status==="Reversed"?" (REVERSED)":""),number:text(row.no),date:text(row.date),partyLabel:"Farmer",partyName:text(row.customer),partyLines:customerLines(store,row.customer),voucher:{sentence:row.status==="Reversed"?"REVERSED — original record only; no active payment":"Crop received from farmer; non-cash adjustment and separate payout",amount:p.offset,rows:[["Weighing / purchase slip",p.slip],["Crop weight",String(p.quantity)+" "+p.unit],["Rate per "+p.unit,money(p.rate)],["Gross crop value",money(p.gross)],["Deductions",money(p.deduction)+(p.deductionReason?" · "+p.deductionReason:"")],["Net crop value",money(p.net)],["Debt adjusted",money(p.offset)],...(num(row.assessmentInterest)>0?[["New interest assessed",money(row.assessmentInterest)] as [string,string]]:[]),...(num(row.interestPaid)>0?[["Interest adjusted (non-cash)",money(row.interestPaid)] as [string,string]]:[]),["Farmer due after adjustment",money(p.remainingDue)],["Farmer payout",money(p.payout)+" · "+p.payoutStatus],...(p.payoutStatus==="Paid"?[["Payout date",date(p.payoutDate)],["Payout mode",text(p.payoutMode)],["Payout reference",text(p.payoutReference)]] as [string,string][]:[]),...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[])]},note:"Crop receipt / debt adjustment only; not a sales invoice or a cash collection. "+text(row.notes),receiver:"Farmer's signature"};}
+      {const linked=row.cropIntakeId?(store[INTAKES]??[]).find(v=>v.id===row.cropIntakeId):undefined;const intake=linked&&cropIntakeOf(linked);if(linked&&intake)return {sourceReferenceFirm:row.historicalTest===true?text(row.historicalSourceFirm):undefined,title:(row.historicalTest===true?"Crop settlement receipt — TEST ONLY":"Crop settlement receipt")+(row.status==="Reversed"?" (REVERSED)":""),number:text(row.no),date:text(row.date),partyLabel:"Farmer",partyName:displayPartyName(row.customer),voucher:{sentence:"Non-cash adjustment against saved crop purchase",amount:num(row.amount),rows:[["Purchase voucher",text(linked.no)],["Weighment slip",intake.slip],["Original purchase value",money(intake.net)],["Applied through this receipt",money(row.amount)],...(num(row.assessmentInterest)>0?[["New interest assessed",money(row.assessmentInterest)] as [string,string]]:[]),...(num(row.interestPaid)>0?[["Interest adjusted (non-cash)",money(row.interestPaid)] as [string,string]]:[]),["Principal adjusted",money(row.principalPaid)],["Farmer due after adjustment",money(sourceReceiptBalance(row)?.after??(row.seasonSettlement?row.balanceAfter:paddyOf(row)?.remainingDue??row.balanceAfter))],...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[])]},note:"No cash received. Original crop voucher is separate.",receiver:"Farmer's signature"};const p=paddyOf(row);if(p)return {title:cropName(p)+" purchase / settlement voucher"+(row.status==="Reversed"?" (REVERSED)":""),number:text(row.no),date:text(row.date),partyLabel:"Farmer",partyName:displayPartyName(row.customer),partyLines:customerLines(store,row.customer),voucher:{sentence:row.status==="Reversed"?"REVERSED — original record only; no active payment":"Crop received from farmer; non-cash adjustment and separate payout",amount:p.offset,rows:[["Weighing / purchase slip",p.slip],["Crop weight",String(p.quantity)+" "+p.unit],["Rate per "+p.unit,money(p.rate)],["Gross crop value",money(p.gross)],["Deductions",money(p.deduction)+(p.deductionReason?" · "+p.deductionReason:"")],["Net crop value",money(p.net)],["Debt adjusted",money(p.offset)],...(num(row.assessmentInterest)>0?[["New interest assessed",money(row.assessmentInterest)] as [string,string]]:[]),...(num(row.interestPaid)>0?[["Interest adjusted (non-cash)",money(row.interestPaid)] as [string,string]]:[]),["Farmer due after adjustment",money(p.remainingDue)],["Farmer payout",money(p.payout)+" · "+p.payoutStatus],...(p.payoutStatus==="Paid"?[["Payout date",date(p.payoutDate)],["Payout mode",text(p.payoutMode)],["Payout reference",text(p.payoutReference)]] as [string,string][]:[]),...(Array.isArray(row.ledgerAllocation)?(row.ledgerAllocation as {no:string;amount:number}[]).map(a=>[a.no,money(a.amount)] as [string,string]):[])]},note:"Crop receipt / debt adjustment only; not a sales invoice or a cash collection. "+text(row.notes),receiver:"Farmer's signature"};}
       return {
         title: (row.historicalTest===true?"Payment receipt — TEST ONLY":row.loanPosting?"Cash loan repayment receipt":"Payment receipt")+(row.status==="Reversed"?" (REVERSED)":""),
         paymentReceipt:receiptPrintData(row),
@@ -196,9 +196,9 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
         number: text(row.no),
         date: text(row.date),
         partyLabel: "Received from",
-        partyName: text(row.customer),
+        partyName: displayPartyName(row.customer),
         partyLines: customerLines(store, row.customer),
-        voucher: { sentence: `Received with thanks from ${text(row.customer)}`, amount: num(row.amount), rows: [["Mode", text(row.mode)], ["Reference", text(row.reference)], ...(typeof row.balanceBefore==="number"?[
+        voucher: { sentence: `Received with thanks from ${displayPartyName(row.customer)}`, amount: num(row.amount), rows: [["Mode", text(row.mode)], ["Reference", text(row.reference)], ...(typeof row.balanceBefore==="number"?[
           ["Previous account balance",num(row.balanceBefore)<0?money(-num(row.balanceBefore))+" Cr":money(row.balanceBefore)],
           ["Interest charged",money(num(row.assessmentInterest))],
           ["Total payable",money(num(row.totalDueBefore))],
@@ -233,9 +233,9 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
         number: text(row.no),
         date: text(row.date),
         partyLabel: "Given to",
-        partyName: text(row.customer),
+        partyName: displayPartyName(row.customer),
         partyLines: customerLines(store, row.customer).filter(v=>!v.startsWith("GSTIN")),
-        voucher: { sentence: row.status==="Reversed"?"Reversed — no amount due from this voucher":`Cash lent to ${text(row.customer)}, added to the amount due`, amount: num(row.amount), rows: [["Posting", "Farmer ledger debit (principal)"], ["Mode", text(row.mode)], ["Reference",text(row.reference)], ["Reason", text(row.reason)], ["To be returned by", row.returnBy ? date(row.returnBy) : ""], ["Agreed simple interest",num(row.interestRate)>0?`${num(row.interestRate)}% ${text(row.interestPeriod).toLowerCase()}; separate settlement`:"Not recorded"]] },
+        voucher: { sentence: row.status==="Reversed"?"Reversed — no amount due from this voucher":`Cash lent to ${displayPartyName(row.customer)}, added to the amount due`, amount: num(row.amount), rows: [["Posting", "Farmer ledger debit (principal)"], ["Mode", text(row.mode)], ["Reference",text(row.reference)], ["Reason", text(row.reason)], ["To be returned by", row.returnBy ? date(row.returnBy) : ""], ["Agreed simple interest",num(row.interestRate)>0?`${num(row.interestRate)}% ${text(row.interestPeriod).toLowerCase()}; separate settlement`:"Not recorded"]] },
         note: text(row.notes),
         receiver: "Receiver's signature",
       };
@@ -246,7 +246,7 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
         number: text(row.no),
         date: text(row.date),
         partyLabel: "Account of",
-        partyName: text(row.customer),
+        partyName: displayPartyName(row.customer),
         partyLines: customerLines(store, row.customer),
         meta: [["Season", text(row.season)], ["Paid by", text(row.mode)]],
         table: {
@@ -372,7 +372,7 @@ export const statementDoc = (store: Store, side: "customer" | "supplier", name: 
     title: side === "customer" ? "Customer statement" : "Supplier statement",
     date: todayIso(),
     partyLabel: "Account of",
-    partyName: name,
+    partyName: displayPartyName(name),
     partyLines: side === "customer" ? customerLines(store, name) : supplierLines(store, name),
     ...(side==="customer"?{meta:[["Paddy purchased (all seasons)",paddyKg>0?paddyTonnesLabel(paddyKg):"Not recorded"]] as [string,string][]}:{}),
     table: {
@@ -468,14 +468,14 @@ function SheetPage({ doc, store, size, design, options, comparisonPreview=false 
       </header>
 
       {doc.farmerBills?<section className="ag-lpb-party-summary" aria-label="Farmer details and report totals">
-        <div className="ag-lpb-party"><small>{doc.partyLabel||"Farmer"}</small><b>{doc.partyName||"Name not recorded"}</b>{(doc.partyLines??[]).map((line,i)=><p key={i}>{line}</p>)}</div>
+        <div className="ag-lpb-party"><small>{doc.partyLabel||"Farmer"}</small><b>{displayPartyName(doc.partyName)||"Name not recorded"}</b>{(doc.partyLines??[]).map((line,i)=><p key={i}>{line}</p>)}</div>
         <FarmerAllBillsSummary report={doc.farmerBills}/>
       </section>:(doc.partyName || partyMeta.length > 0) && (
         <section className="ag-sheet-party">
           {doc.partyName && (
             <div>
               <small>{doc.paymentReceipt?rl("receivedFrom"):doc.partyLabel}</small>
-              <b>{doc.partyName}</b>
+              <b>{displayPartyName(doc.partyName)}</b>
               {(doc.partyLines ?? []).map((line) => (
                 <p key={line}>{doc.paymentReceipt?line.replace(/^Phone/,rl("phone")):line}</p>
               ))}

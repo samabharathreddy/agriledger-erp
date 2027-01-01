@@ -1,6 +1,6 @@
 import {safeCsvCell} from "./spreadsheet-safety";
 import type { Row } from "./types";
-import { addDays, daysUntil, num, text, seasonOf } from "./format";
+import { addDays, daysUntil, num, text, seasonOf, displayPartyName } from "./format";
 import { ledgerBill } from "./farmer-ledger-model";
 
 export const ALL_VILLAGES = "All villages";
@@ -57,9 +57,9 @@ const mobileLocal=(value:unknown)=>{
   return n;
 };
 export function farmerMatchesSearch(farmer:Row,query:string){
-  const q=query.trim().toLocaleLowerCase();
+  const q=query.trim().toLocaleLowerCase().replace(/\s+/g," ");
   if(!q)return true;
-  const data=[farmer.name,villageLabel(villageKey(farmer)),farmer.phone,farmer.altPhone,farmer.mobile,farmer.crops].map(text).join(" ").toLocaleLowerCase();
+  const data=[farmer.name,villageLabel(villageKey(farmer)),farmer.phone,farmer.altPhone,farmer.mobile,farmer.crops].map(text).join(" ").toLocaleLowerCase().replace(/\s+/g," ");
   if(data.includes(q))return true;
   // Only normalize phone-shaped queries, not digits embedded in a name/crop search.
   if(!/^[+\d\s().-]+$/.test(q))return false;
@@ -70,10 +70,16 @@ export function farmerMatchesSearch(farmer:Row,query:string){
   });
 }
 
+/** Read-only account overview. The net amount outside sale bills is a
+ * difference, not an invented loan or a new transaction. */
+export function farmerAccountOverview(accountBalance:number,billDue:number){
+ const account=Math.round(accountBalance*100),bill=Math.round(billDue*100);
+ return {billDue:bill/100,otherNet:(account-bill)/100,accountDue:Math.max(0,account)/100,accountCredit:Math.max(0,-account)/100};
+}
 function csvCell(value:unknown){return safeCsvCell(value);}
 export function farmerLedgerCSV(rows:Row[],bought:ReadonlyMap<string,number>,sourceCredits?:ReadonlyMap<string,number>){
  const separate=Boolean(sourceCredits&&rows.some(c=>(sourceCredits.get(c.id)??0)>0));
- return ["Farmer,Village,Phone,Bought,Balance Due,Advance Credit"+(separate?",Separate Firm Credit,Net Account Balance":""),...rows.map(c=>{const credit=sourceCredits?.get(c.id)??0,net=num(c.balance),due=round(net+credit);return [text(c.name),text(c.village).trim(),text(c.phone),round(bought.get(text(c.name))??0),Math.max(0,due),round(Math.max(0,-due)+credit),...(separate?[credit,net]:[])].map(csvCell).join(",");})].join("\r\n");
+ return ["Farmer,Village,Phone,Bought,Balance Due,Advance Credit"+(separate?",Separate Firm Credit,Net Account Balance":""),...rows.map(c=>{const credit=sourceCredits?.get(c.id)??0,net=num(c.balance),due=round(net+credit);return [displayPartyName(c.name),text(c.village).trim(),text(c.phone),round(bought.get(text(c.name))??0),Math.max(0,due),round(Math.max(0,-due)+credit),...(separate?[credit,net]:[])].map(csvCell).join(",");})].join("\r\n");
 }
 
 type TrendOption={season:string;from:string;to:string;today:string};

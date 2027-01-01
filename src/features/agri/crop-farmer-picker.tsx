@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useId } from "react";
 import { Check, ChevronDown, MapPin, Phone, Search, UserRound, X } from "lucide-react";
-import { money, num, text } from "./format";
+import { money, num, text , displayPartyName } from "./format";
 import type { Row } from "./types";
 
 import { cropFarmerMatches } from "./crop-farmer-search";
@@ -196,7 +196,7 @@ export function CropFarmerPicker({
                   {text(f.name).trim().slice(0, 2).toUpperCase() || "F"}
                 </span>
                 <span className="ag-cr-farmer-name">
-                  <b>{text(f.name)}</b>
+                  <b>{displayPartyName(f.name)}</b>
                   <small>
                     <MapPin size={12} /> {text(f.village) || "Village not recorded"}{" "}
                     {text(f.phone) && (

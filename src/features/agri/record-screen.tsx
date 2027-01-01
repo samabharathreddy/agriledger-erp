@@ -13,7 +13,7 @@ import { receiptReversalProblem, receiptPostingProblem, ledgerBill } from "./far
 import { CheckCircle2, ClipboardList, Coins, Minus, PackageCheck, Plus, Printer, Search, Trash2, Undo2, Banknote, ArrowDownLeft, Wallet, ShieldCheck, CalendarClock, HandCoins } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { date as fmtDate, daysUntil, lineTax, lineTaxable, linesOf, money, nextNumber, num, text, todayIso, totalsOf, uid } from "./format";
+import { date as fmtDate, daysUntil, lineTax, lineTaxable, linesOf, money, nextNumber, num, text, todayIso, totalsOf, uid , displayPartyName } from "./format";
 import { actionsFor } from "./actions";
 import { buildDoc, listDoc } from "./print";
 import type { ScreenProps } from "./shell";
@@ -190,7 +190,7 @@ function ReturnForm({values,errors,onChange,api,isNew,onSave,onClose}:{
         <div className="ag-return-grid">
           <label>Original invoice <strong>*</strong>
             <select value={selectedInvoice} disabled={!isNew||historical} onChange={e=>pickInvoice(e.target.value)}>
-              <option value="">Select invoice…</option>{invoices.map(r=><option key={r.id} value={r.id}>{text(r.no)} · {text(r.customer)} · {money(totalsOf(r).total)}</option>)}
+              <option value="">Select invoice…</option>{invoices.map(r=><option key={r.id} value={r.id}>{text(r.no)} · {displayPartyName(r.customer)} · {money(totalsOf(r).total)}</option>)}
             </select>{err("invoiceNo")}
           </label>
           <label>Farmer / customer<input value={text(invoice?.customer||values.customer)} readOnly placeholder="Loaded from invoice" />{err("customer")}</label>

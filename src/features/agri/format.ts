@@ -9,6 +9,10 @@ export const num = (value: unknown): number => {
 
 export const text = (value: unknown): string => (value == null ? "" : String(value));
 
+/** Presentation only. Imported duplicate names carry a unique internal suffix;
+ * never use this label as a record key or replace the stored name. */
+export const displayPartyName = (value: unknown): string => text(value).replace(/\s+\[source row \d+\]$/, "");
+
 // Reuse the locale formatters across cells and KPI cards. Creating a new
 // Intl formatter for each displayed amount is expensive on large ledgers.
 const wholeMoneyFormatter=new Intl.NumberFormat("en-IN",{minimumFractionDigits:0,maximumFractionDigits:2});

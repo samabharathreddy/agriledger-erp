@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
 registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return n(s+".ts",c);throw e}}});
-const {privateRasterImage,canUploadPrivateRaster,privateFarmerDraft}=await import("../src/features/agri/private-media.ts");
+const {privateRasterImage,canUploadPrivateRaster,privateFarmerDraft,aadhaarLastFour}=await import("../src/features/agri/private-media.ts");
 const {applySecurityHeaders}=await import("../src/lib/security-headers.server.ts");
 const {receiptPrintQr}=await import("../src/features/agri/receipt-print-model.ts");
 test("Public demo rejects remote QR and image tracking URLs; accepts private raster assets",()=>{
@@ -29,4 +29,12 @@ test("CSV exports neutralize formulas and delimiter escaping without changing ac
  const {safeCsvCell}=await import("../src/features/agri/spreadsheet-safety.ts");
  for(const s of ["=1+1","+SUM(A1:A2)","\t@SUM(A1)","  -HYPERLINK(1)","＝1+1","\rhello"])assert.ok(safeCsvCell(s).startsWith("\"'"),s);
  assert.equal(safeCsvCell(-37),' "-37"'.trim());assert.equal(safeCsvCell('a,"b"'),'"a,""b"""');
+});
+
+test("Optional Aadhaar last four digits only; raw numbers never enter drafts",()=>{
+ assert.equal(aadhaarLastFour("1234"),"1234");
+ assert.equal(aadhaarLastFour("123412341234"),"");
+ assert.equal(aadhaarLastFour("123"),"");
+ assert.equal(privateFarmerDraft({aadhaarNo:"123412341234",aadhaarLast4:"1234"}).aadhaarNo,"");
+ assert.equal(privateFarmerDraft({aadhaarLast4:"123412341234"}).aadhaarLast4,"");
 });
