@@ -16,7 +16,7 @@ type Fetcher=typeof fetch;
 type Credentials={access_token:string;refresh_token:string;expires_in:number};
 const validToken=(x:unknown):x is Credentials=>!!x&&typeof x==="object"&&"access_token" in x&&typeof x.access_token==="string"&&"refresh_token" in x&&typeof x.refresh_token==="string"&&"expires_in" in x&&Number.isFinite(Number(x.expires_in))&&Number(x.expires_in)>0;
 const authHeaders=(token?:string)=>({apikey:ANON_KEY,"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})});
-const post=(fetcher:Fetcher,path:string,body:unknown,token?:string)=>fetcher(URL_ROOT+path,{method:"POST",headers:authHeaders(token),body:JSON.stringify(body),redirect:"error"});
+const post=(fetcher:Fetcher,path:string,body:unknown,token?:string)=>fetcher(URL_ROOT+path,{method:"POST",headers:authHeaders(token),body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(5000)});
 function tokens(t:Credentials){return [cookie(ACCESS,t.access_token,Math.min(3600,Math.floor(Number(t.expires_in)))),cookie(REFRESH,t.refresh_token,7*24*60*60)]}
 async function overview(fetcher:Fetcher,token:string){return post(fetcher,"/rest/v1/rpc/agri_core_workspace_overview_v1",{},token)}
 export async function handleAgriCloudSession(req:Request,fetcher:Fetcher=fetch):Promise<Response|null>{

@@ -18,10 +18,9 @@ export function DatabaseConnectionPanel(){
     finally{setBusy(false);}
   };
   useEffect(()=>{if(hasDatabaseSession())void load()},[]);
-  const login=async(e:React.FormEvent<HTMLFormElement>)=>{
-    e.preventDefault();
-    if(busy)return;
-    const form=e.currentTarget, data=new FormData(form);
+  const login=async(form:HTMLFormElement)=>{
+    if(busy||!form.reportValidity())return;
+    const data=new FormData(form);
     const email=String(data.get("email")??""),password=String(data.get("password")??"");
     form.reset();setBusy(true);setError("");setRows(null);
     try{const result=await connectDatabase(email,password);setRows(result);setSignedIn(true);setChecked(new Date().toLocaleTimeString("en-IN"));}
@@ -33,10 +32,10 @@ export function DatabaseConnectionPanel(){
     <section className="ag-settings-card ag-db-intro">
       <div className="ag-db-banner"><span className="ag-db-icon"><Database size={23}/></span><div><h2>Cloud database</h2><p>Secure Supabase connection · separate shops and workspaces</p></div><span className={`ag-db-state ${rows?.length?"ag-db-connected":""}`}>{rows?.length?"Connected":signedIn?"No authorized shop":"Not signed in"}</span></div>
       <p className="ag-db-note"><Lock size={17}/> Sign in once to your shop. The active session reconnects automatically when you refresh or change screens.</p>
-      {!signedIn?<form className="ag-db-login" method="post" onSubmit={login}>
+      {!signedIn?<form className="ag-db-login" method="post" onSubmit={e=>{e.preventDefault();void login(e.currentTarget)}}>
         <label className="ag-setting-field"><span>Shop account email</span><input aria-label="Shop account email" name="email" type="email" autoComplete="username" required placeholder="Owner email"/></label>
         <label className="ag-setting-field"><span>Password</span><input aria-label="Shop account password" name="password" type="password" autoComplete="current-password" required placeholder="Shop account password"/></label>
-        <button type="submit" className="ag-btn ag-btn-primary" disabled={busy}><ShieldCheck size={16}/>{busy?"Connecting…":"Sign in to shop"}</button>
+        <button type="submit" className="ag-btn ag-btn-primary" disabled={busy} onClick={e=>{e.preventDefault();const form=e.currentTarget.form;if(form)void login(form);}}><ShieldCheck size={16}/>{busy?"Connecting…":"Sign in to shop"}</button>
       </form>:<div className="ag-db-actions"><button type="button" className="ag-btn ag-btn-primary" onClick={load} disabled={busy}><RefreshCw size={15}/> Refresh connection</button><button type="button" className="ag-btn ag-btn-outline" onClick={logout} disabled={busy}>Disconnect</button>{checked&&<small>Checked at {checked}</small>}</div>}
       {error&&<p role="alert" className="ag-db-error">{error}</p>}
       {rows?.length===0&&<p role="status">This login has no authorized AgriLedger shop. Contact the shop owner.</p>}

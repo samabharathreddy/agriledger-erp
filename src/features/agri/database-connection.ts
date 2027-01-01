@@ -20,14 +20,14 @@ function saveSession(s:TokenSession|null){memorySession=s;try{if(typeof window==
 function getSession():TokenSession|null{if(memorySession)return memorySession;try{if(typeof window==="undefined")return null;const value=JSON.parse(window.sessionStorage.getItem(SESSION_KEY)||"null");if(value&&typeof value.access==="string"&&typeof value.refresh==="string"&&Number.isFinite(value.expiresAt)){memorySession=value;return value;}}catch{}return null}
 const gateway=async(path:string,fetcher:Fetcher,body?:unknown)=>{
  let r:Response;
- try{r=await fetcher("/api/agri-cloud/"+path,{method:body===undefined?"GET":"POST",credentials:"same-origin",redirect:"error",cache:"no-store",...(body===undefined?{}:{headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})})}
+ try{r=await fetcher("/api/agri-cloud/"+path,{method:body===undefined?"GET":"POST",credentials:"same-origin",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(8000),...(body===undefined?{}:{headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})})}
  catch{throw new ConnectionError("Cloud gateway unavailable.",503)}
  const data=await r.json().catch(()=>null);
  if(!r.ok||!data)throw new ConnectionError(typeof data?.error==="string"?data.error:"Cloud gateway unavailable.",!data?503:r.status);
  return data;
 };
 const direct=async(path:string,body:unknown,token:string|undefined,fetcher:Fetcher)=>{
- let r:Response;try{r=await fetcher(DATABASE_URL+path,{method:"POST",credentials:"omit",redirect:"error",cache:"no-store",headers:{apikey:PUBLIC_KEY,"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(body)})}catch{throw new ConnectionError("Cannot reach the cloud database. Check the internet connection.",503)}
+ let r:Response;try{r=await fetcher(DATABASE_URL+path,{method:"POST",credentials:"omit",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(12000),headers:{apikey:PUBLIC_KEY,"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(body)})}catch{throw new ConnectionError("Cannot reach the cloud database. Check the internet connection.",503)}
  const result=await r.json().catch(()=>null);
  if(!r.ok)throw new ConnectionError(result?.error_code==="invalid_credentials"?"Incorrect email or password. Use the existing AgriLedger shop account.":r.status===429?"Too many attempts. Please wait.":r.status===401||r.status===403?"Sign-in required or shop access denied.":"Database request failed.",r.status);
  return result;
