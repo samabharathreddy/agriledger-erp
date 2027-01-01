@@ -223,10 +223,14 @@ export function AgriApp() {
         search.placeholder = "Search…";
         search.setAttribute("aria-label", "Search options");
         search.addEventListener("input", () => {
-          const q = search.value.toLowerCase();
+          const q = search.value.trim().toLowerCase();
+          let count = 0;
           menu?.querySelectorAll<HTMLButtonElement>(".ag-dd-option").forEach((el) => {
-            el.style.display = el.textContent?.toLowerCase().includes(q) ? "" : "none";
+            el.hidden = !(el.textContent ?? "").toLowerCase().includes(q);
+            if (!el.hidden) count++;
           });
+          const foot = menu?.querySelector(".ag-dd-foot");
+          if (foot) foot.textContent = count === 0 ? "No matching options" : `${count} of ${options.length} options`;
         });
         menu.appendChild(search);
         window.setTimeout(() => search.focus(), 30);

@@ -6845,3 +6845,30 @@ header.ag-sales-head-d4 .ag-d4-datetime::after,header.ag-sales-head-d4 .ag-d4-da
 @container (max-width:420px){
  .ag-fl.ag-fl-village>.ag-fl-kpis,.ag-fl.ag-fl-collection>.ag-fl-kpis{grid-template-columns:minmax(0,1fr)}
 }
+
+
+/* Dropdown filtering must override the shared !important flex display. */
+.ag-dd-menu .ag-dd-option[hidden]{display:none!important}
+/* Keep calendar navigation compact so full month and year labels fit. */
+.ag-nf-cal header,.ag-dashd-cal-pop .ag-nf-cal header{
+  grid-template-columns:26px 26px minmax(52px,1fr) 76px 26px 26px!important;
+  gap:4px!important;
+}
+.ag-nf-cal header>button:not(.ag-dd-btn),.ag-dashd-cal-pop .ag-nf-cal header>button:not(.ag-dd-btn){width:26px!important}
+.ag-nf-cal header>button.ag-dd-btn,.ag-dashd-cal-pop .ag-nf-cal header>button.ag-dd-btn{padding:0 6px!important;gap:4px!important;justify-content:space-between!important}
+.ag-nf-cal header>button.ag-nf-cal-year{min-width:0!important;width:100%!important}
+.ag-nf-cal header>button.ag-dd-btn .ag-dd-label,.ag-dashd-cal-pop .ag-nf-cal header>button.ag-dd-btn .ag-dd-label{
+  flex:1 1 auto!important;min-width:0;text-align:center;font-size:13px!important;
+}
+.ag-nf-cal header>button.ag-dd-btn .ag-dd-chev,.ag-dashd-cal-pop .ag-nf-cal header>button.ag-dd-btn .ag-dd-chev{
+  flex:none;display:grid;place-items:center;width:10px!important;height:12px!important;background:none!important;
+  font-size:0!important;border-radius:0;color:#245e4d!important;
+}
+.ag-nf-cal header>button.ag-dd-btn .ag-dd-chev::after{
+  content:"";width:6px;height:6px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:translateY(-2px) rotate(45deg);
+}
+@media(max-width:420px){
+  .ag-nf-cal header,.ag-dashd-cal-pop .ag-nf-cal header{grid-template-columns:22px 22px minmax(46px,1fr) 66px 22px 22px!important;gap:3px!important}
+  .ag-nf-cal header>button:not(.ag-dd-btn),.ag-dashd-cal-pop .ag-nf-cal header>button:not(.ag-dd-btn){width:22px!important}
+  .ag-nf-cal header>button.ag-dd-btn,.ag-dashd-cal-pop .ag-nf-cal header>button.ag-dd-btn{padding:0 4px!important;gap:2px!important}
+}
