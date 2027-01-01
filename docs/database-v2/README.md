@@ -29,6 +29,8 @@ authenticated, or service-role direct table grants.
 
 6. `05-authenticated-read-overview.sql`: owner/report-role authenticated summary endpoint, scoped by database membership. It reads migration status/counts only; posting is deliberately disabled.
 
+7. `06-principal-receipt-api.sql`: first atomic principal-only receipt workflow. Locks bills, assigns receipt number, records receipt/allocations, balances the journal and records audit plus idempotency. It rejects a later-dependent backdate or unpaid interest. Kept private, with no application-role execute grant, and refuses inactive workspaces.
+
 Source observations are not operational transactions. Recorded unallocated receipts
 are preserved, not guessed. Missing account or product links remain null or
 reviewable. The original import is immutable. Before cutover, independently validate
@@ -44,7 +46,7 @@ or receipt simply to make figures match.
 - Select one validated working dataset at pilot cutover, preserve the other independently; never combine balances. Catch up transaction deltas after the captured snapshots before activation.
 
 ## Tests
-Run `npm ci` in this directory and `node test.mjs`. The tests create a disposable
+Run `npm ci` in this directory, `node test.mjs` and `node test-principal.mjs`. The tests create a disposable
 PGlite database with synthetic users and records. They check constraints, RLS/grants,
 exact-money journals, same-name farmers, cross-firm allocation, idempotency,
 immutable evidence and the workspace activation gate. They do not prove production
