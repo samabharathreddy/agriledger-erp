@@ -110,3 +110,32 @@ test("account debit evidence is refreshed only for the exact archived receipt so
  const p=refreshSourceAccountDebits(base,orig);assert.equal(sumDue(run(p)),60);
  assert.equal(refreshSourceAccountDebits(p,orig),p);
 });
+test("previously linked advance is applied to later historical invoices exactly once when account evidence proves the full balance",()=>{
+ const c=party("g","G",555440);
+ const b1=invoice("older",c.name,"A","2024-10-01",1250982,1250982,"Sri Venkateswara",{historicalPaymentApplied:1250982,status:"Paid",sourceReceiptAllocationLinks:[{receiptId:"835",sourceHash:hash,reference:"835",date:"2026-07-26",amount:1250982,dueBefore:1250982,dueAfter:0}]});
+ const b2=invoice("newer",c.name,"B","2026-10-01",514940,514940);
+ const r=receipt("835",c.name,c.id,"2026-07-26",1573882,{status:"Partially Used",sourceAutoAllocationVersion:1,sourceAutoAllocatedAmount:1250982,sourceAutoUnusedAfter:322900,postedAllocations:[{invoiceId:b1.id,no:b1.no,sourceFirm:b1.sourceFirm,amount:1250982,dueBefore:1250982,dueAfter:0}]});
+ const input=store([c],[b1,b2],[r]);
+ const rows=[srcRow(1,"2025-01-26","",c.name,"Payment-Out",352000,"",352000,"","Unused"),srcRow(2,"2025-06-09","S402",c.name,"Sale",11400,0,"",11400,"Unpaid")];
+ const p=refreshSourceAccountDebits(input,archive(rows));const n=run(p);
+ assert.equal(sumDue(n),192040);
+ assert.equal(n.receipts[0].sourceAutoAllocatedAmount,1573882);
+ assert.equal(n.receipts[0].sourceAutoUnusedAfter,0);
+ assert.equal(n.receipts[0].amount,1573882);
+ assert.equal(n.receipts[0].postedAllocations.length,2);
+ assert.equal(n.receipts[0].postedAllocations[1].allocationDate,"2026-10-01");
+ assert.equal(n["sales-invoices"][1].sourceReceiptAllocationLinks[0].date,"2026-07-26");
+ assert.equal(n["sales-invoices"][1].sourceReceiptAllocationLinks[0].allocationDate,"2026-10-01");
+ assert.equal(n.customers,input.customers);assert.equal(run(n),n);
+ const malformed={...p,receipts:[{...r,sourceAutoUnusedAfter:322901}]};assert.equal(run(malformed),malformed);
+ const invalidPosted={...p,receipts:[{...r,postedAllocations:[{...r.postedAllocations[0],no:"Wrong number"}]}]};assert.equal(run(invalidPosted),invalidPosted);
+});
+test("unallocated advance can settle later source bills only when equation proves amount, never a new working sale or a future date",()=>{
+ const c=party("g","G",20);
+ const b=invoice("b",c.name,"A","2026-11-01",100,100),r=receipt("r",c.name,c.id,"2026-10-01",80);
+ const s=store([c],[b],[r]);assert.equal(run(s),s);
+ const p=refreshSourceAccountDebits(s,archive([]));const n=run(p);assert.equal(sumDue(n),20);
+ assert.equal(n.receipts[0].postedAllocations[0].allocationDate,"2026-11-01");
+ const future=refreshSourceAccountDebits(store([c],[{...b,date:"2027-02-01"}],[r]),archive([]));assert.equal(run(future),future);
+ const working=refreshSourceAccountDebits(store([c],[{...b,historicalWorkingSale:true}],[r]),archive([]));assert.equal(run(working),working);
+});
