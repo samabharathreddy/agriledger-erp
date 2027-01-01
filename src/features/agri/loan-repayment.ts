@@ -1,4 +1,5 @@
 import {dueOf,num,text,todayIso} from "./format";
+import {sourceAccountDebits,sourceAccountDebitProof} from "./vyapar-account-debits";
 import {historicalGrossCollectableBalance,historicalSourceCredits} from "./historical-firm-balance";
 import {cashLentInterestEstimate} from "./cash-lent-model";
 import {openInterestCharges} from "./interest-payments";
@@ -36,6 +37,26 @@ export function loanState(store:Store,loan:Row){
  if(!moneyValid(principal)||!moneyValid(interest)||!dateValid(from))problem="Loan amount or date needs reconciliation.";
  return {principal,interest,from,due:round(principal+interest),problem,posted};
 }
+/** Original unused Payment-Out debits can be collected as already-recorded
+ * loans without creating a second cash-out, stock event or account debit.
+ * Only independently reconciled source debits are eligible. The virtual
+ * voucher identity includes the archive hash and physical source record. */
+export function sourcePaymentOutLoans(store:Store,customer:Row,today=todayIso()){
+ const proof=sourceAccountDebitProof(store,customer,today);
+ if(proof===null||proof<=0)return {loans:[] as Row[],rows:[] as Row[],verified:false};
+ const rows=sourceAccountDebits(store,customer),firm=receiptFirm(customer);
+ const loans:Row[]=rows.filter(r=>r.sourceEventType==="Payment-Out").map(r=>({...r,id:"payment-out:"+text(r.sourceHash)+":"+r.id,no:text(r.no)||"Payment-Out · "+text(r.date),sourceDebitId:r.id,historicalTest:true,historicalCustomerId:customer.id,sourceImport:false,sourceFirm:text(r.sourceFirm),firmId:firm,customer:customer.name,reason:"Original Payment-Out",status:"Posted"}));
+ const sourceStates=loans.map(l=>loanState(store,l));
+ const actualStates=(store["cash-advances"]??[]).filter(l=>active(l)&&l.historicalTest===true&&l.historicalCustomerId===customer.id&&l.customer===customer.name&&receiptFirm(l)===firm).map(l=>loanState(store,l));
+ const credits=historicalSourceCredits(store,customer);
+ const existingBills=(store["sales-invoices"]??[]).filter(b=>b.sourceImport===true&&b.customer===customer.name&&receiptFirm(b)===firm&&b.status!=="Cancelled"&&b.status!=="Reversed");
+ const interest=openInterestCharges((store.settlements??[]).filter(r=>r.historicalTest===true&&r.historicalCustomerId===customer.id),(store.receipts??[]).filter(r=>r.historicalTest===true&&r.historicalCustomerId===customer.id),customer.name,firm).reduce((n,c)=>n+c.due,0);
+ const netOther=round(num(customer.balance)+credits.total-existingBills.reduce((n,b)=>n+dueOf(b),0)-interest-actualStates.reduce((n,a)=>n+a.due,0));
+ const missing=rows.filter(r=>r.sourceEventType!=="Payment-Out"),expected=round(sourceStates.reduce((n,a)=>n+a.due,0)+missing.reduce((n,a)=>n+num(a.amount),0));
+ if(credits.problem||[...sourceStates,...actualStates].some(s=>s.problem)||netOther!==expected)return {loans:[] as Row[],rows:[] as Row[],verified:false};
+ const adjusted=loans.map((l,i)=>({...rows.find(r=>r.id===l.sourceDebitId)!,amount:sourceStates[i].due,sourceLoanId:l.id,sourcePrincipal:sourceStates[i].principal,sourceInterest:sourceStates[i].interest})).filter(r=>num(r.amount)>0);
+ return {loans,rows:[...missing,...adjusted],verified:true};
+}
 export function loanPaymentPreview(store:Store,loan:Row,options:{date:string;addInterest:boolean;rate:number;period:"Monthly"|"Annual";amount:number}){
  const s=loanState(store,loan),{date,addInterest,rate,period,amount}=options;
  let problem=s.problem;
@@ -58,8 +79,10 @@ export function loanPossibleRepeat(store:Store,row:Row){
 }
 export function loanReceiptCandidate(store:Store,row:Row){
  if(!active(row))return {problem:"Only a new active loan receipt can be posted."};
- const history=row.historicalTest===true,firm=receiptFirm(row),loan=(store["cash-advances"]??[]).find(r=>r.id===row.loanId&&receiptFirm(r)===firm&&r.customer===row.customer&&active(r)&&(history?r.historicalTest===true&&r.historicalCustomerId===row.historicalCustomerId&&r.sourceFirm===row.historicalSourceFirm:r.historicalTest!==true));
+ const history=row.historicalTest===true,firm=receiptFirm(row);
  const party=(store.customers??[]).find(c=>c.name===row.customer&&receiptFirm(c)===firm&&(history?c.sourceImport===true&&c.id===row.historicalCustomerId:active(c)));
+ const sourceLoans=history&&party?sourcePaymentOutLoans(store,party).loans:[];
+ const loan=[...(store["cash-advances"]??[]),...sourceLoans].find(r=>r.id===row.loanId&&receiptFirm(r)===firm&&r.customer===row.customer&&active(r)&&(history?r.historicalTest===true&&r.historicalCustomerId===row.historicalCustomerId&&text(r.sourceFirm)===text(row.historicalSourceFirm):r.historicalTest!==true));
  if(!loan||!party||(!history&&farmerPostingProblem(store,row.customer,firm)))return {problem:"Select an active loan for this farmer."};
  const plan=loanPaymentPreview(store,loan,{date:text(row.date),addInterest:row.loanAddInterest===true,rate:Number(row.loanRate),period:row.loanPeriod as "Monthly"|"Annual",amount:Number(row.amount)});
  if(plan.problem)return {problem:plan.problem};
@@ -70,7 +93,7 @@ export function loanReceiptCandidate(store:Store,row:Row){
  const invoiceDue=(store["sales-invoices"]??[]).filter(b=>(history?b.sourceImport===true&&b.status!=="Cancelled"&&b.status!=="Reversed":active(b))&&receiptFirm(b)===firm&&b.customer===row.customer).reduce((n,b)=>n+dueOf(b),0);
  const billInterest=openInterestCharges((store.settlements??[]).filter(r=>!history||r.historicalTest===true&&r.historicalCustomerId===party.id),(store.receipts??[]).filter(r=>!history||r.historicalTest===true&&r.historicalCustomerId===party.id),row.customer,firm).reduce((n,c)=>n+c.due,0);
  const balance=num(party.balance),other=round((history?historicalGrossCollectableBalance(store,party):balance)-invoiceDue-billInterest);
- const outstandingLoans=(store["cash-advances"]??[]).filter(l=>active(l)&&receiptFirm(l)===firm&&l.customer===row.customer&&(history?l.historicalTest===true&&l.historicalCustomerId===party.id:l.historicalTest!==true)).map(l=>loanState(store,l));
+ const outstandingLoans=[...(store["cash-advances"]??[]),...sourceLoans].filter(l=>active(l)&&receiptFirm(l)===firm&&l.customer===row.customer&&(history?l.historicalTest===true&&l.historicalCustomerId===party.id:l.historicalTest!==true)).map(l=>loanState(store,l));
  if((history&&historicalSourceCredits(store,party).problem)||outstandingLoans.some(s=>s.problem)||other+.005<outstandingLoans.reduce((n,s)=>n+s.due,0))return {problem:"Loan due does not reconcile with the farmer account. Review prior payments."};
  const nextBalance=round(balance+p.newInterest-num(row.amount));
  const candidate:Row={...row,no:receiptNumber(store,firm),loanPosting:p,postedAllocations:[],postedInterestAllocations:[],unappliedAdvance:0,balanceBefore:balance,assessmentInterest:p.newInterest,totalDueBefore:round(balance+p.newInterest),balanceAfter:nextBalance,principalPaid:0,interestPaid:p.interestPaid,otherDuePaid:p.principalPaid,interestDueBefore:round(p.interestBefore+p.newInterest),interestDueAfter:p.interestAfter,ledgerAllocation:[...(p.interestPaid?[{no:"Loan interest · "+p.loanNo,amount:p.interestPaid}]:[]),...(p.principalPaid?[{no:"Loan principal · "+p.loanNo,amount:p.principalPaid}]:[])],notes:"Cash loan repayment · "+p.loanNo,attachments:receiptAttachments(row.attachments)};
@@ -85,7 +108,8 @@ export function postLoanReceipt(store:Store,row:Row):Store{
 }
 export function loanReceiptReversalProblem(store:Store,receipt:Row){
  const p=loanPostingOf(receipt);if(!p)return "";
- const loan=(store["cash-advances"]??[]).find(r=>r.id===p.loanId&&r.customer===receipt.customer&&receiptFirm(r)===receiptFirm(receipt));
+ const party=(store.customers??[]).find(c=>c.id===receipt.historicalCustomerId&&c.name===receipt.customer&&receiptFirm(c)===receiptFirm(receipt));
+ const loan=[...(store["cash-advances"]??[]),...(party?sourcePaymentOutLoans(store,party).loans:[])].find(r=>r.id===p.loanId&&r.customer===receipt.customer&&receiptFirm(r)===receiptFirm(receipt));
  if(!loan)return "Loan record not found. Reconcile this receipt before reversal.";
  const state=loanState(store,loan);
  if(state.problem)return state.problem;

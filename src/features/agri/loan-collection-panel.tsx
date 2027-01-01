@@ -2,7 +2,7 @@ import {historicalLoanMatches} from "./historical-loan";
 import {useEffect,useState,useRef,Fragment,type ReactNode,type RefObject} from "react";
 import {Banknote,CalendarClock,ReceiptText,Wallet,CalendarDays,Landmark,ChevronDown,FileText} from "lucide-react";
 import {date,money,num,text,todayIso,uid} from "./format";
-import {loanState,loanPaymentPreview,loanPossibleRepeat,loanReceiptCandidate,loanGridFigures,loanPostingOf} from "./loan-repayment";
+import {loanState,loanPaymentPreview,loanPossibleRepeat,loanReceiptCandidate,loanGridFigures,loanPostingOf,sourcePaymentOutLoans} from "./loan-repayment";
 import {receiptFirm,receiptNumber,paymentModes,type ReceiptAttachment} from "./payment-receipt";
 import {ReceiptDocuments} from "./receipt-documents";
 import {ReceiptAcknowledgementPanel} from "./receipt-acknowledgement-panel";
@@ -12,15 +12,15 @@ import {MuseSelect} from "./muse-controls";
 import type {ScreenProps} from "./shell";
 import type {Row} from "./types";
 import "./loan-collection-panel.css";
-export function LoanCollectionPanel(props:ScreenProps&{customer:Row;firm:string;sourceFirm:string;scopeCards:ReactNode;saveRef:RefObject<((whatsapp:boolean)=>void)|null>;onReady:(v:boolean)=>void;onPending:(v:boolean)=>void;onSaved:(row:Row,whatsapp:boolean)=>void}){
+export function LoanCollectionPanel(props:ScreenProps&{customer:Row;firm:string;sourceFirm:string;initialLoanId?:string;scopeCards:ReactNode;saveRef:RefObject<((whatsapp:boolean)=>void)|null>;onReady:(v:boolean)=>void;onPending:(v:boolean)=>void;onSaved:(row:Row,whatsapp:boolean)=>void}){
  const {api,customer,firm,sourceFirm,notify,scopeCards,saveRef,onReady,onPending,onSaved}=props,history=customer.sourceImport===true;
- const loans=(api.store["cash-advances"]??[]).filter(r=>receiptFirm(r)===firm&&r.customer===customer.name&&r.status!=="Cancelled"&&r.status!=="Reversed"&&(history?(r.sourceImport===true&&r.sourcePartyId===customer.id||historicalLoanMatches(r,customer)):r.sourceImport!==true&&r.historicalTest!==true)&&(!sourceFirm||r.sourceFirm===sourceFirm));
- const [id,setId]=useState(()=>loans.find(r=>loanState(api.store,r).due>0)?.id??loans[0]?.id??"");
+ const loans=[...(api.store["cash-advances"]??[]),...(history?sourcePaymentOutLoans(api.store,customer).loans:[])].filter(r=>receiptFirm(r)===firm&&r.customer===customer.name&&r.status!=="Cancelled"&&r.status!=="Reversed"&&(history?(r.sourceImport===true&&r.sourcePartyId===customer.id||historicalLoanMatches(r,customer)):r.sourceImport!==true&&r.historicalTest!==true)&&(!sourceFirm||r.sourceFirm===sourceFirm));
+ const [id,setId]=useState(()=>loans.find(r=>r.id===props.initialLoanId)?.id??loans.find(r=>loanState(api.store,r).due>0)?.id??loans[0]?.id??"");
  const loan=loans.find(r=>r.id===id);
  const [detailsId,setDetailsId]=useState("");
  const lastTerms=(r:Row|undefined)=>{if(!r)return {rate:"",period:"Monthly" as const};const previous=loanState(api.store,r).posted.map(v=>v.loanPosting as {rate:number;period:"Monthly"|"Annual"}).filter(v=>v.rate>0).at(-1);return {rate:String(previous?.rate??r.interestRate??""),period:(previous?.period??r.interestPeriod)==="Annual"?"Annual" as const:"Monthly" as const};};
  const terms=lastTerms(loan);
- const [addInterest,setAddInterest]=useState(false),[rate,setRate]=useState(terms.rate),[period,setPeriod]=useState<"Monthly"|"Annual">(terms.period);
+ const [addInterest,setAddInterest]=useState(!!props.initialLoanId),[rate,setRate]=useState(terms.rate),[period,setPeriod]=useState<"Monthly"|"Annual">(terms.period);
  const [paymentDate,setPaymentDate]=useState(todayIso());
  const [amount,setAmount]=useState(""),[mode,setMode]=useState("Cash"),[reference,setReference]=useState(""),[attachments,setAttachments]=useState<ReceiptAttachment[]>([]),[uploading,setUploading]=useState(false);
  const [ackMethod,setAckMethod]=useState<ReceiptAckMethod>("none"),[draft,setDraft]=useState<ReceiptAckDraft|null>(null),[pending,setPending]=useState(""),[saved,setSaved]=useState(false);const lock=useRef(false);

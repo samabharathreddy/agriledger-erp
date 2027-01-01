@@ -1,3 +1,4 @@
+import {isHistoricalPaymentIn} from "./vyapar-test-data";
 import {invoiceDisplayTime} from "./invoice-time";
 import {hasActiveRateCorrections} from "./format";
 import { date, dueOf, linesOf, money, num, seasonOf, text, totalsOf } from "./format";
@@ -25,7 +26,7 @@ export function collectionBillPeriod(d:string,current:string):"current"|"earlier
 }
 export type CollectionCategory=InterestCategory|"Mixed"|"Unclassified";
 export type CollectionCategoryFilter="all"|InterestCategory|"other";
-export type CollectionStatusFilter="all"|"outstanding"|"unpaid"|"partial"|"closed"|"returned"|"cancelled";
+export type CollectionStatusFilter="all"|"outstanding"|"unpaid"|"partial"|"closed"|"returned"|"cancelled"|"payments";
 export type CollectionSortKey="no"|"date"|"season"|"category"|"billed"|"settled"|"due"|"applied"|"after"|"status";
 export type CollectionSort={key:CollectionSortKey;direction:"asc"|"desc"};
 export type CollectionBillRow={sourceFirm?:string;category:CollectionCategory;id:string;no:string;date:string;season:string;period:"current"|"earlier"|"older"|"other";billed:number;settled:number;due:number;returned:number;applied:number|null;after:number|null;status:string;cancelled:boolean;recordedInterest?:number};
@@ -117,6 +118,12 @@ export function collectionFilteredSummary(rows:CollectionBillRow[],status:Collec
  const due=Math.round(rows.filter(r=>!r.cancelled).reduce((n,r)=>n+r.due+(r.recordedInterest??0),0)*100)/100;
  const settled=totals.settled??0;
  return {count:rows.length,billed:totals.billed??0,due,settled,amount:status==="closed"?settled:due,amountLabel:status==="closed"?"paid":"due"};
+}
+/** Actual receipt events, never invoice settlements counted a second time. */
+export function collectionPaymentInRows(receipts:Row[],customer:Row,scope:CollectionScope,season:string,sourceFirm:string,query:string,category:CollectionCategoryFilter,status:CollectionStatusFilter){
+ if((status!=="all"&&status!=="payments")||category!=="all")return [];
+ const q=query.trim().toLowerCase(),historical=customer.sourceImport===true,firm=text(customer.firmId)||"main";
+ return receipts.filter(r=>r.status!=="Cancelled"&&r.status!=="Reversed"&&(text(r.firmId)||"main")===firm&&num(r.amount)>0&&(historical?isHistoricalPaymentIn(r)?r.sourcePartyId===customer.id:r.historicalTest===true&&r.historicalCustomerId===customer.id:r.sourceImport!==true&&r.historicalTest!==true&&r.customer===customer.name)&&(scope==="all"||collectionBillPeriod(text(r.date),season)===scope)&&(!sourceFirm||text(r.historicalSourceFirm||r.sourceFirm)===sourceFirm)&&(!q||[r.no,r.sourceReferenceNo,r.date,r.mode].some(x=>text(x).toLowerCase().includes(q)))).slice().sort((a,b)=>text(a.date).localeCompare(text(b.date)));
 }
 /** Dated non-invoice transactions are displayed only when source proof reconciles
  * the account. They never become sales bills or change receipt allocation. A

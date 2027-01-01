@@ -160,3 +160,39 @@ test("Existing alias invoice recovers the original bill with exact party proof, 
  const foreign=refreshSourceAccountDebits(store([c,party("foreign",alias.customer,11400,{phone:c.phone})],[alias,b],[]),archive(rows));assert.equal(reconcileSourceAliasBills(foreign,at,day),foreign);
  const mismatch=refreshSourceAccountDebits(store([{...c,balance:c.balance+1}],[alias,b],[]),archive(rows));assert.equal(reconcileSourceAliasBills(mismatch,at,day),mismatch);
 });
+
+test("Verified original Payment-Out uses the existing loan interest/receipt/reversal without posting cash out twice",async()=>{
+ const {todayIso,addDays}=await import("../src/features/agri/format.ts");
+ const {loanReceiptCandidate,postLoanReceipt,sourcePaymentOutLoans,loanState}=await import("../src/features/agri/loan-repayment.ts");
+ const {historicalPaymentPlan,reverseHistoricalReceipt}=await import("../src/features/agri/historical-payment.ts");
+ const t=todayIso(),old=addDays(t,-30),c=party("qa","QA SOURCE",2000);
+ const b=invoice("b",c.name,"F-1",old,1000,1000);
+ const raw=store([c],[b],[],{"cash-advances":[],settlements:[]});
+ const s=refreshSourceAccountDebits(raw,archive([srcRow(1,old,"",c.name,"Payment-Out",1000,"",1000,"","Unused")]));
+ const source=sourcePaymentOutLoans(s,c);assert.equal(source.verified,true);assert.equal(source.loans.length,1);assert.equal(source.loans[0].amount,1000);
+ assert.equal(s["cash-advances"].length,0);assert.equal(s.customers[0].balance,2000);
+ const billPay={id:"sale-payment",no:"RC-TEST",historicalTest:true,historicalCustomerId:c.id,customer:c.name,firmId:"main",date:t,amount:2000,mode:"Cash"};
+ assert.ok(historicalPaymentPlan(s,billPay).problem);
+ const pay={id:"payment-out-collection",historicalTest:true,historicalCustomerId:c.id,historicalSourceFirm:"",customer:c.name,firmId:"main",loanId:source.loans[0].id,date:t,amount:100,loanAddInterest:true,loanRate:2,loanPeriod:"Monthly",mode:"Cash"};
+ assert.equal(loanReceiptCandidate(s,pay).problem,"");
+ const paid=postLoanReceipt(s,pay);assert.equal(paid.customers[0].balance,1920);assert.equal(paid.receipts[0].loanPosting.interestPaid,20);assert.equal(paid.receipts[0].loanPosting.principalPaid,80);
+ assert.equal(paid["cash-advances"],s["cash-advances"]);assert.equal(paid["sales-invoices"],s["sales-invoices"]);assert.equal(paid.products,s.products);
+ const adjusted=sourcePaymentOutLoans(paid,paid.customers[0]);assert.equal(adjusted.verified,true);assert.equal(adjusted.rows[0].amount,920);
+ assert.equal(loanState(paid,adjusted.loans[0]).principal,920);
+ assert.equal(postLoanReceipt(paid,pay),paid);
+ const reversed=reverseHistoricalReceipt(paid,paid.receipts[0],"QA",t);assert.equal(reversed.customers[0].balance,2000);assert.equal(sourcePaymentOutLoans(reversed,reversed.customers[0]).rows[0].amount,1000);
+ const ambiguous={...s,customers:[{...c,balance:1999}]};assert.equal(sourcePaymentOutLoans(ambiguous,ambiguous.customers[0]).loans.length,0);
+ assert.equal(postLoanReceipt(s,{...pay,historicalSourceFirm:"WRONG"}),s);
+ const partial=postLoanReceipt(s,{...pay,id:"partial-interest",amount:10});assert.equal(partial.customers[0].balance,2010);assert.equal(sourcePaymentOutLoans(partial,partial.customers[0]).rows[0].amount,1010);
+});
+
+test("Payment-In history filters by actual receipt date and farmer, not invoice settlement amounts",async()=>{
+ const {collectionPaymentInRows,scopedCollectionRows,collectionWorkspaceRows}=await import("../src/features/agri/payment-workspace.ts");
+ const c=party("qa","QA",0);
+ const a=receipt("a",c.name,c.id,"2025-06-09",100),b=receipt("b",c.name,c.id,"2026-07-09",400),d=receipt("d",c.name,c.id,"2026-12-09",800),wrong=receipt("wrong","other","other","2025-06-09",999);
+ const payments=[a,b,d,wrong,{...d,id:"cancelled",status:"Cancelled"}];
+ const sel=(scope,status="payments")=>collectionPaymentInRows(payments,c,scope,"Rabi 2026-27","","","all",status);
+ assert.deepEqual(sel("older").map(r=>r.id),["a"]);assert.deepEqual(sel("earlier").map(r=>r.id),["b"]);assert.deepEqual(sel("current").map(r=>r.id),["d"]);
+ assert.equal(sel("all").reduce((n,r)=>n+r.amount,0),1300);assert.equal(sel("all","outstanding").length,0);
+ assert.equal(scopedCollectionRows(collectionWorkspaceRows([invoice("b",c.name,"F-1","2026-12-09",1000,0)],receiptAllocationPreview([],0,0),true,"Rabi 2026-27"),"all",true,"","all","payments").length,0);
+});

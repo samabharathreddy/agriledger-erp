@@ -3,11 +3,11 @@ import {money,num,text,todayIso,nextNumber} from "./format";
 import {cashLentTermsProblem} from "./cash-lent-model";
 import {receiptFirm,paymentModes} from "./payment-receipt";
 import {isValidLedgerDate} from "./farmer-ledger-analytics";
-import {loanState} from "./loan-repayment";
+import {loanState,sourcePaymentOutLoans} from "./loan-repayment";
 import type {Row,Store} from "./types";
 const round=(n:number)=>Math.round(n*100)/100;
 export const historicalLoanMatches=(r:Row,c:Row)=>r.historicalTest===true&&r.sourceImport!==true&&r.historicalCustomerId===c.id&&r.customer===c.name&&receiptFirm(r)===receiptFirm(c)&&r.status!=="Cancelled"&&r.status!=="Reversed";
-export function historicalLoanStates(store:Store,c:Row){return (store["cash-advances"]??[]).filter(r=>historicalLoanMatches(r,c)).map(r=>loanState(store,r));}
+export function historicalLoanStates(store:Store,c:Row){return [...(store["cash-advances"]??[]).filter(r=>historicalLoanMatches(r,c)),...sourcePaymentOutLoans(store,c).loans].map(r=>loanState(store,r));}
 export function historicalLoanProblem(store:Store,row:Row,now=todayIso()){
  if(row.historicalTest!==true||row.sourceImport===true)return "Choose the imported working account.";
  const c=(store.customers??[]).find(c=>c.id===row.historicalCustomerId&&c.sourceImport===true&&c.name===row.customer&&receiptFirm(c)===receiptFirm(row));
