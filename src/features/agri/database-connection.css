@@ -20,3 +20,24 @@
 .ag-db-workspace dd{margin:4px 0 0;font-size:15px;font-weight:800;color:#183c31;overflow-wrap:anywhere}
 .ag-db-posting{margin:6px 0 0;font-size:12px;color:#8b6324;font-weight:750}
 @media(max-width:720px){.ag-db-login,.ag-db-records{grid-template-columns:1fr}}
+
+/* Settings' generic multi-column layout was leaving the login card only
+   270px wide, so its submit button extended underneath the next card. */
+.ag-settings-page .ag-settings-content.ag-db-panel{
+  display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+  grid-auto-flow:row;align-content:start;gap:14px;width:100%;max-width:none;box-sizing:border-box;
+}
+.ag-settings-page .ag-db-panel>.ag-settings-card{
+  grid-column:1/-1!important;box-sizing:border-box;min-width:0;width:100%;padding:18px!important;
+  border:1px solid #dce5df;border-radius:13px;background:#fff;
+}
+.ag-settings-page .ag-db-panel .ag-db-banner{flex-wrap:wrap;gap:12px;align-items:center}
+.ag-settings-page .ag-db-panel .ag-db-login{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(140px,auto);
+  gap:12px;width:100%;min-width:0;align-items:end;
+}
+.ag-settings-page .ag-db-panel .ag-db-login .ag-setting-field{width:100%;min-width:0;margin:0}
+.ag-settings-page .ag-db-panel .ag-db-login input{min-width:0;width:100%;box-sizing:border-box;height:42px}
+.ag-settings-page .ag-db-panel .ag-db-login button{width:100%;height:42px;justify-content:center;white-space:nowrap}
+@media(max-width:1000px){.ag-settings-page .ag-db-panel .ag-db-login{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ag-settings-page .ag-db-panel .ag-db-login button{grid-column:1/-1;max-width:240px}}
+@media(max-width:680px){.ag-settings-page .ag-db-panel .ag-db-login,.ag-settings-page .ag-db-panel .ag-db-records{grid-template-columns:minmax(0,1fr)}}
