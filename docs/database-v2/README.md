@@ -2,7 +2,7 @@
 
 This is an independent database schema in the existing PostgreSQL project. Existing
 public/legacy operational tables are not reused for posting. Private source staging
-retains immutable input evidence; the fresh `agri_core` schema contains 72 relational
+retains immutable input evidence; the fresh `agri_core` schema contains 73 relational
 tables, with all tables protected by forced row-level security and no anonymous,
 authenticated, or service-role direct table grants.
 
@@ -30,6 +30,8 @@ authenticated, or service-role direct table grants.
 6. `05-authenticated-read-overview.sql`: owner/report-role authenticated summary endpoint, scoped by database membership. It reads migration status/counts only; posting is deliberately disabled.
 
 7. `06-principal-receipt-api.sql`: first atomic principal-only receipt workflow. Locks bills, assigns receipt number, records receipt/allocations, balances the journal and records audit plus idempotency. It rejects a later-dependent backdate or unpaid interest. Kept private, with no application-role execute grant, and refuses inactive workspaces.
+
+8. `07-import-identity-review.sql` / `07b-populate-identity-review.sql`: separate, immutable candidate evidence for originally unlinked invoices. Only exact normalized name plus phone is recorded as identity-matched; phone-only, ambiguous or missing identity remains for review. These are not approvals to post balances.
 
 Source observations are not operational transactions. Recorded unallocated receipts
 are preserved, not guessed. Missing account or product links remain null or

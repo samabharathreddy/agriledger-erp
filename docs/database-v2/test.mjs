@@ -7,6 +7,7 @@ await db.exec(await readFile(new URL('./01-core.sql',import.meta.url),'utf8'));
 await db.exec(await readFile(new URL("./02-import-projection.sql",import.meta.url),"utf8"));
 await db.exec(await readFile(new URL("./04-import-guards.sql",import.meta.url),"utf8"));
 await db.exec(await readFile(new URL("./05-authenticated-read-overview.sql",import.meta.url),"utf8"));
+await db.exec(await readFile(new URL("./07-import-identity-review.sql",import.meta.url),"utf8"));
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const shop1=id(1),shop2=id(2),u=id(3),ws1=id(4),ws2=id(5),ws3=id(6),f1=id(7),f2=id(8),f3=id(9),f4=id(10),p1=id(11),p2=id(12),p3=id(13),v1=id(14),cat=id(15),unit=id(16),product=id(17),warehouse=id(18),batch=id(19),invoice=id(20),account1=id(21),account2=id(22),loan=id(23),j=id(24),req=id(25),pay=id(26),invoice2=id(27),interest=id(28),purchase=id(29);
 const query=async(s,args=[])=>db.query(s,args);
