@@ -1,3 +1,4 @@
+import "./new-farmer-muse.css";
 import {privateFarmerDraft,privateRasterImage,canUploadPrivateRaster} from "./private-media";
 import { farmerProfileProblem, farmerDeleteProblem, farmerIdentityLocked, farmerDraftKey, readFarmerDraft } from "./farmer-safeguards";
 import { ArrowLeft, BadgeCheck, CalendarDays, Camera, Check, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Copy, MapPin, ScanLine, Search, ShieldCheck, Sprout, Trash2, UserPlus, Users, X } from "lucide-react";
@@ -138,9 +139,9 @@ const blankForm = (): Form => ({
   type: "Farmer", name: "", fatherName: "", gender: "Male", dob: "", phone: "", altPhone: "", email: "",
   language: "Telugu", aadhaarNo: "", photo: "", aadhaarPhoto: "", village: "", mandal: "", district: "",
   state: "Telangana", pin: "", address: "", gps: "", landAcres: "", landUnit: "Acres", irrigated: "",
-  rainfed: "", soil: "Black Cotton", irrigation: "Borewell", ownership: "Owner", crops: "", interests: "Fertilizers,Pesticides",
+  rainfed: "", soil: "", irrigation: "", ownership: "Owner", crops: "", farmingType: "Conventional", interests: "Seeds,Fertilizers,Pesticides",
   spouse: "", nominee: "", nomineeRelation: "", nomineeMobile: "", consentOffers: "", consentShare: "",
-  gstin: "", creditLimit: "", creditDays: "90", balance: "", status: "Active",
+  gstin: "", creditLimit: "", creditDays: "0", balance: "", status: "Active",
 });
 
 const IndiaFlag = () => (
@@ -160,7 +161,7 @@ function farmerBase(customer?:Row):Form{
 }
 export function NewFarmerEntry(props:FarmerEntryProps){
   // A change of firm, workspace, or edit target remounts the local form.
-  const key=farmerDraftKey(props.firmId,!!props.api.bulkTest,props.customer?.id);
+  const key=farmerDraftKey(props.firmId,props.api.workspaceMode ? props.api.workspaceMode === "old" : !!props.api.bulkTest,props.customer?.id);
   return <FarmerEntryForm key={key} {...props} draftKey={key}/>;
 }
 function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBack, onSaved, draftKey }:FarmerEntryProps&{draftKey:string}){
@@ -168,6 +169,10 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
     try{return readFarmerDraft(window.localStorage.getItem(draftKey),farmerBase(customer));}catch{return null;}
   });
   const [step, setStep] = useState(restored?.step??0);
+  const [customCrop,setCustomCrop]=useState("");
+  const panel=useRef<HTMLElement>(null);
+  const sections=useRef<(HTMLElement|null)[]>([]);
+  const goStep=(i:number)=>{setStep(i);sections.current[i]?.scrollIntoView({block:"start",behavior:"smooth"});};
   const [pinPlaces, setPinPlaces] = useState<string[]>([]);
   const [pinNote, setPinNote] = useState("");
   const [showCal, setShowCal] = useState(false);
@@ -212,6 +217,16 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
   };
   useEffect(()=>{mapRequestVersion.current++;setMapRequested(false);},[form.village,form.mandal,form.district,form.state,form.pin]);
   const crops = form.crops.split(",").map((c) => c.trim()).filter(Boolean);
+  const cropChoices=[...new Set([...CROPS,...crops])];
+  const irrigationSources=form.irrigation.split(",").map(x=>x.trim()).filter(Boolean);
+  const landFactor=form.landUnit==="Hectares"?2.47105381:form.landUnit==="Guntha"?0.025:1;
+  const landInAcres=num(form.landAcres)*landFactor;
+  const landSplit=num(form.irrigated)+num(form.rainfed);
+  const splitInvalid=landSplit>landInAcres+0.005;
+  const changeLandUnit=(unit:string)=>{
+    const factor=unit==="Hectares"?2.47105381:unit==="Guntha"?0.025:1;
+    setDraftSaved(false);setForm(f=>({...f,landUnit:unit,landAcres:f.landAcres?String(Number((landInAcres/factor).toFixed(4))):""}));
+  };
   const interests = form.interests.split(",").map((c) => c.trim()).filter(Boolean);
   const toggleList = (key: "crops" | "interests", value: string, max: number) => {
     const list = key === "crops" ? crops : interests;
@@ -221,7 +236,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
 
   const strength = useMemo(() => {
     const checks = [form.name, form.phone.length === 10, form.village, form.photo,
-      form.mandal, form.pin.length === 6, form.landAcres, crops.length > 0, form.nominee, form.creditLimit, form.address];
+      form.mandal, form.pin.length === 6, num(form.landAcres)>0, crops.length > 0, form.nominee, num(form.creditLimit)>0, form.address];
     return Math.round((checks.filter(Boolean).length / checks.length) * 100);
   }, [form, crops.length]);
 
@@ -270,7 +285,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
   };
 
   const saveDraft=()=>{try{window.localStorage.setItem(draftKey,JSON.stringify({form:privateFarmerDraft(form),step}));setDraftSaved(true);notify("Draft saved for this firm and farmer");}catch{notify("Draft could not be saved in this browser");}};
-  const clearForm=()=>{setForm(farmerBase(liveCustomer));setStep(0);setDraftSaved(false);try{window.localStorage.removeItem(draftKey);}catch{}};
+  const clearForm=()=>{setForm(farmerBase(liveCustomer));setStep(0);panel.current?.scrollTo({top:0});pinRequestVersion.current++;setPinPlaces([]);setPinNote("");setVillageOpen(false);setCustomCrop("");setDraftSaved(false);try{window.localStorage.removeItem(draftKey);}catch{}};
   const removeFarmer=()=>{
     if(!liveCustomer||pending)return;
     const issue=farmerDeleteProblem(api.store,liveCustomer);if(issue){notify(issue);return;}
@@ -282,9 +297,10 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
   const save = () => {
     if(pending)return;
     if(customer&&!liveCustomer){notify("This farmer no longer exists in the current firm.");return;}
-    if (!form.name.trim()) { notify("Farmer name is required"); setStep(0); return; }
-    if (form.phone.length !== 10) { notify("Mobile number must be 10 digits"); setStep(0); return; }
-    if (!form.village.trim()) { notify("Village is required"); setStep(0); return; }
+    if (!form.name.trim()) { notify("Farmer name is required"); goStep(0); return; }
+    if (form.phone.length !== 10) { notify("Mobile number must be 10 digits"); goStep(0); return; }
+    if (!form.village.trim()) { notify("Village is required"); goStep(0); return; }
+    if(splitInvalid){notify("Irrigated and rainfed acres cannot exceed total land.");goStep(1);return;}
     const row: Row = {
       ...(customer ?? {}),
       id: customer?.id ?? uid(),
@@ -295,7 +311,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
       village: form.village, mandal: form.mandal, district: form.district, state: form.state, pin: form.pin,
       address: form.address, gps: form.gps, landAcres: num(form.landAcres), landUnit: form.landUnit,
       irrigated: num(form.irrigated), rainfed: num(form.rainfed), soil: form.soil, irrigation: form.irrigation,
-      ownership: form.ownership, crops: crops.join(", "), interests: interests.join(", "),
+      ownership: form.ownership, crops: crops.join(", "), farmingType: form.farmingType, interests: interests.join(", "),
       spouse: form.spouse, nominee: form.nominee, nomineeRelation: form.nomineeRelation,
       nomineeMobile: phoneFmt(form.nomineeMobile), consentOffers: form.consentOffers === "yes",
       consentShare: form.consentShare === "yes", gstin: form.gstin.toUpperCase(),
@@ -303,7 +319,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
       balance: liveCustomer ? num(liveCustomer.balance) : num(form.balance), status: form.status,
     };
     const issue=farmerProfileProblem(api.store,row,liveCustomer);
-    if(issue){notify(issue);setStep(0);return;}
+    if(issue){notify(issue);goStep(0);return;}
     setPending({kind:"save",row});
     if(customer)api.update("customers",row,"Farmer details updated");else api.create("customers",row);
   };
@@ -320,13 +336,13 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
   );};
   const select = (label: string, key: string, options: string[]) => (
     <label className="ag-nf-field"><span>{label}</span>
-      <select value={form[key]} onChange={(e) => set(key, e.target.value)}>{options.map((o) => <option key={o}>{o}</option>)}</select>
+      <select value={form[key]} onChange={(e) => set(key, e.target.value)}>{options.map((o) => <option key={o} value={o}>{o || "Select…"}</option>)}</select>
     </label>
   );
-  const existing = (api.store.customers ?? []).filter((c) => c.name !== "Walk-in customer" && c.id !== customer?.id);
+  const existing = useMemo(()=>(api.store.customers ?? []).filter((c) => c.name !== "Walk-in customer" && c.id !== customer?.id && (text(c.firmId)||"main")===(firmId||"main")),[api.store.customers,firmId,customer?.id]);
 
   return (
-    <section className="ag-nf">
+    <section className="ag-nf ag-nf-muse" ref={panel} role="dialog" aria-label={customer?"Edit Farmer":"New Farmer Entry"}>
       <header className="ag-nf-crumbbar">
         <nav aria-label="Breadcrumb"><button type="button" onClick={onBack}>Customers</button> › <button type="button" onClick={onBack}>Farmers</button> › <b>{customer ? "Edit Farmer" : "Add New Farmer"}</b></nav>
         <span className="ag-grow" />
@@ -334,33 +350,34 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
         <span className="ag-nf-savedpill">{draftSaved ? "● Draft saved" : "● Not saved yet"}</span>
         <button type="button" className="ag-nf-x" aria-label="Close" onClick={onBack}><X size={16} /></button>
       </header>
+      <div className="ag-nf-layout">
+        <div className="ag-nf-main">
+      <div className="ag-nf-intro">
       <div className="ag-nf-titlebar">
         <div className="ag-grow"><h2>{customer ? "Edit Farmer" : "New Farmer Entry"} <Sprout size={16} className="ag-nf-leaf" /></h2>
-          <p>Create a complete farmer profile to start billing, credit and WhatsApp.</p></div>
+          <p>Create a complete farmer profile to start billing, credit, advisory & reminders.</p></div>
         <span className="ag-nf-typetabs" role="tablist" aria-label="Customer type">
-          {([["Farmer", "Farmer"], ["Retail customer", "Retail"], ["Dealer", "Dealer"]] as const).map(([value, label]) => (
+          {([["Farmer", "Farmer"], ["Retail customer", "Retail customer"], ["Dealer", "Dealer"]] as const).map(([value, label]) => (
             <button key={value} type="button" role="tab" aria-selected={form.type === value}
               className={form.type === value ? "ag-nf-typetab-on" : ""} onClick={() => set("type", value)}>{label}</button>))}
         </span>
       </div>
       <ol className="ag-nf-steps ag-nf-steps-slim">
         {STEPS.map((label, i) => (
-          <li key={label}><button type="button" className={i === step ? "ag-nf-step-on" : i < step ? "ag-nf-step-done" : ""} onClick={() => setStep(i)}>
-            <i>{i < step ? <Check size={13} /> : i + 1}</i><span>{label}<small>{["Photo, Aadhaar, address", "Land & irrigation", "Crops & interests", "Nominee & consent", "Credit & save"][i]}</small></span>
+          <li key={label}><button type="button" className={i === step ? "ag-nf-step-on" : i < step ? "ag-nf-step-done" : ""} onClick={() => goStep(i)}>
+            <i>{i < step ? <Check size={13} /> : i + 1}</i><span>{label}<small>{["Basic Details", "Farm & Land", "Crops & Interest", "Family & Contact", "Credit & Save"][i]}</small></span>
             <em style={{ width: `${i < step ? 100 : i === step ? 55 : 0}%` }} /></button></li>
         ))}
       </ol>
-      <div className="ag-nf-layout">
-        <div className="ag-nf-main">
-          {step === 0 && (<>
-            <section className="ag-nf-card ag-nf-identity">
+      </div>
+            <section ref={el=>{sections.current[0]=el;}} className="ag-nf-card ag-nf-identity">
               <header className="ag-nf-identity-head">
                 <span><ShieldCheck size={18} /></span>
-                <div className="ag-grow"><h3>Farmer Photo &amp; Identity</h3><p>Optional farmer photo. Government ID storage will be enabled only after private storage is ready.</p></div>
+                <div className="ag-grow"><h3>Farmer Photo &amp; Identity</h3><p>Photo, ID & verification</p></div>
                 <em>{form.photo?"Photo added":"Photo optional"}</em>
               </header>
               <label className="ag-nf-identity-photo">
-                {privateRasterImage(form.photo) ? <img src={privateRasterImage(form.photo)} alt="Farmer" /> : <><Camera size={34} /><b>Tap to upload photo</b><small>JPG, PNG up to 2MB</small></>}
+                {privateRasterImage(form.photo) ? <img src={privateRasterImage(form.photo)} alt="Farmer" /> : <><UserPlus size={55} /><b>Tap to upload photo</b><small>JPG, PNG up to 2MB</small></>}
                 <span className="ag-nf-camera-badge"><Camera size={15} /></span>
                 {form.photo && <span className="ag-nf-photo-check"><Check size={14} /></span>}
                 <input type="file" accept="image/*" hidden onChange={(e) => readPhoto("photo", e.target.files?.[0])} />
@@ -368,20 +385,20 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
               <b className="ag-nf-identity-name">{form.name || "Farmer Name"}</b>
               <div className="ag-nf-identity-chips">
                 <span className={form.photo?"ag-nf-chip-ok":""}>{form.photo?"✓":"○"} Farmer photo</span>
-                <span>Private ID storage pending</span>
+                <span>Private ID</span><span>Format</span>
               </div>
               <div className="ag-nf-identity-actions">
                 <label><Camera size={16} /> {form.photo?"Change Farmer Photo":"Farmer Photo"}<input type="file" accept="image/*" hidden onChange={(e)=>readPhoto("photo",e.target.files?.[0])} /></label>
-                <button type="button" disabled title="Requires private document storage"><ShieldCheck size={16}/> Aadhaar upload unavailable</button>
+                <button type="button" disabled title="Requires private document storage"><ShieldCheck size={16}/> Aadhaar Card • Private storage required</button>
               </div>
               {form.photo && <button type="button" className="ag-nf-remove-photo" onClick={()=>set("photo","")}>Remove photo</button>}
-              <div className="ag-nf-identity-strip"><span>Privacy protection</span><small>Do not upload real government ID documents to the browser-local demo.</small></div>
+              <div className="ag-nf-identity-strip"><span>Privacy protection</span><small>Government ID upload requires secure private storage.</small></div>
             </section>
             <section className="ag-nf-card ag-nf-personal">
-              <header><i className="ag-nf-num">01</i><h3>Personal Information</h3><small className="ag-nf-required-pill">{[form.name,form.phone.length===10,form.village].filter(Boolean).length} of 3 required done</small></header>
+              <header><i className="ag-nf-num">01</i><div className="ag-grow"><h3>Personal Information</h3><p>Name, mobile & language for bills and reminders</p></div><small className="ag-nf-required-pill">{[form.name,form.phone.length===10,form.village].filter(Boolean).length} of 3 required done</small></header>
               <div className="ag-nf-grid ag-nf-grid-2">
                 {field("Full Name", "name", { required: true, placeholder: "e.g. Ramesh Reddy",readOnly:lockedName })}{lockedName&&<small role="note">Farmer name is locked to preserve existing financial history.</small>}
-                {field("Father / Spouse Name", "fatherName", { placeholder: "e.g. Suresh Reddy" })}
+                {field("Father / Spouse Name", "fatherName", { placeholder: "Father’s or spouse’s name" })}
                 <label className="ag-nf-field"><span>Gender *</span><span className="ag-nf-seg">
                   {["Male", "Female", "Other"].map((g) => <button key={g} type="button" className={form.gender === g ? "ag-nf-seg-on" : ""} onClick={() => set("gender", g)}>{g}</button>)}
                 </span></label>
@@ -390,12 +407,12 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
                     <CalendarDays size={15} /> {form.dob ? fmtDate(form.dob) : "DD / MM / YYYY"}</button>
                   {showCal && <SmallCalendar value={form.dob} max={todayIso()} onPick={(iso) => { set("dob", iso); setShowCal(false); }} />}
                 </label>
-                {field("Mobile Number", "phone", { required: true, placeholder: "10-digit mobile", inputMode: "numeric", maxLength: 13, transform: phone10 })}
+                {field("Mobile Number", "phone", { required: true, placeholder: "98765 43210", inputMode: "numeric", maxLength: 13, transform: phone10 })}
                 {field("Alternate Mobile", "altPhone", { placeholder: "Optional", inputMode: "numeric", maxLength: 13, transform: phone10 })}
                 {field("Email Address", "email", { placeholder: "farmer@email.com", type: "email" })}
                 {select("Preferred Language", "language", ["Telugu", "Hindi", "English", "Urdu"])}
                 <label className="ag-nf-field"><span>Aadhaar (protected)</span><input readOnly value={liveCustomer?.aadhaarNo?"XXXX XXXX "+text(liveCustomer.aadhaarNo).slice(-4):"Not collected"} /><small>Secure private storage required for new identity information.</small></label>
-                {select("Customer Type", "type", ["Farmer", "Dealer", "Retail customer"])}
+                
                 {form.type === "Dealer" && field("GSTIN", "gstin", { placeholder: "15-character GSTIN", maxLength: 15, transform: (v) => v.toUpperCase().replace(/[^A-Z0-9]/g, "") })}
               </div>
               <footer className="ag-nf-whatsapp-foot">{form.phone.length===10?`✓ WhatsApp-ready · +91 ${phoneFmt(form.phone)}`:"Add 10-digit mobile for WhatsApp bills and reminders"}</footer>
@@ -442,51 +459,50 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
               </div>
               <div className="ag-nf-map-panel">
                 <div className="ag-nf-map-head"><span><b>Village Map</b><small>{mapPoint.exact?`${mapPoint.label} loaded`:`${mapPoint.label} — village not mapped yet`}</small></span><em>{form.pin||"PIN"}</em></div>
-                {mapRequested?<><iframe className="ag-nf-map-frame" title={`Map of ${mapPoint.label}`} loading="lazy" referrerPolicy="no-referrer" tabIndex={0} src={`https://www.openstreetmap.org/export/embed.html?bbox=${mapPoint.lon-0.035}%2C${mapPoint.lat-0.025}%2C${mapPoint.lon+0.035}%2C${mapPoint.lat+0.025}&layer=mapnik&marker=${mapPoint.lat}%2C${mapPoint.lon}`}/><div className="ag-nf-map-actions"><a target="_blank" rel="noreferrer" href={`https://www.google.com/maps/@${mapPoint.lat},${mapPoint.lon},16z/data=!3m1!1e3`}>Satellite View</a></div></>:<button type="button" className="ag-nf-detect" onClick={loadVillageMap}><MapPin size={16}/> Load village map</button>}
+                {mapRequested?<><iframe className="ag-nf-map-frame" title={`Map of ${mapPoint.label}`} loading="lazy" referrerPolicy="no-referrer" tabIndex={0} src={`https://www.openstreetmap.org/export/embed.html?bbox=${mapPoint.lon-0.035}%2C${mapPoint.lat-0.025}%2C${mapPoint.lon+0.035}%2C${mapPoint.lat+0.025}&layer=mapnik&marker=${mapPoint.lat}%2C${mapPoint.lon}`}/><div className="ag-nf-map-actions"><a target="_blank" rel="noreferrer" href={`https://www.google.com/maps/@${mapPoint.lat},${mapPoint.lon},16z/data=!3m1!1e3`}>Satellite View</a><a target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${mapPoint.lat}&mlon=${mapPoint.lon}#map=15/${mapPoint.lat}/${mapPoint.lon}`}>Open Map</a></div></>:<div className="ag-nf-map-empty"><MapPin size={28}/><b>{form.village||"Select a village"}</b><small>Choose a village and load its map.</small><button type="button" className="ag-nf-detect" onClick={loadVillageMap}><MapPin size={16}/> Load village map</button></div>}
                 <small className="ag-nf-map-note">Map provider receives only the village/postcode when you request the map. No farmer name or phone is sent.</small>
               </div>
               </div>
             </section>
-          </>)}
-          {step === 1 && (
-            <section className="ag-nf-card">
-              <header><Sprout size={18} /><h3>Farm &amp; Land Details</h3>{select("Ownership Type", "ownership", ["Owner", "Tenant", "Sharecropper", "Family land"])}</header>
+            <section ref={el=>{sections.current[1]=el;}} className="ag-nf-card ag-nf-farm">
+              <header><Sprout size={18} /><div className="ag-grow"><h3>Farm &amp; Land Details</h3><p>Land, soil & water</p></div><small>{form.landAcres?"Land added":"Land pending"}</small></header>
               <div className="ag-nf-land">
-                <span>Total Land Holding</span>
-                <b>{form.landAcres || "0"} {form.landUnit}</b>
-                <span className="ag-nf-seg">{["Acres", "Hectares", "Guntha"].map((u) => <button key={u} type="button" className={form.landUnit === u ? "ag-nf-seg-on" : ""} onClick={() => set("landUnit", u)}>{u}</button>)}</span>
-                <input type="range" min="0" max="50" step="0.5" value={num(form.landAcres)} onChange={(e) => set("landAcres", e.target.value)} aria-label="Total land" />
+                <span className="ag-nf-label">TOTAL LAND HOLDING</span>
+                <span className="ag-nf-seg">{["Acres", "Hectares", "Guntha"].map((u) => <button key={u} type="button" className={form.landUnit === u ? "ag-nf-seg-on" : ""} onClick={() => changeLandUnit(u)}>{u}</button>)}</span>
+                {field(`Total Land (${form.landUnit})`, "landAcres", { inputMode: "decimal", transform: (v) => /^\d*(\.\d*)?$/.test(v)?v:form.landAcres })}
+                <input type="range" min="0" max={Math.max(50,num(form.landAcres))} step="0.5" value={num(form.landAcres)} onChange={(e) => set("landAcres", e.target.value)} aria-label="Total land" />
               </div>
+              <div className="ag-nf-hint" role="status">Irrigated {num(form.irrigated)} ac · Rainfed {num(form.rainfed)} ac {splitInvalid?" — split exceeds total land":""}</div>
+              <p className="ag-nf-label">OWNERSHIP TYPE</p>
+              <div className="ag-nf-chips">{[...new Set(["Owner","Tenant","Lease","Shared",form.ownership].filter(Boolean))].map(o=><button key={o} type="button" aria-pressed={form.ownership===o} className={form.ownership===o?"ag-nf-chip-on":""} onClick={()=>set("ownership",o)}>{o}</button>)}</div>
               <div className="ag-nf-grid">
-                {field(`Total Land (${form.landUnit})`, "landAcres", { inputMode: "decimal", transform: (v) => v.replace(/[^0-9.]/g, "") })}
-                {field("Irrigated", "irrigated", { inputMode: "decimal", transform: (v) => v.replace(/[^0-9.]/g, "") })}
-                {field("Rainfed", "rainfed", { inputMode: "decimal", transform: (v) => v.replace(/[^0-9.]/g, "") })}
-                {select("Soil Type", "soil", ["Black Cotton", "Red Soil", "Sandy Loam", "Clay", "Laterite"])}
+                {field("Irrigated (Acres)", "irrigated", { inputMode: "decimal", transform: (v) => v.replace(/[^0-9.]/g, "") })}
+                {field("Rainfed (Acres)", "rainfed", { inputMode: "decimal", transform: (v) => v.replace(/[^0-9.]/g, "") })}
+                {select("Soil Type", "soil", ["", "Black Cotton", "Red Soil", "Sandy Loam", "Clay", "Laterite"])}
               </div>
               <p className="ag-nf-label">Irrigation Source</p>
               <div className="ag-nf-chips">{["Borewell", "Canal", "River", "Drip / Sprinkler", "Rainfed Only"].map((s) => (
-                <button key={s} type="button" className={form.irrigation === s ? "ag-nf-chip-on" : ""} onClick={() => set("irrigation", s)}>{s}</button>))}</div>
+                <button key={s} type="button" aria-pressed={irrigationSources.includes(s)} className={irrigationSources.includes(s) ? "ag-nf-chip-on" : ""} onClick={() => set("irrigation",irrigationSources.includes(s)?irrigationSources.filter(x=>x!==s).join(","):s==="Rainfed Only"?s:[...irrigationSources.filter(x=>x!=="Rainfed Only"),s].join(","))}>{s}</button>))}</div>
             </section>
-          )}
-          {step === 2 && (
-            <section className="ag-nf-card">
-              <header><Sprout size={18} /><h3>Primary Crops &amp; Interests</h3><small>Select up to 5 crops</small></header>
-              <div className="ag-nf-chips">{CROPS.map((c) => (
+            <section ref={el=>{sections.current[2]=el;}} className="ag-nf-card ag-nf-crops">
+              <header><Sprout size={18} /><h3>Primary Crops</h3><small>Select up to 5 crops</small></header>
+              <div className="ag-nf-chips">{cropChoices.map((c) => (
                 <button key={c} type="button" className={crops.includes(c) ? "ag-nf-chip-on" : ""} onClick={() => toggleList("crops", c, 5)}>
                   {crops.includes(c) ? "✓ " : ""}{c}</button>))}</div>
+              <div className="ag-nf-inline"><input aria-label="Add another crop" placeholder="Add another crop…" value={customCrop} onChange={e=>setCustomCrop(e.target.value)} /><button type="button" disabled={!customCrop.trim()||crops.length>=5||customCrop.includes(",")} onClick={()=>{const c=customCrop.trim();if(!crops.some(x=>x.toLowerCase()===c.toLowerCase()))toggleList("crops",c,5);setCustomCrop("");}}>Add Crop</button></div>
+              <p className="ag-nf-label">Farming Type</p>
+              <div className="ag-nf-seg">{["Organic","Conventional"].map(t=><button key={t} type="button" aria-pressed={form.farmingType===t} className={form.farmingType===t?"ag-nf-seg-on":""} onClick={()=>set("farmingType",t)}>{t}</button>)}</div>
               <p className="ag-nf-label">Interested In</p>
               <div className="ag-nf-chips">{INTERESTS.map((c) => (
                 <button key={c} type="button" className={interests.includes(c) ? "ag-nf-chip-on" : ""} onClick={() => toggleList("interests", c, 6)}>
                   {interests.includes(c) ? "✓ " : ""}{c}</button>))}</div>
             </section>
-          )}
-          {step === 3 && (
-            <section className="ag-nf-card">
-              <header><Users size={18} /><h3>Family, Nominee &amp; Consent</h3></header>
+            <section ref={el=>{sections.current[3]=el;}} className="ag-nf-card ag-nf-family">
+              <header><Users size={18} /><div className="ag-grow"><h3>Family, Nominee &amp; Consent</h3><p>Nominee for dues, delivery & emergency contact</p></div><small>{form.nominee?"Nominee added":"Nominee pending"}</small></header>
               <div className="ag-nf-grid">
                 {field("Spouse Name", "spouse", { placeholder: "Optional" })}
                 {field("Nominee Name", "nominee", { placeholder: "e.g. Sunita Reddy" })}
-                {field("Relation with Farmer", "nomineeRelation", { placeholder: "Spouse / Son / Daughter" })}
+                {select("Relation with Farmer", "nomineeRelation", [...new Set(["","Spouse","Son","Daughter","Father","Mother","Brother","Sister","Other",form.nomineeRelation])])}
                 {field("Nominee Mobile", "nomineeMobile", { placeholder: "10-digit mobile", inputMode: "numeric", maxLength: 13, transform: phone10 })}
               </div>
               <label className="ag-nf-consent"><input type="checkbox" checked={form.consentOffers === "yes"} onChange={(e) => set("consentOffers", e.target.checked ? "yes" : "")} />
@@ -494,44 +510,42 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
               <label className="ag-nf-consent"><input type="checkbox" checked={form.consentShare === "yes"} onChange={(e) => set("consentShare", e.target.checked ? "yes" : "")} />
                 <span><b>Share my details with shop field partners for better service</b><small>For delivery, finance &amp; insurance support.</small></span></label>
             </section>
-          )}
-          {step === 4 && (
-            <section className="ag-nf-card">
-              <header><BadgeCheck size={18} /><h3>Credit Terms &amp; Review</h3></header>
+            <section ref={el=>{sections.current[4]=el;}} className="ag-nf-card ag-nf-credit">
+              <header><BadgeCheck size={18} /><div className="ag-grow"><h3>Credit Terms &amp; Review</h3><p>Credit limit, days to pay & final check before saving</p></div><small>{strength}% profile complete</small></header>
               <div className="ag-nf-grid">
                 {field("Credit Limit (₹)", "creditLimit", { inputMode: "numeric", transform: (v) => digits(v, 9) })}
                 {field("Days to Pay", "creditDays", { inputMode: "numeric", transform: (v) => digits(v, 4) })}
                 {!customer && field("Opening Due (₹)", "balance", { inputMode: "numeric", transform: (v) => digits(v, 9) })}
-                {select("Status", "status", ["Active", "Blocked"])}
+                <label className="ag-nf-field"><span>Status</span><span className="ag-nf-seg">{["Active","Blocked"].map(t=><button type="button" key={t} aria-pressed={form.status===t} className={form.status===t?"ag-nf-seg-on":""} onClick={()=>set("status",t)}>{t}</button>)}</span></label>
               </div>
+              <div className="ag-nf-chips ag-nf-quicklimits"><b>Quick limit</b>{[0,10000,25000,50000,100000].map(n=><button type="button" key={n} aria-pressed={num(form.creditLimit)===n} className={num(form.creditLimit)===n?"ag-nf-chip-on":""} onClick={()=>set("creditLimit",String(n))}>{n===0?"Cash only · ₹0":money(n)}</button>)}</div>
               <ul className="ag-nf-review">
                 <li><span>Farmer</span><b>{form.name || "—"} · {phoneFmt(form.phone) || "no phone"}</b></li>
                 <li><span>Village</span><b>{form.village || "—"}{form.mandal ? `, ${form.mandal}` : ""}{form.pin ? ` · ${form.pin}` : ""}</b></li>
                 <li><span>Land &amp; crops</span><b>{form.landAcres || 0} {form.landUnit} · {crops.join(", ") || "no crops"}</b></li>
                 <li><span>Credit</span><b>{money(num(form.creditLimit))} limit · {form.creditDays || 0} days</b></li>
-                <li><span>Aadhaar</span><b>{liveCustomer?.aadhaarNo ? `XXXX XXXX ${text(liveCustomer.aadhaarNo).slice(-4)}` : "Not collected"}</b></li>
+
               </ul>
             </section>
-          )}
           <footer className="ag-nf-foot ag-nf-foot-slim">
             <span className="ag-nf-foot-note"><i>◷</i><span><b>{draftSaved ? "Draft saved" : "Not saved yet"}</b><small>Save draft to continue later</small></span></span>
             <span className="ag-grow" />
             <button type="button" className="ag-btn ag-btn-cancel" onClick={onBack}><X size={15} /> Cancel</button>
             {deleteIssue&&<small role="note" title={deleteIssue}>Deletion locked: linked history or balance.</small>}{customer && <button type="button" className="ag-btn ag-btn-danger" onClick={removeFarmer} disabled={!!deleteIssue||!!pending} title={deleteIssue??"Delete unlinked farmer"}><Trash2 size={15} /> Delete</button>}
             <button type="button" className="ag-btn ag-nf-draftbtn" onClick={saveDraft}>Save Draft</button>
-            {step > 0 && <button type="button" className="ag-btn ag-btn-soft" onClick={() => setStep(step - 1)}>Back</button>}
-            {step < 4 && <button type="button" className="ag-btn ag-nf-continue" onClick={() => setStep(step + 1)}>Continue →</button>}
+            {step > 0 && <button type="button" className="ag-btn ag-btn-soft" onClick={() => goStep(step - 1)}>Back</button>}
+            {step < 4 && <button type="button" className="ag-btn ag-nf-continue" onClick={() => goStep(step + 1)}>Continue to {["Farm Details","Crops","Family Details","Review"][step]} →</button>}
             <button type="button" className="ag-btn ag-nf-savenow" disabled={!!pending} onClick={save}><Check size={15} /> {pending?"Saving…":"Save Farmer Now"}</button>
           </footer>
         </div>
         <aside className="ag-nf-side">
           <section className="ag-nf-idcard ag-nf-idcard-slim">
             <header><b>Farmer ID Preview</b><small className="ag-nf-livepill">● Live Preview</small></header>
-            <div className="ag-nf-idshop">{shopName}</div>
+            <div className="ag-nf-idshop">{shopName}<small>Fertilizer • Pesticide • Seed</small></div>
             <div className="ag-nf-idbody">
               {privateRasterImage(form.photo) ? <img className="ag-nf-idphoto" src={privateRasterImage(form.photo)} alt="Farmer" /> : <span className="ag-nf-idphoto ag-nf-idphoto-empty">{(form.name || "NF").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "NF"}</span>}
               <div className="ag-grow">
-                <span className="ag-nf-idcode">FMR-{new Date().getFullYear()}-{String(existing.length + 1).padStart(4, "0")}</span>
+                <span className="ag-nf-idkind">FARMER ID · {form.type.toUpperCase()}</span><span className="ag-nf-idcode">FMR-{new Date().getFullYear()}-{String(existing.length + 1).padStart(4, "0")}</span>
                 <b>{form.name || "Farmer Name"}</b>
                 <small>{form.village || "Village"}{form.district ? `, ${form.district}` : ""}</small>
                 <small>{form.phone ? `+91 ${phoneFmt(form.phone)}` : "Mobile not added"}</small>
@@ -560,7 +574,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
             }}><Copy size={18} /><span><b>Add via Field Agent</b><small>Copy entry details</small></span></button>
             <button type="button" className="ag-nf-quick" onClick={() => go("customers")}><Users size={18} /><span><b>All Farmers</b><small>Back to ledger list</small></span></button>
           </section>
-          <p className="ag-nf-hint"><ShieldCheck size={14} /> Aadhaar shows only last 4 digits on screens and prints. Verify is a typing check, not UIDAI.</p>
+          <p className="ag-nf-hint"><ShieldCheck size={14} /> Your profile is saved in this workspace. Government ID requires private storage.</p>
         </aside>
       </div>
     </section>
