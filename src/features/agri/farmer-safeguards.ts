@@ -1,3 +1,4 @@
+import {shopFarmerIdProblem,shopFarmerIdValue} from "./shop-farmer-id";
 import { num, text,todayIso } from "./format";
 import { cashLentTermsProblem } from "./cash-lent-model";
 import { returnFirmKey } from "./return-plan";
@@ -32,6 +33,9 @@ export function farmerDeleteProblem(store:Store,farmer:Row):string|null {
 export function farmerProfileProblem(store:Store,row:Row,before?:Row):string|null {
   const firm=returnFirmKey(row),name=normalizeFarmerName(row.name);
   if(!name)return "Enter the farmer name.";
+  const idProblem=shopFarmerIdProblem(row.shopFarmerId);if(idProblem)return idProblem;
+  const shopId=shopFarmerIdValue(row.shopFarmerId);
+  if(shopId&&(store.customers??[]).some(c=>c.id!==row.id&&returnFirmKey(c)===firm&&shopFarmerIdValue(c.shopFarmerId).toLowerCase()===shopId.toLowerCase()))return "This shop ID already belongs to another farmer." ;
   if(before&&returnFirmKey(before)!==firm)return "A farmer cannot be moved to another firm.";
   if(before?.sourceImport===true)return "Edit imported farmer contact details through the historical profile form.";
   if(before&&text(row.name)!==text(before.name)){

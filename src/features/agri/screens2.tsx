@@ -1,3 +1,4 @@
+import {shopFarmerIdProblem,shopFarmerIdValue} from "./shop-farmer-id";
 import { paddyPurchaseEvents,paddyKgByFarmer,paddyTonnesLabel,paddyWeightTitle } from "./farmer-paddy-tonnes";
 import {createInvoiceDatePreference,readInvoiceDatePreference,resolveInvoiceCustomRange,invoiceDatePreferenceKey,type InvoiceDatePreference} from "./invoice-date-filter";
 import {historicalSourceCredits} from "./historical-firm-balance";
@@ -11,7 +12,7 @@ import { ALL_VILLAGES, MISSING_VILLAGE, villageKey, villageLabel, villageMatches
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, Banknote, Bell, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Ellipsis, Clock3, HandCoins, Landmark, LayoutGrid, List, MapPin, Pencil, Phone, Plus, Printer, Search, Settings, ShoppingCart, CreditCard, ReceiptText, Sprout, Wallet, Palette, Ban, Contrast, Table2, Wheat, CloudRain, LayoutDashboard, CheckCheck, Split, Timer, CircleX, Filter, BookOpen, CheckCircle2, Trophy, Target, Users, Columns2, Rows3, History, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappLink , displayPartyName } from "./format";
+import { addDays, date, daysUntil, dueOf, lineTax, lineTaxable, linesOf, live, money, moneyShort, nextNumber, num, seasonOf as seasonOfDate, sum, text, todayIso, totalsOf, uid, whatsappLink , displayPartyName } from "./format";
 import { FirmSetupDialog } from "./firm-setup";
 import { NewFarmerEntry, RangeCalendar } from "./new-farmer";
 import { ledgerBill, ledgerBillTotals, invoiceCashReceived, invoiceAccountAfter, invoiceNonCashSettled } from "./farmer-ledger-model";
@@ -1043,7 +1044,7 @@ const LEDGER_SORT_MODES=["Due first","Name A-Z","Village","Bought high"] as cons
 const LEDGER_SORT_KEY="agriledger-ledger-sort";
 const ledgerSortOf=(value:unknown):string=>LEDGER_SORT_MODES.some(mode=>mode===value)?String(value):"Due first";
 
-const HISTORICAL_PROFILE_FIELDS=[["phone","Mobile number"],["altPhone","Alternate mobile"],["email","Email"],["village","Village"],["mandal","Mandal"],["district","District"],["state","State"],["pin","PIN code"],["address","Address"],["crops","Crops"]] as const;
+const HISTORICAL_PROFILE_FIELDS=[["shopFarmerId","Farmer ID"],["phone","Mobile number"],["altPhone","Alternate mobile"],["email","Email"],["village","Village"],["mandal","Mandal"],["district","District"],["state","State"],["pin","PIN code"],["address","Address"],["crops","Crops"]] as const;
 
 function HistoricalFarmerProfile({customer,api,notify,onBack}: Pick<ScreenProps,"api"|"notify"> & {customer:Row;onBack:()=>void}) {
   const [form,setForm]=useState<Record<string,string>>(()=>Object.fromEntries(HISTORICAL_PROFILE_FIELDS.map(([key])=>[key,text(customer[key])])));
@@ -1051,6 +1052,7 @@ function HistoricalFarmerProfile({customer,api,notify,onBack}: Pick<ScreenProps,
     const changed:Row={id:customer.id,firmId:customer.firmId};
     for(const [key] of HISTORICAL_PROFILE_FIELDS){
       const value=form[key].trim();
+      if(key==="shopFarmerId"){const issue=shopFarmerIdProblem(value);if(issue){notify(issue);return;}if(value&&(api.store.customers??[]).some(c=>c.id!==customer.id&&(text(c.firmId)||"main")===(text(customer.firmId)||"main")&&shopFarmerIdValue(c.shopFarmerId).toLowerCase()===value.toLowerCase())){notify("This shop ID already belongs to another farmer.");return;}}
       if(value===text(customer[key]))continue;
       if((key==="phone"||key==="altPhone")&&value&&!/^(?:91)?[6-9][0-9]{9}$/.test(value.replace(/[+\s()-]/g,""))){notify("Enter a valid 10-digit mobile number");return;}
       if(key==="pin"&&value&&!/^\d{6}$/.test(value)){notify("Enter a valid 6-digit PIN code");return;}
@@ -1599,7 +1601,7 @@ export function Customers(props: PageProps) {
                   <span className="ag-fl-p-village"><span className="ag-fl-p-contact-icon"><MapPin size={15}/></span><span><b>{villageLabel(villageKey(c))}</b>{text(c.mandal)&&text(c.mandal)!==text(c.village)&&<small>{text(c.mandal)}</small>}</span></span>
                   <span className="ag-fl-p-phone"><span className="ag-fl-p-contact-icon"><Phone size={14}/></span>{text(c.phone)?c.sourceImport===true?<b>{text(c.phone)}</b>:<a href={`tel:${text(c.phone).replace(/\s/g,"")}`}>{text(c.phone)}</a>:<small>Phone not added</small>}</span>
                 </div>
-                <div className="ag-fl-p-crops"><span className="ag-fl-p-contact-icon"><CreditCard size={14}/></span><b>Aadhaar: {maskAadhaar(c.aadhaarLast4||c.aadhaarNo||c.aadhaar)||"Not added"}</b></div>
+                <div className="ag-fl-p-crops"><span className="ag-fl-p-contact-icon"><CreditCard size={14}/></span><b>ID: {shopFarmerIdValue(c.shopFarmerId)||"Not added"}</b></div>
                 <div className="ag-fl-p-crops"><span className="ag-fl-p-contact-icon"><Wheat size={15}/></span><b>{text(c.crops)||"No crop set"}</b>{c.creditDays!=null&&text(c.creditDays).trim()!==""&&<small>· {num(c.creditDays)} days credit</small>}<small title={paddyWeightTitle(farmerPaddyKg(c))} aria-label={`Paddy purchased: ${paddyTonnesLabel(farmerPaddyKg(c))}`}>· Paddy purchased: {paddyTonnesLabel(farmerPaddyKg(c))}</small></div>
               </div>
               <div className="ag-fl-cardstrip">

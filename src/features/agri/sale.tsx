@@ -1,3 +1,4 @@
+import {shopFarmerIdValue} from "./shop-farmer-id";
 import {recordedBillTime} from "./invoice-time";
 import {historicalWorkingAdvanceBasis} from "./historical-firm-balance";
 import {historicalWorkingSaleCatalog,historicalOpenDraftBelongs,historicalDuplicateDraft,planHistoricalWorkingSale,type HistoricalWorkingSaleRequest} from "./historical-working-sale";
@@ -16,7 +17,7 @@ import { invoiceReturnPrefill, dailySalesSummary } from "./invoice-grid-utils";
 import { Banknote, CalendarDays, Check, ChevronDown, CloudRain, Sun, Wallet, ReceiptText, Ruler, CalendarClock, Clock3, CreditCard, Minus, ImagePlus, Landmark, NotebookText, Plus, Printer, Save, Search, Settings, Share2, Smartphone, Trash2, UserPlus, X, Bell, BookOpen, Box, Building2, FileText, FlaskConical, IdCard, Layers, LayoutGrid, MapPin, Package, PackagePlus, Palette, PauseCircle, Phone, BadgeCheck, ScanBarcode, Sprout, UserRound, Wheat } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { counterSeasonOptions, effectiveCounterSeason, nextCounterInvoiceNumber, farmerInitials, farmerPopupPlacement, farmerSearchMatches, productSearchMatches, invoiceSearchMatches, saleGlobalSearch, saleProductCategory } from "./sale-search";
-import { date, daysUntil, inWords, istTime, linesOf, lineTaxable, lineTax, live, maskAadhaar, money, nextNumber, num, text, todayIso, totalsOf, uid , displayPartyName } from "./format";
+import { date, daysUntil, inWords, istTime, linesOf, lineTaxable, lineTax, live, money, nextNumber, num, text, todayIso, totalsOf, uid , displayPartyName } from "./format";
 import { GST_RATES, PAY_MODES, UNITS } from "./modules";
 import { buildDoc } from "./print";
 import type { PrintDoc } from "./print";
@@ -1147,7 +1148,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
                 <UserPlus size={17} />
               </button>
             </div>
-            {!gInvoice && <div className="ag-muse-farmer-data"><label><Phone size={13} className="ag-muse-label-ic blue"/>Mobile Number <span className="ag-sale-required" aria-hidden="true">*</span><input aria-label="Mobile number" type="tel" value={bill.phone || text(party?.phone)} placeholder="—" onChange={e=>set({phone:e.target.value})}/></label><label><MapPin size={13} className="ag-muse-label-ic red"/>Village<input value={text(party?.village)} readOnly placeholder="—"/></label><label><Building2 size={13} className="ag-muse-label-ic purple"/>Taluka / District<input value={[text(party?.mandal||party?.taluka),text(party?.district)].filter(Boolean).join(", ")} readOnly placeholder="—"/></label><label><IdCard size={13} className="ag-muse-label-ic amber"/>Aadhaar / ID (Optional)<input value={maskAadhaar(party?.aadhaarNo||party?.aadhaar)} readOnly placeholder="XXXX XXXX 0000"/></label><label><Sprout size={13} className="ag-muse-label-ic green"/>Crop Type<input value={text(party?.crops||party?.crop)} readOnly placeholder="—"/></label></div>}
+            {!gInvoice && <div className="ag-muse-farmer-data"><label><Phone size={13} className="ag-muse-label-ic blue"/>Mobile Number <span className="ag-sale-required" aria-hidden="true">*</span><input aria-label="Mobile number" type="tel" value={bill.phone || text(party?.phone)} placeholder="—" onChange={e=>set({phone:e.target.value})}/></label><label><MapPin size={13} className="ag-muse-label-ic red"/>Village<input value={text(party?.village)} readOnly placeholder="—"/></label><label><Building2 size={13} className="ag-muse-label-ic purple"/>Taluka / District<input value={[text(party?.mandal||party?.taluka),text(party?.district)].filter(Boolean).join(", ")} readOnly placeholder="—"/></label><label><IdCard size={13} className="ag-muse-label-ic amber"/>Farmer ID (Optional)<input value={shopFarmerIdValue(party?.shopFarmerId)} readOnly placeholder="—"/></label><label><Sprout size={13} className="ag-muse-label-ic green"/>Crop Type<input value={text(party?.crops||party?.crop)} readOnly placeholder="—"/></label></div>}
             <div className="ag-sb-pair">
               <input aria-label="Phone No." type="tel" value={bill.phone || text(party?.phone)} placeholder="Phone No." onChange={(event) => set({ phone: event.target.value })} />
               {gInvoice ? null : <input aria-label="Biller's Name" data-historical-edit={canEditHistorical?true:undefined} maxLength={100} value={bill.biller ?? ""} placeholder="BILLER'S NAME" onChange={(event) => set({ biller: event.target.value })} />}
@@ -1188,7 +1189,7 @@ function SaleBillEditor({ api, go, notify, ui, prefill, historicalRow }: ScreenP
               <div className="ag-sale-stat ag-sale-stat-last">
                 <span className="ag-sale-stat-icon"><CalendarDays size={19}/></span><div className="ag-sale-stat-content"><small>Last purchase</small><span className="ag-sale-stat-value"><b>{walkIn?"—":history[0]?date(history[0].date):"—"}</b></span></div>
               </div>
-              <div className={`ag-sale-stat ag-sale-stat-verify ag-muse-farmer-status ${kycVerified?"ag-sale-kyc-ok":"ag-sale-kyc-pending"}`}>{walkIn?<button type="button" onClick={()=>{setFarmerOpen(true);setFarmerQuery("")}}><span className="ag-sale-select-farmer-icon"><UserPlus size={17}/></span><span className="ag-sale-select-farmer-label">Select farmer</span></button>:<><span className="ag-sale-stat-icon"><BadgeCheck size={19}/></span><div className="ag-sale-stat-content"><small>KYC status</small><span className="ag-sale-stat-value"><b>{kycVerified?"Verified":party?.aadhaarVerified===true?"ID verified":text(party?.aadhaarNo)?"ID on file":"Not verified"}</b></span></div></>}</div>
+              <div className={`ag-sale-stat ag-sale-stat-verify ag-muse-farmer-status ${kycVerified?"ag-sale-kyc-ok":"ag-sale-kyc-pending"}`}>{walkIn?<button type="button" onClick={()=>{setFarmerOpen(true);setFarmerQuery("")}}><span className="ag-sale-select-farmer-icon"><UserPlus size={17}/></span><span className="ag-sale-select-farmer-label">Select farmer</span></button>:<><span className="ag-sale-stat-icon"><BadgeCheck size={19}/></span><div className="ag-sale-stat-content"><small>KYC status</small><span className="ag-sale-stat-value"><b>{kycVerified?"Verified":"Not verified"}</b></span></div></>}</div>
             </div>}
             {walkIn || gInvoice ? null : (
               <>

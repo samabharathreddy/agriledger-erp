@@ -1,3 +1,4 @@
+import {shopFarmerIdValue} from "./shop-farmer-id";
 /** Do not load user-supplied remote media on financial screens. Images must be
  * packaged assets or uploaded raster data, never tracking URLs or active SVG. */
 export function privateRasterImage(value:unknown):string{
@@ -16,5 +17,5 @@ export function aadhaarLastFour(value:unknown):string{
 /** Historical sensitive identity fields are retained as-is for migration, but
  * new drafts must not carry raw government ID numbers or government ID images. */
 export function privateFarmerDraft<T extends Record<string,unknown>>(form:T):T{
- return {...form,aadhaarNo:"",aadhaarPhoto:"",...("aadhaarLast4" in form?{aadhaarLast4:aadhaarLastFour(form.aadhaarLast4)}:{})};
+ return {...form,aadhaarNo:"",aadhaarPhoto:"",...("shopFarmerId" in form?{shopFarmerId:shopFarmerIdValue(form.shopFarmerId)}:{}),...("aadhaarLast4" in form?{aadhaarLast4:aadhaarLastFour(form.aadhaarLast4)}:{})};
 }

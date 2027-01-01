@@ -1,5 +1,5 @@
 import "./new-farmer-muse.css";
-import {privateFarmerDraft,privateRasterImage,canUploadPrivateRaster,aadhaarLastFour} from "./private-media";
+import {privateFarmerDraft,privateRasterImage,canUploadPrivateRaster} from "./private-media";
 import { farmerProfileProblem, farmerDeleteProblem, farmerIdentityLocked, farmerDraftKey, readFarmerDraft } from "./farmer-safeguards";
 import { ArrowLeft, ArrowRight, BadgeCheck, Bean, CalendarDays, Camera, Carrot, Check,Flower2, Flame, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Clock, Copy, CreditCard, Droplet, Droplets, ExternalLink, Eye, FilePlus, Handshake, House, Languages, Leaf, LocateFixed, Mail, MapPin, MessageCircle, Phone, QrCode, ScanLine, Search, ShieldCheck, Sparkles, Sprout, Trash2, UserRound, UserPlus, Users, Wheat, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -15,7 +15,7 @@ const digits = (v: unknown, max: number) => text(v).replace(/\D/g, "").slice(0, 
 const phone10 = (v: unknown) => { let d = digits(v, 12); if (d.length > 10 && d.startsWith("91")) d = d.slice(2); if (d.length > 10 && d.startsWith("0")) d = d.slice(1); return d.slice(0, 10); };
 const phoneFmt = (v: unknown) => { const d = phone10(v); return d.length > 5 ? `${d.slice(0, 5)} ${d.slice(5)}` : d; };
 
-import {aadhaarChecksumOk} from "./aadhaar-format";
+import {shopFarmerIdProblem,shopFarmerIdValue} from "./shop-farmer-id";
 export {aadhaarChecksumOk} from "./aadhaar-format";
 
 /* Offline pincode fallback for common Telangana pincodes; the postal API
@@ -131,7 +131,7 @@ const STEPS = ["Personal", "Farm", "Crops", "Family", "Review"];
 type Form = Record<string, string>;
 const blankForm = (): Form => ({
   type: "Farmer", name: "", fatherName: "", gender: "Male", dob: "", phone: "", altPhone: "", email: "",
-  language: "Telugu", aadhaarNo: "", aadhaarLast4:"", photo: "", aadhaarPhoto: "", village: "", mandal: "", district: "",
+  language: "Telugu", shopFarmerId: "", photo: "", village: "", mandal: "", district: "",
   state: "Telangana", pin: "", address: "", gps: "", landAcres: "", landUnit: "Acres", irrigated: "",
   rainfed: "", soil: "", irrigation: "", ownership: "Owner", crops: "", farmingType: "Conventional", interests: "Seeds,Fertilizers,Pesticides",
   spouse: "", nominee: "", nomineeRelation: "", nomineeMobile: "", consentOffers: "", consentShare: "",
@@ -147,7 +147,7 @@ function farmerBase(customer?:Row):Form{
   if(customer){
     Object.keys(base).forEach(k=>{if(customer[k]!=null)base[k]=text(customer[k]);});
     base.phone=phone10(customer.phone);base.altPhone=phone10(customer.altPhone);
-    base.aadhaarNo="";base.aadhaarPhoto="";base.aadhaarLast4=aadhaarLastFour(customer.aadhaarLast4)||aadhaarLastFour(text(customer.aadhaarNo).replace(/\D/g,"").slice(-4));base.pin=digits(customer.pin,6);
+    base.shopFarmerId=shopFarmerIdValue(customer.shopFarmerId);base.pin=digits(customer.pin,6);
     base.consentOffers=customer.consentOffers===true?"yes":base.consentOffers;
     base.consentShare=customer.consentShare===true?"yes":base.consentShare;
   }
@@ -175,9 +175,6 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
   const [villageOpen, setVillageOpen] = useState(false); const [villageQuery, setVillageQuery] = useState("");
   const [mapPoint, setMapPoint] = useState<{lat:number;lon:number;label:string;exact:boolean}>({lat:18.0059,lon:79.5582,label:"Hanamkonda",exact:false});
   const [form, setForm] = useState<Form>(()=>{const f=privateFarmerDraft(restored?.form??farmerBase(customer));if(customer&&farmerIdentityLocked(api.store,customer))return {...f,name:text(customer.name)};return f;});
-  // Full Aadhaar is transient input only, never part of form or draft storage.
-  const [aadhaarTyping,setAadhaarTyping]=useState("");
-  const aadhaarFormat = aadhaarTyping.length !== 12 ? "unchecked" : aadhaarChecksumOk(aadhaarTyping) ? "valid" : "invalid";
 
   const [pending,setPending]=useState<{kind:"save";row:Row}|{kind:"delete";row:Row}|null>(null);
   const liveCustomer=customer?(api.store.customers??[]).find(c=>c.id===customer.id):undefined;
@@ -233,9 +230,8 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
     set(key, next.join(","));
   };
 
-  const readPhoto = (key: "photo" | "aadhaarPhoto", file: File | undefined) => {
+  const readPhoto = (key: "photo", file: File | undefined) => {
     if (!file) return;
-    if(key==="aadhaarPhoto"){notify("Government ID upload requires secure private storage. Do not upload Aadhaar to the demo.");return;}
     if(!canUploadPrivateRaster(file)){notify("Choose a JPG, PNG or WebP photo up to 2 MB.");return;}
     const reader = new FileReader();
     reader.onload = () => {
@@ -277,8 +273,8 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
     } catch { if (request===pinRequestVersion.current&&!local) setPinNote("Could not load pincode — type mandal, district and state."); }
   };
 
-  const saveDraft=()=>{try{window.localStorage.setItem(draftKey,JSON.stringify({form:privateFarmerDraft(form),step}));setDraftSaved(true);notify("Draft saved for this firm and farmer");}catch{notify("Draft could not be saved in this browser");}};
-  const clearForm=()=>{setAadhaarTyping("");setForm(farmerBase(liveCustomer));setStep(0);panel.current?.scrollTo({top:0});pinRequestVersion.current++;setPinPlaces([]);setPinNote("");setVillageOpen(false);setCustomCrop("");setImportOpen(false);setImportQuery("");setDraftSaved(false);try{window.localStorage.removeItem(draftKey);}catch{}};
+  const saveDraft=()=>{const idProblem=shopFarmerIdProblem(form.shopFarmerId);if(idProblem){notify(idProblem);return;}try{window.localStorage.setItem(draftKey,JSON.stringify({form:privateFarmerDraft(form),step}));setDraftSaved(true);notify("Draft saved for this firm and farmer");}catch{notify("Draft could not be saved in this browser");}};
+  const clearForm=()=>{setForm(farmerBase(liveCustomer));setStep(0);panel.current?.scrollTo({top:0});pinRequestVersion.current++;setPinPlaces([]);setPinNote("");setVillageOpen(false);setCustomCrop("");setImportOpen(false);setImportQuery("");setDraftSaved(false);try{window.localStorage.removeItem(draftKey);}catch{}};
   const removeFarmer=()=>{
     if(!liveCustomer||pending)return;
     const issue=farmerDeleteProblem(api.store,liveCustomer);if(issue){notify(issue);return;}
@@ -290,7 +286,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
   const save = () => {
     if(pending)return;
     if(customer&&!liveCustomer){notify("This farmer no longer exists in the current firm.");return;}
-    if(aadhaarTyping&&aadhaarFormat!=="valid"){notify("Enter a valid 12-digit Aadhaar number, or leave it blank.");goStep(0);return;}
+    const idProblem=shopFarmerIdProblem(form.shopFarmerId);if(idProblem){notify(idProblem);goStep(0);return;}
     if (!form.name.trim()) { notify("Farmer name is required"); goStep(0); return; }
     if (form.phone.length !== 10) { notify("Mobile number must be 10 digits"); goStep(0); return; }
     if (!form.village.trim()) { notify("Village is required"); goStep(0); return; }
@@ -301,7 +297,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
       firmId: text(customer?.firmId) || firmId,
       type: form.type, name: customer&&form.name===text(customer.name)?text(customer.name):form.name.trim(), fatherName: form.fatherName, gender: form.gender, dob: form.dob,
       phone: phoneFmt(form.phone), altPhone: phoneFmt(form.altPhone), email: form.email, language: form.language,
-      aadhaarNo: liveCustomer?.aadhaarNo??"", aadhaarLast4:aadhaarFormat==="valid"?aadhaarTyping.slice(-4):aadhaarLastFour(form.aadhaarLast4), aadhaarVerified: aadhaarTyping?false:liveCustomer?.aadhaarVerified??false, photo: privateRasterImage(form.photo), aadhaarPhoto: liveCustomer?.aadhaarPhoto??"",
+      shopFarmerId: shopFarmerIdValue(form.shopFarmerId), photo: privateRasterImage(form.photo),
       village: form.village, mandal: form.mandal, district: form.district, state: form.state, pin: form.pin,
       address: form.address, gps: form.gps, landAcres: num(form.landAcres), landUnit: form.landUnit,
       irrigated: num(form.irrigated), rainfed: num(form.rainfed), soil: form.soil, irrigation: form.irrigation,
@@ -314,7 +310,6 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
     };
     const issue=farmerProfileProblem(api.store,row,liveCustomer);
     if(issue){notify(issue);goStep(0);return;}
-    setAadhaarTyping("");
     setPending({kind:"save",row});
     if(customer)api.update("customers",row,"Farmer details updated");else api.create("customers",row);
   };
@@ -383,7 +378,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
               <header className="ag-nf-identity-head">
                 <span><UserPlus size={18} /></span>
                 <div className="ag-grow"><h3>Farmer Photo &amp; Identity</h3><p>Photo and identity details</p></div>
-                <em>{[!!form.photo,!!liveCustomer?.aadhaarPhoto,!!(aadhaarFormat==="valid"||form.aadhaarLast4||liveCustomer?.aadhaarNo)].filter(Boolean).length} of 3 done</em>
+                <em>{[!!form.photo,!!shopFarmerIdValue(form.shopFarmerId)].filter(Boolean).length} of 2 done</em>
               </header>
               <div className="ag-nf-photo-center">
                 <label className="ag-nf-identity-photo" aria-label="Upload farmer photo">
@@ -395,16 +390,16 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
                 <small>Tap the frame to upload photo · JPG, PNG up to 2MB</small>
                 <div className="ag-nf-identity-chips">
                   <span className={form.photo?"ag-nf-chip-ok":""}><Camera size={12}/> Photo</span>
-                  <span><ScanLine size={12}/> Aadhaar card</span><span><ShieldCheck size={12}/> Format</span>
+                  <span className={shopFarmerIdValue(form.shopFarmerId)?"ag-nf-chip-ok":""}><CreditCard size={12}/> Farmer ID</span>
                 </div>
               </div>
               <div className="ag-nf-identity-bottom">
                 <div className="ag-nf-identity-actions">
                   <label><i><Camera size={16}/></i><span><b>Farmer Photo</b><small>{form.photo?"Change photo":"Add photo"}</small></span><ChevronRight size={14}/><input type="file" accept="image/*" hidden onChange={e=>readPhoto("photo",e.target.files?.[0])}/></label>
-                  <button type="button" title="Requires secure private document storage" onClick={()=>notify("Aadhaar card upload requires secure private storage.")}><i><ScanLine size={16}/></i><span><b>Aadhaar Card</b><small>Secure upload not available yet</small></span><ChevronRight size={14}/></button>
+                  <button type="button" onClick={()=>{goStep(0);document.getElementById("ag-nf-shop-id")?.focus()}}><i><CreditCard size={16}/></i><span><b>Farmer ID</b><small>{shopFarmerIdValue(form.shopFarmerId)||"Add shop ID"}</small></span><ChevronRight size={14}/></button>
                 </div>
                 {form.photo && <button type="button" className="ag-nf-remove-photo" onClick={()=>set("photo","")}>Remove photo</button>}
-                <div className="ag-nf-identity-strip"><i><ShieldCheck size={16}/></i><span><b>Aadhaar</b><small>{aadhaarFormat==="valid"?"Format valid":form.aadhaarLast4?"Masked reference available":"Optional identity number"}</small></span><span className="ag-nf-minidots"><i/><i/><i/></span><em>{aadhaarFormat==="valid"?"Format valid":form.aadhaarLast4?"Not verified":"Not added"}</em></div>
+                <div className="ag-nf-identity-strip"><i><CreditCard size={16}/></i><span><b>Farmer ID</b><small>{shopFarmerIdValue(form.shopFarmerId)||"Optional shop reference"}</small></span><em>{shopFarmerIdValue(form.shopFarmerId)?"Added":"Not added"}</em></div>
               </div>
             </section>
             <section className="ag-nf-card ag-nf-personal">
@@ -424,14 +419,11 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
                 {field("Alternate Mobile", "altPhone", { placeholder: "Optional", inputMode: "numeric", maxLength: 13, transform: phone10 })}
                 {field("Email Address", "email", { placeholder: "farmer@example.com", type: "email" })}
                 {select("Preferred Language", "language", ["Telugu", "Hindi", "English", "Urdu"])}
-                <div className="ag-nf-field ag-nf-aadhaar">
-                  <label htmlFor="ag-nf-aadhaar-check">Aadhaar Number (optional)</label>
-                  <span className={`ag-nf-input-icon ag-nf-aadhaar-input ${aadhaarFormat==="valid"?"is-valid":aadhaarFormat==="invalid"?"is-invalid":""}`}>
-                    <CreditCard size={16}/><input id="ag-nf-aadhaar-check" aria-label="Aadhaar Number" inputMode="numeric" autoComplete="off" placeholder={form.aadhaarLast4?`XXXX XXXX ${form.aadhaarLast4}`:"Enter 12 digits"} value={aadhaarTyping} onChange={e=>{const value=e.target.value.replace(/[ -]/g,"");if(/^\d{0,12}$/.test(value))setAadhaarTyping(value);}}/>
-                    {aadhaarFormat==="valid"?<Check size={18} aria-hidden="true"/>:aadhaarFormat==="invalid"?<X size={18} aria-hidden="true"/>:null}
-                  </span>
-                  {aadhaarFormat!=="unchecked"&&<small role="status" className={`ag-nf-aadhaar-result ${aadhaarFormat==="valid"?"ag-nf-aadhaar-valid":"ag-nf-aadhaar-invalid"}`}>{aadhaarFormat==="valid"?"Valid format":"Invalid Aadhaar number"}</small>}
-                  <small className="ag-nf-aadhaar-note">Format check only. Saved as a masked reference; identity verification is not connected.</small>
+                <div className="ag-nf-field ag-nf-field-shopFarmerId">
+                  <label htmlFor="ag-nf-shop-id">ID (optional)</label>
+                  <span className="ag-nf-input-icon"><CreditCard size={16}/><input id="ag-nf-shop-id" aria-label="Farmer ID" type="text" autoComplete="off" maxLength={32} placeholder="000000000123" value={form.shopFarmerId} onChange={e=>set("shopFarmerId",e.target.value)}/></span>
+                  <small className="ag-nf-field-hint">Shop-issued ID. Saved exactly as entered.</small>
+                  {form.shopFarmerId&&shopFarmerIdProblem(form.shopFarmerId)&&<small role="alert">{shopFarmerIdProblem(form.shopFarmerId)}</small>}
                 </div>
                 
                 {form.type === "Dealer" && field("GSTIN", "gstin", { placeholder: "15-character GSTIN", maxLength: 15, transform: (v) => v.toUpperCase().replace(/[^A-Z0-9]/g, "") })}
@@ -569,7 +561,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
             <header><b>Farmer ID Preview</b><small className="ag-nf-livepill"><span/><Eye size={13}/> Live Preview</small></header>
             <div className="ag-nf-id-inner">
               <div className="ag-nf-idshop"><i><Sprout size={22}/></i><span><b>{shopName}</b><small>Fertilizer • Pesticide • Seed</small></span>{privateRasterImage(form.photo)?<img className="ag-nf-idphoto" src={privateRasterImage(form.photo)} alt="Farmer"/>:<span className="ag-nf-idphoto ag-nf-idphoto-empty">{initials}</span>}</div>
-              <div className="ag-nf-idbody"><div className="ag-nf-idline"><span className="ag-nf-idkind">FARMER ID · {form.type.toUpperCase()}</span><span className="ag-nf-idcode">FMR-{new Date().getFullYear()}-{String(existing.length+1).padStart(4,"0")}</span></div><h3>{form.name||"Farmer Name"}</h3><div className="ag-nf-idbottom"><ul><li><MapPin size={14}/>{[form.village,form.district,form.state].filter(Boolean).join(", ")||"Village"}</li><li><Phone size={14}/> +91 {form.phone?phoneFmt(form.phone):"Mobile number"}</li><li><Wheat size={14}/> {form.landAcres?form.landAcres+" "+form.landUnit:"Land"}</li></ul><span title="Farmer ID scan preview; scanning is not enabled" className="ag-nf-qrwrap"><QrCode size={50}/><small>Scan ID</small></span></div></div>
+              <div className="ag-nf-idbody"><div className="ag-nf-idline"><span className="ag-nf-idkind">FARMER ID · {form.type.toUpperCase()}</span><span className="ag-nf-idcode">{shopFarmerIdValue(form.shopFarmerId)||"ID not added"}</span></div><h3>{form.name||"Farmer Name"}</h3><div className="ag-nf-idbottom"><ul><li><MapPin size={14}/>{[form.village,form.district,form.state].filter(Boolean).join(", ")||"Village"}</li><li><Phone size={14}/> +91 {form.phone?phoneFmt(form.phone):"Mobile number"}</li><li><Wheat size={14}/> {form.landAcres?form.landAcres+" "+form.landUnit:"Land"}</li></ul><span title="Farmer ID scan preview; scanning is not enabled" className="ag-nf-qrwrap"><QrCode size={50}/><small>Scan ID</small></span></div></div>
             </div>
           </section>
           <section className="ag-nf-card ag-nf-strength">
@@ -578,7 +570,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
           </section>
           <section className="ag-nf-card ag-nf-quick-card">
             <header><Sparkles size={18}/><h3>Quick Add</h3></header>
-            <button type="button" className="ag-nf-quick" onClick={()=>notify("Aadhaar scan requires secure private storage.")}><i><ScanLine size={18}/></i><span><b>Scan Aadhaar / Farmer ID</b><small>Secure scanning not available yet</small></span><ChevronRight size={15}/></button>
+            <button type="button" className="ag-nf-quick" onClick={()=>{goStep(0);document.getElementById("ag-nf-shop-id")?.focus()}}><i><CreditCard size={18}/></i><span><b>Enter Farmer ID</b><small>Shop reference</small></span><ChevronRight size={15}/></button>
             <button type="button" className="ag-nf-quick" onClick={()=>{setImportOpen(v=>!v);setImportQuery("");}} aria-expanded={importOpen}><i><Search size={18}/></i><span><b>Import from Existing Customer</b><small>Copy village, farm & credit</small></span><ChevronRight size={15}/></button>
             {importOpen&&<div className="ag-nf-import-menu"><input autoFocus aria-label="Search existing customer" placeholder="Search farmer" value={importQuery} onChange={e=>setImportQuery(e.target.value)}/><div>{existing.filter(c=>`${displayPartyName(c.name)} ${text(c.village)}`.toLowerCase().includes(importQuery.toLowerCase())).slice(0,50).map(src=><button type="button" key={src.id} onClick={()=>{setForm(f=>({...f,village:text(src.village),mandal:text(src.mandal),district:text(src.district),state:text(src.state)||f.state,pin:text(src.pin),landAcres:text(src.landAcres),landUnit:text(src.landUnit)||f.landUnit,irrigated:text(src.irrigated),rainfed:text(src.rainfed),soil:text(src.soil),irrigation:text(src.irrigation),ownership:text(src.ownership)||f.ownership,crops:text(src.crops),creditDays:text(src.creditDays)||f.creditDays,creditLimit:text(src.creditLimit)||f.creditLimit}));setDraftSaved(false);setImportOpen(false);notify(`Copied details from ${displayPartyName(src.name)}`);}}><b>{displayPartyName(src.name)}</b><small>{text(src.village)}</small></button>)}</div></div>}
             <button type="button" className="ag-nf-quick" onClick={()=>{const textCopy=`New farmer entry for ${shopName}: ${form.name||"—"}, ${phoneFmt(form.phone)}, ${form.village}`;void navigator.clipboard?.writeText(textCopy).then(()=>notify("Farmer entry copied for field agent"),()=>notify("Could not copy request"));}}><i><Users size={18}/></i><span><b>Add via Field Agent</b><small>Copy request to share</small></span><ChevronRight size={15}/></button>
