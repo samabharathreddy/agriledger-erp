@@ -353,3 +353,21 @@
 .ag-nf-muse .ag-nf-aadhaar-result{display:block;padding:7px 9px;border-radius:7px;font-size:11px;line-height:1.4;font-weight:750}
 .ag-nf-muse .ag-nf-aadhaar-valid{background:#edf8f0;color:#245e42}
 .ag-nf-muse .ag-nf-aadhaar-invalid{background:#fff1ef;color:#a33128}
+
+/* Compact, consistent controls in farmer entry only. */
+.ag-nf-muse .ag-nf-personal .ag-nf-aadhaar{min-height:0;gap:6px}
+.ag-nf-muse .ag-nf-aadhaar-input.is-valid{border-color:#5c9c75;background:#f4faf4}
+.ag-nf-muse .ag-nf-aadhaar-input.is-valid>svg:last-child{color:#23804e}
+.ag-nf-muse .ag-nf-aadhaar-input.is-invalid{border-color:#c85d53;background:#fff7f5}
+.ag-nf-muse .ag-nf-aadhaar-input.is-invalid>svg:last-child{color:#ad382e}
+.ag-nf-muse .ag-nf-aadhaar-note{margin:0;font-size:11px;font-weight:600}
+.ag-nf-muse .ag-nf-select-icon{position:relative;cursor:pointer;padding-right:34px}
+.ag-nf-muse .ag-nf-select-icon select{appearance:none;-webkit-appearance:none;cursor:pointer;font-weight:650}
+.ag-nf-muse .ag-nf-select-icon .ag-nf-select-chevron{position:absolute;right:12px;pointer-events:none;color:#376b57}
+.ag-nf-muse .ag-nf-select-icon:focus-within,.ag-nf-muse .ag-nf-village-box:focus-within,.ag-nf-muse .ag-nf-input-icon:focus-within{border-color:#36866a;box-shadow:0 0 0 3px #36866a19}
+.ag-nf-muse .ag-nf-village-box button{display:grid;place-items:center;min-width:36px;height:36px;border-radius:8px;margin-right:5px}
+.ag-nf-muse .ag-nf-village-box button:hover{background:#e5efe6}
+.ag-nf-muse .ag-nf-datebtn,.ag-nf-muse .ag-nf-seg button,.ag-nf-muse .ag-nf-foot-slim .ag-btn{cursor:pointer}
+.ag-nf-muse button:focus-visible,.ag-nf-muse a:focus-visible,.ag-nf-muse select:focus-visible{outline:2px solid #267b60;outline-offset:2px}
+.ag-nf-muse button:disabled{cursor:not-allowed;opacity:.55}
+.ag-nf-muse .ag-nf-foot-slim .ag-btn:not(:disabled):hover{filter:brightness(.96)}
