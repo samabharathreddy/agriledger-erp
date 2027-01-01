@@ -9,14 +9,15 @@ export const num = (value: unknown): number => {
 
 export const text = (value: unknown): string => (value == null ? "" : String(value));
 
+// Reuse the locale formatters across cells and KPI cards. Creating a new
+// Intl formatter for each displayed amount is expensive on large ledgers.
+const wholeMoneyFormatter=new Intl.NumberFormat("en-IN",{minimumFractionDigits:0,maximumFractionDigits:2});
+const paiseMoneyFormatter=new Intl.NumberFormat("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 /** ₹ 1,24,500 — Indian digit grouping, paise only when present. */
 export const money = (value: unknown): string => {
   const amount = num(value);
   const hasPaise = Math.round(amount * 100) % 100 !== 0;
-  return `₹ ${amount.toLocaleString("en-IN", {
-    minimumFractionDigits: hasPaise ? 2 : 0,
-    maximumFractionDigits: 2,
-  })}`;
+  return `₹ ${(hasPaise?paiseMoneyFormatter:wholeMoneyFormatter).format(amount)}`;
 };
 
 /** ₹ 4.8 L style, for tight dashboard tiles. */

@@ -118,6 +118,18 @@ export function collectionFilteredSummary(rows:CollectionBillRow[],status:Collec
  const settled=totals.settled??0;
  return {count:rows.length,billed:totals.billed??0,due,settled,amount:status==="closed"?settled:due,amountLabel:status==="closed"?"paid":"due"};
 }
+/** Dated non-invoice transactions are displayed only when source proof reconciles
+ * the account. They never become sales bills or change receipt allocation. A
+ * bill number/category search and a paid/partial/returned filter remain bill-only. */
+export function collectionPeriodOtherRows(rows:Row[],scope:CollectionScope,season:string,sourceFirm:string,query:string,category:CollectionCategoryFilter,status:CollectionStatusFilter){
+ if(query.trim()||category!=="all"||!["all","outstanding","unpaid"].includes(status))return [];
+ return rows.filter(r=>(scope==="all"||collectionBillPeriod(text(r.date),season)===scope)&&(!sourceFirm||text(r.sourceFirm)===sourceFirm));
+}
+export function collectionPeriodDueSummary(bills:CollectionBillRow[],status:CollectionStatusFilter,otherRows:Row[]){
+ const summary=collectionFilteredSummary(bills,status);
+ const other=Math.round(otherRows.reduce((n,r)=>n+Math.round(num(r.amount)*100),0))/100;
+ return {...summary,other,otherCount:otherRows.length,amount:Math.round((summary.amount+other)*100)/100};
+}
 /** Source-firm dropdown describes the same filtered records as the grid.
  * These display counts never change the outstanding payment allocation target. */
 export function collectionSourceFirmOptions(rows:CollectionBillRow[],firms:string[],scope:CollectionScope,query:string,category:CollectionCategoryFilter,status:CollectionStatusFilter){

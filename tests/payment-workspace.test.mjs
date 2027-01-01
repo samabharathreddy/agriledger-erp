@@ -568,3 +568,29 @@ test("Selected period loads precisely its own invoices, with older due only befo
  for(const [scope,ids,due] of [["current",["c"],1000],["earlier",["l"],2000],["older",["o"],3000]]){const found=scopedCollectionRows(table,scope,true,"","all","outstanding");assert.deepEqual(found.map(x=>x.id),ids);assert.equal(found.reduce((n,x)=>n+x.due,0),due);}
  assert.deepEqual(scopedCollectionRows(table,"older",true,"","all","closed").map(x=>x.id),["p"]);
 });
+
+test("Dated other dues contribute to total and season cards without adding invoice rows or changing payment targets",async()=>{
+ const {collectionPeriodOtherRows,collectionPeriodDueSummary,collectionScopeSelection}=await import("../src/features/agri/payment-workspace.ts");
+ const bills=[bill("cur","F-1","2026-12-01",131070),bill("last","F-2","2026-07-01",60970)];
+ const rows=collectionWorkspaceRows(bills,receiptAllocationPreview(bills,555440,0),true,"Rabi 2026-27");
+ const debit=[{id:"old-payment",date:"2026-05-27",amount:162000},{id:"missing-sale",date:"2025-06-09",amount:11400},{id:"last-payment",date:"2026-07-03",amount:190000}];
+ const summarize=(scope,status="outstanding",query="",category="all",firm="")=>collectionPeriodDueSummary(scopedCollectionRows(rows,scope,true,query,category,status),status,collectionPeriodOtherRows(debit,scope,"Rabi 2026-27",firm,query,category,status));
+ assert.deepEqual(["all","current","earlier","older"].map(s=>summarize(s).amount),[555440,131070,250970,173400]);
+ assert.deepEqual(["all","current","earlier","older"].map(s=>summarize(s).count),[2,1,1,0]);
+ assert.equal(summarize("older").otherCount,2);
+ assert.equal(summarize("all","closed").other,0);
+ assert.equal(summarize("all","partial").other,0);
+ assert.equal(summarize("all","outstanding","F-1").other,0);
+ assert.equal(summarize("all","outstanding","","Fertilizer").other,0);
+ assert.equal(summarize("all","outstanding","","all","Unknown firm").other,0);
+ assert.equal(collectionScopeSelection(bills,"older","Rabi 2026-27","",555440,"2027-01-01").collectable,0);
+});
+
+test("Reusable currency formatters preserve exact original Indian number formatting",async()=>{
+ const {money,num}=await import("../src/features/agri/format.ts");
+ const samples=[undefined,null,"","123.52","abc",-0,-0.005,-0.001,-100000.995,0,0.004999,0.005,1.999,100000.12,555440,19497743.46,Infinity,NaN,...Array.from({length:1200},(_,i)=>(i-600)*521.139)];
+ for(const sample of samples){
+   const amount=num(sample),hasPaise=Math.round(amount*100)%100!==0;
+   assert.equal(money(sample),"₹ "+amount.toLocaleString("en-IN",{minimumFractionDigits:hasPaise?2:0,maximumFractionDigits:2}));
+ }
+});
