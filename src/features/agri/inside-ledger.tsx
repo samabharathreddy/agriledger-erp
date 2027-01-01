@@ -497,6 +497,7 @@ export function InsideLedger(props: ScreenProps & { customer: Row; onBack: () =>
                 <span className="ag-il-profile-name"><b title={displayPartyName(name)}>{displayPartyName(name)}</b><em>{text(customer.type) || "Farmer"}</em></span>
                 <small className="ag-il-profile-contact"><MapPin size={14} aria-hidden="true"/>{[text(customer.village), text(customer.mandal), text(customer.district)].filter(Boolean).join(", ") || "Village not added"}</small>
                 {phone&&<small className="ag-il-profile-contact"><Phone size={14} aria-hidden="true"/>{text(customer.phone)}</small>}
+                <small className="ag-il-profile-contact"><CreditCard size={14} aria-hidden="true"/>Aadhaar: {maskAadhaar(customer.aadhaarLast4||customer.aadhaarNo||customer.aadhaar)||"Not added"}</small>
                 <span className="ag-il-profile-meta">{num(customer.landAcres)>0&&<small><Tractor size={13} aria-hidden="true"/>{num(customer.landAcres)} acres</small>}{!!text(customer.crops)&&<small><Sprout size={13} aria-hidden="true"/>{text(customer.crops)}</small>}<small title={paddyWeightTitle(purchasedPaddyKg)}><Wheat size={13} aria-hidden="true"/>Paddy purchased · {paddyTonnesLabel(purchasedPaddyKg)}</small></span>
               </span>
             </div>
