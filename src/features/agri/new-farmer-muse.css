@@ -39,7 +39,7 @@
 .ag-nf-muse .ag-nf-identity-actions label,.ag-nf-muse .ag-nf-identity-actions button {background:#fffdf8!important;border:1px solid #e2d8c2!important;border-radius:12px;padding:12px 8px;font-size:12px;color:#164a42!important;min-width:0;white-space:normal;line-height:1.3}
 .ag-nf-muse .ag-nf-identity-strip {background:#e9f3ef;color:#15524c;border:1px solid #c8e2d9;display:grid;text-align:left;gap:3px;padding:10px}
 .ag-nf-muse .ag-nf-identity-strip small {color:#65786e;font-size:11px}
-.ag-nf-muse .ag-nf-personal .ag-nf-field:has(input[readonly]) {grid-column:1/-1}
+/* Read-only fields use the same grid track as editable fields. */
 .ag-nf-muse .ag-nf-field {font-size:12.5px;color:#203c34;gap:6px;min-width:0}
 .ag-nf-muse .ag-nf-field>span:first-child {font-weight:800}
 .ag-nf-muse .ag-nf-field input,.ag-nf-muse .ag-nf-field select,.ag-nf-muse .ag-nf-field .ag-dd-btn,.ag-nf-muse .ag-nf-datebtn {box-sizing:border-box;background:#fbf8ee;border:1px solid #ded7c2;border-radius:12px;min-height:44px;padding:9px 12px;font-weight:600;min-width:0;max-width:100%;color:#173b32}
@@ -378,3 +378,11 @@
 .ag-nf-muse button:focus-visible,.ag-nf-muse a:focus-visible,.ag-nf-muse select:focus-visible{outline:2px solid #267b60;outline-offset:2px}
 .ag-nf-muse button:disabled{cursor:not-allowed;opacity:.55}
 .ag-nf-muse .ag-nf-foot-slim .ag-btn:not(:disabled):hover{filter:brightness(.96)}
+
+/* Keep both Add and Edit footers identical; the primary actions never disappear. */
+.ag-nf-muse .ag-nf-foot-slim{display:flex!important;flex-wrap:wrap!important;justify-content:flex-end;gap:6px!important;padding:7px 9px!important}
+.ag-nf-muse .ag-nf-foot-note{flex:1 1 100%;min-width:0!important;max-width:none!important}
+.ag-nf-muse .ag-nf-foot-slim .ag-grow{display:none}
+.ag-nf-muse .ag-nf-foot-slim .ag-btn{min-width:0;max-width:100%;padding:7px 10px!important;white-space:normal!important;line-height:1.15}
+@media(min-width:1300px){.ag-nf-muse .ag-nf-foot-note{flex:1 1 180px}}
+@media(max-width:760px){.ag-nf-muse .ag-nf-foot-note{display:none!important}.ag-nf-muse .ag-nf-foot-slim .ag-btn{flex:1 1 110px}}

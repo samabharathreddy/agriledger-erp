@@ -7,7 +7,7 @@ import { preferredFirm, workspaceFirmKey, workspaceLocation, type WorkspaceMode 
 import { firmScopedRows } from "./bulk-performance";
 import { VyaparArchive } from "./vyapar-archive-screen";
 import { invoiceReturnPrefill, dailySalesSummary } from "./invoice-grid-utils";
-import { Archive, FilePlus2, ArrowLeftRight, BadgeCheck, Banknote, BookOpenText, Building2, Calculator, ClipboardList, FileCheck, FileSpreadsheet, HandCoins, MessageCircle, PackageCheck, PackageMinus, PackagePlus, Percent, ReceiptIndianRupee, ReceiptText, SlidersHorizontal, Tags, Undo2, UserCog, Wallet, Ban, ChartColumn, Check, ChevronDown, Clock, Home, Info, Lock, MapPin, Menu, Package, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, Settings as SettingsIcon, ShoppingCart, Sprout, Store, Trash2, TriangleAlert, Truck, Users, X } from "lucide-react";
+import { Archive, FilePlus2, ArrowLeftRight, BadgeCheck, Banknote, BookOpenText, Building2, Calculator, ClipboardList, FileCheck, FileSpreadsheet, HandCoins, MessageCircle, PackageCheck, PackageMinus, PackagePlus, Percent, ReceiptIndianRupee, ReceiptText, SlidersHorizontal, Tags, Undo2, UserCog, Wallet, Ban, ChartColumn, Check, ChevronDown, Clock, Home, Info, Lock, MapPin, Menu, Package, Palette, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, Search, Settings as SettingsIcon, ShoppingCart, Sprout, Store, Trash2, TriangleAlert, Truck, Users, X } from "lucide-react";
 import { memo,useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { notificationKind,notificationDuration } from "./notifications";
@@ -31,6 +31,7 @@ import { databaseOverview,hasDatabaseSession } from "./database-connection";
 import type { Row } from "./types";
 import { Modal } from "./ui";
 import "./mobile-tablet-responsive.css";
+import {sidebarGroups,sidebarActiveId,SIDEBAR_LABELS,MERGED_STOCK_ROUTES} from "./sidebar-navigation";
 
 type PageProps = ScreenProps & { openNew?: boolean; onOpened?: () => void };
 
@@ -71,22 +72,7 @@ const THEMES=[
  {"id":"dual","label":"Dual Panel","description":"Icon rail + cream panel","dots":["var(--muse-color-063d45)","var(--muse-color-f9f1df)","var(--muse-color-c66e42)"]},
 ];
 const THEME_KEY="agriledger-side-theme-v1";
-/* Space sidebar exactly: main fields top, compact groups, remaining
-   modules inside the All modules panel (not expanded in the rail). */
-const SIDE_GROUPS=[
- {label:"MAIN",modules:["dashboard","sales-invoices","customers","dues"]},
- {label:"STOCK & PURCHASE",modules:["stock","purchase-bills","crop-purchases","crop-logistics","batches"]},
- {label:"MORE",modules:["reports","audit-history","vyapar-archive","shop"]},
- {label:"SETUP",modules:["settings"]},
-];
-const ALL_MODULE_GROUPS=[
- {label:"SALES",modules:["new-sale","estimates","sales-returns","receipts"]},
- {label:"PURCHASE & PRODUCTS",modules:["products","purchase-orders","goods-receipts","purchase-returns","suppliers","stock-adjustments"]},
- {label:"MONEY",modules:["cash-advances","season","supplier-payments","expenses","cashbook","whatsapp-queue"]},
- {label:"COMPLIANCE & REPORTS",modules:["e-invoices","licences","gst"]},
- {label:"MORE SETUP",modules:["users","brands","tax-rates","tax-settings"]},
-];
-const SIDE_LABELS:Record<string,string>={dashboard:"Dashboard","sales-invoices":"Counter Sales",customers:"Farmers Ledger",dues:"Collection Planner",stock:"Inventory / Stock","purchase-bills":"Purchase & Suppliers","crop-purchases":"Crop Purchases","crop-logistics":"Crop Dispatch / Receiving",batches:"Expiry Watch",reports:"Reports",shop:"Shop Profile",settings:"Settings","new-sale":"Sale Bill","e-invoices":"G-Invoice","whatsapp-queue":"WhatsApp","customers2":""};
+const SIDE_LABELS=SIDEBAR_LABELS;
 const NAV_COLORS:Record<string,string>={dashboard:"var(--muse-color-28a29b)","sales-invoices":"var(--muse-color-f17832)",customers:"var(--muse-color-2ba964)",dues:"var(--muse-color-ef3d47)",stock:"var(--muse-color-3477f1)","purchase-bills":"var(--muse-color-8f52e8)","crop-purchases":"#b18231","crop-logistics":"#6b59b0",batches:"var(--muse-color-ef9326)",reports:"var(--muse-color-725ee7)",shop:"var(--muse-color-35a978)",settings:"var(--muse-color-8872e6)","new-sale":"darkorange",estimates:"steelblue","sales-returns":"indianred",receipts:"seagreen",products:"royalblue","purchase-orders":"mediumpurple","goods-receipts":"teal","purchase-returns":"sienna",suppliers:"slateblue","stock-adjustments":"darkgoldenrod","cash-advances":"forestgreen",season:"limegreen","supplier-payments":"mediumvioletred",expenses:"tomato",cashbook:"darkcyan","whatsapp-queue":"limegreen","e-invoices":"dodgerblue",licences:"darkgoldenrod",gst:"crimson",users:"mediumslateblue",brands:"darkmagenta","tax-rates":"chocolate","tax-settings":"darkcyan"};
 /* Sidebar icons exactly as the Muse photo, whatever the module icon is. */
 const NAV_ICONS:Record<string,typeof Home>={dashboard:Home,"sales-invoices":ShoppingCart,customers:Users,dues:MapPin,stock:Package,"purchase-bills":Truck,"crop-purchases":Sprout,"crop-logistics":Truck,batches:Clock,reports:ChartColumn,shop:Store,settings:SettingsIcon,"new-sale":ReceiptText,estimates:FileSpreadsheet,"sales-returns":Undo2,receipts:HandCoins,products:PackagePlus,"purchase-orders":ClipboardList,"goods-receipts":PackageCheck,"purchase-returns":PackageMinus,suppliers:Building2,"stock-adjustments":ArrowLeftRight,"cash-advances":Banknote,season:Sprout,"supplier-payments":Wallet,expenses:ReceiptIndianRupee,cashbook:BookOpenText,"whatsapp-queue":MessageCircle,"e-invoices":FileCheck,licences:BadgeCheck,gst:Percent,users:UserCog,brands:Tags,"tax-rates":Calculator,"tax-settings":SlidersHorizontal};
@@ -117,6 +103,7 @@ export function AgriApp() {
   const [collapsed,setCollapsed]=useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
   const [allOpen, setAllOpen] = useState(false);
+  const [moduleQuery,setModuleQuery]=useState("");
   const [userId, setUserId] = useState(() => { try { return window.localStorage.getItem("agriledger-user") || ""; } catch { return ""; } });
   const staff = api.store.users ?? [];
   const settingsZoom = Number((api.store.settings ?? [])[0]?.zoom ?? 100);
@@ -133,6 +120,8 @@ export function AgriApp() {
     if (["settings", "shop", "users", "tax-settings", "tax-rates", "brands", "licences"].includes(id)) return false;
     return true;
   };
+  const visibleNav=sidebarGroups({all:allOpen,bulk:!!api.bulkTest,activeId,allowed:can,query:allOpen?moduleQuery:""});
+  const activeNav=sidebarActiveId(activeId,allOpen,!!api.bulkTest);
   const [sheet, setSheet] = useState<PrintDoc[] | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [history, setHistory] = useState<{ row: Row; title: string } | null>(null);
@@ -149,8 +138,9 @@ export function AgriApp() {
   }, [activeId, allOpen, collapsed]);
 
   const go = useCallback<Go>((moduleId, startNew = false, values) => {
-    if(api.bulkTest&&["products","batches","stock-adjustments"].includes(moduleId)){moduleId="stock";startNew=false;values=undefined;}
+    if(api.bulkTest&&MERGED_STOCK_ROUTES.some(id=>id===moduleId)){moduleId="stock";startNew=false;values=undefined;}
     setActiveId(moduleId);
+    setModuleQuery("");
     try{window.history.replaceState(window.history.state,"",workspaceLocation(window.location.href,moduleId))}catch{}
     setOpenNew(startNew);
     setPrefill(previous=>values??(moduleId==="sales-invoices"?invoiceReturnPrefill(previous):undefined));
@@ -160,7 +150,7 @@ export function AgriApp() {
     setThemeOpen(false);
     mainRef.current?.scrollTo({ top: 0,behavior:"instant" });
   }, [api.bulkTest]);
-  useEffect(()=>{if(api.ready&&api.bulkTest&&["products","batches","stock-adjustments"].includes(activeId))go("stock");},[api.ready,api.bulkTest,activeId,go]);
+  useEffect(()=>{if(api.ready&&api.bulkTest&&MERGED_STOCK_ROUTES.some(id=>id===activeId))go("stock");},[api.ready,api.bulkTest,activeId,go]);
 
   const notify=useCallback((message:string)=>{const value=message.trim();if(value){const notice={id:++noticeId.current,message:value,expiresAt:Date.now()+notificationDuration(value)};setNotices(items=>[...items,notice].slice(-6));}},[]);
   const dismissNotice=useCallback((id:number)=>setNotices(items=>items.filter(n=>n.id!==id)),[]);
@@ -428,33 +418,26 @@ export function AgriApp() {
           <button type="button" title="Old Data" aria-label="Old Data workspace" aria-pressed={activeWorkspace==="old"} disabled={!api.ready||workspaceSwitching} onClick={()=>requestWorkspace("old")}><Archive size={16}/><span>Old Data</span></button>
           <button type="button" title="New Data · independent working records" aria-label="New Data workspace" aria-pressed={api.ready&&activeWorkspace==="new"&&!api.newWorkspaceUnavailable} disabled={!api.ready||workspaceSwitching} onClick={()=>requestWorkspace("new")}><FilePlus2 size={16}/><span>New Data</span></button>
         </div>}
+        <div className="ag-nav-mode" role="group" aria-label="Navigation view">
+          <button type="button" aria-label="Main modules" aria-pressed={!allOpen} title="Main modules" onClick={()=>{setAllOpen(false);setModuleQuery("");}}><Home size={14}/><span>Main</span></button>
+          <button type="button" aria-label="All modules" aria-pressed={allOpen} title="All modules" onClick={()=>{setAllOpen(true);setCollapsed(false);setThemeOpen(false);}}><Menu size={14}/><span>All modules</span></button>
+        </div>
+        {allOpen&&<label className="ag-nav-search"><Search size={15}/><input aria-label="Search modules" placeholder="Search modules..." value={moduleQuery} onChange={e=>setModuleQuery(e.target.value)}/>{moduleQuery&&<button type="button" aria-label="Clear module search" onClick={()=>setModuleQuery("")}><X size={13}/></button>}</label>}
         <nav ref={navRef} aria-label="Screens">
-          {SIDE_GROUPS.map((group) => (
+          {visibleNav.map((group) => (
             <div className="ag-nav-group" key={group.label}>
               <h2>{group.label}</h2>
-              {group.modules.filter(can).map((id) => { const module=moduleById(id); const Icon=NAV_ICONS[id]||module.icon; return (
-                  <button key={id} data-id={id} title={id==="sales-invoices"?`Counter Sales · ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${id==="sales-invoices"?`, ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
+              {group.modules.map((id) => { const module=moduleById(id); const Icon=NAV_ICONS[id]||module.icon; const label=SIDE_LABELS[id]||module.title;return (
+                  <button key={id} data-id={id} title={id==="sales-invoices"?`Counter Sales · ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:id==="stock"&&api.bulkTest?"Inventory · products, batches, expiry and stock adjustments":module.title} aria-label={`${label}${id==="sales-invoices"?`, ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeNav===id?"ag-on":""} aria-current={activeNav===id?"page":undefined} onClick={()=>go(id)}>
                     <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                    <span>{SIDE_LABELS[id] || module.title}</span>{id==="sales-invoices"?<em className="ag-sale-today-count" title={`Today (${date(todayKey).slice(0,6)}): ${todaySales.count} invoices · ${money(todaySales.amount)}`}>{badges[id]??0}</em>:badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
+                    <span>{label}</span>{id==="sales-invoices"?<em className="ag-sale-today-count" title={`Today (${date(todayKey).slice(0,6)}): ${todaySales.count} invoices · ${money(todaySales.amount)}`}>{badges[id]??0}</em>:badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
                   </button>);})}
             </div>))}
-          <button className="ag-all-modules" aria-label="All modules" aria-expanded={allOpen} onClick={()=>setAllOpen(v=>!v)}>
-            <span className="ag-nav-icon" style={{"--nav-c":"darkcyan"} as React.CSSProperties}><Menu size={16}/></span>
-            <span>All modules</span><ChevronDown size={15} className={allOpen?"ag-rot":""}/>
-          </button>
-          {allOpen && ALL_MODULE_GROUPS.map((group)=>(
-            <div className="ag-nav-group ag-nav-children" key={group.label}>
-              <h2>{group.label}</h2>
-              {group.modules.filter(can).map((id)=>{const module=moduleById(id);const Icon=NAV_ICONS[id]||module.icon;return(
-                <button key={id} data-id={id} title={id==="sales-invoices"?`Counter Sales · ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:SIDE_LABELS[id]||module.title} aria-label={`${SIDE_LABELS[id]||module.title}${id==="sales-invoices"?`, ${badges[id]??0} sales today (${date(todayKey).slice(0,6)}) · ${money(todaySales.amount)}`:badges[id]>0?`, ${badges[id]} alerts`:""}`} className={activeId===id?"ag-on":""} aria-current={activeId===id?"page":undefined} onClick={()=>go(id)}>
-                  <span className="ag-nav-icon" style={{"--nav-c":NAV_COLORS[id]||"darkcyan"} as React.CSSProperties}><Icon size={17}/></span>
-                  <span>{SIDE_LABELS[id]||module.title}</span>{id==="sales-invoices"?<em className="ag-sale-today-count" title={`Today (${date(todayKey).slice(0,6)}): ${todaySales.count} invoices · ${money(todaySales.amount)}`}>{badges[id]??0}</em>:badges[id]>0&&<em>{id==="batches"?String(badges[id]).padStart(2,"0"):badges[id]}</em>}
-                </button>);})}
-            </div>))}
+          {!visibleNav.length&&<p className="ag-nav-empty">No matching modules.</p>}
         </nav>
 
         <div className="ag-side-foot">
-          <InstallApp />
+          <div className="ag-side-tools"><InstallApp />{isOwner&&<button type="button" className="ag-cloud-shortcut" title={cloudConnected?"Cloud database":"Shop login"} aria-label={cloudConnected?"Cloud database":"Shop login"} onClick={()=>go("settings",false,{database:true})}><Lock size={14}/><span>{cloudConnected?"Database":"Shop login"}</span></button>}</div>
           <div className="ag-owner-row">
             <span className="ag-avatar ag-owner-avatar">{text(currentUser?.name || shop?.owner).slice(0, 1) || "A"}</span>
             <span className="ag-two ag-grow">
@@ -464,10 +447,8 @@ export function AgriApp() {
             <Lock size={15} className="ag-owner-icon" />
             <button className="ag-icon-btn" disabled={api.bulkTest} title={api.bulkTest?"Original test copy is preserved":"Restore the sample data"} aria-label="Restore the sample data" onClick={() => setConfirm({ title: "Restore the sample data?", body: "Everything you have entered in this browser is replaced by the sample shop.", action: "Restore", danger: true, onConfirm: () => { api.resetToSample(); notify("Sample data restored"); } })}><RefreshCw size={15} /></button>
           </div>
-          {isOwner&&<button type="button" className="ag-all-modules" title="Cloud shop sign-in" onClick={()=>go("settings",false,{database:true})}><Lock size={14}/>{cloudConnected?"Cloud database":"Shop login"}</button>}
-          <div className="ag-build-stamp" title="App version">Build 25 Dec · Sidebar update</div>
           <div className="ag-theme">
-            <button className="ag-theme-card" aria-label={`Theme: ${THEMES.find(t=>t.id===theme)?.label}. Change side menu design`} title="Change side menu design" aria-expanded={themeOpen} onClick={() => { setAllOpen(false); window.dispatchEvent(new Event("ag-close-dashboard-pops")); setThemeOpen((open) => !open); }}>
+            <button className="ag-theme-card" aria-label={`Theme: ${THEMES.find(t=>t.id===theme)?.label}. Change side menu design`} title="Change side menu design" aria-expanded={themeOpen} onClick={() => { window.dispatchEvent(new Event("ag-close-dashboard-pops")); setThemeOpen((open) => !open); }}>
               <span className="ag-theme-palette"><Palette size={14} /></span>
               <span className="ag-grow ag-theme-pill-label ag-two"><b>Theme</b><small>{THEMES.find(t=>t.id===theme)?.label}</small></span>
               <span className="ag-theme-dots">{THEMES.find(t=>t.id===theme)?.dots.map(d=><i key={d} style={{background:d}}/>)}</span>

@@ -205,3 +205,52 @@
 }
 @media(prefers-reduced-motion:reduce){.ag-app:has(>.ag-side),.ag-app>.ag-side,.ag-app>.ag-side *{transition:none!important}}
 @media print{.ag-app>.ag-side{display:none!important}.ag-app:has(>.ag-side){grid-template-columns:1fr!important}.ag-app>.ag-main>.ag-content{width:100%!important}}
+
+
+/* One ordered catalogue with a compact main view, not two competing lists. */
+.ag-app>.ag-side .ag-nav-mode{display:grid;grid-template-columns:.85fr 1.15fr;gap:3px;flex:none;margin:3px 10px 6px;padding:3px;border:1px solid var(--side-border);border-radius:9px;background:var(--side-hover)}
+.ag-app>.ag-side .ag-nav-mode button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:28px;padding:4px 2px;color:var(--side-text);font:inherit;font-size:11.5px;font-weight:650;white-space:nowrap;border:0;border-radius:7px;background:transparent;cursor:pointer}
+.ag-app>.ag-side .ag-nav-mode button[aria-pressed=true]{background:var(--side-active);color:var(--side-active-text);font-weight:800}
+.ag-app>.ag-side .ag-nav-mode button:focus-visible,.ag-app>.ag-side .ag-nav-search input:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+.ag-app>.ag-side .ag-nav-search{display:flex;align-items:center;gap:6px;flex:none;margin:0 10px 8px;padding:5px 8px;border:1px solid var(--side-border);border-radius:8px;background:var(--side-hover);color:var(--side-text)}
+.ag-app>.ag-side .ag-nav-search input{min-width:0;flex:1;outline:0;border:0;background:transparent;color:inherit;font:inherit;font-size:12px}
+.ag-app>.ag-side .ag-nav-search input::placeholder{color:var(--side-heading)}
+.ag-app>.ag-side .ag-nav-search button{display:grid;place-items:center;padding:2px;border:0;background:transparent;color:inherit;cursor:pointer}
+.ag-app>.ag-side .ag-nav-empty{font-size:12px;color:var(--side-heading);padding:10px;text-align:center}
+.ag-app>.ag-side nav{padding:0 9px 8px!important;scroll-padding-block:6px}
+.ag-app>.ag-side .ag-nav-group{margin-top:8px!important;gap:1px!important}
+.ag-app>.ag-side .ag-nav-group h2{padding:0 7px!important;margin:0 0 3px!important;font-size:9.5px!important;letter-spacing:.07em;line-height:1.15}
+.ag-app>.ag-side .ag-nav-group button{min-height:31px!important;height:31px!important;gap:7px!important;padding:3px 7px 3px 5px!important;font-size:12.5px!important;border-radius:8px!important;font-weight:650!important}
+.ag-app>.ag-side .ag-nav-group button>span.ag-nav-icon{width:24px!important;height:24px!important;flex:0 0 24px!important;border-radius:7px!important;box-shadow:none!important}
+.ag-app>.ag-side .ag-nav-group .ag-nav-icon svg{width:14px!important;height:14px!important}
+.ag-app>.ag-side .ag-nav-group button.ag-on>span.ag-nav-icon{box-shadow:0 0 0 1px var(--nav-c)!important}
+.ag-app>.ag-side .ag-nav-group button em{min-width:23px!important;height:18px!important;padding:0 5px!important;font-size:10.5px!important}
+.ag-app>.ag-side .ag-side-foot{padding:7px 10px!important;gap:5px!important}
+.ag-app>.ag-side .ag-side-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;flex:none;order:0}
+.ag-app>.ag-side .ag-side-tools .ag-install-card{min-height:29px!important;height:29px!important;width:100%!important;padding:3px 5px!important;gap:4px!important;justify-content:center!important;border-radius:7px!important}
+.ag-app>.ag-side .ag-side-tools .ag-install-side{display:none!important}
+.ag-app>.ag-side .ag-side-tools .ag-grow{white-space:nowrap;font-size:10px!important}
+.ag-app>.ag-side .ag-cloud-shortcut{display:flex;align-items:center;justify-content:center;gap:5px;min-height:29px;padding:3px 5px;border:1px solid var(--side-border);background:var(--side-hover);color:var(--side-text);border-radius:7px;font-size:10.5px;font-weight:700;white-space:nowrap;cursor:pointer}
+.ag-app>.ag-side .ag-side-foot .ag-theme-card{height:35px!important;min-height:35px!important;padding:4px 7px!important;gap:6px!important;border-radius:8px!important}
+.ag-app>.ag-side .ag-theme-palette{width:23px!important;height:23px!important}
+.ag-app>.ag-side .ag-theme-pill-label b{font-size:11px!important}
+.ag-app>.ag-side .ag-theme-pill-label small{font-size:10px!important}
+.ag-app>.ag-side .ag-side-foot .ag-owner-row{min-height:31px!important;padding:5px 0 0!important;margin-top:0!important}
+.ag-app>.ag-side .ag-owner-avatar{width:27px;height:27px;font-size:11px}
+.ag-app>.ag-side .ag-owner-row small{white-space:normal!important;line-height:1.15}
+.ag-app>.ag-side .ag-brand{min-height:49px!important;padding:8px 11px 7px!important}
+.ag-app>.ag-side .ag-brand-mark{width:32px;height:32px}
+.ag-app>.ag-side .ag-active-firm-badge{padding:6px!important;margin-bottom:3px!important;min-height:40px}
+.ag-app>.ag-side .ag-workspace-switch{padding:3px;margin-bottom:3px}
+.ag-app>.ag-side .ag-workspace-switch button{min-height:28px}
+@media(min-width:900px){
+ .ag-app>.ag-side.ag-side-collapsed .ag-nav-mode{grid-template-columns:1fr;margin:3px 8px}
+ .ag-app>.ag-side.ag-side-collapsed .ag-nav-mode button span,.ag-app>.ag-side.ag-side-collapsed .ag-cloud-shortcut span,.ag-app>.ag-side.ag-side-collapsed .ag-nav-search{display:none!important}
+ .ag-app>.ag-side.ag-side-collapsed .ag-side-tools{grid-template-columns:1fr;width:46px}
+ .ag-app>.ag-side.ag-side-collapsed .ag-side-tools .ag-install-card,.ag-app>.ag-side.ag-side-collapsed .ag-cloud-shortcut{width:46px!important;height:32px!important;min-height:32px!important}
+ .ag-app>.ag-side.ag-side-collapsed .ag-nav-group button{height:34px!important;min-height:34px!important;justify-content:center!important;padding:4px 0!important}
+}
+@media(max-width:899px){
+ .ag-app>.ag-side .ag-nav-group button{min-height:40px!important;height:40px!important;font-size:13.5px!important}
+ .ag-app>.ag-side .ag-nav-mode button{min-height:34px}
+}

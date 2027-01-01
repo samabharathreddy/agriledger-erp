@@ -364,7 +364,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
         <nav aria-label="Breadcrumb"><button type="button" onClick={onBack}>Customers</button> › <button type="button" onClick={onBack}>Farmers</button> › <b>{customer ? "Edit Farmer" : "Add New Farmer"}</b></nav>
         <span className="ag-grow" />
         <button type="button" className="ag-nf-clearpill" onClick={clearForm}><Trash2 size={13} /> Clear Form</button>
-        <span className="ag-nf-savedpill"><Clock size={13}/>{draftSaved?"Draft saved":"Not saved yet"}<i/></span>
+        {customer&&!deleteIssue&&<button type="button" className="ag-nf-clearpill" onClick={removeFarmer} disabled={!!pending} title="Delete unlinked farmer"><Trash2 size={13}/> Delete</button>}<span className="ag-nf-savedpill"><Clock size={13}/>{draftSaved?"Draft saved":"Not saved yet"}<i/></span>
         <button type="button" className="ag-nf-x" aria-label="Close" onClick={onBack}><X size={16} /></button>
       </header>
       <div className="ag-nf-layout">
@@ -562,7 +562,7 @@ function FarmerEntryForm({ api, go, notify, ui, customer, firmId, shopName, onBa
             <span className="ag-nf-foot-note"><i><FilePlus size={15}/></i><span><b>{draftSaved?"Draft saved":"Save as draft and continue later"}</b><small>* Fields marked are required for billing &amp; credit.</small></span></span>
             <span className="ag-grow" />
             <button type="button" className="ag-btn ag-btn-cancel" onClick={onBack}><X size={15} /> Cancel</button>
-            {deleteIssue&&<small role="note" title={deleteIssue}>Deletion locked: linked history or balance.</small>}{customer && <button type="button" className="ag-btn ag-btn-danger" onClick={removeFarmer} disabled={!!deleteIssue||!!pending} title={deleteIssue??"Delete unlinked farmer"}><Trash2 size={15} /> Delete</button>}
+            
             <button type="button" className="ag-btn ag-nf-draftbtn" onClick={saveDraft}><Clock size={15}/> Save Draft</button>
             {step > 0 && <button type="button" className="ag-btn ag-btn-soft" onClick={() => goStep(step - 1)}>Back</button>}
             {step < 4 && <button type="button" className="ag-btn ag-nf-continue" onClick={() => goStep(step + 1)}>Continue to {["Farm Details","Crops","Family Details","Review"][step]} <ArrowRight size={15}/></button>}
