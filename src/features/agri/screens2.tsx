@@ -1115,10 +1115,15 @@ export function Customers(props: PageProps) {
     const above = rect.top - margin - gap, below = window.innerHeight - rect.bottom - margin - gap;
     const openUp = below < 440 && above > below;
     const available = openUp ? above : below;
-    const maxHeight = Math.min(490, Math.max(0, available));
-    const style: CSSProperties = available < 220
-      ? {left, width, top:margin, maxHeight:Math.max(0,window.innerHeight-margin*2)}
-      : {left, width, maxHeight, ...(openUp ? {bottom:window.innerHeight-rect.top+gap} : {top:rect.bottom+gap})};
+    const preferredHeight = Math.min(490, Math.max(0, window.innerHeight - margin * 2));
+    const sideLeft = window.innerWidth - rect.right - gap - margin >= width ? rect.right + gap
+      : rect.left - gap - margin >= width ? rect.left - gap - width : null;
+    const sideTop = Math.max(margin, Math.min(rect.top, window.innerHeight - preferredHeight - margin));
+    const style: CSSProperties = available < 440 && sideLeft !== null
+      ? {left:sideLeft, width, top:sideTop, maxHeight:preferredHeight}
+      : available < 300
+      ? {left, width, top:sideTop, maxHeight:preferredHeight}
+      : {left, width, maxHeight:Math.min(preferredHeight,available), ...(openUp ? {bottom:window.innerHeight-rect.top+gap} : {top:rect.bottom+gap})};
     setVillageMorePosition(style);
   }, []);
   const closeVillageMore = useCallback((restoreFocus = true) => {
