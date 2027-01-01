@@ -265,3 +265,5 @@
 .ag-cp-payment-pair>span{display:flex;align-items:center;gap:3px;white-space:nowrap;color:#147844}
 .ag-cp-payment-pair>span+span{color:#af472b}
 .ag-cp-payment-pair b{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums;}
+.ag-cp-form .ag-cp-payment-kpis .ag-cp-season-allpayments[aria-pressed="true"] .ag-cp-payment-pair>span{color:#fff}
+.ag-cp-form .ag-cp-payment-kpis .ag-cp-season-allpayments[aria-pressed="true"] .ag-cp-payment-pair>span+span{color:#fff}

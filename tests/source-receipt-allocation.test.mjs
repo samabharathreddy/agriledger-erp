@@ -256,3 +256,14 @@ test("Unified farmer payment history includes direct bill receipts, cash lent, i
  assert.equal(scopedFarmerPaymentHistory(history,"all","Rabi 2026-27","","return refund").length,1);
  assert.equal(JSON.stringify(input),before);
 });
+
+test("Lifetime payment KPI through today does not depend on invoice season, firm or invoice search",async()=>{
+ const {farmerPaymentHistoryThrough,farmerPaymentHistoryTotals,scopedFarmerPaymentHistory}=await import("../src/features/agri/payment-workspace.ts");
+ const make=(id,date,direction,amount,sourceFirm="Sri")=>({id,date,direction,amount,sourceFirm,reference:id,type:"Payment",mode:"Cash"});
+ const all=[make("old","2024-02-01","in",100),make("last","2026-07-01","in",200),make("today","2027-01-01","out",50,"ODCMS"),make("future","2027-01-02","in",999),make("undated","","in",20)];
+ const lifetime=farmerPaymentHistoryThrough(all,"2027-01-01");
+ assert.deepEqual(farmerPaymentHistoryTotals(lifetime),{paymentIn:{count:3,amount:320},paymentOut:{count:1,amount:50}});
+ assert.equal(scopedFarmerPaymentHistory(lifetime,"all","Rabi 2026-27","ODCMS","today").length,1);
+ assert.deepEqual(farmerPaymentHistoryTotals(lifetime),{paymentIn:{count:3,amount:320},paymentOut:{count:1,amount:50}});
+ assert.equal(all.length,5);
+});

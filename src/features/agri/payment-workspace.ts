@@ -185,6 +185,11 @@ export function scopedFarmerPaymentHistory(rows:FarmerPaymentEvent[],scope:Colle
  const q=query.trim().toLowerCase();
  return rows.filter(r=>(scope==="all"||collectionBillPeriod(r.date,season)===scope)&&(!sourceFirm||r.sourceFirm===sourceFirm)&&(!q||[r.reference,r.date,r.type,r.mode,r.sourceFirm,r.direction==="in"?"Payment-In":"Payment-Out"].some(x=>x.toLowerCase().includes(q))));
 }
+/** Ledger payment activity is lifetime through today, not an invoice-season total.
+ * Undated original records stay visible as "Not recorded", never assigned a date. */
+export function farmerPaymentHistoryThrough(rows:FarmerPaymentEvent[],today:string){
+ return rows.filter(r=>!isValidLedgerDate(r.date)||r.date<=today);
+}
 export function farmerPaymentHistoryTotals(rows:FarmerPaymentEvent[]){
  const sum=(direction:"in"|"out")=>{const matches=rows.filter(r=>r.direction===direction);return {count:matches.length,amount:matches.reduce((n,r)=>n+Math.round(r.amount*100),0)/100};};
  return {paymentIn:sum("in"),paymentOut:sum("out")};
