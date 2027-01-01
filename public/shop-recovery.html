@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://frljrnpeidnbhwruzowe.supabase.co; base-uri 'none'; form-action 'none'">
+<title>AgriLedger — Shop password recovery</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f5;color:#18352b;font:16px system-ui,sans-serif;min-height:100vh;display:grid;place-items:center;padding:24px}main{width:min(100%,520px);background:white;border:1px solid #d9e5dc;border-radius:16px;padding:30px;box-shadow:0 10px 40px #1c31281a}h1{font-size:26px;line-height:1.2;margin:6px 0 12px}h2{font-size:17px;margin:24px 0 8px}p{line-height:1.5;color:#425b51;margin:8px 0 14px}label{font-weight:600;display:block;margin:12px 0 6px}input{width:100%;min-height:44px;padding:10px;border:1px solid #b8cbbf;border-radius:8px;font:inherit}button{width:100%;padding:12px;margin-top:12px;border:0;border-radius:8px;color:white;background:#087b45;font:600 16px system-ui,sans-serif;cursor:pointer}button:disabled{opacity:.6;cursor:wait}a{color:#075f38;font-weight:600}small{color:#536a60;display:block;margin-top:16px}#status{font-weight:600;overflow-wrap:anywhere}hr{border:0;border-top:1px solid #e0e9e2;margin:24px 0}
+</style>
+<script src="/shop-recovery.js" defer></script>
+</head>
+<body><main>
+<small>AGRILEDGER ERP · SECURE SHOP ACCOUNT</small>
+<h1>Reset shop password</h1>
+<p>Choose a new password only after verifying your recovery email. Your bills, farmers and stock are not changed.</p>
+<form id="request" method="post">
+<h2>1. Enter your registered shop email</h2>
+<label for="email">Registered shop email</label>
+<input id="email" type="email" required autocomplete="email" maxlength="320" placeholder="Enter your shop email">
+<button id="send" type="submit">Send recovery email</button>
+</form>
+<hr>
+<form id="reset" method="post">
+<h2>2. Set a new password</h2>
+<p>If the email does not open this page automatically, copy the original Reset Password link from the email and paste it here privately. Do not share it with anyone.</p>
+<div id="link-row"><label for="link">Recovery link</label><input id="link" type="password" autocomplete="off" spellcheck="false" maxlength="2000" placeholder="Paste the original recovery link"></div>
+<label for="password">New password (at least 12 characters)</label>
+<input id="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+<label for="confirm">Confirm new password</label>
+<input id="confirm" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+<button id="change" type="submit">Reset password</button>
+</form>
+<p id="status" role="status" aria-live="polite"></p>
+<small><a href="/?screen=settings">Back to AgriLedger</a></small>
+</main></body></html>

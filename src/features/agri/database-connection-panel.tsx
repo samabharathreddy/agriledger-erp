@@ -37,6 +37,7 @@ export function DatabaseConnectionPanel(){
         <label className="ag-setting-field"><span>Password</span><input aria-label="Shop account password" name="password" type="password" autoComplete="current-password" required placeholder="Shop account password"/></label>
         <button type="submit" className="ag-btn ag-btn-primary" disabled={busy} onClick={e=>{e.preventDefault();const form=e.currentTarget.form;if(form)void login(form);}}><ShieldCheck size={16}/>{busy?"Connecting…":"Sign in to shop"}</button>
       </form>:<div className="ag-db-actions"><button type="button" className="ag-btn ag-btn-primary" onClick={load} disabled={busy}><RefreshCw size={15}/> Refresh connection</button><button type="button" className="ag-btn ag-btn-outline" onClick={logout} disabled={busy}>Disconnect</button>{checked&&<small>Checked at {checked}</small>}</div>}
+      {!signedIn&&<p className="ag-settings-description"><a href="/shop-recovery.html">Forgot shop password?</a></p>}
       {error&&<p role="alert" className="ag-db-error">{error}</p>}
       {rows?.length===0&&<p role="status">This login has no authorized AgriLedger shop. Contact the shop owner.</p>}
     </section>
