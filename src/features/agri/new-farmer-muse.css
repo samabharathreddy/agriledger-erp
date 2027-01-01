@@ -364,6 +364,13 @@
 .ag-nf-muse .ag-nf-select-icon{position:relative;cursor:pointer;padding-right:34px}
 .ag-nf-muse .ag-nf-select-icon select{appearance:none;-webkit-appearance:none;cursor:pointer;font-weight:650}
 .ag-nf-muse .ag-nf-select-icon .ag-nf-select-chevron{position:absolute;right:12px;pointer-events:none;color:#376b57}
+/* The shared searchable dropdown inserts its own arrow beside the native select.
+   Retain the fallback SVG only until the custom button is present. */
+.ag-nf-muse .ag-nf-select-icon:has(>.ag-dd-btn){padding-right:12px}
+.ag-nf-muse .ag-nf-select-icon:has(>.ag-dd-btn)>.ag-nf-select-chevron{display:none}
+.ag-nf-muse .ag-nf-select-icon>.ag-dd-btn{flex:1;min-width:0;gap:8px}
+.ag-nf-muse .ag-nf-select-icon .ag-dd-chev{flex:none;width:16px;height:16px;background:none;border-radius:0;font-size:0!important;color:#376b57!important;display:grid;place-items:center}
+.ag-nf-muse .ag-nf-select-icon .ag-dd-chev::after{content:"";width:7px;height:7px;border-right:1.8px solid currentColor;border-bottom:1.8px solid currentColor;transform:translateY(-2px) rotate(45deg)}
 .ag-nf-muse .ag-nf-select-icon:focus-within,.ag-nf-muse .ag-nf-village-box:focus-within,.ag-nf-muse .ag-nf-input-icon:focus-within{border-color:#36866a;box-shadow:0 0 0 3px #36866a19}
 .ag-nf-muse .ag-nf-village-box button{display:grid;place-items:center;min-width:36px;height:36px;border-radius:8px;margin-right:5px}
 .ag-nf-muse .ag-nf-village-box button:hover{background:#e5efe6}
