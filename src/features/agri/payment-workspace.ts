@@ -26,7 +26,7 @@ export function collectionBillPeriod(d:string,current:string):"current"|"earlier
 }
 export type CollectionCategory=InterestCategory|"Mixed"|"Unclassified";
 export type CollectionCategoryFilter="all"|InterestCategory|"other";
-export type CollectionStatusFilter="all"|"outstanding"|"unpaid"|"partial"|"closed"|"returned"|"cancelled"|"payments";
+export type CollectionStatusFilter="all"|"outstanding"|"unpaid"|"partial"|"closed"|"returned"|"cancelled"|"payments"|"paymentout";
 export type CollectionSortKey="no"|"date"|"season"|"category"|"billed"|"settled"|"due"|"applied"|"after"|"status";
 export type CollectionSort={key:CollectionSortKey;direction:"asc"|"desc"};
 export type CollectionBillRow={sourceFirm?:string;category:CollectionCategory;id:string;no:string;date:string;season:string;period:"current"|"earlier"|"older"|"other";billed:number;settled:number;due:number;returned:number;applied:number|null;after:number|null;status:string;cancelled:boolean;recordedInterest?:number};
@@ -124,6 +124,12 @@ export function collectionPaymentInRows(receipts:Row[],customer:Row,scope:Collec
  if((status!=="all"&&status!=="payments")||category!=="all")return [];
  const q=query.trim().toLowerCase(),historical=customer.sourceImport===true,firm=text(customer.firmId)||"main";
  return receipts.filter(r=>r.status!=="Cancelled"&&r.status!=="Reversed"&&(text(r.firmId)||"main")===firm&&num(r.amount)>0&&(historical?isHistoricalPaymentIn(r)?r.sourcePartyId===customer.id:r.historicalTest===true&&r.historicalCustomerId===customer.id:r.sourceImport!==true&&r.historicalTest!==true&&r.customer===customer.name)&&(scope==="all"||collectionBillPeriod(text(r.date),season)===scope)&&(!sourceFirm||text(r.historicalSourceFirm||r.sourceFirm)===sourceFirm)&&(!q||[r.no,r.sourceReferenceNo,r.date,r.mode].some(x=>text(x).toLowerCase().includes(q)))).slice().sort((a,b)=>text(a.date).localeCompare(text(b.date)));
+}
+/** Filter recorded farmer outgoing transactions independently of sales and receipt history. */
+export function collectionPaymentOutRows(rows:Row[],scope:CollectionScope,season:string,sourceFirm:string,query:string,category:CollectionCategoryFilter){
+ if(category!=="all")return [];
+ const q=query.trim().toLowerCase();
+ return rows.filter(r=>(scope==="all"||collectionBillPeriod(text(r.date),season)===scope)&&(!sourceFirm||text(r.sourceFirm)===sourceFirm)&&(!q||[r.no,r.sourceReferenceNo,r.date,r.mode,"Payment-Out"].some(x=>text(x).toLowerCase().includes(q)))).slice().sort((a,b)=>text(a.date).localeCompare(text(b.date)));
 }
 /** Dated non-invoice transactions are displayed only when source proof reconciles
  * the account. They never become sales bills or change receipt allocation. A

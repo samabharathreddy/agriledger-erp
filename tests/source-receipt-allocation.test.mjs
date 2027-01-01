@@ -196,3 +196,13 @@ test("Payment-In history filters by actual receipt date and farmer, not invoice 
  assert.equal(sel("all").reduce((n,r)=>n+r.amount,0),1300);assert.equal(sel("all","outstanding").length,0);
  assert.equal(scopedCollectionRows(collectionWorkspaceRows([invoice("b",c.name,"F-1","2026-12-09",1000,0)],receiptAllocationPreview([],0,0),true,"Rabi 2026-27"),"all",true,"","all","payments").length,0);
 });
+
+test("Payment-Out status filters original amounts and settled records without treating them as sales bills",async()=>{
+ const {collectionPaymentOutRows,collectionWorkspaceRows,scopedCollectionRows}=await import("../src/features/agri/payment-workspace.ts");
+ const out=[{id:"a",date:"2025-06-09",given:2000,amount:0,sourceFirm:"Sri"},{id:"b",date:"2026-07-01",given:5000,amount:3000,sourceFirm:"ODCMS"},{id:"c",date:"2026-12-01",given:200,amount:200,sourceFirm:"Sri"}];
+ const select=(period,firm="",search="",category="all")=>collectionPaymentOutRows(out,period,"Rabi 2026-27",firm,search,category);
+ assert.deepEqual(select("older").map(r=>r.id),["a"]);assert.equal(select("all").reduce((n,r)=>n+r.given,0),7200);
+ assert.equal(select("all").reduce((n,r)=>n+r.amount,0),3200);
+ assert.deepEqual(select("all","ODCMS").map(r=>r.id),["b"]);assert.equal(select("all","","","Seed").length,0);
+ assert.equal(scopedCollectionRows(collectionWorkspaceRows([invoice("b","QA","F-1","2026-12-09",1000,1000)],receiptAllocationPreview([],0,0),true,"Rabi 2026-27"),"all",true,"","all","paymentout").length,0);
+});
