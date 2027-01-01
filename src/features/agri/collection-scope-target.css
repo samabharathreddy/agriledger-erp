@@ -225,3 +225,28 @@
 .ag-cp-form .ag-cp-account-other{color:#895200;border-color:#f2d29c;background:#fff9ed}
 .ag-cp-form .ag-cp-account-total{color:#174b65;border-color:#aad1df;background:#e9f7fa}
 @container(max-width:760px){.ag-cp-form .ag-cp-account-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.ag-cp-form .ag-cp-account-kpi-title{grid-column:1/-1}.ag-cp-form .ag-cp-account-kpi-title>div{display:flex;align-items:center;gap:8px}.ag-cp-form .ag-cp-account-kpi{padding:6px;justify-content:flex-start}.ag-cp-form .ag-cp-account-kpi strong{font-size:13px}}
+
+/* All seven cards stay on one line, including receipt and outgoing history.
+   On very narrow screens use a horizontal scroll instead of clipping money. */
+.ag-cp-form .ag-cp-scope-toolbar .ag-cp-scope-cards.ag-cp-payment-kpis,
+.ag-cp-form .ag-cp-scope-toolbar:not(.has-source) .ag-cp-scope-cards.ag-cp-payment-kpis,
+.ag-cp-form .ag-cp-scope-cards.ag-cp-payment-kpis {
+  display:grid!important;grid-template-columns:repeat(7,minmax(116px,1fr))!important;
+  gap:5px!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:thin;
+  padding:1px 0 3px!important;align-items:stretch;max-width:100%;width:100%;box-sizing:border-box;
+}
+.ag-cp-form .ag-cp-payment-kpis .ag-cp-season-card{
+  grid-template-columns:18px minmax(0,1fr) auto!important;gap:2px 4px!important;
+  height:58px!important;padding:5px 6px!important;min-width:116px!important;box-sizing:border-box;
+}
+.ag-cp-form .ag-cp-payment-kpis .ag-cp-season-card .ag-cp-season-icon{
+  grid-row:1/3!important;width:18px!important;height:26px!important;border-radius:5px!important;
+}
+.ag-cp-form .ag-cp-payment-kpis .ag-cp-season-card .ag-cp-season-icon svg{width:15px!important;height:15px!important}
+.ag-cp-form .ag-cp-payment-kpis .ag-cp-season-card .ag-cp-tab-label{font-size:11px!important;letter-spacing:-.15px;font-weight:850;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ag-cp-form .ag-cp-payment-kpis .ag-cp-season-card .ag-cp-season-count{font-size:9.5px!important;min-width:17px;padding:2px 3px!important;}
+.ag-cp-form .ag-cp-payment-kpis .ag-cp-season-card .ag-cp-tab-period{font-size:9px!important;grid-column:2/4;line-height:1.1;}
+.ag-cp-form .ag-cp-payment-kpis .ag-cp-season-card .ag-cp-tab-due{grid-column:1/-1!important;font-size:14px!important;line-height:1.15;letter-spacing:-.3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-variant-numeric:tabular-nums}
+.ag-cp-form .ag-cp-payment-kpis .ag-cp-season-card .ag-cp-tab-due small{font-size:9px!important;font-weight:700}
+.ag-cp-form .ag-cp-payment-kpis .ag-cp-season-paymentin{--scope-ink:#147844;--scope-deep:#0b5835;--scope-tint:#e9f8ed;--scope-border:#b9e3c4;--scope-icon:#c6eed2}
+.ag-cp-form .ag-cp-payment-kpis .ag-cp-season-paymentout{--scope-ink:#af472b;--scope-deep:#8a2d1b;--scope-tint:#fff0e8;--scope-border:#f1c9b6;--scope-icon:#f6d9c9}

@@ -131,6 +131,15 @@ export function collectionPaymentOutRows(rows:Row[],scope:CollectionScope,season
  const q=query.trim().toLowerCase();
  return rows.filter(r=>(scope==="all"||collectionBillPeriod(text(r.date),season)===scope)&&(!sourceFirm||text(r.sourceFirm)===sourceFirm)&&(!q||[r.no,r.sourceReferenceNo,r.date,r.mode,"Payment-Out"].some(x=>text(x).toLowerCase().includes(q)))).slice().sort((a,b)=>text(a.date).localeCompare(text(b.date)));
 }
+/** Recorded payment activity for the selected period and source, independent
+ * of invoice-only category/status. Outgoing totals use original principal given,
+ * never the balance still to repay; receipts are not summed with bill settlements. */
+export function collectionPaymentActivityKpis(receipts:Row[],outgoing:Row[],customer:Row,scope:CollectionScope,season:string,sourceFirm:string,query:string){
+ const incoming=collectionPaymentInRows(receipts,customer,scope,season,sourceFirm,query,"all","payments");
+ const outgoingEvents=collectionPaymentOutRows(outgoing,scope,season,sourceFirm,query,"all");
+ const sumCents=(rows:Row[],field:string)=>rows.reduce((n,r)=>n+Math.round(num(r[field])*100),0)/100;
+ return {paymentIn:{count:incoming.length,amount:sumCents(incoming,"amount")},paymentOut:{count:outgoingEvents.length,amount:sumCents(outgoingEvents,"given")}};
+}
 /** Dated non-invoice transactions are displayed only when source proof reconciles
  * the account. They never become sales bills or change receipt allocation. A
  * bill number/category search and a paid/partial/returned filter remain bill-only. */

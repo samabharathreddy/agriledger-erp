@@ -220,3 +220,17 @@ test("large account debit index reuses exact evidence and updates after a new in
  next["sales-invoices"]=bills;
  assert.equal(sourceAccountDebitProof(next,c,day),1100);
 });
+
+test("Collection payment activity KPIs show receipt totals and original money given independently of remaining loan dues",async()=>{
+ const {collectionPaymentActivityKpis}=await import("../src/features/agri/payment-workspace.ts");
+ const c=party("kpi","QA farmer",555440),s="Sri",o="ODCMS",season="Rabi 2026-27";
+ const receipts=[receipt("117",c.name,c.id,"2025-02-06",296030,{sourceFirm:s}),receipt("303",c.name,c.id,"2025-07-28",575452,{sourceFirm:s}),receipt("445",c.name,c.id,"2025-12-31",272000,{sourceFirm:o}),receipt("835",c.name,c.id,"2026-07-26",702400,{sourceFirm:s}),receipt("other","Other","other","2026-07-26",999,{sourceFirm:s}),receipt("reversed",c.name,c.id,"2026-07-26",100,{status:"Reversed",sourceFirm:s})];
+ const outgoing=[["a","2025-01-26",2000,0,s],["b","2025-05-30",50000,50000,s],["c","2025-06-13",10000,10000,o],["d","2026-05-27",100000,0,s],["e","2026-07-03",130000,130000,s],["f","2026-07-17",50000,50000,s],["g","2026-07-23",10000,10000,o]].map(([id,date,given,amount,sourceFirm])=>({id,date,given,amount,sourceFirm}));
+ const before=JSON.stringify({receipts,outgoing,c});
+ assert.deepEqual(collectionPaymentActivityKpis(receipts,outgoing,c,"all",season,"",""),{paymentIn:{count:4,amount:1845882},paymentOut:{count:7,amount:352000}});
+ assert.deepEqual(collectionPaymentActivityKpis(receipts,outgoing,c,"earlier",season,"",""),{paymentIn:{count:1,amount:702400},paymentOut:{count:3,amount:190000}});
+ assert.deepEqual(collectionPaymentActivityKpis(receipts,outgoing,c,"older",season,"",""),{paymentIn:{count:3,amount:1143482},paymentOut:{count:4,amount:162000}});
+ assert.deepEqual(collectionPaymentActivityKpis(receipts,outgoing,c,"all",season,o,""),{paymentIn:{count:1,amount:272000},paymentOut:{count:2,amount:20000}});
+ assert.deepEqual(collectionPaymentActivityKpis(receipts,outgoing,c,"all",season,"","303"),{paymentIn:{count:1,amount:575452},paymentOut:{count:0,amount:0}});
+ assert.equal(JSON.stringify({receipts,outgoing,c}),before);
+});
