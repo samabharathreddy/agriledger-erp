@@ -267,3 +267,32 @@ test("Lifetime payment KPI through today does not depend on invoice season, firm
  assert.deepEqual(farmerPaymentHistoryTotals(lifetime),{paymentIn:{count:3,amount:320},paymentOut:{count:1,amount:50}});
  assert.equal(all.length,5);
 });
+
+test("Distinct same-day same-value original alias invoice restores exact balance and existing receipt for every farmer",async()=>{
+ const {reconcileSourceAliasBills,sourceDebitProjectionCurrent}=await import("../src/features/agri/vyapar-account-debits.ts");
+ const c=party("verified","QA ACCOUNT",418804,{phone:"9876543210"});
+ const base=invoice("base",c.name,"B100","2025-05-01",856676,856676);
+ const same=invoice("same",c.name,"ODCMS1158","2025-09-12",1064,1064,"ODCMS");
+ const alias=invoice("alias",c.name+" (BILLING ALIAS)","ODCMS1157","2025-09-12",1064,1064,"ODCMS",{sourceStatus:"Unpaid",phone:c.phone,lines:[{product:"Urea",qty:4,rate:266,gst:0}]});
+ const receipts=[150000,150000,140000].map((amount,i)=>receipt("r"+i,c.name,c.id,"2026-06-18",amount));
+ const rows=[srcRow(1,"2025-09-12","ODCMS1157",c.name,"Sale",1064,0,"",1064,"Unpaid"),srcRow(2,"2025-09-12","ODCMS1158",c.name,"Sale",1064,0,"",1064,"Unpaid")];
+ const initial=store([c],[base,same,alias],receipts);
+ const proof=refreshSourceAccountDebits(initial,archive(rows));
+ assert.equal(sourceAccountDebitProof(proof,c,day),106400);
+ const linked=reconcileSourceAliasBills(proof,at,day);
+ assert.equal(linked["sales-invoices"][2].customer,c.name);
+ assert.equal(linked["sales-invoices"][2].lines,alias.lines);
+ const n=run(linked);
+ assert.equal(sumDue(n),418804);
+ assert.equal(n.receipts.reduce((s,r)=>s+r.sourceAutoAllocatedAmount,0),440000);
+ assert.equal(n.customers,initial.customers);assert.equal(n.products,initial.products);assert.equal(n.receipts.length,3);
+ assert.equal(reconcileSourceAliasBills(run(n),at,day),n);
+ // Wrong phone and one rupee variance are not silently balanced.
+ const wrong=refreshSourceAccountDebits(store([c],[base,same,{...alias,phone:"9876543211"}],receipts),archive(rows));
+ assert.equal(sourceAccountDebitProof(wrong,c,day),null);
+ const mismatch=refreshSourceAccountDebits(store([{...c,balance:c.balance+1}],[base,same,alias],receipts),archive(rows));
+ assert.equal(reconcileSourceAliasBills(mismatch,at,day),mismatch);
+ const upgraded=refreshSourceAccountDebits({...proof,[SOURCE_ACCOUNT_DEBITS]:[{...proof[SOURCE_ACCOUNT_DEBITS][0],version:1}]},archive(rows));
+ assert.equal(sourceDebitProjectionCurrent(upgraded),true);
+ assert.equal(sourceAccountDebitProof(upgraded,c,day),106400);
+});
