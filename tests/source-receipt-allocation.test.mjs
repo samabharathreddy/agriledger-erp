@@ -234,3 +234,25 @@ test("Collection payment activity KPIs show receipt totals and original money gi
  assert.deepEqual(collectionPaymentActivityKpis(receipts,outgoing,c,"all",season,"","303"),{paymentIn:{count:1,amount:575452},paymentOut:{count:0,amount:0}});
  assert.equal(JSON.stringify({receipts,outgoing,c}),before);
 });
+
+test("Unified farmer payment history includes direct bill receipts, cash lent, interest repayments, returns, crop payouts and no duplicate settlement",async()=>{
+ const {farmerPaymentHistory,scopedFarmerPaymentHistory,farmerPaymentHistoryTotals}=await import("../src/features/agri/payment-workspace.ts");
+ const c=party("p","Farmer",1000),other=party("other","Other",100),b=invoice("b",c.name,"F1","2026-12-01",1000,300,"Sri");
+ const input=store([c,other],[b],[
+   receipt("r",c.name,c.id,"2026-12-12",500,{sourceFirm:"Sri"}),
+   {id:"repay",customer:c.name,firmId:"main",historicalTest:true,historicalCustomerId:c.id,historicalSourceFirm:"Sri",date:"2026-12-19",amount:100,mode:"Cash",loanPosting:{principalPaid:80,interestPaid:20}},
+   receipt("rev",c.name,c.id,"2026-12-12",999,{status:"Reversed"}),
+   receipt("other",other.name,other.id,"2026-12-12",1000)
+ ],{
+   "vyapar-direct-payments":[{id:"direct-b",billId:"b",sourcePartyId:c.id,firmId:"main",sourceFirm:"Sri",date:"2026-12-01",no:"F1",cash:120,upi:80,amount:200},{id:"unknown",billId:"u",sourcePartyId:c.id,firmId:"main",cash:0,upi:0,unverifiedCredit:500}],
+   "sales-returns":[{id:"ret",invoiceId:b.id,firmId:"main",customer:c.name,sourceFirm:"Sri",historicalReturn:true,date:"2026-12-20",status:"Refunded",refundAmount:30,refundMode:"Cash refund"},{id:"credit",invoiceId:b.id,firmId:"main",status:"Adjusted",creditAmount:100}],
+   "crop-intakes":[{id:"crop",historicalTest:true,historicalCustomerId:c.id,firmId:"main",customer:c.name,sourceFirm:"ODCMS",cropPayouts:[{id:"pay",date:"2026-12-22",amount:300,mode:"Cash",reference:"CP1"}]},{id:"foreign",historicalTest:true,historicalCustomerId:other.id,firmId:"main",cropPayouts:[{id:"no",date:"2026-12-22",amount:999}]}]
+ });
+ const outgoing=[{id:"loan",date:"2026-12-01",sourceFirm:"Sri",given:1000,amount:920,mode:"Cash"},{id:"loan",date:"2026-12-01",sourceFirm:"Sri",given:1000,amount:920,mode:"Cash"}];
+ const before=JSON.stringify(input),history=farmerPaymentHistory(input,c,outgoing);
+ assert.deepEqual(farmerPaymentHistoryTotals(history),{paymentIn:{count:4,amount:800},paymentOut:{count:3,amount:1330}});
+ assert.deepEqual(farmerPaymentHistoryTotals(scopedFarmerPaymentHistory(history,"current","Rabi 2026-27","ODCMS","")),{paymentIn:{count:0,amount:0},paymentOut:{count:1,amount:300}});
+ assert.equal(history.filter(r=>r.type==="Bill payment").length,2);
+ assert.equal(scopedFarmerPaymentHistory(history,"all","Rabi 2026-27","","return refund").length,1);
+ assert.equal(JSON.stringify(input),before);
+});

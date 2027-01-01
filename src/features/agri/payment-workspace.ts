@@ -9,7 +9,11 @@ import { NO_INTEREST_POLICY, type InterestCategory, type InterestPolicy } from "
 import { cashLentInterestEstimate } from "./cash-lent-model";
 import { pendingBillInterest } from "./ledger-interest";
 import {historicalSourceOpenBillDue} from "./historical-firm-balance";
-import type { Row } from "./types";
+import type { Row, Store } from "./types";
+import { historicalDirectPayments } from "./vyapar-direct-payments";
+import { historicalCancellationOf } from "./historical-cancel";
+import { cropPayouts } from "./crop-intake-model";
+import { paddyOf, isPaddyReceipt } from "./paddy-settlement";
 export type CollectionScope="all"|"current"|"earlier"|"older";
 export function collectionPeriodLabel(scope:CollectionScope){
  return {all:"All bills",current:"This season",earlier:"Last season",older:"Older bills"}[scope];
@@ -26,7 +30,7 @@ export function collectionBillPeriod(d:string,current:string):"current"|"earlier
 }
 export type CollectionCategory=InterestCategory|"Mixed"|"Unclassified";
 export type CollectionCategoryFilter="all"|InterestCategory|"other";
-export type CollectionStatusFilter="all"|"outstanding"|"unpaid"|"partial"|"closed"|"returned"|"cancelled"|"payments"|"paymentout";
+export type CollectionStatusFilter="all"|"outstanding"|"unpaid"|"partial"|"closed"|"returned"|"cancelled"|"payments"|"paymentout"|"allpayments";
 export type CollectionSortKey="no"|"date"|"season"|"category"|"billed"|"settled"|"due"|"applied"|"after"|"status";
 export type CollectionSort={key:CollectionSortKey;direction:"asc"|"desc"};
 export type CollectionBillRow={sourceFirm?:string;category:CollectionCategory;id:string;no:string;date:string;season:string;period:"current"|"earlier"|"older"|"other";billed:number;settled:number;due:number;returned:number;applied:number|null;after:number|null;status:string;cancelled:boolean;recordedInterest?:number};
@@ -139,6 +143,51 @@ export function collectionPaymentActivityKpis(receipts:Row[],outgoing:Row[],cust
  const outgoingEvents=collectionPaymentOutRows(outgoing,scope,season,sourceFirm,query,"all");
  const sumCents=(rows:Row[],field:string)=>rows.reduce((n,r)=>n+Math.round(num(r[field])*100),0)/100;
  return {paymentIn:{count:incoming.length,amount:sumCents(incoming,"amount")},paymentOut:{count:outgoingEvents.length,amount:sumCents(outgoingEvents,"given")}};
+}
+/** Display-only history. Each actual receipt, original outgoing voucher, or
+ * independently recorded payout is represented once. Bill reductions, credit
+ * adjustments and interest assessments are not new payments. */
+export type FarmerPaymentEvent={id:string;date:string;reference:string;sourceFirm:string;type:string;direction:"in"|"out";mode:string;amount:number;note?:string};
+export function farmerPaymentHistory(store:Store,customer:Row,outgoing:Row[]):FarmerPaymentEvent[]{
+ const historical=customer.sourceImport===true,firm=text(customer.firmId)||"main";
+ const active=(r:Row)=>!["Cancelled","Reversed","Draft","Void"].includes(text(r.status));
+ const belongs=(r:Row)=>(text(r.firmId)||"main")===firm&&(historical?r.sourceImport===true?r.sourcePartyId===customer.id||(!r.sourcePartyId&&r.customer===customer.name):r.historicalTest===true&&r.historicalCustomerId===customer.id:r.sourceImport!==true&&r.historicalTest!==true&&r.customer===customer.name&&(!r.customerId||r.customerId===customer.id));
+ const rows:FarmerPaymentEvent[]=[];
+ const add=(id:string,d:unknown,ref:unknown,source:unknown,type:string,direction:"in"|"out",mode:unknown,amount:unknown,note?:string)=>{
+   const n=num(amount);if(n<=0||!Number.isFinite(n))return;
+   rows.push({id,date:text(d),reference:text(ref)||"—",sourceFirm:text(source),type,direction,mode:text(mode)||"Not recorded",amount:n,note});
+ };
+ for(const r of collectionPaymentInRows(store.receipts??[],customer,"all","","","","all","payments").filter(active)){
+   const crop=isPaddyReceipt(r),type=crop?"Crop settlement":r.loanPosting?"Loan repayment":num(r.interestPaid)>0?"Payment with interest":text(r.notes)==="Received at billing"||r.id.startsWith("sale-receipt:")?"Bill payment":"Payment received";
+   add("receipt:"+r.id,r.date,r.sourceReferenceNo||r.no,r.historicalSourceFirm||r.sourceFirm,type,"in",r.mode,r.amount,crop?"Non-cash adjustment":undefined);
+   const p=paddyOf(r);if(p?.payoutStatus==="Paid"&&p.payoutDate&&!r.cropIntakeId)add("legacy-crop:"+r.id,p.payoutDate,p.payoutReference||r.no,r.historicalSourceFirm||r.sourceFirm,"Crop payout","out",p.payoutMode,p.payout);
+ }
+ if(historical){
+   const direct=historicalDirectPayments(store,customer);
+   for(const r of direct.byBill.values()){
+     if((text(r.firmId)||"main")!==firm)continue;
+     add("direct:"+r.id+":cash",r.date,r.no,r.sourceFirm,"Bill payment","in","Cash",r.cash);
+     add("direct:"+r.id+":upi",r.date,r.no,r.sourceFirm,"Bill payment","in","UPI",r.upi);
+   }
+ }
+ for(const r of outgoing)add("outgoing:"+r.id,r.date,r.sourceReferenceNo||r.no,r.sourceFirm,"Money given / cash lent","out",r.mode,r.given);
+ const ownedInvoiceIds=new Set((store["sales-invoices"]??[]).filter(belongs).map(r=>r.id));
+ for(const r of (store["sales-returns"]??[]).filter(r=>(text(r.firmId)||"main")===firm&&ownedInvoiceIds.has(text(r.invoiceId))&&active(r)&&r.status==="Refunded"))add("return:"+r.id,r.date,r.refundReference||r.no,r.sourceFirm,"Return refund","out",r.refundMode,r.refundAmount);
+ for(const r of (store["sales-invoices"]??[]).filter(belongs)){
+   const c=historicalCancellationOf(r);
+   if(c)add("cancel:"+c.id,c.date,c.refundReference||r.no,c.sourceFirm,"Cancellation refund","out",c.mode,c.refundAmount);
+ }
+ for(const r of (store["crop-intakes"]??[]).filter(r=>belongs(r)&&active(r)))for(const p of cropPayouts(r))add("crop:"+p.id,p.date,p.reference||r.no,r.sourceFirm,"Crop payout","out",p.mode,p.amount);
+ const unique=new Map<string,FarmerPaymentEvent>();for(const r of rows)if(!unique.has(r.id))unique.set(r.id,r);
+ return [...unique.values()].sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
+}
+export function scopedFarmerPaymentHistory(rows:FarmerPaymentEvent[],scope:CollectionScope,season:string,sourceFirm:string,query:string){
+ const q=query.trim().toLowerCase();
+ return rows.filter(r=>(scope==="all"||collectionBillPeriod(r.date,season)===scope)&&(!sourceFirm||r.sourceFirm===sourceFirm)&&(!q||[r.reference,r.date,r.type,r.mode,r.sourceFirm,r.direction==="in"?"Payment-In":"Payment-Out"].some(x=>x.toLowerCase().includes(q))));
+}
+export function farmerPaymentHistoryTotals(rows:FarmerPaymentEvent[]){
+ const sum=(direction:"in"|"out")=>{const matches=rows.filter(r=>r.direction===direction);return {count:matches.length,amount:matches.reduce((n,r)=>n+Math.round(r.amount*100),0)/100};};
+ return {paymentIn:sum("in"),paymentOut:sum("out")};
 }
 /** Dated non-invoice transactions are displayed only when source proof reconciles
  * the account. They never become sales bills or change receipt allocation. A

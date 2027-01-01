@@ -250,3 +250,18 @@
 .ag-cp-form .ag-cp-payment-kpis .ag-cp-season-card .ag-cp-tab-due small{font-size:9px!important;font-weight:700}
 .ag-cp-form .ag-cp-payment-kpis .ag-cp-season-paymentin{--scope-ink:#147844;--scope-deep:#0b5835;--scope-tint:#e9f8ed;--scope-border:#b9e3c4;--scope-icon:#c6eed2}
 .ag-cp-form .ag-cp-payment-kpis .ag-cp-season-paymentout{--scope-ink:#af472b;--scope-deep:#8a2d1b;--scope-tint:#fff0e8;--scope-border:#f1c9b6;--scope-icon:#f6d9c9}
+/* One payment KPI, with two independent directions rather than netting money. */
+.ag-cp-form .ag-cp-scope-toolbar .ag-cp-scope-cards.ag-cp-payment-kpis,
+.ag-cp-form .ag-cp-scope-toolbar:not(.has-source) .ag-cp-scope-cards.ag-cp-payment-kpis,
+.ag-cp-form .ag-cp-scope-cards.ag-cp-payment-kpis{
+ grid-template-columns:repeat(5,minmax(104px,1fr)) minmax(200px,1.8fr)!important;
+}
+.ag-cp-form .ag-cp-payment-kpis .ag-cp-season-allpayments{
+ --scope-ink:#3155a1;--scope-deep:#203a76;--scope-tint:#eaf0ff;--scope-border:#c4d2f2;--scope-icon:#d4e0fa;
+ grid-template-rows:18px 1fr!important;
+}
+.ag-cp-form .ag-cp-payment-kpis .ag-cp-season-allpayments .ag-cp-season-icon{grid-row:1!important;height:18px!important}
+.ag-cp-payment-pair{grid-column:1/-1;display:flex;flex-direction:column;gap:2px;min-width:0;font-size:10px;line-height:1.1;}
+.ag-cp-payment-pair>span{display:flex;align-items:center;gap:3px;white-space:nowrap;color:#147844}
+.ag-cp-payment-pair>span+span{color:#af472b}
+.ag-cp-payment-pair b{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums;}
