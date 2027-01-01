@@ -18,12 +18,34 @@ export async function readBulkStore(key:string):Promise<Store|undefined>{
 export async function writeBulkStore(key:string,store:Store):Promise<void>{const db=await open();try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction(TABLE,"readwrite");tx.objectStore(TABLE).put(store,key);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}finally{db.close()}}
 /** Save only modules whose immutable row arrays changed. A draft keystroke
  * must not clone or rewrite 17,808 unrelated invoices. Atomic manifest+data. */
-export async function writeBulkChanges(key:string,previous:Store,next:Store):Promise<void>{
+export async function writeBulkChanges(key:string,previous:Store,next:Store,verifyModules:string[]=[]):Promise<void>{
  const changed=changedStoreModules(previous,next);if(!changed.length)return;
  const db=await open();try{await new Promise<void>((resolve,reject)=>{
- const tx=db.transaction(TABLE,"readwrite"),os=tx.objectStore(TABLE),r=os.get(partsKey(key));
- r.onsuccess=()=>{const modules=new Set<string>(r.result??[]);for(const m of changed){os.put(next[m]??[],moduleKey(key,m));modules.add(m)}os.put([...modules],partsKey(key))};
- tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+ const tx=db.transaction(TABLE,"readwrite"),os=tx.objectStore(TABLE),r=os.get(partsKey(key));let conflict=false;
+ const save=(modules:Set<string>)=>{for(const m of changed){os.put(next[m]??[],moduleKey(key,m));modules.add(m)}os.put([...modules],partsKey(key));};
+ r.onsuccess=()=>{
+   const modules=new Set<string>(r.result??[]);
+   if(!verifyModules.length){save(modules);return;}
+   // Reconciliation must not overwrite a payment/bill posted by another tab
+   // between reading the copy and saving its existing-receipt allocations.
+   const base=os.get(key);
+   base.onsuccess=()=>{
+     if(!base.result){conflict=true;tx.abort();return;}
+     const checks=[...new Set([...changed,...verifyModules])];
+     let pending=checks.length;
+     const check=(m:string,actual:unknown)=>{
+       if(conflict)return;
+       if(JSON.stringify(actual??[])!==JSON.stringify(previous[m]??[])){conflict=true;tx.abort();return;}
+       if(--pending===0)save(modules);
+     };
+     for(const m of checks){
+       if(conflict)break;
+       if(modules.has(m)){const old=os.get(moduleKey(key,m));old.onsuccess=()=>check(m,old.result);}
+       else check(m,(base.result as Store)[m]);
+     }
+   };
+ };
+ tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(conflict?Error("Working copy changed in another tab; reopen before reconciling."):tx.error);
  })}finally{db.close()}
 }
 

@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {registerHooks} from "node:module";
+registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return n(s+".ts",c);throw e}}});
+const {reconcileUnusedSourceReceipts,unusedSourceReceiptAmount}=await import("../src/features/agri/source-receipt-allocation.ts");
+const {dueOf}=await import("../src/features/agri/format.ts");
+const {ledgerBillTotals,postedPaymentsForBill}=await import("../src/features/agri/farmer-ledger-model.ts");
+const {collectionScopeSelection,collectionWorkspaceRows}=await import("../src/features/agri/payment-workspace.ts");
+const {receiptAllocationPreview}=await import("../src/features/agri/farmer-ledger-model.ts");
+const hash="source-v1",day="2027-01-01",at="2027-01-01T12:00:00Z";
+const party=(id,name,balance,extra={})=>({id,name,balance,firmId:"main",sourceImport:true,sourceName:name,...extra});
+const invoice=(id,customer,no,date,amount,due,sourceFirm="Sri Venkateswara",extra={})=>({id,customer,sourceName:customer,no,date,firmId:"main",sourceImport:true,sourceFirm,sourceTotal:amount,sourceDue:due,paid:amount-due,status:due===0?"Paid":due===amount?"Credit":"Partial",...extra});
+const receipt=(id,customer,sourcePartyId,date,amount,extra={})=>({id,customer,sourcePartyId,date,no:id,sourceReferenceNo:id,firmId:"main",sourceImport:true,sourceArchiveRole:"transactions",sourceEventType:"Payment-In",sourceHash:hash,sourceStatus:"Unused",sourceBalanceRaw:String(amount),amount,mode:"Cash",status:"Unused",...extra});
+const store=(customers,bills,receipts,extra={})=>({customers,"sales-invoices":bills,receipts,products:[{id:"stock",qty:100}],"vyapar-payment-import":[{id:"vyapar-payment-import-summary",status:"loaded",sourceVersion:1,sourceHash:hash,importedCount:receipts.filter(r=>r.sourceImport).length}],...extra});
+const run=s=>reconcileUnusedSourceReceipts(s,at,day);
+const sumDue=s=>s["sales-invoices"].reduce((n,b)=>n+dueOf(b),0);
+test("actual observed MD account totals: unused 523000 closes earlier principal leaving 104 plus 6930 current; no new cash",()=>{
+ const c=party("md","MD HABEEB PASHA",7034);
+ const bills=[invoice("older1",c.name,"10412","2026-01-12",14400,8514),invoice("od",c.name,"ODCMS1817","2026-05-01",2640,2640,"ODCMS"),invoice("older2",c.name,"13900","2026-10-23",511950,511950),invoice("f",c.name,"F23","2026-12-08",2000,2000),invoice("p1",c.name,"P185","2026-12-20",4230,4230),invoice("p2",c.name,"P217","2026-12-23",700,700)];
+ const r=receipt("865",c.name,c.id,"2026-12-29",523000,{sourceBalanceRaw:"₹5,23,000"});
+ const s=store([c],bills,[r]);assert.equal(sumDue(s),530034);
+ const next=run(s);assert.equal(sumDue(next),7034);assert.equal(next.customers,s.customers);assert.equal(next.products,s.products);assert.equal(next.receipts.length,1);assert.equal(next.receipts[0].amount,523000);
+ assert.equal(next.receipts[0].sourceStatus,"Unused");assert.equal(next.receipts[0].status,"Used");assert.equal(next.receipts[0].sourceAutoAllocatedAmount,523000);assert.equal(next.receipts[0].sourceAutoUnusedAfter,0);
+ assert.deepEqual(next["sales-invoices"].map(b=>[b.id,dueOf(b),b.status]),[["older1",0,"Paid"],["od",0,"Paid"],["older2",104,"Partial"],["f",2000,"Credit"],["p1",4230,"Credit"],["p2",700,"Credit"]]);
+ const sel=collectionScopeSelection(next["sales-invoices"],"all","Rabi 2026-27","",7034,day);assert.equal(sel.due,7034);assert.equal(sel.count,4);assert.equal(collectionScopeSelection(next["sales-invoices"],"current","Rabi 2026-27","",7034,day).due,6930);
+ assert.equal(ledgerBillTotals(next["sales-invoices"]).due,7034);
+ assert.equal(postedPaymentsForBill(next["sales-invoices"][0],next.receipts)[0].amount,8514);
+ assert.equal(run(next),next);assert.equal(s.receipts[0].status,"Unused");assert.equal(sumDue(s),530034);
+});
+test("used receipts and inconsistent unused amounts are not reapplied; explicitly partial source balance is used",()=>{
+ const c=party("1","A",50);const b=invoice("b","A","1","2026-01-01",100,100);
+ const used=receipt("used","A","1","2026-02-01",50,{sourceStatus:"Used",status:"Used",sourceBalanceRaw:"0"});
+ const partial=receipt("partial","A","1","2026-02-02",100,{sourceStatus:"Partially Used",sourceBalanceRaw:"50"});
+ assert.equal(unusedSourceReceiptAmount(used),0);assert.equal(unusedSourceReceiptAmount(partial),50);
+ assert.equal(unusedSourceReceiptAmount({...partial,sourceStatus:"Unused"}),0);
+ const s=store([c],[b],[used,partial]);const next=run(s);
+ assert.equal(sumDue(next),50);assert.equal(next.receipts[0],used);assert.equal(next.receipts[1].sourceAutoAllocatedAmount,50);assert.equal(next.receipts[1].amount,100);
+});
+test("known receipt firm cannot settle other firm; no future bills or other party allocated",()=>{
+ const c=party("1","A",120),d=party("2","B",100);const bills=[invoice("od","A","1","2026-01-01",30,30,"ODCMS"),invoice("sri","A","2","2026-01-02",70,70),invoice("future","A","3","2026-04-01",80,80,"ODCMS"),invoice("foreign","B","1","2026-01-01",100,100,"ODCMS")];
+ const r=receipt("r","A","1","2026-02-01",60,{sourceFirm:"ODCMS"});
+ const s=store([c,d],bills,[r]);const n=run(s);
+ assert.deepEqual(n["sales-invoices"].map(dueOf),[0,70,80,100]);assert.equal(n.receipts[0].sourceAutoUnusedAfter,30);
+ assert.equal(n.receipts[0].sourceAutoAllocatedAmount,30);assert.equal(n.customers,s.customers);assert.equal(run(n),n);
+});
+test("duplicate imported party identity, unsupported amount, missing projection, and gap smaller than receipt require review",()=>{
+ const c=party("1","A",80), b=invoice("b","A","1","2026-01-01",100,100), r=receipt("r","A","1","2026-02-01",40);
+ const s=store([c],[b],[r]);assert.equal(run(s),s);
+ const d=party("2","A [source row 2]",80,{sourceName:"A"});const dupe=store([{...c,balance:60},d],[b],[r]);assert.equal(run(dupe),dupe);
+ const missing={...s,"vyapar-payment-import":[]};assert.equal(run(missing),missing);
+ const missingBalance=store([party("1","A",60)],[b],[{...r,sourceStatus:"Partially Used",sourceBalanceRaw:""}]);assert.equal(run(missingBalance),missingBalance);
+});
+test("existing source allocation does not change on reload or changed archive hash; separate workspaces stay independent",()=>{
+ const c=party("1","A",60),b=invoice("b","A","1","2026-01-01",100,100),r=receipt("r","A","1","2026-02-01",40);
+ const s=store([c],[b],[r]);const a=run(s),other=run(structuredClone(s));assert.deepEqual(a,other);assert.equal(run(a),a);
+ const changedHash={...a,receipts:[{...r,sourceHash:"v2"},{...r,id:"r2",sourceHash:"v2",amount:20,sourceBalanceRaw:"20"}],"vyapar-payment-import":[{id:"vyapar-payment-import-summary",status:"loaded",sourceVersion:1,sourceHash:"v2",importedCount:2}]};
+ assert.equal(run(changedHash),changedHash);
+});
+test("two genuine identical-value receipts on same date retain separate physical IDs and cash total",()=>{
+ const c=party("1","A",20),b=invoice("b","A","1","2026-01-01",100,100);
+ const r1=receipt("r1","A","1","2026-02-01",40,{sourceRow:1,sourceReferenceNo:"same"}),r2=receipt("r2","A","1","2026-02-01",40,{sourceRow:2,sourceReferenceNo:"same"});
+ const n=run(store([c],[b],[r1,r2]));assert.equal(sumDue(n),20);assert.equal(n.receipts.length,2);assert.equal(n.receipts.reduce((s,r)=>s+r.amount,0),80);assert.equal(n["sales-invoices"][0].sourceReceiptAllocationLinks.length,2);
+});
+test("confirmed excess remains account credit, not negative bill due; payment cannot cover new working sale",()=>{
+ const c=party("1","A",-20),b=invoice("b","A","1","2026-01-01",100,100);
+ const r=receipt("r","A","1","2026-02-01",120);
+ const n=run(store([c],[b],[r]));assert.equal(sumDue(n),0);assert.equal(n.customers[0].balance,-20);assert.equal(n.receipts[0].sourceAutoUnusedAfter,20);
+ const w=invoice("w","A","2","2026-01-01",100,100,"Sri Venkateswara",{historicalWorkingSale:true});const s=store([c],[w],[r]);assert.equal(run(s),s);
+});

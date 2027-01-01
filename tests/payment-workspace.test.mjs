@@ -223,11 +223,12 @@ test("collection item dropdown preserves exact original names, quantities, rates
 test("new-data interest receipts across current, previous and older seasons add interest once, pay only chosen bills and reverse exactly",async()=>{
  const {applyCollectionInterestReceipt,reversePostedSettlement}=await import("../src/features/agri/store.ts");
  const {collectionScopeSelection,collectionAssessmentQuote}=await import("../src/features/agri/payment-workspace.ts");
- const {todayIso,seasonOf}=await import("../src/features/agri/format.ts");
- const today=todayIso(),year=Number(today.slice(0,4));
- const season=seasonOf(today);
- // Three distinct crop periods in the current Rabi test workspace.
- const sample=[bill("now","F-N",`${year}-11-01`,10000),bill("last","S-L",`${year}-07-01`,20000),bill("older","P-O",`${year}-04-01`,30000)];
+ const {todayIso,seasonOf,addDays}=await import("../src/features/agri/format.ts");
+ const {ledgerSeasonStart,previousLedgerSeason}=await import("../src/features/agri/inside-ledger-ui.ts");
+ const today=todayIso(),season=seasonOf(today);
+ const currentStart=ledgerSeasonStart(season),priorStart=ledgerSeasonStart(previousLedgerSeason(season));
+ // Use crop-season dates instead of the calendar year (January is still Rabi of the prior year).
+ const sample=[bill("now","F-N",currentStart,10000),bill("last","S-L",priorStart,20000),bill("older","P-O",addDays(priorStart,-1),30000)];
  const farmer={id:"qa-c",name:"QA",firmId:"main",balance:60000};
  let s={customers:[farmer],receipts:[],settlements:[],"sales-invoices":sample,products:[]};
  const scenarios=[["current",1400],["earlier",2000],["older",3000]];
@@ -235,7 +236,7 @@ test("new-data interest receipts across current, previous and older seasons add 
    const account=s.customers[0],selection=collectionScopeSelection(s["sales-invoices"],scope,season,"",account.balance,today);
    assert.equal(selection.count,1);
    const original=s["sales-invoices"].find(b=>b.id===selection.ids[0]);
-   const input={invoiceId:original.id,mode:"monthly",value:"2",due:selection.due,amount:0};
+   const input={invoiceId:original.id,mode:original.date===today?"fixed":"monthly",value:original.date===today?"100":"2",due:selection.due,amount:0};
    const assessment=collectionAssessmentQuote(original,input,today,account,s.receipts,s.settlements,[]);
    assert.equal(assessment.verified,true);
    input.amount=assessment.quote.amount;
@@ -261,9 +262,10 @@ test("new-data interest receipts across current, previous and older seasons add 
 });
 test("partial selected-period receipt clears interest before principal and rejects tampering, stale data and cross-firm bills",async()=>{
  const {applyCollectionInterestReceipt,reversePostedSettlement}=await import("../src/features/agri/store.ts");
- const {todayIso}=await import("../src/features/agri/format.ts");
- const today=todayIso(),year=Number(today.slice(0,4));
- const rows=[bill("current","F-1",`${year}-11-01`,1000),bill("old","P-1",`${year}-07-01`,2000),bill("other","F-2",`${year}-11-01`,6000,0,{firmId:"other"})];
+ const {todayIso,seasonOf}=await import("../src/features/agri/format.ts");
+ const {ledgerSeasonStart,previousLedgerSeason}=await import("../src/features/agri/inside-ledger-ui.ts");
+ const today=todayIso(),currentStart=ledgerSeasonStart(seasonOf(today)),priorStart=ledgerSeasonStart(previousLedgerSeason(seasonOf(today)));
+ const rows=[bill("current","F-1",currentStart,1000),bill("old","P-1",priorStart,2000),bill("other","F-2",currentStart,6000,0,{firmId:"other"})];
  const s={customers:[{id:"qa",name:"QA",firmId:"main",balance:3000},{id:"qa2",name:"QA",firmId:"other",balance:6000}],receipts:[],settlements:[],"sales-invoices":rows,products:[]};
  const terms={invoiceId:"current",mode:"fixed",value:"100",amount:100,due:1000};
  const receipt={id:"r",firmId:"main",customer:"QA",date:today,amount:500,mode:"Cash",scopedBillIds:["current"],collectionInterestEntries:[terms]};
