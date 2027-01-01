@@ -64,6 +64,13 @@ export function collectionRowsWithInterest(rows:CollectionBillRow[],entries:read
    return {...row,recordedInterest,days:collectionBillDays(row.date,today),interest,totalPayable,principalApplied:row.applied,interestPaid,applied,after,status};
  });
 }
+/** Recorded full-account KPI, independent of invoice filters, payment previews
+ * and new proposed interest. Preserve the signed net non-invoice balance. */
+export function collectionRecordedAccountSummary(balance:number,billPrincipal:number,recordedInterest:number){
+ const round=(n:number)=>Math.round(n*100)/100;
+ const total=round(balance),billDue=round(billPrincipal+recordedInterest);
+ return {total,billDue,other:round(total-billDue)};
+}
 /** Reconciles the whole account, not just the visible invoice grid. All figures
  * are signed; an advance reduces the account balance but is not a bill payment.
  * Non-invoice amounts are net account balances, never assumed loan allocations. */

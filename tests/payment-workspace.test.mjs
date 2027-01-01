@@ -539,3 +539,12 @@ test("Paid KPI and firm labels show actual settled amounts, other filters show d
  assert.deepEqual(firms.map(f=>[f.count,f.due,f.amount,f.amountLabel]),[[2,0,1900,"paid"],[1,0,1200,"paid"],[1,0,700,"paid"]]);
  assert.match(firms[0].label,/1,900 paid/);
 });
+
+
+test("Whole account recorded totals separate listed invoice dues and net other balance",async()=>{
+ const {collectionRecordedAccountSummary}=await import("../src/features/agri/payment-workspace.ts");
+ assert.deepEqual(collectionRecordedAccountSummary(555440,192040,0),{total:555440,billDue:192040,other:363400});
+ assert.deepEqual(collectionRecordedAccountSummary(1750.75,1000,150.25),{total:1750.75,billDue:1150.25,other:600.5});
+ assert.deepEqual(collectionRecordedAccountSummary(900,1000,0),{total:900,billDue:1000,other:-100});
+ assert.deepEqual(collectionRecordedAccountSummary(-100,0,0),{total:-100,billDue:0,other:-100});
+});
