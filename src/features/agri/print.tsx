@@ -747,12 +747,12 @@ function SheetPage({ doc, store, size, design, options, comparisonPreview=false 
   );
 }
 
-export function openPaymentReceiptPdf(doc:PrintDoc,store:Store,notify:(message:string)=>void):boolean{
+export function openPaymentReceiptPdf(doc:PrintDoc,store:Store,notify:(message:string)=>void,fallback?:()=>void):boolean{
  if(!doc.paymentReceipt||doc.farmerAcknowledgement)return false;
  const cfg=(store.settings??[])[0]??{},shop=doc.receiptShop;
  const opts:PrintOptions={design:PRINT_DESIGNS[invoiceDesignNumber(shop?.printDesign)-1],orientation:"portrait",receiptLanguage:"en",showLogo:cfg.printShowLogo!==false,showAddress:cfg.printShowAddress!==false,showPhone:cfg.printShowPhone!==false,showEmail:cfg.printShowEmail!==false,showLicences:cfg.printShowLicences!==false,showSignature:cfg.printShowSignature!==false,showBank:true,showBankQr:false,showDescription:cfg.printDescription!==false,showPageNumbers:cfg.printPageNumbers!==false,accentColor:text(cfg.printAccentColor)||"default"};
  const tab=window.open("about:blank","_blank");if(!tab)return false;tab.opener=null;
- void paymentReceiptPreview(doc,"A5",opts).then(result=>{if(!result){tab.close();notify("Use Print to save this receipt as a PDF.");return;}const url=URL.createObjectURL(result.blob);tab.location.href=url;window.setTimeout(()=>URL.revokeObjectURL(url),120000);}).catch(()=>{tab.close();notify("PDF unavailable; use Print to save as PDF.");});return true;
+ void paymentReceiptPreview(doc,"A5",opts).then(result=>{if(!result){tab.close();if(fallback)fallback();else notify("Use Print to save this receipt as a PDF.");return;}const url=URL.createObjectURL(result.blob);tab.location.href=url;window.setTimeout(()=>URL.revokeObjectURL(url),120000);}).catch(()=>{tab.close();if(fallback)fallback();else notify("PDF unavailable; use Print to save as PDF.");});return true;
 }
 
 export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[]; store: Store; onClose: () => void; notify: (message: string) => void }) {
@@ -792,10 +792,10 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
     void (receiptPdf?paymentReceiptPreview(doc,size as "A4"|"A5",{...options,design}):invoiceBatchPreview(docs.map(entry=>entry.sourceInvoice!),store,size as "A4"|"A5",{...options,design})).then(result=>{if(!active)return;if(result)setRenderedPdf(result);setPdfLoading(false);}).catch(()=>{if(active)setPdfLoading(false);});
     return()=>{active=false;};
   },[docs,store,size,design,options,useCanonical,receiptPdf,doc]);
-  useEffect(()=>{let active=true;setComparison({});if(!showAll||!useCanonical)return;
-    void Promise.all(PRINT_DESIGNS.map(async key=>{const result=await invoiceBatchPreview([docs[0].sourceInvoice!],store,size as "A4"|"A5",{...options,design:key});return [key,result?.pages[0]||""] as const;})).then(entries=>{if(active)setComparison(Object.fromEntries(entries));}).catch(()=>{});
+  useEffect(()=>{let active=true;setComparison({});if(!showAll||(!useCanonical&&!receiptPdf))return;
+    void Promise.all(PRINT_DESIGNS.map(async key=>{const result=await (receiptPdf?paymentReceiptPreview(doc,size as "A4"|"A5",{...options,design:key}):invoiceBatchPreview([docs[0].sourceInvoice!],store,size as "A4"|"A5",{...options,design:key}));return [key,result?.pages[0]||""] as const;})).then(entries=>{if(active)setComparison(Object.fromEntries(entries));}).catch(()=>{});
     return()=>{active=false;};
-  },[showAll,useCanonical,docs,store,size,options]);
+  },[showAll,useCanonical,receiptPdf,doc,docs,store,size,options]);
   const printDocs=docs.map(entry=>options.copies?{...entry,copy:options.copies}:entry).flatMap(entry=>entry.copy==="Original + Duplicate"?[{...entry,copy:"Original for recipient"},{...entry,copy:"Duplicate for transporter"}]:entry.copy==="Triplicate"?[{...entry,copy:"Original for recipient"},{...entry,copy:"Duplicate for transporter"},{...entry,copy:"Triplicate for supplier"}]:[entry]);
 
   useEffect(() => {
