@@ -5,7 +5,7 @@ import {hasActiveRateCorrections,invoiceRateSummary} from "./format";
 import {privateRasterImage} from "./private-media";
 import {groupedReceiptInterest} from "./ledger-interest";
 import {PaymentReceiptSheet} from "./receipt-print-sheet";
-import {historicalReceiptSourceLabel,receiptPrintData,receiptLabel,receiptBankFields,receiptPrintQr,RECEIPT_LANGUAGES,type ReceiptLanguage,type ReceiptPrintData} from "./receipt-print-model";
+import {historicalReceiptSourceLabel,receiptLabel,receiptBankFields,receiptPrintQr,RECEIPT_LANGUAGES,type ReceiptLanguage,type ReceiptPrintData} from "./receipt-print-model";
 import "./shared-print-layouts.css";
 import "./single-bill-print.css";
 import {receiptAcknowledgementOf,type ReceiptAcknowledgement} from "./receipt-acknowledgement";
@@ -30,6 +30,7 @@ import { gReferenceSyntax } from "./ginvoice";
 import {CollectionPrintLayout,COLLECTION_PRINT_DESCRIPTIONS,collectionPrintDesign} from "./collection-print-layout";
 import {historicalInvoiceDoc,deliveryChallanTable} from "./historical-invoice-doc";
 import {collectionPrintSourceShop} from "./payment-workspace";
+import {receiptAccountView,receiptShopView,receiptLinkedShopLines} from "./receipt-account-view";
 export { PRINT_DESIGNS } from "./invoice-designs";
 
 /**
@@ -121,16 +122,7 @@ const receiptPartyLines=(store:Store,row:Row):string[]=>{
  const party=id?parties.find(p=>p.id===id):matches.length===1?matches[0]:undefined;
  return party?[[party.village,party.mandal,party.district].map(text).filter(Boolean).join(", "),party.phone?"Phone "+text(party.phone):""].filter(Boolean):[];
 };
-const receiptShopOf=(store:Store,row:Row):Row=>{
- const shops=store.shop??[];
- if(row.sourceImport===true||row.historicalTest===true){
-  const name=text(row.historicalSourceFirm||row.sourceFirm).trim();
-  const profile=name?collectionPrintSourceShop(name,shops):undefined;
-  return profile?{...profile,shopName:name,signature:undefined}:{id:"receipt-source",shopName:name||"Firm not recorded"};
- }
- const id=text(row.firmId)||"main",matches=shops.filter(s=>(text(s.firmId)||"main")===id);
- return matches.length===1?matches[0]:{id:"receipt-firm",shopName:text((store.firms??[]).find(f=>f.id===id)?.name)||"Firm not recorded"};
-};
+const receiptShopOf=receiptShopView;
 const supplierLines = (store: Store, name: unknown): string[] => {
   const party = (store.suppliers ?? []).find((row) => row.name === name);
   if (!party) return [];
@@ -199,12 +191,12 @@ export const buildDoc = (moduleId: string, row: Row, store: Store, variant?: "ch
       if(isHistoricalPaymentIn(row))return {
         title:"Payment receipt",number:text(row.no)||"Not recorded",date:text(row.date),partyLabel:"Received from",
         partyName:displayPartyName(row.customer),partyLines:receiptPartyLines(store,row),
-        receiptShop:receiptShopOf(store,row),paymentReceipt:receiptPrintData(row),receiver:"Farmer's signature",
+        receiptShop:receiptShopOf(store,row),paymentReceipt:receiptAccountView(row,store),receiver:"Farmer's signature",
       };
       {const linked=row.cropIntakeId?(store[INTAKES]??[]).find(v=>v.id===row.cropIntakeId):undefined;const intake=linked&&cropIntakeOf(linked);if(linked&&intake)return {receiptShop:receiptShopOf(store,row),sourceReferenceFirm:row.historicalTest===true?text(row.historicalSourceFirm):undefined,title:(row.historicalTest===true?"Crop settlement receipt — TEST ONLY":"Crop settlement receipt")+(row.status==="Reversed"?" (REVERSED)":""),number:text(row.no),date:text(row.date),partyLabel:"Farmer",partyName:displayPartyName(row.customer),voucher:{sentence:"Non-cash adjustment against saved crop purchase",amount:num(row.amount),rows:[["Purchase voucher",text(linked.no)],["Weighment slip",intake.slip],["Original purchase value",money(intake.net)],["Applied through this receipt",money(row.amount)],...(num(row.assessmentInterest)>0?[["New interest assessed",money(row.assessmentInterest)] as [string,string]]:[]),...(num(row.interestPaid)>0?[["Interest adjusted (non-cash)",money(row.interestPaid)] as [string,string]]:[]),["Principal adjusted",money(row.principalPaid)],["Farmer due after adjustment",money(sourceReceiptBalance(row)?.after??(row.seasonSettlement?row.balanceAfter:paddyOf(row)?.remainingDue??row.balanceAfter))]]},note:"No cash received. Original crop voucher is separate.",receiver:"Farmer's signature"};const p=paddyOf(row);if(p)return {receiptShop:receiptShopOf(store,row),title:cropName(p)+" purchase / settlement voucher"+(row.status==="Reversed"?" (REVERSED)":""),number:text(row.no),date:text(row.date),partyLabel:"Farmer",partyName:displayPartyName(row.customer),partyLines:receiptPartyLines(store,row),voucher:{sentence:row.status==="Reversed"?"REVERSED — original record only; no active payment":"Crop received from farmer; non-cash adjustment and separate payout",amount:p.offset,rows:[["Weighing / purchase slip",p.slip],["Crop weight",String(p.quantity)+" "+p.unit],["Rate per "+p.unit,money(p.rate)],["Gross crop value",money(p.gross)],["Deductions",money(p.deduction)+(p.deductionReason?" · "+p.deductionReason:"")],["Net crop value",money(p.net)],["Debt adjusted",money(p.offset)],...(num(row.assessmentInterest)>0?[["New interest assessed",money(row.assessmentInterest)] as [string,string]]:[]),...(num(row.interestPaid)>0?[["Interest adjusted (non-cash)",money(row.interestPaid)] as [string,string]]:[]),["Farmer due after adjustment",money(p.remainingDue)],["Farmer payout",money(p.payout)+" · "+p.payoutStatus],...(p.payoutStatus==="Paid"?[["Payout date",date(p.payoutDate)],["Payout mode",text(p.payoutMode)],["Payout reference",text(p.payoutReference)]] as [string,string][]:[])]},note:"Crop receipt / debt adjustment only; not a sales invoice or a cash collection. "+text(row.notes),receiver:"Farmer's signature"};}
       return {
         title: (row.historicalTest===true?"Payment receipt — TEST ONLY":row.loanPosting?"Cash loan repayment receipt":"Payment receipt")+(row.status==="Reversed"?" (REVERSED)":""),
-        paymentReceipt:receiptPrintData(row),receiptShop:receiptShopOf(store,row),
+        paymentReceipt:receiptAccountView(row,store),receiptShop:receiptShopOf(store,row),
         sourceReferenceFirm:historicalReceiptSourceLabel(row),
         number: text(row.no),
         date: text(row.date),
@@ -465,6 +457,8 @@ function SheetPage({ doc, store, size, design, options, comparisonPreview=false 
           {shop?.logo && show("printShowLogo", options?.showLogo) ? <img className="ag-sheet-logo" style={options?.logoSize ? { width: `${options.logoSize}px`, height: `${options.logoSize}px` } : undefined} src={text(shop.logo)} alt="Shop logo" /> : show("printShowLogo", options?.showLogo) ? <span className="ag-sheet-logo-tile" aria-hidden="true">{(text(shop?.shopName)||"Shop").split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase()}</span> : null}
           <div>
           <h1>{text(shop?.shopName) || "Your shop"}</h1>
+          {doc.paymentReceipt&&Boolean(shop?.receiptFirmNote)&&<p>{text(shop?.receiptFirmNote)}</p>}
+          {doc.paymentReceipt&&receiptLinkedShopLines(shop,options).map((line,i)=><p key={i}>{line}</p>)}
           {doc.documentKind!=="cash-lent" && Boolean(shop?.gstLegalName) && shop?.gstLegalName !== shop?.shopName && <p className="ag-print-gstin"><b>{doc.paymentReceipt?rl("registered"):"Registered name"}:</b> {text(shop?.gstLegalName)}</p>}
           {show("printShowAddress",options?.showAddress) && <p>{printAddress}</p>}
           {((Boolean(shop?.phone)&&show("printShowPhone",options?.showPhone))||(Boolean(shop?.email)&&show("printShowEmail",options?.showEmail)))&&<p className="ag-print-contact">
@@ -750,7 +744,7 @@ function SheetPage({ doc, store, size, design, options, comparisonPreview=false 
 export function openPaymentReceiptPdf(doc:PrintDoc,store:Store,notify:(message:string)=>void,fallback?:()=>void):boolean{
  if(!doc.paymentReceipt||doc.farmerAcknowledgement)return false;
  const cfg=(store.settings??[])[0]??{},shop=doc.receiptShop;
- const opts:PrintOptions={design:PRINT_DESIGNS[invoiceDesignNumber(shop?.printDesign)-1],orientation:"portrait",receiptLanguage:"en",showLogo:cfg.printShowLogo!==false,showAddress:cfg.printShowAddress!==false,showPhone:cfg.printShowPhone!==false,showEmail:cfg.printShowEmail!==false,showLicences:cfg.printShowLicences!==false,showSignature:cfg.printShowSignature!==false,showBank:true,showBankQr:false,showDescription:cfg.printDescription!==false,showPageNumbers:cfg.printPageNumbers!==false,accentColor:text(cfg.printAccentColor)||"default"};
+ const opts:PrintOptions={design:PRINT_DESIGNS[invoiceDesignNumber(shop?.printDesign)-1],orientation:"portrait",receiptLanguage:"en",showLogo:true,showAddress:true,showPhone:true,showEmail:true,showLicences:cfg.printShowLicences!==false,showSignature:cfg.printShowSignature!==false,showBank:true,showBankQr:false,showDescription:cfg.printDescription!==false,showPageNumbers:cfg.printPageNumbers!==false,accentColor:text(cfg.printAccentColor)||"default"};
  const tab=window.open("about:blank","_blank");if(!tab)return false;tab.opener=null;
  void paymentReceiptPreview(doc,"A5",opts).then(result=>{if(!result){tab.close();if(fallback)fallback();else notify("Use Print to save this receipt as a PDF.");return;}const url=URL.createObjectURL(result.blob);tab.location.href=url;window.setTimeout(()=>URL.revokeObjectURL(url),120000);}).catch(()=>{tab.close();if(fallback)fallback();else notify("PDF unavailable; use Print to save as PDF.");});return true;
 }
@@ -775,7 +769,7 @@ export function PrintSheet({ docs, store, onClose, notify }: { docs: PrintDoc[];
   const [editOpen,setEditOpen]=useState(false);
   const [editorTab,setEditorTab]=useState<"layout"|"details">("layout");
   const [itemOptionsOpen,setItemOptionsOpen]=useState(false);
-  const historicalSale=docs.length>0&&docs.every(entry=>entry.documentKind==="historical-source"&&entry.sourceInvoice?.sourceImport===true&&entry.sourceInvoice.__printKind!=="challan"&&!entry.collectionSingleBill);const relatedDocs=docs.some(entry=>!!entry.documentKind||entry.collectionList||!!entry.paymentReceipt); const initialOptions=():PrintOptions=>({showLogo:cfg.printShowLogo!==false,showBankQr:docs[0]?.collectionSingleBill===true||historicalSale||!relatedDocs,showBank:historicalSale||!relatedDocs||receiptPrint||collectionList,showTerms:cfg.printShowTerms!==false,showLedger:cfg.printCurrentPartyBalance!==false,showAddress:cfg.printShowAddress!==false,showPhone:cfg.printShowPhone!==false,showEmail:cfg.printShowEmail!==false,showLicences:cfg.printShowLicences!==false,showSignature:cfg.printShowSignature!==false,showGstin:cfg.printShowGstin!==false,showHsn:cfg.printShowHsn!==false,showTaxBreakdown:cfg.printShowTax!==false,showReceived:cfg.printShowReceived!==false,showBalance:cfg.printShowBalance!==false,showPaymentMode:cfg.printPaymentMode!==false,showDescription:cfg.printDescription!==false,showQuantityTotal:cfg.printTotalItemQuantity===true,showPageNumbers:cfg.printPageNumbers!==false,companyTextSize:text(cfg.printCompanyNameTextSize)||"Medium",signatureText:text(cfg.printSignatureText)||"Authorised signatory",accentColor:text(cfg.printAccentColor)||"default",orientation:singleBillPaper||receiptPrint?"portrait":collectionList||wideGrid||cfg.printOrientation==="landscape"?"landscape":"portrait",collectionShowBatch:farmerReport||!!docs[0]?.collectionSingleBill,collectionShowMfg:!!docs[0]?.collectionSingleBill,collectionShowExpiry:farmerReport||!!docs[0]?.collectionSingleBill,collectionShowCompany:!!docs[0]?.collectionSingleBill,collectionShowUnit:farmerReport||!!docs[0]?.collectionSingleBill,reportShowFirm:false,reportShowDueDate:true,receiptLanguage:"en",logoSize:"72",terms:text(shop?.terms)});
+  const historicalSale=docs.length>0&&docs.every(entry=>entry.documentKind==="historical-source"&&entry.sourceInvoice?.sourceImport===true&&entry.sourceInvoice.__printKind!=="challan"&&!entry.collectionSingleBill);const relatedDocs=docs.some(entry=>!!entry.documentKind||entry.collectionList||!!entry.paymentReceipt); const initialOptions=():PrintOptions=>({showLogo:receiptPrint||cfg.printShowLogo!==false,showBankQr:docs[0]?.collectionSingleBill===true||historicalSale||!relatedDocs,showBank:historicalSale||!relatedDocs||receiptPrint||collectionList,showTerms:cfg.printShowTerms!==false,showLedger:cfg.printCurrentPartyBalance!==false,showAddress:receiptPrint||cfg.printShowAddress!==false,showPhone:receiptPrint||cfg.printShowPhone!==false,showEmail:receiptPrint||cfg.printShowEmail!==false,showLicences:cfg.printShowLicences!==false,showSignature:cfg.printShowSignature!==false,showGstin:cfg.printShowGstin!==false,showHsn:cfg.printShowHsn!==false,showTaxBreakdown:cfg.printShowTax!==false,showReceived:cfg.printShowReceived!==false,showBalance:cfg.printShowBalance!==false,showPaymentMode:cfg.printPaymentMode!==false,showDescription:cfg.printDescription!==false,showQuantityTotal:cfg.printTotalItemQuantity===true,showPageNumbers:cfg.printPageNumbers!==false,companyTextSize:text(cfg.printCompanyNameTextSize)||"Medium",signatureText:text(cfg.printSignatureText)||"Authorised signatory",accentColor:text(cfg.printAccentColor)||"default",orientation:singleBillPaper||receiptPrint?"portrait":collectionList||wideGrid||cfg.printOrientation==="landscape"?"landscape":"portrait",collectionShowBatch:farmerReport||!!docs[0]?.collectionSingleBill,collectionShowMfg:!!docs[0]?.collectionSingleBill,collectionShowExpiry:farmerReport||!!docs[0]?.collectionSingleBill,collectionShowCompany:!!docs[0]?.collectionSingleBill,collectionShowUnit:farmerReport||!!docs[0]?.collectionSingleBill,reportShowFirm:false,reportShowDueDate:true,receiptLanguage:"en",logoSize:"72",terms:text(shop?.terms)});
   const [options,setOptions]=useState<PrintOptions>(initialOptions); const showGstControls=cfg.gstEnabled===true&&cfg.printFarmerGstControls===true&&docs.some(entry=>entry.gstEnabled!==false);
   const setOpt = (patch: Partial<PrintOptions>) => setOptions((o) => ({ ...o, ...patch }));
   const pageLandscape=!size.startsWith("Thermal")&&options.orientation==="landscape";

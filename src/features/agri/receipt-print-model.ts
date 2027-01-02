@@ -33,7 +33,7 @@ export function receiptPostedDate(row:Row){
 }
 export type ReceiptPrintData={
  firmId:string;amount:number;mode:string;reference:string;invoiceReference?:string;time:string;recordedDate:string;backdatedAccountSnapshot?:boolean;reversed:boolean;documents:number;snapshot:boolean;loanNo?:string;historicalTest?:boolean;
- sourceFirmBalance?:string;sourceCreditAvailable?:number;combinedHistoricalSnapshot?:boolean;previous?:number;interestCharged?:number;totalPayable?:number;principalPaid?:number;interestPaid?:number;otherPaid?:number;advance?:number;remaining?:number;remainingInterest?:number;seasonDiscount?:number;seasonWriteOff?:number;seasonPromiseDate?:string;seasonSelectedDueBefore?:number;seasonSelectedRemainingAfter?:number;seasonDiscountAllocations?:{no:string;amount:number;dueAfter:number}[];
+ ledgerCalculated?:boolean;ledgerDateOrderUncertain?:boolean;sourceFirmBalance?:string;sourceCreditAvailable?:number;combinedHistoricalSnapshot?:boolean;previous?:number;interestCharged?:number;totalPayable?:number;principalPaid?:number;interestPaid?:number;otherPaid?:number;advance?:number;remaining?:number;remainingInterest?:number;seasonDiscount?:number;seasonWriteOff?:number;seasonPromiseDate?:string;seasonSelectedDueBefore?:number;seasonSelectedRemainingAfter?:number;seasonDiscountAllocations?:{no:string;amount:number;dueAfter:number}[];
  allocations:{no:string;principal:number|null;interest:number|null;total:number;kind?:"other"|"advance"}[];
 };
 export function historicalReceiptSourceLabel(row:Row):string|undefined{

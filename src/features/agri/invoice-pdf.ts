@@ -1,3 +1,4 @@
+import {receiptLedgerBalanceNote,receiptLinkedShopLines} from "./receipt-account-view";
 import {invoiceDisplayTime} from "./invoice-time";
 import {historicalSourceOpenBillDue} from "./historical-firm-balance";
 import {invoicePaymentStatus} from "./imported-invoice-status";
@@ -597,8 +598,8 @@ export async function paymentReceiptPreview(doc:import("./print").PrintDoc,paper
  const shop=doc.receiptShop??{id:"not-recorded",shopName:"Firm not recorded"};
  const amount=(v:number|undefined)=>v===undefined?"Not recorded":v<0?rs(-v)+" credit":rs(v);
  const company=text(shop.shopName)||"Firm not recorded";
- const info=[options.showAddress!==false?text(shop.gstAddress||shop.registeredAddress)||[shop.address,shop.town,shop.district,shop.state,shop.pin].map(text).filter(Boolean).join(", "):"",options.showPhone!==false&&shop.phone?"Phone: "+text(shop.phone):"",options.showEmail!==false&&shop.email?"Email: "+text(shop.email):"",options.showGstin!==false&&shop.gstin?"GSTIN: "+text(shop.gstin):"",options.showLicences!==false?[["Fertilizer",shop.fertilizerLicence],["Insecticide",shop.insecticideLicence],["Seed",shop.seedLicence]].filter(([,v])=>v).map(([label,v])=>label+" licence: "+text(v)).join(" | "):""].filter(Boolean);
- const scope=d.sourceFirmBalance?"Recorded bills and interest: "+d.sourceFirmBalance+(d.sourceCreditAvailable?" | Separate credit "+rs(d.sourceCreditAvailable):""):d.combinedHistoricalSnapshot?"Recorded account balance includes all firms.":d.backdatedAccountSnapshot?"Balance recorded when this receipt was entered, not as of the earlier payment date.":"";
+ const info=[text(shop.receiptFirmNote),...receiptLinkedShopLines(shop,options),options.showAddress!==false?text(shop.gstAddress||shop.registeredAddress)||[shop.address,shop.town,shop.district,shop.state,shop.pin].map(text).filter(Boolean).join(", "):"",options.showPhone!==false&&shop.phone?"Phone: "+text(shop.phone):"",options.showEmail!==false&&shop.email?"Email: "+text(shop.email):"",options.showGstin!==false&&shop.gstin?"GSTIN: "+text(shop.gstin):"",options.showLicences!==false?[["Fertilizer",shop.fertilizerLicence],["Insecticide",shop.insecticideLicence],["Seed",shop.seedLicence]].filter(([,v])=>v).map(([label,v])=>label+" licence: "+text(v)).join(" | "):""].filter(Boolean);
+ const scope=d.ledgerCalculated?receiptLedgerBalanceNote(d):d.sourceFirmBalance?"Recorded bills and interest: "+d.sourceFirmBalance+(d.sourceCreditAvailable?" | Separate credit "+rs(d.sourceCreditAvailable):""):d.combinedHistoricalSnapshot?"Recorded account balance includes all firms.":d.backdatedAccountSnapshot?"Balance recorded when this receipt was entered, not as of the earlier payment date.":"";
  const bank=options.showBank!==false&&(text(shop.firmId)||"main")===d.firmId?[["Bank / branch",[shop.bankName,shop.bankBranch].map(text).filter(Boolean).join(" / ")],["Account holder",text(shop.accountName)],["Account no.",text(shop.accountNo)],["IFSC",text(shop.ifsc)],["UPI ID",text(shop.upiId)]].filter(([,v])=>v):[];
  const notes=options.showDescription!==false?text(doc.note):"";
  const values=[company,...info,doc.title,doc.number,doc.partyName,...doc.partyLines??[],d.mode,d.reference,d.time,d.loanNo,scope,notes,...bank.flat(),d.seasonPromiseDate];
@@ -619,15 +620,20 @@ export async function paymentReceiptPreview(doc:import("./print").PrintDoc,paper
  const line=(label:string,value:unknown,bold=false)=>{const left=w*.50;const content=wrap(value,w-left-12,fs,bold);const labelLines=wrap(label,left-12,fs,bold);const h=Math.max(content.length,labelLines.length)*lh+4;ensure(h);labelLines.forEach((v,i)=>p.txt(v,margin+6,y+fs+i*lh,fs,bold));content.forEach((v,i)=>p.txt(v,right-6,y+fs+i*lh,fs,bold,"right"));y+=h;p.line(margin,y,right,y);y+=3;};
  const paragraph=(value:unknown)=>{for(const v of wrap(value,w-14,fs)){ensure(lh);p.txt(v,margin+7,y+fs,fs);y+=lh;}y+=3;};
  const title=d.reversed?"PAYMENT RECEIPT - REVERSED":d.historicalTest?"PAYMENT RECEIPT - TEST ONLY":d.loanNo?"CASH LOAN REPAYMENT RECEIPT":"PAYMENT RECEIPT";
- // Strong, monochrome receipt hierarchy. No empty side boxes, no ink-heavy
- // banner. The three amounts are the first thing the farmer can read.
- p.rect(margin,y,w,26);p.txt(title,margin+w/2,y+17,fs+4,true,"center");y+=32;
- const brandW=logo?46:0,metaW=w*.33,brandTextW=w-metaW-brandW-15,headerTop=y;
- draw(logo,margin+3,y+3,42,48,"Logo");const nameLines=wrap(company,brandTextW,fs+2.2,true);let top=y+2;
- nameLines.forEach(v=>{p.txt(v,margin+6+brandW,top+fs+2,fs+2,true);top+=fs+5;});
+ // Branded receipt first, with distinct title and compact details. Every
+ // entry point uses this renderer; text stays black for economical prints.
+ const metaW=w*.31,brandW=options.showLogo!==false?48:0,brandTextW=w-metaW-brandW-16,headerTop=y;
+ p.fill(margin,y,w,4,...tone.accent);y+=10;
+ if(brandW){
+  if(logo)draw(logo,margin+3,y+1,42,43,"Logo");
+  else{p.fill(margin+3,y+1,41,41,.94,.95,.97);p.rect(margin+3,y+1,41,41);const mark=company==="Firm not recorded"?"PR":company.split(/\s+/).filter(Boolean).slice(0,2).map(v=>v[0]).join("").toUpperCase();p.txt(mark,margin+23.5,y+27,15,true,"center");}
+ }
+ let top=y;const nameLines=wrap(company,brandTextW,fs+3,true);
+ nameLines.forEach(v=>{p.txt(v,margin+6+brandW,top+fs+3,fs+3,true);top+=fs+6;});
  for(const v of info)for(const ln of wrap(v,brandTextW,fs-1)){p.txt(ln,margin+6+brandW,top+fs-1,fs-1);top+=fs+2;}
- let metaY=y+3;for(const [k,v] of [["Receipt No.",text(doc.number)||"Not recorded"],["Date",isoDate(doc.date)||"Not recorded"],["Time",(d.recordedDate&&d.recordedDate!==doc.date?isoDate(d.recordedDate)+" ":"")+d.time]]){p.txt(k,right-metaW+7,metaY+fs-1,fs-1);metaY+=fs+1;for(const ln of wrap(v==="—"||v==="-"?"Not recorded":v,metaW-13,fs,true)){p.txt(ln,right-metaW+7,metaY+fs-1,fs,true);metaY+=lh;}metaY+=2;}
- y=Math.max(top,metaY,y+brandW)+5;p.rect(margin,headerTop,w,y-headerTop);p.line(right-metaW,headerTop,right-metaW,y);y+=6;
+ let metaY=y;for(const [k,v] of [["Receipt No.",text(doc.number)||"Not recorded"],["Date",isoDate(doc.date)||"Not recorded"],["Time",(d.recordedDate&&d.recordedDate!==doc.date?isoDate(d.recordedDate)+" ":"")+d.time]]){p.txt(k,right-metaW+7,metaY+fs-1,fs-1);metaY+=fs+1;for(const ln of wrap(v==="—"||v==="-"?"Not recorded":v,metaW-13,fs,true)){p.txt(ln,right-metaW+7,metaY+fs-1,fs,true);metaY+=lh;}metaY+=2;}
+ y=Math.max(top,metaY,y+brandW)+6;p.line(right-metaW,headerTop+9,right-metaW,y-3);p.line(margin,y,right,y);y+=6;
+ p.fill(margin,y,w,25,.91,.92,.94);p.txt(title,margin+w/2,y+17,fs+4,true,"center");y+=31;
  const customerTop=y,partyW=w*.54,partyName=wrap(doc.partyName||"Name not recorded",partyW-14,fs+1,true);
  p.txt("RECEIVED FROM",margin+7,y+fs,fs-1,true);y+=lh+2;
  partyName.forEach(v=>{p.txt(v,margin+7,y+fs,fs+1,true);y+=lh;});
@@ -649,7 +655,7 @@ export async function paymentReceiptPreview(doc:import("./print").PrintDoc,paper
  if(d.documents)line("Supporting documents",String(d.documents));
  if(notes){section("REMARKS");paragraph(notes);}
  if(bank.length){section("BANK DETAILS (CURRENT)");for(const [k,v] of bank)line(k,v);}
- ensure(55);y=Math.max(y+8,height*.68);draw(signature,margin+w*.57,y,w*.4,30,"Signature");p.line(margin+8,y+32,margin+w*.43,y+32);p.line(margin+w*.57,y+32,right-8,y+32);p.txt("Farmer's signature",margin+w*.22,y+44,fs,false,"center");p.txt("Authorised signatory",margin+w*.78,y+44,fs,false,"center");pages.push(p);
+ ensure(60);y+=9;draw(signature,margin+w*.57,y,w*.4,30,"Signature");p.line(margin+8,y+32,margin+w*.43,y+32);p.line(margin+w*.57,y+32,right-8,y+32);p.txt("Farmer's signature",margin+w*.22,y+44,fs,false,"center");p.txt("Authorised signatory",margin+w*.78,y+44,fs,false,"center");pages.push(p);
  pages.forEach((pg,i)=>{pg.line(margin,height-margin-19,right,height-margin-19);pg.txt(text(doc.number)+" | "+(d.reversed?"REVERSED":"Payment receipt"),margin,height-margin-7,fs-1);if(options.showPageNumbers!==false)pg.txt("Page "+(i+1)+" of "+pages.length,right,height-margin-7,fs-1,false,"right");});
  return{blob:serializePdf(pages,width,height,logo,art),pages:pages.map(pg=>pg.preview(width,logo,art)),width,height};
 }

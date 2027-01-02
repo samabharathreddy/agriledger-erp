@@ -1,14 +1,15 @@
 import { Banknote, CalendarDays, ChevronDown, ClipboardList, Clock3, HandCoins, Landmark, ReceiptText, ShieldCheck, UserRound, Wallet, Wheat, Hash, Building2 } from "lucide-react";
 import {useState} from "react";
 import {date,money,text,displayPartyName} from "./format";
-import {receiptPrintData,receiptSignedAmount} from "./receipt-print-model";
-import {receiptFirmDisplay,isActiveReceipt,receiptGroup} from "./payment-in-register-model";
+import {receiptSignedAmount} from "./receipt-print-model";
+import {isActiveReceipt,receiptGroup} from "./payment-in-register-model";
+import {receiptAccountView,receiptLedgerBalanceNote,receiptFirmNames} from "./receipt-account-view";
 import {isHistoricalPaymentIn} from "./vyapar-test-data";
 import type {Row,Store} from "./types";
 
 export function PaymentReceiptDetail({row,store}:{row:Row;store:Store}){
  const [linkedOpen,setLinkedOpen]=useState(false);
- const data=receiptPrintData(row),group=receiptGroup(row),source=isHistoricalPaymentIn(row),firm=receiptFirmDisplay(row,store.firms??[],text(store.shop?.[0]?.shopName));
+ const data=receiptAccountView(row,store),group=receiptGroup(row),source=isHistoricalPaymentIn(row),firm=receiptFirmNames(row,store);
  const recordedId=text(row.sourcePartyId||row.historicalCustomerId||row.customerId),parties=(store.customers??[]).filter(p=>p.name===row.customer),farmer=recordedId?(store.customers??[]).find(p=>p.id===recordedId):parties.length===1?parties[0]:undefined;
  const received=group==="Crop adjustments"?"Crop adjusted":"Received",status=!isActiveReceipt(row)?text(row.status)||"Inactive":group==="Crop adjustments"?"Adjusted":text(row.status)==="Unused"?"Not linked":text(row.status)==="Partially Used"?"Partly linked":"Received";
  const balance=(n:number|undefined)=>n===undefined?"Not recorded":receiptSignedAmount(n,"en");
@@ -21,11 +22,12 @@ export function PaymentReceiptDetail({row,store}:{row:Row;store:Store}){
     <article className={group==="Crop adjustments"?"crop":"received"}><span className="ag-pi-detail-icon green">{group==="Crop adjustments"?<Wheat size={18}/>:<HandCoins size={18}/>}</span><small>{received}</small><b>{money(data.amount)}</b></article>
     <article><span className="ag-pi-detail-icon amber"><Banknote size={18}/></span><small>Current balance</small><b data-unrecorded={data.remaining===undefined}>{balance(data.remaining)}</b></article>
   </section>
+  {data.ledgerCalculated&&<p className="ag-pi-detail-note">{receiptLedgerBalanceNote(data)}</p>}
   <section className="ag-pi-detail-card"><header><ReceiptText size={17}/> Payment details</header><dl>
     <div><dt><ReceiptText size={14}/> Receipt no.</dt><dd>{text(row.no)||"Not recorded"}</dd></div>
     <div><dt><CalendarDays size={14}/> Payment date</dt><dd>{date(row.date)||"Not recorded"}</dd></div>
     <div><dt><Wallet size={14}/> Payment mode</dt><dd className="ag-pi-detail-mode">{group==="UPI"?<img width={48} height={17} alt="UPI" src="/upi-brand.svg"/>:group==="Cash"?<Banknote size={16}/>:group==="Bank"?<Landmark size={16}/>:<Wallet size={16}/>}<span>{text(row.mode)||"Not recorded"}</span></dd></div>
-    <div><dt><Building2 size={14}/> Firm</dt><dd title={firm.firmBasis}>{firm.firm}{firm.firmBasis.startsWith("Fully allocated")?" (linked)":""}</dd></div>
+    <div><dt><Building2 size={14}/> Firm</dt><dd title={firm.firmBasis}>{firm.label}{firm.firmBasis.startsWith("Fully allocated")||firm.firm==="Multiple firms"?" (linked)":""}</dd></div>
     <div><dt><Hash size={14}/> Reference</dt><dd>{data.reference||"Not recorded"}</dd></div>
     <div><dt><Clock3 size={14}/> Time</dt><dd>{data.time==="—"?"Not recorded":data.time}</dd></div>
     {data.interestPaid!==undefined&&data.interestPaid>0&&<div><dt><HandCoins size={14}/> Interest paid</dt><dd>{money(data.interestPaid)}</dd></div>}
