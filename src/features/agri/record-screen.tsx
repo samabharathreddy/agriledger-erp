@@ -8,6 +8,7 @@ import { isPaddyReceipt, paddyOf, cropName, paddyPayoutProblem, PADDY_PAYOUT_MOD
 import { receiptNumber, eligibleReceiptBills, receiptAttachments } from "./payment-receipt";
 import { ReceiptDocuments } from "./receipt-documents";
 import { CollectModal } from "./inside-ledger";
+import { PaymentInRegister, PaymentInFarmerPicker } from "./payment-in-register";
 import { isHistoricalPaymentIn } from "./vyapar-test-data";
 import { farmerProfileProblem, farmerDeleteProblem, farmerPostingProblem, cashAdvanceProblem, cashLentCorrectionProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
 import { receiptReversalProblem, receiptPostingProblem, ledgerBill } from "./farmer-ledger-model";
@@ -352,6 +353,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [receiptUploadBusy, setReceiptUploadBusy]=useState(false);
   const [receiptCollectCustomer,setReceiptCollectCustomer]=useState("");
+  const [receiptCollectFarmerId,setReceiptCollectFarmerId]=useState("");
   const [receiptCollectInvoice,setReceiptCollectInvoice]=useState("");
   const [pendingPurchase,setPendingPurchase]=useState<{id:string;print:boolean;module:"purchase-bills"|"supplier-payments"}|null>(null);
   const [purchasePage,setPurchasePage]=useState(1);const [purchasePageSize,setPurchasePageSize]=useState(12);
@@ -373,7 +375,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     const given = Object.fromEntries(Object.entries(prefill ?? {}).filter(([, value]) => value !== undefined));
     setErrors({});
     const values={...blank,...given,...(module.id==="purchase-bills"?{purchaseStockMode:given.grnNo?"receipt":"direct",payMode:"Cash",reference:"",paymentDate:given.paymentDate??todayIso()}:{})};
-    if(module.id==="receipts"){setReceiptCollectCustomer(text(given.customer));setReceiptCollectInvoice(text(given.againstInvoice));setEditing({values,isNew:true});onOpened?.();return;}
+    if(module.id==="receipts"){setReceiptCollectCustomer(text(given.customer));setReceiptCollectFarmerId(text(given.customerId));setReceiptCollectInvoice(text(given.againstInvoice));setEditing({values,isNew:true});onOpened?.();return;}
     if(module.id==="sales-returns"){
       const source=returnInvoice(api.store,values);
       Object.assign(values,{lines:source?returnDraftLines(api.store,source):[], ...(source?{invoiceId:source.id,invoiceNo:source.no,customer:source.customer,firmId:source.firmId,...(source.sourceImport===true?{restock:true}:{} )}:{}),reason:"",status:"Pending"});
@@ -435,7 +437,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
   const totals = editing ? module.id==="sales-returns" && (editing.isNew||editing.values.ledgerAmount!==undefined) ? {total:returnQuote?.total??0} : totalsOf(editing.values) : null;
 
   const startNew = () => {
-    if(module.id==="receipts"){setReceiptCollectCustomer("");setReceiptCollectInvoice("");}
+    if(module.id==="receipts"){setReceiptCollectCustomer("");setReceiptCollectFarmerId("");setReceiptCollectInvoice("");}
     setErrors({});
     setConfirmDelete(false);
     setEditing({ values: {...blankValues(module, rows),...(module.id==="purchase-bills"?{purchaseStockMode:"direct",payMode:"Cash",reference:"",paymentDate:todayIso()}:{})}, isNew: true });
@@ -658,6 +660,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
 
   return (
     <>
+      {module.id==="receipts"?(!editing?.isNew&&<PaymentInRegister {...props} rows={rows} onNew={startNew} onOpen={startEdit}/>):<>
       <header className="ag-page-head">
         <div>
           <h1>{module.title}</h1>
@@ -777,12 +780,17 @@ export function RecordsScreen(props: RecordsScreenProps) {
         </footer>
       </section>
 
+      </>}
       {editing&&module.id==="receipts"&&editing.isNew&&(()=>{
         const firm=api.firmId||"main";
-        const farmer=(api.store.customers??[]).find(c=>c.name===receiptCollectCustomer&&(text(c.firmId)||"main")===firm&&(api.bulkTest?c.sourceImport===true:c.sourceImport!==true));
-        const candidates=farmer?(api.bulkTest?(api.store["sales-invoices"]??[]).filter(b=>b.sourceImport===true&&b.customer===farmer.name&&(text(b.firmId)||"main")===firm&&b.status!=="Cancelled"&&b.status!=="Reversed"):eligibleReceiptBills(api.store,farmer.name,firm)):[];const byId=candidates.find(b=>b.id===receiptCollectInvoice),byNo=candidates.filter(b=>text(b.no)===receiptCollectInvoice);const invoice=byId??(byNo.length===1?byNo[0]:undefined);
-        if(farmer)return <CollectModal key={farmer.id} {...props} customer={farmer} balance={num(farmer.balance)} invoice={invoice} onClose={close}/>;
-        return <Drawer title="New Payment In" onClose={close}><section className="ag-form-section"><div className="ag-receipt-id"><span>Transaction ID (auto)</span><b>{receiptNumber(api.store,firm)}</b></div><div className="ag-form-grid"><FieldControl field={{key:"customer",label:"Select farmer",type:"select",options:(api.store.customers??[]).filter(c=>(api.bulkTest?c.sourceImport===true:c.sourceImport!==true)&&(text(c.firmId)||"main")===firm).map(c=>text(c.name)),required:true,span:6}} value={receiptCollectCustomer} store={api.store} onChange={v=>setReceiptCollectCustomer(text(v))}/></div><p>Payment automatically settles outstanding bills, oldest first.</p></section></Drawer>;
+        const farmers=(api.store.customers??[]).filter(c=>(text(c.firmId)||"main")===firm&&(api.bulkTest?c.sourceImport===true:c.sourceImport!==true));
+        const named=farmers.filter(c=>c.name===receiptCollectCustomer);
+        const farmer=receiptCollectFarmerId?farmers.find(c=>c.id===receiptCollectFarmerId):named.length===1?named[0]:undefined;
+        const candidates=farmer?(api.bulkTest?(api.store["sales-invoices"]??[]).filter(b=>b.sourceImport===true&&b.customer===farmer.name&&(text(b.firmId)||"main")===firm&&b.status!=="Cancelled"&&b.status!=="Reversed"):eligibleReceiptBills(api.store,farmer.name,firm)):[];
+        const byId=candidates.find(b=>b.id===receiptCollectInvoice),byNo=candidates.filter(b=>text(b.no)===receiptCollectInvoice);
+        const invoice=byId??(byNo.length===1&&named.length===1?byNo[0]:undefined);
+        if(farmer)return <CollectModal key={farmer.id} {...props} paymentEntry customer={farmer} balance={num(farmer.balance)} invoice={invoice} onClose={close}/>;
+        return <PaymentInFarmerPicker farmers={farmers} initialQuery={receiptCollectCustomer} receiptNo={receiptNumber(api.store,firm)} onClose={close} onSelect={setReceiptCollectFarmerId}/>;
       })()}
       {editing && !(module.id==="receipts"&&editing.isNew) && (
         <Drawer

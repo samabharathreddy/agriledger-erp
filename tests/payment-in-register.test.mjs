@@ -1,0 +1,16 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {registerHooks} from "node:module";
+registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return n(s+".ts",c);throw e}}});
+const {receiptRegisterRows,receiptRegisterFilter,receiptRegisterTotals}=await import("../src/features/agri/payment-in-register-model.ts");
+const receipts=[
+ {id:"1",no:"RC1",customer:"Same",sourcePartyId:"a",sourceImport:true,date:"2026-12-29",mode:"Cash",amount:600,status:"Used",sourceFirm:"Firm A",postedAllocations:[{no:"F1",amount:200},{no:"F2",amount:400}]},
+ {id:"2",no:"RC2",customer:"Same",historicalCustomerId:"b",historicalTest:true,date:"2026-12-30",mode:"Crop settlement",amount:250,status:"Paid",historicalSourceFirm:"Firm B"},
+ {id:"3",no:"RC3",customer:"Same",date:"2026-12-30",mode:"UPI",amount:10,status:"Reversed"},
+ {id:"4",no:"RC4",customer:"Same",date:"2026-12-30",mode:"Bank transfer",amount:100.11,status:"Paid"},
+ {id:"5",no:"RC5",customer:"Same",date:"2026-12-30",mode:"Card",amount:2.01,status:"Paid"},
+];
+const rows=receiptRegisterRows(receipts,[{id:"a",name:"Same",village:"A",phone:"1234567890"},{id:"b",name:"Same",village:"B",phone:"9876543210"}],[],"Main shop");
+test("receipt register separates actual receipt amounts and crop adjustments, ignores reversal and counts receipt once",()=>assert.deepEqual(receiptRegisterTotals(rows),{received:702.12,cash:600,digital:100.11,crop:250,other:2.01,count:4}));
+test("duplicate farmer names never borrow village or phone; exact ID and actual allocation references are retained",()=>{assert.equal(rows[0].village,"A");assert.equal(rows[0].links,"F1, F2");assert.equal(rows[1].village,"B");assert.equal(rows[2].village,"—");assert.equal(rows[3].firm,"Main shop");assert.equal(rows[0].firm,"Firm A");});
+test("receipt scope filters firm, payment method, actual date, mobile, and invoice without changing receipt data",()=>{const q={from:"2026-12-29",to:"2026-12-30",firm:"Firm A",group:"All receipts",query:"+91 1234567890"};assert.equal(receiptRegisterFilter(rows,{...q,query:"F2"}).length,1);assert.equal(receiptRegisterFilter(rows,{...q,query:"12345"}).length,1);assert.equal(receiptRegisterFilter(rows,{...q,query:"",group:"Crop adjustments"}).length,0);assert.equal(receiptRegisterFilter(rows,{...q,query:"",from:"2026-12-30"}).length,0);assert.equal(receipts[0].amount,600);});

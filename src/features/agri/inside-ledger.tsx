@@ -36,7 +36,8 @@ import { historicalDirectPayments } from "./vyapar-direct-payments";
 import { cashLentInterestEstimate } from "./cash-lent-model";
 import { pendingBillInterest,openInterestCharges,allocateInterestCharges,interestFirstPlan,interestDueByInvoice,groupedReceiptInterest,billInterestBalanceIndex,type InterestBillScope } from "./ledger-interest";
 import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Banknote, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Download, HandCoins, Landmark, MapPin, Palette, Pencil, Phone, Plus, Printer, ReceiptText, Scale, Search, Settings2, Sprout, Tractor, Wallet, X, Undo2, Clock3, Package, BadgeIndianRupee, FileText, CalendarClock, CreditCard, CircleHelp, MessageCircle, IndianRupee, BookOpen, Users, TrendingUp, TrendingDown, Copy, ShieldCheck, Wheat, Layers, ChevronDown, FlaskConical, Filter } from "lucide-react";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import "./payment-in-register.css";
 import { addDays, date, daysUntil, dueOf, inWords, lineTax, lineTaxable, linesOf, live, maskAadhaar, money, moneyShort, nextNumber, num, seasonOf, stampText, sum, text, todayIso, totalsOf, uid , displayPartyName } from "./format";
 import { buildDoc, statementDoc } from "./print";
 import type { ScreenProps } from "./shell";
@@ -796,7 +797,10 @@ function HistoricalLedgerActionModal({api,sourceFirms,action,customer,balance,se
   </Modal>;
 }
 
-export function CollectModal(props: ScreenProps & { customer: Row; balance: number; invoice?:Row; historicalPreview?:{bills:Row[];verified:boolean}; onClose: () => void; cropPurchase?:boolean;initialCropIntakeId?:string;seasonSettlement?:boolean }) {
+function PaymentInFrame({title,onClose,children,headerActions}:ComponentProps<typeof Modal>){
+ return <section className="ag-pi-collection"><header className="ag-pi-entry-head"><button type="button" className="ag-btn ag-btn-cancel" onClick={onClose}><ArrowLeft size={16}/> Payment In</button><h1>{title}</h1></header><div className="ag-pi-steps"><span>1 · Farmer ✓</span><b>2 · Payment</b><span>3 · Confirm</span></div><div className="ag-pi-entry-body">{children}</div><footer className="ag-pi-entry-footer">{headerActions}</footer></section>;
+}
+export function CollectModal(props: ScreenProps & { customer: Row; balance: number; invoice?:Row; historicalPreview?:{bills:Row[];verified:boolean}; onClose: () => void; cropPurchase?:boolean;initialCropIntakeId?:string;seasonSettlement?:boolean;paymentEntry?:boolean }) {
   const { api, notify, customer, balance, onClose, invoice:initialInvoice } = props;
   const historical=customer.sourceImport===true;
   const seasonClose=historical&&props.seasonSettlement===true;
@@ -862,7 +866,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
   const [otherInterestIds,setOtherInterestIds]=useState<string[]>([]);
   const [interestPanel,setInterestPanel]=useState(false);
   
-  const [pending,setPending]=useState<{id:string;amount:number;after:number;whatsapp:boolean}|null>(null);
+  const [pending,setPending]=useState<{id:string;amount:number;after:number;whatsapp:boolean;print?:boolean}|null>(null);
   const [shareSummary,setShareSummary]=useState({amount:0,after:0,id:""});
   const paddyMode=mode===PADDY_MODE||mode===CROP_MODE;
   const interestDate=historical?receiptDate:todayIso();
@@ -1114,13 +1118,13 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
     props.go("season",false,{customer:customer.name,season:currentSeason,interestRate:terms.rate,interestStart:terms.start,interestPeriod:terms.period,interestScope:terms.scope,interestPolicy:terms.policy,interestSelectedIds:terms.selectedIds,interestCategoryTerms:terms.categoryTerms,collectionAmount:amountValid?value:undefined,collectionMode:mode});
   };
 
-  const save=(whatsapp:boolean)=>{
+  const save=(whatsapp:boolean,print=true)=>{
     if(!valid||!ackReady||expandedInterestEditor||saved||pending||saveLock.current||(plan.advance>0&&!allowAdvance))return;
     const issue=historical?(seasonClose?historicalSeasonPlan(api.store,historicalRequest).problem:historicalPaymentProblem(api.store,historicalRequest)):farmerPostingProblem(api.store,customer.name,text(customer.firmId)||api.firmId||"main");if(issue){notify(issue);return;}
     saveLock.current=true;
     const id=uid();
     const ledgerAllocation=[...plan.split.map(p=>({no:p.no,amount:p.amount})),...(plan.other>0?[{no:"Opening / other due",amount:plan.other}]:[]),...(plan.advance>0?[{no:"Advance (Cr)",amount:plan.advance}]:[])];
-    setPending({id,amount:value,after:plan.after,whatsapp:whatsapp&&!paddyMode});
+    setPending({id,amount:value,after:plan.after,whatsapp:whatsapp&&!paddyMode,print});
     api.create("receipts",{id,no,firmId:firm,date:receiptDate,customer:customer.name,amount:value,mode,reference,againstInvoice:paddyMode||scopeActive?"":invoice?.no||"",againstInvoiceId:paddyMode||scopeActive?"":invoice?.id||"",excessOnAccount:!scopeActive,attachments,ledgerAllocation,notes:note||(scopeActive?"Selected period bill allocation":"Automatic bill allocation"),...scopeFields,...cropFields(id),...(historical?historicalFields:{}),...(ackEnabled&&ackMethod!=="none"&&ackDraft?{acknowledgementDraft:ackDraft}:{}),...(addedInterest?{collectionInterestEntries:interestEntries}:{})});
   };
   const [share,setShare]=useState(false);
@@ -1132,7 +1136,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
     const actual=num((api.store.customers??[]).find(c=>c.id===customer.id)?.balance);
     setSaved(true);setShareSummary({amount:num(receipt.amount),after:actual,id:receipt.id});
     notify(isPaddyReceipt(receipt)?`Crop settlement ${text(receipt.no)} saved · ${money(receipt.amount)} adjusted · ${money(Math.abs(actual))} remaining due`:`Receipt ${text(receipt.no)} saved · ${money(receipt.amount)} collected · ${money(Math.abs(actual))} ${actual<0?"credit":"due"}`);
-    if(pending.whatsapp)setShare(true);else {const doc=buildDoc("receipts",receipt,api.store);onClose();if(doc)props.ui.print(doc);}
+    if(pending.whatsapp)setShare(true);else {const doc=buildDoc("receipts",receipt,api.store);onClose();if(doc&&pending.print!==false)props.ui.print(doc);}
   },[pending,api.store]);
   const savedShareReceipt=(api.store.receipts??[]).find(r=>r.id===shareSummary.id);
   const shareFirmBalance=savedShareReceipt?sourceReceiptBalance(savedShareReceipt):undefined;
@@ -1145,7 +1149,8 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
 
           </div>;
   const loanSaved=(r:Row,whatsapp:boolean)=>{if(whatsapp){setMode(text(r.mode));setShareSummary({amount:num(r.amount),after:loanPostingOf(r)?.loanBalanceAfter??0,id:r.id});setShowLoanCards(false);setLoanPick("");setInlineLoanQuote(null);setShare(true);}else{const doc=buildDoc("receipts",r,api.store);onClose();if(doc)props.ui.print(doc);}};
-  return <Modal title={`${seasonClose?"Settle season":props.cropPurchase?"Crop purchase":"Collect payment"} — ${invoice?text(invoice.no):displayPartyName(customer.name)}`} onClose={onClose} headerActions={<div className="ag-cp-footer">{share?<button className="ag-btn ag-il-newentry" onClick={onClose}>Done</button>:showLoanCards||loanPick?<><button className="ag-btn ag-btn-cancel" disabled={loanPending} onClick={onClose}>Cancel</button>{<button className="ag-btn ag-collect-wa" disabled={!loanReady||loanPending||!canWhatsApp} onClick={()=>loanSaveRef.current?.(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button>}<button className="ag-btn ag-il-newentry ag-collect-save" disabled={!loanReady||loanPending} onClick={()=>loanSaveRef.current?.(false)}><Check size={15}/> Save receipt</button></>:<><button className="ag-btn ag-btn-cancel" disabled={!!pending} onClick={onClose}>Cancel</button>{!paddyMode&&<button className="ag-btn ag-collect-wa" disabled={!ackReady||!!expandedInterestEditor||interestPanel||!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)||!canWhatsApp} onClick={()=>save(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button>}<button className="ag-btn ag-il-newentry ag-collect-save" disabled={!ackReady||!!expandedInterestEditor||interestPanel||!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)} title={saveBlockedReason||"Save payment and open receipt"} onClick={()=>save(false)}><Check size={15}/>{seasonClose?"Save settlement":paddyMode?"Apply crop settlement":"Save receipt"}</button></>}</div>}>
+  const Frame=props.paymentEntry?PaymentInFrame:Modal;
+  return <Frame title={`${seasonClose?"Settle season":props.cropPurchase?"Crop purchase":"Collect payment"} — ${invoice?text(invoice.no):displayPartyName(customer.name)}`} onClose={onClose} headerActions={<div className="ag-cp-footer">{share?<button className="ag-btn ag-il-newentry" onClick={onClose}>Done</button>:showLoanCards||loanPick?<><button className="ag-btn ag-btn-cancel" disabled={loanPending} onClick={onClose}>Cancel</button>{<button className="ag-btn ag-collect-wa" disabled={!loanReady||loanPending||!canWhatsApp} onClick={()=>loanSaveRef.current?.(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button>}<button className="ag-btn ag-il-newentry ag-collect-save" disabled={!loanReady||loanPending} onClick={()=>loanSaveRef.current?.(false)}><Check size={15}/> Save receipt</button></>:<><button className="ag-btn ag-btn-cancel" disabled={!!pending} onClick={onClose}>Cancel</button>{!paddyMode&&<button className="ag-btn ag-collect-wa" disabled={!ackReady||!!expandedInterestEditor||interestPanel||!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)||!canWhatsApp} onClick={()=>save(true)}><WhatsAppIcon/> Collect &amp; WhatsApp</button>}{props.paymentEntry&&!paddyMode&&<button className="ag-btn ag-btn-outline" disabled={!ackReady||!!expandedInterestEditor||interestPanel||!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)} onClick={()=>save(false,false)}>Save payment</button>}<button className="ag-btn ag-il-newentry ag-collect-save" disabled={!ackReady||!!expandedInterestEditor||interestPanel||!valid||saved||!!pending||(plan.advance>0&&!allowAdvance)} title={saveBlockedReason||"Save payment and open receipt"} onClick={()=>save(false)}><Check size={15}/>{seasonClose?"Save settlement":paddyMode?"Apply crop settlement":props.paymentEntry?"Save & print":"Save receipt"}</button></>}</div>}>
     <div className="ag-il-form ag-cp-form ag-cp-full">
     {share?<><div className="ag-il-preview"><b>Receipt saved</b><p>Received {money(shareSummary.amount)} · {mode}</p><p>{historical&&shareFirmBalance?"Remaining firm bill balance":historical&&shareLoan?"Remaining loan balance":"Remaining balance"} {money(Math.max(0,historical&&shareFirmBalance?shareFirmBalance.after:shareSummary.after))}</p>{historical&&<p>Message is ready to review. Nothing has been sent.</p>}</div>{savedShareReceipt&&shareLinks.phone&&<><a className="ag-btn ag-il-newentry" target="_blank" rel="noreferrer" href={shareLinks.whatsapp}>Open WhatsApp draft</a><a className="ag-btn ag-btn-outline" href={shareLinks.sms}>Open SMS draft</a></>}<button className="ag-btn ag-btn-outline" onClick={()=>{if(savedShareReceipt){const doc=buildDoc("receipts",savedShareReceipt,api.store);if(doc)props.ui.print(doc);}}}><Printer size={15}/> Print receipt</button></>:showLoanCards?<LoanCollectionPanel {...props} customer={customer} firm={firm} sourceFirm={sourceFirm} initialLoanId={loanPick} scopeCards={scopeCards} saveRef={loanSaveRef} onReady={setLoanReady} onPending={setLoanPending} onSaved={loanSaved}/>:<>
       <section className="ag-cp-bills-panel" aria-label="Current and earlier invoices">
@@ -1196,6 +1201,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
         </>}
       </section>
       {loanPick?<LoanCollectionPanel key={loanPick} {...props} customer={customer} firm={firm} sourceFirm={paymentHistoryMode?text((outgoingRows.find((r:Row)=>text(r.sourceLoanId)===loanPick) as Row|undefined)?.sourceFirm):sourceFirm} initialLoanId={loanPick} sidebarOnly onInlinePreview={setInlineLoanQuote} scopeCards={scopeCards} saveRef={loanSaveRef} onReady={setLoanReady} onPending={setLoanPending} onSaved={loanSaved}/>:paymentHistoryMode?<aside className="ag-cp-sidebar" aria-label="Payments summary"><div className="ag-cp-id"><span><ReceiptText size={16}/> Payments</span><b>{visibleHistory.length} transactions</b></div><div className="ag-cp-balance"><div><small>Payment-In</small><strong>{money(visiblePaymentTotals.paymentIn.amount)}</strong></div><div><small>Payment-Out</small><strong>{money(visiblePaymentTotals.paymentOut.amount)}</strong></div></div><div className="ag-cp-payment-split"><b>All dates through {date(todayIso())}</b><span>Current account due <strong>{signedKpi(balance)}</strong></span><small>Recorded history only. These amounts are not additional dues.</small></div></aside>:<aside className="ag-cp-sidebar" aria-label="Payment details"><div className="ag-cp-id"><span><ReceiptText size={16}/> Payment In <small>Transaction ID (auto)</small></span><b>{no}</b></div>
+      {props.paymentEntry&&<div className="ag-pi-farmer-card"><span>{displayPartyName(customer.name).slice(0,2).toUpperCase()}</span><div><b>{displayPartyName(customer.name)}</b><small>{text(customer.village)||"Village not recorded"}</small><small>{text(customer.phone)||"Mobile not recorded"}</small></div></div>}
       {issue&&<div role="alert" className="ag-cp-unverified"><b>Receipt needs review</b><p>{issue}</p></div>}
       {saveBlockedReason&&!issue&&<div role="status" className="ag-cp-unverified"><b>Before saving:</b> {saveBlockedReason}</div>}
 
@@ -1227,5 +1233,5 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
       </aside>}
     </>}
     </div>
-  </Modal>;
+  </Frame>;
 }
