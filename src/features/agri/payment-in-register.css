@@ -92,3 +92,17 @@
 .ag-pi-register .ag-pi-table{max-height:calc(100dvh - 288px)}
 .ag-pi-entry>.ag-btn,.ag-pi-entry>h1{margin-left:8px!important}
 .ag-pi-picker{max-width:none!important;width:100%;box-sizing:border-box}
+/* All labels and values remain readable at laptop widths, including footer totals. */
+.ag-pi-table .ag-table :is(th,td):nth-child(1){width:13%}
+.ag-pi-table .ag-table :is(th,td):nth-child(2){width:14%}
+.ag-pi-table .ag-table :is(th,td):nth-child(3){width:9%}
+.ag-pi-table .ag-table :is(th,td):nth-child(4){width:10%}
+.ag-pi-table .ag-table :is(th,td):nth-child(5){width:12%}
+.ag-pi-table .ag-table :is(th,td):nth-child(6){width:12%}
+.ag-pi-table .ag-table :is(th,td):nth-child(7){width:13%}
+.ag-pi-table .ag-table :is(th,td):nth-child(8){width:10%}
+.ag-pi-table .ag-table :is(th,td):nth-child(9){width:7%}
+.ag-pi-table .ag-table td:nth-child(8) .ag-pi-pill{white-space:normal;overflow:visible;text-overflow:clip;font-size:11px;padding:4px 6px}
+.ag-pi-collection .ag-cp-full-table tfoot th{background:#dfeee4!important;color:#164c37!important}
+.ag-pi-collection .ag-cp-full-table tfoot th :is(b,strong,span){color:inherit!important}
+@media(min-width:1101px){.ag-pi-register{height:calc(100dvh - 10px);min-height:480px}.ag-pi-panel{display:flex;flex-direction:column;flex:1;min-height:0}.ag-pi-table{max-height:none!important;flex:0 1 auto;min-height:100px}.ag-pi-tabs,.ag-pi-filters,.ag-pi-total,.ag-pi-pagination{flex:none}}
