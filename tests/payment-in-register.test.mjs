@@ -30,3 +30,8 @@ test("sort all eight receipt columns, amounts numerically, original records unch
  assert.deepEqual(naturalRows.map(r=>r.row.id),["11","12"]);
  assert.equal(receiptRegisterFilter(rows,{query:"+91 1234567890",from:"",to:"",firm:"",group:"All receipts"}).length,1);
 });
+test("receipt print retains explicitly recorded invoice reference without inventing allocation",async()=>{
+ const {receiptPrintData}=await import("../src/features/agri/receipt-print-model.ts");
+ const d=receiptPrintData({id:"billing",amount:1000,mode:"Cash",againstInvoice:"RAB-001",status:"Paid"});
+ assert.equal(d.invoiceReference,"RAB-001");assert.deepEqual(d.allocations,[]);assert.equal(d.snapshot,false);
+});
