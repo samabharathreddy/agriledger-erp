@@ -1,4 +1,5 @@
 import { Banknote, CalendarDays, ChevronDown, ClipboardList, FileText, HandCoins, Landmark, ReceiptText, ShieldCheck, UserRound, Wallet, Wheat } from "lucide-react";
+import {useState} from "react";
 import {date,money,text,displayPartyName} from "./format";
 import {receiptPrintData,receiptSignedAmount} from "./receipt-print-model";
 import {receiptFirmDisplay,isActiveReceipt,receiptGroup} from "./payment-in-register-model";
@@ -6,6 +7,7 @@ import {isHistoricalPaymentIn} from "./vyapar-test-data";
 import type {Row,Store} from "./types";
 
 export function PaymentReceiptDetail({row,store}:{row:Row;store:Store}){
+ const [linkedOpen,setLinkedOpen]=useState(false);
  const data=receiptPrintData(row),group=receiptGroup(row),source=isHistoricalPaymentIn(row),firm=receiptFirmDisplay(row,store.firms??[],text(store.shop?.[0]?.shopName));
  const recordedId=text(row.sourcePartyId||row.historicalCustomerId||row.customerId),parties=(store.customers??[]).filter(p=>p.name===row.customer),farmer=recordedId?(store.customers??[]).find(p=>p.id===recordedId):parties.length===1?parties[0]:undefined;
  const received=group==="Crop adjustments"?"Crop adjusted":"Received",status=!isActiveReceipt(row)?text(row.status)||"Inactive":group==="Crop adjustments"?"Adjusted":text(row.status)==="Unused"?"Not linked":text(row.status)==="Partially Used"?"Partly linked":"Received";
@@ -29,7 +31,7 @@ export function PaymentReceiptDetail({row,store}:{row:Row;store:Store}){
     {data.interestPaid!==undefined&&data.interestPaid>0&&<div><dt>Interest paid</dt><dd>{money(data.interestPaid)}</dd></div>}
     {data.principalPaid!==undefined&&data.interestPaid!==undefined&&data.interestPaid>0&&<div><dt>Principal paid</dt><dd>{money(data.principalPaid)}</dd></div>}
   </dl>{data.combinedHistoricalSnapshot&&<p className="ag-pi-detail-note">Recorded account balance includes all firms.</p>}{data.sourceFirmBalance&&<p className="ag-pi-detail-note">Balance shown for {data.sourceFirmBalance}.</p>}</section>
-  {(linked.length>0||data.invoiceReference)&&<details className="ag-pi-detail-collapse"><summary><ClipboardList size={17}/><span><b>Linked bill details</b><small>{linked.length?linked.length+" bill records · "+money(sum)+" allocated": "Recorded invoice reference"}</small></span><ChevronDown size={17}/></summary><div className="ag-pi-detail-linkbody">{linked.length?<table><thead><tr><th>Invoice</th><th>Allocated amount</th></tr></thead><tbody>{linked.map((a,i)=><tr key={i}><td>{a.no}</td><td>{money(a.total)}</td></tr>)}</tbody></table>:<p>{data.invoiceReference}</p>}</div></details>}
+  {(linked.length>0||data.invoiceReference)&&<details className="ag-pi-detail-collapse" onToggle={e=>setLinkedOpen(e.currentTarget.open)}><summary><ClipboardList size={17}/><span><b>Linked bill details</b><small>{linked.length?linked.length+" bill records · "+money(sum)+" allocated": "Recorded invoice reference"}</small></span><ChevronDown size={17}/></summary><div className="ag-pi-detail-linkbody">{linkedOpen&&(linked.length?<table><thead><tr><th>Invoice</th><th>Allocated amount</th></tr></thead><tbody>{linked.map((a,i)=><tr key={i}><td>{a.no}</td><td>{money(a.total)}</td></tr>)}</tbody></table>:<p>{data.invoiceReference}</p>)}</div></details>}
   {source&&<details className="ag-pi-detail-collapse"><summary><ShieldCheck size={17}/><span><b>Original record / audit</b><small>Source and transaction history</small></span><ChevronDown size={17}/></summary><div className="ag-pi-detail-audit"><p>Workbook: {text(row.sourceWorkbook)||"Not recorded"}</p><p>Sheet: {text(row.sourceSheet)||"Not recorded"} · Row: {text(row.sourceRow)||"Not recorded"}</p><p>Original status: {text(row.sourceStatus)||"Not recorded"}</p>{Boolean(row.sourceDescription)&&<p>{text(row.sourceDescription)}</p>}</div></details>}
  </div>;
 }
