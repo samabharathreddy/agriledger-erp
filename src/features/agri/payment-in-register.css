@@ -6,3 +6,22 @@
 .ag-pi-collection{display:flex;flex-direction:column;gap:9px;min-height:0;height:calc(100dvh - 100px);color:#153a36}.ag-pi-collection .ag-pi-entry-head{display:flex;gap:10px;align-items:center}.ag-pi-collection h1{font-size:21px;margin:0}.ag-pi-collection .ag-pi-entry-body{flex:1;min-height:0;overflow:auto}.ag-pi-collection .ag-cp-full:has(.ag-cp-sidebar){grid-template-columns:minmax(285px,330px) minmax(0,1fr)}.ag-pi-collection .ag-cp-sidebar{grid-column:1;grid-row:1;border-color:#d6e2de}.ag-pi-collection .ag-cp-bills-panel{grid-column:2;grid-row:1;border-color:#d6e2de}.ag-pi-collection .ag-cp-workhead{background:#dfede5!important}.ag-pi-collection .ag-cp-workhead b{color:#075a4d!important}.ag-pi-collection .ag-cp-full-table th{background:#075a4d!important;color:#fff!important}.ag-pi-collection .ag-cp-full-table th :is(button,span,label){color:inherit!important}.ag-pi-collection .ag-pi-entry-footer{background:white;padding:9px;border:1px solid #d6e2de;border-radius:8px;flex:none}.ag-pi-collection .ag-cp-footer{justify-content:flex-end}.ag-pi-farmer-card{display:flex;align-items:center;gap:10px;background:#edf4e9;padding:10px;border-radius:8px}.ag-pi-farmer-card>span{width:38px;height:38px;background:#d1e8db;border-radius:50%;display:grid;place-items:center;font-weight:850}.ag-pi-farmer-card div{display:grid;gap:2px}.ag-pi-farmer-card small{color:#60766b}
 @media(max-width:1000px){.ag-pi-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ag-pi-kpis article:nth-child(2){border:0}.ag-pi-collection .ag-cp-full:has(.ag-cp-sidebar){grid-template-columns:1fr;height:auto}.ag-pi-collection .ag-cp-sidebar,.ag-pi-collection .ag-cp-bills-panel{grid-column:1;grid-row:auto}.ag-pi-collection .ag-cp-sidebar{order:-1;overflow:visible}.ag-pi-collection .ag-cp-bills-panel{min-height:400px}.ag-pi-collection .ag-cp-full-table{max-height:60vh}}
 .ag-sale-items-toggle{display:inline-flex;align-items:center;justify-content:center;gap:4px;background:#e6f2eb;border:1px solid #b9d5c6;border-radius:7px;color:#075a4d;font-weight:800;padding:6px 8px;cursor:pointer}.ag-sale-items-toggle[aria-expanded=true]{background:#075a4d;color:white}.ag-sale-items-toggle[aria-expanded=true] svg{transform:rotate(180deg)}.ag-sale-items-toggle:disabled{opacity:.5;cursor:default}.ag-sale-items-expanded>td{padding:8px 12px!important;background:#edf5ef!important;position:static!important}.ag-sale-items-detail{border:1px solid #c4dace;border-radius:9px;background:white;overflow:hidden;width:min(100%,850px)}.ag-sale-items-detail header{display:flex;align-items:center;justify-content:space-between;background:#dbece0;padding:8px 12px;color:#075a4d}.ag-sale-items-detail table{width:100%;border-collapse:collapse}.ag-sale-items-detail table :is(th,td){position:static!important;padding:7px 10px!important;font-size:12px!important;border-bottom:1px solid #e1eae4}.ag-sale-items-detail table th{text-align:left;background:#f1f7f2!important}
+/* Keep Amount visible on normal laptop widths even for long split-payment descriptions. */
+.ag-pi-table .ag-table{width:100%;min-width:980px;table-layout:fixed}
+.ag-pi-table .ag-table :is(th,td):nth-child(1){width:9%}
+.ag-pi-table .ag-table :is(th,td):nth-child(2){width:14%}
+.ag-pi-table .ag-table :is(th,td):nth-child(3){width:9%}
+.ag-pi-table .ag-table :is(th,td):nth-child(4){width:10%}
+.ag-pi-table .ag-table :is(th,td):nth-child(5){width:12%}
+.ag-pi-table .ag-table :is(th,td):nth-child(6){width:11%}
+.ag-pi-table .ag-table :is(th,td):nth-child(7){width:10%}
+.ag-pi-table .ag-table :is(th,td):nth-child(8){width:10%}
+.ag-pi-table .ag-table :is(th,td):nth-child(9){width:8%}
+.ag-pi-table .ag-table :is(th,td):nth-child(10){width:7%;min-width:72px}
+.ag-pi-table .ag-table td:not(:last-child){overflow:hidden;text-overflow:ellipsis}
+.ag-pi-table .ag-table td:nth-child(5) .ag-pi-pill{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+.ag-pi-table .ag-table td:nth-child(8){font-size:12px;font-variant-numeric:tabular-nums;overflow:visible;white-space:nowrap}
+.ag-pi-table .ag-table td:nth-child(2) b{white-space:normal;overflow-wrap:anywhere}
+.ag-pi-table .ag-table th:last-child,.ag-pi-table .ag-table td:last-child{position:static!important;box-shadow:none!important}
+.ag-pi-row-actions{justify-content:center}
+.ag-pi-table .ag-pi-pill{max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
