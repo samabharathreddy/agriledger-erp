@@ -21,3 +21,10 @@ test("multi-firm receipt names the allocated firms and prints verified contact d
  const result=await paymentReceiptPreview(doc,"A5");assert.ok(result);const svg=result.pages.join("");assert.equal(result.pages.length,1);for(const v of ["Firm A / Firm B","Address A","Address B","5,55,440","10,78,440","5,23,000", "snapshot."])assert.ok(svg.includes(v),v);assert.doesNotMatch(svg,/Bank A|Bank B/);
  const unlinked=receiptShopView(store,{...receipt,postedAllocations:[]});assert.equal(unlinked.shopName,"Firm not recorded");assert.equal(unlinked.bankName,undefined);
 });
+
+test("older normal receipts use their own firm ledger, never another firm's same-name account",()=>{
+ const r={id:"local",firmId:"shop-a",customer:"Sample",date:"2026-12-29",amount:500,mode:"Cash",status:"Paid"};
+ const s={customers:[{id:"a",firmId:"shop-a",name:"Sample",balance:1000},{id:"b",firmId:"shop-b",name:"Sample",balance:90000}],receipts:[r,{...r,id:"other-firm",firmId:"shop-b",date:"2026-12-30",amount:30000}]};
+ const d=receiptAccountView(r,s);assert.equal(d.previous,1500);assert.equal(d.remaining,1000);assert.equal(d.ledgerCalculated,true);
+ assert.equal(receiptAccountView(r,{...s,customers:[...s.customers,{id:"a2",firmId:"shop-a",name:"Sample",balance:900}]}).previous,undefined);
+});

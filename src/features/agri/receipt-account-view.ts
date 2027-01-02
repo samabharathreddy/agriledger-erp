@@ -10,19 +10,23 @@ import {loanPostingOf} from "./loan-repayment";
 import {groupedReceiptInterest} from "./ledger-interest";
 import {returnLedgerCredit} from "./return-plan";
 import {receiptPrintData,type ReceiptPrintData} from "./receipt-print-model";
-import {receiptFirmDisplay} from "./payment-in-register-model";
+import {receiptFirmDisplay,isActiveReceipt} from "./payment-in-register-model";
 
 /** Match the displayed ledger's reconstruction, not a fabricated original
  * receipt snapshot. No change to records, allocations or account balances. */
 export function receiptAccountView(row:Row,store:Store):ReceiptPrintData{
  const data=receiptPrintData(row);
- if(data.snapshot||!isHistoricalPaymentIn(row))return data;
- const c=(store.customers??[]).find(p=>p.id===row.sourcePartyId&&p.sourceImport===true);
- if(!c||typeof c.balance!=="number"||!Number.isFinite(c.balance)||(store.customers??[]).filter(p=>p.name===c.name).length!==1)return data;
- const receipts=(store.receipts??[]).filter(r=>isHistoricalPaymentIn(r)?r.sourcePartyId===c.id:r.historicalTest===true&&r.historicalCustomerId===c.id);
+ if(data.snapshot||!isActiveReceipt(row))return data;
+ const source=isHistoricalPaymentIn(row),firm=(r:Row)=>text(r.firmId)||"main",firmId=firm(row);
+ const candidates=(store.customers??[]).filter(p=>firm(p)===firmId&&p.name===row.customer);
+ const identity=text(row.sourcePartyId||row.historicalCustomerId||row.customerId);
+ const c=identity?(store.customers??[]).find(p=>p.id===identity&&firm(p)===firmId):candidates.length===1?candidates[0]:undefined;
+ if(!c||c.name!==row.customer||source&&c.sourceImport!==true||typeof c.balance!=="number"||!Number.isFinite(c.balance)||candidates.length!==1||c.sourceImport===true&&!source&&row.historicalTest!==true)return data;
+ const party=(r:Row)=>firm(r)===firm(c)&&r.customer===c.name;
+ const receipts=(store.receipts??[]).filter(r=>party(r)&&(isHistoricalPaymentIn(r)?r.sourcePartyId===c.id:r.historicalTest===true?r.historicalCustomerId===c.id:c.sourceImport!==true&&(!r.customerId||r.customerId===c.id))&&isActiveReceipt(r));
  if(receipts.filter(r=>r.id===row.id).length!==1)return data;
- const sales=(store["sales-invoices"]??[]).filter(r=>r.customer===c.name);
- const settlements=(store.settlements??[]).filter(r=>r.customer===c.name);
+ const sales=(store["sales-invoices"]??[]).filter(party);
+ const settlements=(store.settlements??[]).filter(party);
  const direct=historicalDirectPayments(store,c),interest=groupedReceiptInterest(settlements,receipts);
  type E={id:string;date:string;row:Row;debit:number;credit:number};
  const entries:E[]=[];
@@ -35,8 +39,8 @@ export function receiptAccountView(row:Row,store:Store):ReceiptPrintData{
  }
  for(const r of receipts)add("pay-"+r.id,r,(loanPostingOf(r)?.newInterest??0)+(interest.byReceipt.get(r.id)?.amount??0),num(r.amount));
  for(const r of sourceAccountDebits(store,c))add("source-"+r.id,r,num(r.amount),0);
- for(const r of store["sales-returns"]??[])if(r.customer===c.name)add("ret-"+r.id,r,0,returnLedgerCredit(r));
- for(const r of store["cash-advances"]??[])if(r.customer===c.name&&r.status!=="Cancelled"&&r.status!=="Reversed"&&(historicalLoanMatches(r,c)||r.sourceImport===true&&r.sourcePartyId===c.id))add("cash-"+r.id,r,num(r.amount),0);
+ for(const r of store["sales-returns"]??[])if(party(r))add("ret-"+r.id,r,0,returnLedgerCredit(r));
+ for(const r of store["cash-advances"]??[])if(party(r)&&r.status!=="Cancelled"&&r.status!=="Reversed"&&(c.sourceImport===true?(historicalLoanMatches(r,c)||r.sourceImport===true&&r.sourcePartyId===c.id):r.sourceImport!==true&&r.historicalTest!==true))add("cash-"+r.id,r,num(r.amount),0);
  for(const r of settlements)if(r.status!=="Reversed"&&r.status!=="Cancelled"){
   if(num(r.interest)>0&&!interest.grouped.has(r.id))add("int-"+r.id,r,num(r.interest),0);
   if(num(r.discount)+num(r.writtenOff)>0)add("dis-"+r.id,r,0,num(r.discount)+num(r.writtenOff));
