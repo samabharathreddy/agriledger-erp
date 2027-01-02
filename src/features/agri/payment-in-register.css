@@ -75,3 +75,13 @@
 .ag-pi-total strong b{background:linear-gradient(120deg,#08754e,#045039);font-size:18px}
 .ag-pi-pagination{padding:14px 0 2px;font-size:13px}
 @media(max-width:1100px){.ag-pi-kpis article{padding:0 8px;gap:8px}.ag-pi-icon{width:40px;height:40px}.ag-pi-range{min-width:200px}.ag-pi-tabs button{padding:8px 10px}.ag-pi-filters{gap:8px}}
+.ag-pi-collection .ag-pi-account-snapshot{margin:9px 9px 0;border:1px solid #d6e3dc;border-radius:9px;background:#f9f8f1;flex:none;overflow:hidden}
+.ag-pi-account-snapshot>header{background:#075a4d;color:#fff;font-size:14px;font-weight:800;padding:8px 11px}
+.ag-pi-account-snapshot>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:9px}
+.ag-pi-account-snapshot span{background:#fff;padding:6px 8px;border-radius:6px;display:grid;gap:3px;color:#4b655b;font-size:11px;font-weight:650}
+.ag-pi-account-snapshot strong{font-size:15px;font-variant-numeric:tabular-nums;color:#152e27}
+.ag-pi-account-snapshot .ag-pi-remain{background:#dceee0;color:#075d42}.ag-pi-account-snapshot .ag-pi-remain strong{color:#075d42}
+.ag-pi-collection .ag-cp-sidebar{background:#fff;padding:11px;gap:10px}
+.ag-pi-collection .ag-cp-sidebar .ag-cp-payment input{height:43px!important;font-size:22px!important;color:#075a4d}
+.ag-pi-collection .ag-cp-sidebar .ag-pi-farmer-card{background:#f5f2e7}
+.ag-pi-collection .ag-cp-scope-cards{overflow-x:auto}
