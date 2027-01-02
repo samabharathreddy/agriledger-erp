@@ -211,3 +211,9 @@
 .ag-pi-calendar-pop .ag-nf-cal-days button{font-size:10px!important;padding:4px 0!important;border-radius:5px!important;min-height:22px!important}
 .ag-pi-calendar-pop .ag-nf-cal footer{margin-top:4px!important}
 .ag-pi-calendar-pop .ag-nf-cal footer button{font-size:10px!important}
+
+/* Expansion fits the visible sales grid, not the horizontally scrolling invoice table. */
+.ag-grid-scroll:has(.ag-sale-items-expanded){container-type:inline-size}
+.ag-sales-grid .ag-sale-items-detail{position:sticky;left:8px;width:calc(100cqw - 20px)!important;max-width:100%!important;box-sizing:border-box}
+.ag-sales-grid .ag-sale-items-detail table{min-width:0!important;width:100%!important}
+.ag-sales-grid .ag-sale-items-detail table td:nth-child(5),.ag-sales-grid .ag-sale-items-detail table td:nth-child(6){white-space:nowrap!important}
