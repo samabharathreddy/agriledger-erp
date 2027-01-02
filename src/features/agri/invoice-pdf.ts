@@ -6,7 +6,7 @@ import {ledgerBill} from "./farmer-ledger-model";
 import {hasActiveRateCorrections,invoiceRateSummary} from "./format";
 import { cropAllocationIndex } from "./paddy-settlement";
 import { invoiceCashReceived, invoiceAccountAfter } from "./farmer-ledger-model";
-import { date, dueOf, inWords, lineTax, lineTaxable, linesOf, money, num, text, totalsOf } from "./format";
+import { date, dueOf, inWords, inWordsExact, lineTax, lineTaxable, linesOf, money, num, text, totalsOf } from "./format";
 import type { Row, Store } from "./types";
 import { invoiceDesignNumber,PRINT_DESIGNS } from "./invoice-designs";
 import { DEMO_BANK, DEMO_QR, DEMO_PAYMENT_LABEL } from "./invoice-bank-demo";
@@ -587,4 +587,60 @@ export function openInvoicePdf(row:Row,store:Store,download=true,open=true):bool
   if(hasImages){const tab=open?window.open("about:blank","_blank"):null;if(tab)tab.opener=null;void invoicePdfWithLogo(row,store,paper,options).then(blob=>deliver(blob??base,tab));}
   else deliver(base);
   return true;
+}
+
+/** Receipt-specific PDF: the same vector pages drive preview, Open PDF and printing.
+ * If a non-Latin value or special acknowledgement is present, use the Unicode
+ * browser print instead of corrupting or silently dropping the text. */
+export async function paymentReceiptPreview(doc:import("./print").PrintDoc,paper:InvoicePaper="A5",options:InvoiceLayoutOptions={}):Promise<{blob:Blob;pages:string[];width:number;height:number}|null>{
+ const d=doc.paymentReceipt;if(!d||doc.farmerAcknowledgement||options.receiptLanguage&&options.receiptLanguage!=="en"||options.demoBank||options.showBankQr)return null;
+ const shop=doc.receiptShop??{id:"not-recorded",shopName:"Firm not recorded"};
+ const amount=(v:number|undefined)=>v===undefined?"Not recorded":v<0?rs(-v)+" credit":rs(v);
+ const company=text(shop.shopName)||"Firm not recorded";
+ const info=[options.showAddress!==false?text(shop.gstAddress||shop.registeredAddress)||[shop.address,shop.town,shop.district,shop.state,shop.pin].map(text).filter(Boolean).join(", "):"",options.showPhone!==false&&shop.phone?"Phone: "+text(shop.phone):"",options.showEmail!==false&&shop.email?"Email: "+text(shop.email):"",options.showGstin!==false&&shop.gstin?"GSTIN: "+text(shop.gstin):"",options.showLicences!==false?[["Fertilizer",shop.fertilizerLicence],["Insecticide",shop.insecticideLicence],["Seed",shop.seedLicence]].filter(([,v])=>v).map(([label,v])=>label+" licence: "+text(v)).join(" | "):""].filter(Boolean);
+ const scope=d.sourceFirmBalance?"Recorded bills and interest: "+d.sourceFirmBalance+(d.sourceCreditAvailable?" | Separate credit "+rs(d.sourceCreditAvailable):""):d.combinedHistoricalSnapshot?"Recorded account balance includes all firms.":d.backdatedAccountSnapshot?"Balance recorded when this receipt was entered, not as of the earlier payment date.":"";
+ const bank=options.showBank!==false&&(text(shop.firmId)||"main")===d.firmId?[["Bank / branch",[shop.bankName,shop.bankBranch].map(text).filter(Boolean).join(" / ")],["Account holder",text(shop.accountName)],["Account no.",text(shop.accountNo)],["IFSC",text(shop.ifsc)],["UPI ID",text(shop.upiId)]].filter(([,v])=>v):[];
+ const notes=options.showDescription!==false?text(doc.note):"";
+ const allocations=d.allocations.map(a=>[a.kind==="other"?"Other account dues":a.kind==="advance"?"Advance credit":a.no,a.principal===null?"-":rs(a.principal),a.interest===null?"-":rs(a.interest),rs(a.total)]);
+ const adjustments=(d.seasonDiscountAllocations??[]).map(a=>[a.no,rs(a.amount),rs(a.dueAfter)]);
+ const values=[company,...info,doc.title,doc.number,doc.partyName,...doc.partyLines??[],d.mode,d.reference,d.invoiceReference,d.time,d.loanNo,scope,notes,...bank.flat(),...allocations.flat(),...adjustments.flat(),d.seasonPromiseDate];
+ if(!couldPrint(values))return null;
+ const encode=async(value:unknown):Promise<LogoImage|undefined>=>{
+  if(typeof document==="undefined"||!text(value).startsWith("data:image/"))return;
+  try{const img=new Image();img.src=text(value);await img.decode();const k=Math.min(1,500/Math.max(img.naturalWidth,img.naturalHeight));
+  const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(img.naturalWidth*k));canvas.height=Math.max(1,Math.round(img.naturalHeight*k));const ctx=canvas.getContext("2d");if(!ctx)return;ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);const jpeg=atob(canvas.toDataURL("image/jpeg",.96).split(",")[1]);return {width:canvas.width,height:canvas.height,hex:Array.from(jpeg,b=>b.charCodeAt(0).toString(16).padStart(2,"0")).join("")};}catch{return undefined;}
+ };
+ const [logo,signature]=await Promise.all([encode(options.showLogo!==false?shop.logo:undefined),encode(options.showSignature!==false?shop.signature:undefined)]);
+ const art={signature};let width=paper==="A5"?419.53:595.28,height=paper==="A5"?595.28:841.89;if(options.orientation==="landscape")[width,height]=[height,width];
+ const margin=paper==="A5"?20:30,right=width-margin,w=width-2*margin,fs=paper==="A5"?9:11,lh=fs+4;
+ const tone=TONES[invoiceDesignNumber(options.design)-1];const pages:Page[]=[];let p=new Page(height,tone),y=margin;
+ const draw=(img:LogoImage|undefined,x:number,top:number,maxW:number,maxH:number,name:"Logo"|"Signature")=>{if(!img)return;const k=Math.min(maxW/img.width,maxH/img.height);p.image(x+(maxW-img.width*k)/2,top+(maxH-img.height*k)/2,img.width*k,img.height*k,name);};
+ const next=()=>{pages.push(p);p=new Page(height,tone);y=margin;p.txt("PAYMENT RECEIPT  |  "+text(doc.number),margin,y+fs,fs,true);p.line(margin,y+lh,right,y+lh);y+=lh+10;};
+ const ensure=(h:number)=>{if(y+h>height-margin-29)next();};
+ const section=(label:string)=>{ensure(lh+10);p.fill(margin,y,w,lh+5,...tone.fill);p.txt(label,margin+7,y+fs+3,fs,true);y+=lh+7;};
+ const line=(label:string,value:unknown,bold=false)=>{const left=w*.50;const content=wrap(value,w-left-12,fs,bold);const labelLines=wrap(label,left-12,fs,bold);const h=Math.max(content.length,labelLines.length)*lh+4;ensure(h);labelLines.forEach((v,i)=>p.txt(v,margin+6,y+fs+i*lh,fs,bold));content.forEach((v,i)=>p.txt(v,right-6,y+fs+i*lh,fs,bold,"right"));y+=h;p.line(margin,y,right,y);y+=3;};
+ const paragraph=(value:unknown)=>{for(const v of wrap(value,w-14,fs)){ensure(lh);p.txt(v,margin+7,y+fs,fs);y+=lh;}y+=3;};
+ const title=d.reversed?"PAYMENT RECEIPT - REVERSED":d.historicalTest?"PAYMENT RECEIPT - TEST ONLY":d.loanNo?"CASH LOAN REPAYMENT RECEIPT":"PAYMENT RECEIPT";
+ p.fill(margin,y,w,22,...tone.fill);p.txt(title,margin+w/2,y+15,fs+3,true,"center");y+=29;
+ const brandW=logo?46:0,metaW=w*.35,brandTextW=w-metaW-brandW-15;
+ draw(logo,margin,y,42,48,"Logo");const nameLines=wrap(company,brandTextW,fs+2,true);let top=y;
+ nameLines.forEach(v=>{p.txt(v,margin+brandW,top+fs+2,fs+2,true);top+=fs+5;});
+ for(const v of info)for(const ln of wrap(v,brandTextW,fs-1)){p.txt(ln,margin+brandW,top+fs-1,fs-1);top+=fs+2;}
+ let metaY=y;for(const [k,v] of [["Receipt no.",text(doc.number)||"Not recorded"],["Date",isoDate(doc.date)||"Not recorded"],["Recorded time",(d.recordedDate&&d.recordedDate!==doc.date?isoDate(d.recordedDate)+" ":"")+d.time]]){p.txt(k,right-metaW+5,metaY+fs-1,fs-1,true);metaY+=fs+1;for(const ln of wrap(v,metaW-8,fs)){p.txt(ln,right-metaW+5,metaY+fs-1,fs);metaY+=lh;}metaY+=2;}
+ y=Math.max(top,metaY,y+brandW)+8;p.line(margin,y,right,y);y+=6;
+ section("RECEIVED FROM");paragraph(doc.partyName||"Name not recorded");for(const v of doc.partyLines??[])paragraph(v);
+ ensure(50);p.fill(margin,y,w,33,...tone.fill);p.txt(d.reversed?"Original amount (reversed)":"Amount received",margin+8,y+12,fs,true);p.txt(rs(d.amount),right-8,y+23,fs+8,true,"right");y+=37;paragraph(inWordsExact(d.amount));line("Payment mode",d.mode||"Not recorded",true);if(d.reference)line("Reference",d.reference);
+ if(scope)paragraph(scope);
+ section("BALANCE & PAYMENT DETAILS");line("Previous balance",amount(d.previous));if(d.snapshot){if(d.interestCharged!==undefined)line("Interest added",amount(d.interestCharged));if(d.totalPayable!==undefined)line("Total payable",amount(d.totalPayable),true);if(d.principalPaid!==undefined)line("Principal paid",amount(d.principalPaid));if(d.interestPaid!==undefined)line("Interest paid",amount(d.interestPaid));if(d.otherPaid)line("Other dues paid",amount(d.otherPaid));if(d.advance)line("Advance credit",amount(d.advance));}
+ if(d.remainingInterest!==undefined&&d.remaining!==undefined){line("Remaining non-interest",amount(d.remaining-d.remainingInterest));line("Remaining interest",amount(d.remainingInterest));}
+ line("Current balance",amount(d.remaining),true);
+ if(allocations.length){section(d.loanNo?"Loan allocation | "+d.loanNo:"BILL-WISE ALLOCATION");const headers=()=>{p.fill(margin,y,w,lh+4,...tone.fill);p.txt("Invoice",margin+5,y+fs,fs,true);p.txt("Principal",margin+w*.64,y+fs,fs,true,"right");p.txt("Interest",margin+w*.81,y+fs,fs,true,"right");p.txt("Total",right-5,y+fs,fs,true,"right");y+=lh+5;};headers();for(const a of allocations){const names=wrap(a[0],w*.42,fs-1);const h=Math.max(lh,names.length*lh)+5;if(y+h>height-margin-29){next();headers();}names.forEach((v,i)=>p.txt(v,margin+5,y+fs+i*lh,fs-1));p.txt(a[1],margin+w*.64,y+fs,fs-1,false,"right");p.txt(a[2],margin+w*.81,y+fs,fs-1,false,"right");p.txt(a[3],right-5,y+fs,fs-1,true,"right");y+=h;p.line(margin,y,right,y);y+=3;}line("Total allocated",rs(d.allocations.reduce((n,a)=>n+a.total,0)),true);}
+ else{if(d.invoiceReference)line("Invoice reference",d.invoiceReference);paragraph("Bill allocation not recorded.");}
+ if(d.seasonSelectedDueBefore!==undefined||d.seasonDiscount||d.seasonWriteOff||d.seasonPromiseDate){section("SEASON SETTLEMENT");if(d.seasonSelectedDueBefore!==undefined)line("Selected bills payable",amount(d.seasonSelectedDueBefore));if(d.seasonSelectedRemainingAfter!==undefined)line("Selected bills remaining",amount(d.seasonSelectedRemainingAfter));if(d.seasonDiscount)line("Non-cash discount",rs(d.seasonDiscount));if(d.seasonWriteOff)line("Non-cash write-off",rs(d.seasonWriteOff));if(d.seasonPromiseDate)line("Promised payment date",d.seasonPromiseDate);for(const a of adjustments)line(a[0],"Adjusted "+a[1]+" | Due "+a[2]);}
+ if(d.documents)line("Supporting documents",String(d.documents));
+ if(notes){section("REMARKS");paragraph(notes);}
+ if(bank.length){section("BANK DETAILS (CURRENT)");for(const [k,v] of bank)line(k,v);}
+ ensure(55);y+=8;draw(signature,margin+w*.57,y,w*.4,30,"Signature");p.line(margin+8,y+32,margin+w*.43,y+32);p.line(margin+w*.57,y+32,right-8,y+32);p.txt("Farmer's signature",margin+w*.22,y+44,fs,false,"center");p.txt("Authorised signatory",margin+w*.78,y+44,fs,false,"center");pages.push(p);
+ pages.forEach((pg,i)=>{pg.line(margin,height-margin-19,right,height-margin-19);pg.txt(text(doc.number)+" | "+(d.reversed?"REVERSED":"Payment receipt"),margin,height-margin-7,fs-1);if(options.showPageNumbers!==false)pg.txt("Page "+(i+1)+" of "+pages.length,right,height-margin-7,fs-1,false,"right");});
+ return{blob:serializePdf(pages,width,height,logo,art),pages:pages.map(pg=>pg.preview(width,logo,art)),width,height};
 }

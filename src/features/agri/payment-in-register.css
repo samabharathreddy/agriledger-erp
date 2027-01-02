@@ -323,3 +323,50 @@
 .ag-pi-table .ag-table :is(th,td):nth-child(9){width:10%}
 .ag-pi-register .ag-pi-tabs button svg{flex:none}
 .ag-pi-register .ag-pi-table tbody td:nth-child(8) .ag-pi-pill{max-width:100%;white-space:normal}
+/* Compact colorful register header, method icons and date picker. */
+.ag-pi-table .ag-table th{background:#e4eafc!important;color:#283e82!important;border-bottom:2px solid #a8b9e7!important}
+.ag-pi-table .ag-table th[aria-sort=ascending],.ag-pi-table .ag-table th[aria-sort=descending]{background:#d3e0fa!important;color:#214b94!important}
+.ag-pi-table .ag-table :is(th,td):nth-child(1){width:4%;min-width:40px;text-align:center}
+.ag-pi-table .ag-table :is(th,td):nth-child(2){width:9%}
+.ag-pi-table .ag-table :is(th,td):nth-child(3){width:17%;color:#293c50}
+.ag-pi-table .ag-table :is(th,td):nth-child(4){width:10%}
+.ag-pi-table .ag-table :is(th,td):nth-child(5){width:10%}
+.ag-pi-table .ag-table :is(th,td):nth-child(6){width:12%}
+.ag-pi-table .ag-table :is(th,td):nth-child(7){width:15%;font-weight:normal}
+.ag-pi-table .ag-table :is(th,td):nth-child(8){width:10%;overflow:visible!important}
+.ag-pi-table .ag-table :is(th,td):nth-child(9){width:6%;min-width:65px}
+.ag-pi-table .ag-table :is(th,td):nth-child(10){width:7%;min-width:78px}
+.ag-pi-table .ag-table td:nth-child(3) b{white-space:normal;overflow-wrap:anywhere}
+.ag-pi-table .ag-table td:nth-child(6) .ag-pi-pill{display:inline-flex;align-items:center;gap:5px;max-width:100%;white-space:normal;line-height:1.15}
+.ag-pi-table .ag-pi-sno{font-variant-numeric:tabular-nums;color:#6a789b!important}
+.ag-pi-tabs button .ag-pi-tabname{background:none!important;font-size:inherit;padding:0;margin:0;opacity:1}
+.ag-pi-upi{flex:none;width:34px;height:18px;display:inline-block;vertical-align:middle}
+.ag-pi-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.ag-pi-datepop header{background:#e8edff;border:0;border-radius:7px;padding:7px;color:#334ca1}
+.ag-pi-datepresets button:nth-child(1){background:#e5f4fa;color:#246b91;border-color:#c6e2ef}
+.ag-pi-datepresets button:nth-child(2){background:#eaf6e7;color:#387447;border-color:#cce6c7}
+.ag-pi-datepresets button:nth-child(3){background:#fff2df;color:#9b6519;border-color:#f1d9b1}
+.ag-pi-daterange-detail span:first-child{background:#edf2ff;color:#476cba}
+.ag-pi-daterange-detail span:last-child{background:#f3eaff;color:#8050aa}
+.ag-pi-datepop .ag-pi-monthbar button{background:#e8f0ff;color:#315daf;border-color:#cadbf8}
+.ag-pi-week span:first-child,.ag-pi-week span:last-child{color:#bc596b}
+.ag-pi-days button[data-inrange=true]{background:#ecebff;color:#5246a6}
+.ag-pi-days button[aria-pressed=true]{background:#6053c5!important;color:white!important}
+.ag-pi-days button[data-today=true]:not([aria-pressed=true]){outline-color:#e07832;color:#ac5c20;background:#fff3e2}
+.ag-pi-datepop footer button:nth-last-child(2){background:#fff2df;color:#a96722;border-color:#f2d9ae}
+.ag-pi-datepop footer .ag-pi-dateapply:not(:disabled){background:#535bc5;border-color:#535bc5;color:#fff}
+.ag-sales-grid .ag-sale-items-detail table{table-layout:fixed}
+.ag-sales-grid .ag-sale-items-detail table :is(th,td):nth-child(1){width:4%}
+.ag-sales-grid .ag-sale-items-detail table :is(th,td):nth-child(2){width:23%}
+.ag-sales-grid .ag-sale-items-detail table :is(th,td):nth-child(3){width:13%}
+.ag-sales-grid .ag-sale-items-detail table :is(th,td):nth-child(4){width:13%}
+.ag-sales-grid .ag-sale-items-detail table :is(th,td):nth-child(5),.ag-sales-grid .ag-sale-items-detail table :is(th,td):nth-child(6){width:10%}
+.ag-sales-grid .ag-sale-items-detail table :is(th,td):nth-child(7){width:6%}
+.ag-sales-grid .ag-sale-items-detail table :is(th,td):nth-child(8){width:6%}
+.ag-sales-grid .ag-sale-items-detail table :is(th,td):nth-child(9){width:7%}
+.ag-sales-grid .ag-sale-items-detail table :is(th,td):nth-child(10){width:8%}
+.ag-sales-grid .ag-sale-items-detail table :is(th,td){padding:6px 5px!important;overflow-wrap:anywhere!important}
+.ag-sales-grid .ag-sale-items-detail table td:nth-child(3),.ag-sales-grid .ag-sale-items-detail table td:nth-child(6){background:white!important;color:#344d5c!important;font-weight:600!important}
+.ag-sales-grid .ag-sale-items-detail table td:nth-child(4){color:#2860a4!important;font-weight:750!important}
+.ag-sales-grid .ag-sale-items-detail table td:nth-child(7){background:#fff5dc!important;color:#9b5b07!important;font-weight:850!important}
+.ag-sales-grid .ag-sale-items-detail table td:nth-child(10){background:#e9f8ef!important;color:#08775a!important;font-weight:850!important}

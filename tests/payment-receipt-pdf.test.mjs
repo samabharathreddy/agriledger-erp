@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {registerHooks} from "node:module";
+registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return n(s+".ts",c);throw e}}});
+const {paymentReceiptPreview}=await import("../src/features/agri/invoice-pdf.ts");
+const {receiptPrintData}=await import("../src/features/agri/receipt-print-model.ts");
+const row={id:"r",no:"RC-844",date:"2026-11-28",postedAt:"2026-11-28T11:00:00Z",mode:"UPI",amount:8910.25,balanceBefore:9000,balanceAfter:89.75,assessmentInterest:0,totalDueBefore:9000,principalPaid:8910.25,interestPaid:0,postedAllocations:[{invoiceId:"a",no:"F123",amount:8910.25}]};
+const doc={title:"Payment receipt",number:row.no,date:row.date,partyName:"Example Farmer",partyLines:["Example village"],receiptShop:{id:"shop",shopName:"Example Firm",phone:"9000000000",seedLicence:"123",firmId:"main"},paymentReceipt:receiptPrintData(row)};
+test("receipt PDF has A5 paper, same preview, source amount and both exact balances",async()=>{const r=await paymentReceiptPreview(doc,"A5");assert.ok(r);assert.equal(r.width,419.53);assert.equal(r.height,595.28);assert.match(await r.blob.text(),/%PDF-1.4/);const s=r.pages.join("");for(const value of ["Example Firm","RC-844","Example Farmer","8,910.25","9,000","89.75","F123","twenty five paise","Current balance","Previous balance","UPI"])assert.ok(s.includes(value),value);assert.equal(r.pages.length,1);});
+test("unknown balances are not zeroed, and different firm bank information is not printed",async()=>{const d={...doc,receiptShop:{id:"x",shopName:"Unknown",firmId:"other",bankName:"Wrong bank"},paymentReceipt:receiptPrintData({id:"r",amount:100,mode:"Cash"})};const r=await paymentReceiptPreview(d,"A5",{showBank:true});assert.ok(r);assert.match(r.pages.join(""),/Not recorded/);assert.doesNotMatch(r.pages.join(""),/Wrong bank/);});
+test("Unicode is not garbled and full long allocations do not disappear",async()=>{assert.equal(await paymentReceiptPreview({...doc,partyName:"తెలుగు"}),null);const d={...doc,paymentReceipt:{...doc.paymentReceipt,allocations:Array.from({length:100},(_,i)=>({no:"F"+i,principal:1,interest:0,total:1}))}};const r=await paymentReceiptPreview(d);assert.ok(r.pages.length>1);assert.match(r.pages.join(""),/F99/);});

@@ -79,3 +79,16 @@
 .ag-pr-bank-qr small{font-size:8px;font-weight:750;text-align:center;color:#815019;max-width:85px}
 .ag-sheet-a5 .ag-pr-bank-qr img{width:52px;height:52px}
 .ag-sheet-a5 .ag-pr-bank-qr small{max-width:66px;font-size:7px}
+/* Clean receipt on A5: black text, compact balances and no decorative ink-heavy blocks. */
+.ag-sheet-layer .ag-sheet-payment-receipt .ag-sheet-head{border-bottom:2px solid #303640!important;padding-bottom:8px!important;align-items:start!important}
+.ag-sheet-layer .ag-sheet-payment-receipt .ag-sheet-shop{align-items:flex-start!important}
+.ag-sheet-layer .ag-sheet-payment-receipt .ag-sheet-title{background:#f5f6f8!important;border:1px solid #b5bbc3!important;border-radius:3px!important}
+.ag-sheet-layer .ag-sheet-payment-receipt .ag-sheet-title h2{color:#111!important}
+.ag-sheet-layer .ag-sheet-payment-receipt .ag-sheet-party{background:#fff!important;border:1px solid #b5bbc3!important;border-radius:3px!important}
+.ag-sheet-payment-receipt .ag-pr-amount{background:#f1f3f6!important;color:#111!important;border:1px solid #aeb6c0!important;border-radius:3px!important}
+.ag-sheet-payment-receipt .ag-pr-amount :is(small,p,dt,dd,strong){color:#111!important}
+.ag-sheet-payment-receipt .ag-pr-amount dl{border-color:#aeb6c0!important}
+.ag-sheet-payment-receipt .ag-pr-panels section,.ag-sheet-payment-receipt .ag-pr-allocation{border-color:#b5bbc3!important;border-radius:3px!important}
+.ag-sheet-payment-receipt .ag-pr-panels h3,.ag-sheet-payment-receipt .ag-pr-allocation h3,.ag-sheet-payment-receipt .ag-pr-allocation thead th,.ag-sheet-payment-receipt .ag-pr-allocation tfoot th{background:#eef0f3!important;color:#111!important;border-color:#c3c8d0!important}
+.ag-sheet-payment-receipt .ag-pr-due{background:#f2f3f5!important;border:1px solid #aeb6c0!important;border-radius:3px!important;color:#111!important}
+.ag-sheet-payment-receipt :is(.ag-pr-receipt,.ag-pr-receipt dt,.ag-pr-receipt dd,.ag-pr-receipt p,.ag-pr-receipt h3,.ag-pr-receipt b,.ag-pr-receipt small,.ag-pr-receipt strong){color:#111!important}
