@@ -382,15 +382,16 @@
 .ag-pi-table .ag-pi-pill.mode-upi{background:#fff!important;border:1px solid #e1e5eb}
 .ag-pi-tabs button[data-tone="2"] img{background:white}
 /* Receipt detail: compact, colorful, legible across both data workspaces. */
-.ag-drawer:has(.ag-pi-detail-section){width:min(660px,100%)}
-.ag-drawer:has(.ag-pi-detail-section) .ag-drawer-head{background:linear-gradient(115deg,#173b78 0%,#304ab2 62%,#6946ac 100%)!important;color:white!important;border-bottom:0!important;padding:15px 17px!important}
+.ag-drawer:has(.ag-pi-detail-section){width:min(660px,100%);--receipt-brand:var(--ag-primary);--receipt-brand-deep:var(--ag-primary-deep)}
+:root:has(.ag-side-classic) .ag-drawer:has(.ag-pi-detail-section){--receipt-brand:#0a8274;--receipt-brand-deep:#0b4550}
+.ag-drawer:has(.ag-pi-detail-section) .ag-drawer-head{background:linear-gradient(115deg,var(--receipt-brand-deep),var(--receipt-brand))!important;color:white!important;border-bottom:0!important;padding:15px 17px!important}
 .ag-drawer:has(.ag-pi-detail-section) .ag-drawer-head h2{color:white!important;font-size:21px!important;font-weight:800!important}
-.ag-drawer:has(.ag-pi-detail-section) .ag-drawer-head p{color:#e4eaff!important;font-size:12px!important}
-.ag-drawer:has(.ag-pi-detail-section) .ag-drawer-body{background:#f0f4ff!important;padding:10px 12px!important}
+.ag-drawer:has(.ag-pi-detail-section) .ag-drawer-head p{color:#f0faf8!important;font-size:12px!important}
+.ag-drawer:has(.ag-pi-detail-section) .ag-drawer-body{background:var(--ag-field)!important;padding:10px 12px!important}
 .ag-drawer:has(.ag-pi-detail-section) .ag-drawer-foot{background:#fff!important;padding:10px 12px!important;gap:7px!important;flex-wrap:wrap;border-top:1px solid #dce4f5}
 .ag-drawer:has(.ag-pi-detail-section) .ag-drawer-foot .ag-btn{border-radius:9px!important;font-weight:750!important}
-.ag-drawer:has(.ag-pi-detail-section) .ag-drawer-foot .ag-btn-soft{background:#edf1ff!important;color:#314b9b!important;border-color:#d6dfff!important}
-.ag-drawer:has(.ag-pi-detail-section) .ag-drawer-foot .ag-btn-outline{background:#2858c4!important;color:white!important;border-color:#2858c4!important}
+.ag-drawer:has(.ag-pi-detail-section) .ag-drawer-foot .ag-btn-soft{background:color-mix(in srgb,var(--receipt-brand) 9%,#fff)!important;color:var(--receipt-brand-deep)!important;border-color:color-mix(in srgb,var(--receipt-brand) 22%,#fff)!important}
+.ag-drawer:has(.ag-pi-detail-section) .ag-drawer-foot .ag-btn-outline{background:var(--receipt-brand)!important;color:white!important;border-color:var(--receipt-brand)!important}
 .ag-pi-detail-section,.ag-pi-detail-page{display:grid;gap:9px;color:#243653}
 .ag-pi-detail-section{padding:0!important}
 .ag-pi-detail-identity{display:flex;align-items:center;gap:10px;background:linear-gradient(115deg,#e9eaff,#f5f1ff 68%,#fff);border:1px solid #d9d7fa;border-radius:12px;padding:10px;box-shadow:0 2px 6px #283d7610}
@@ -412,8 +413,8 @@
 .ag-pi-detail-balances b{grid-column:1/-1;font-size:19px;line-height:1.17;font-weight:850;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--receipt-accent);margin-top:4px}
 .ag-pi-detail-balances b[data-unrecorded=true]{font-size:14px;font-weight:700;color:#63718e}
 .ag-pi-detail-card,.ag-pi-detail-collapse{background:#fff;border:1px solid #d7e1f5;border-radius:11px;overflow:hidden;box-shadow:0 2px 6px #283d7610}
-.ag-pi-detail-card header{display:flex;align-items:center;gap:8px;background:linear-gradient(105deg,#e5ecff,#f1edff);color:#354a9e;padding:9px 11px;font-weight:800;font-size:13px}
-.ag-pi-detail-card header svg{color:#5267cb}
+.ag-pi-detail-card header{display:flex;align-items:center;gap:8px;background:color-mix(in srgb,var(--receipt-brand) 10%,#fff);color:var(--receipt-brand-deep);padding:9px 11px;font-weight:800;font-size:13px}
+.ag-pi-detail-card header svg{color:var(--receipt-brand)}
 .ag-pi-detail-card dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px;margin:0}
 .ag-pi-detail-card dl>div{--field-tone:#405bbe;--field-tint:#eff3ff;display:grid;gap:5px;min-width:0;padding:8px 9px;background:var(--field-tint);border-radius:8px}
 .ag-pi-detail-card dl>div:nth-child(2){--field-tone:#087b87;--field-tint:#e8f8fa}
