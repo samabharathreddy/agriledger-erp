@@ -378,3 +378,6 @@
 .ag-pi-table .ag-pi-pill.mode-cash{background:#dcf5e6!important;color:#167449!important}
 .ag-pi-table .ag-pi-pill.mode-cash svg{color:#15965a}
 .ag-pi-tabs button[data-tone="1"]{--tab-tone:#187849;--tab-pale:#e4f6ec}
+.ag-pi-upi{width:48px!important;height:17px!important;object-fit:contain;background:white;border-radius:2px}
+.ag-pi-table .ag-pi-pill.mode-upi{background:#fff!important;border:1px solid #e1e5eb}
+.ag-pi-tabs button[data-tone="2"] img{background:white}

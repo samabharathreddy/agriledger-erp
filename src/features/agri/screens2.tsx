@@ -105,15 +105,9 @@ const avatarTone = (name:string) => [...name].reduce((a,c)=>a+c.charCodeAt(0),0)
 const maskedPhone = (phone:unknown) => { const d=text(phone).replace(/\D/g,""); return d.length>=6 ? `${d.slice(0,6)}xxxx` : text(phone); };
 const itemsSummary = (row:Row) => { const lines=linesOf(row); if(!lines.length) return text(row.saleType); const names=lines.slice(0,2).map(l=>l.product.replace(/\s*\(.*\)/,"").split(" ").slice(0,2).join(" ")).join(", "); const qty=lines.reduce((a,l)=>a+num(l.qty),0); return `${names} • Qty ${qty}`; };
 
-/** Original UPI mark: navy italic UPI wordmark + orange/green NPCI arrows. */
-export function UpiIcon({ size = 22 }: { size?: number }) {
-  return (
-    <svg width={size * 1.9} height={size} viewBox="0 0 76 40" role="img" aria-label="UPI" className="ag-upi-icon">
-      <text x="2" y="29" fontFamily="Arial, Helvetica, sans-serif" fontSize="24" fontWeight="900" fontStyle="italic" letterSpacing="-1" fill="navy">UPI</text>
-      <path d="M48 6 L62 20 L48 34 L54 20 Z" fill="darkorange" />
-      <path d="M59 6 L73 20 L59 34 L65 20 Z" fill="green" />
-    </svg>
-  );
+/** NPCI Brand Centre vector (Wikimedia Commons mirror); identifies payment mode only. */
+export function UpiIcon({size=22}:{size?:number}){
+ const w=Math.max(43,Math.round(size*2.84));return <img src="/upi-brand.svg" width={w} height={Math.round(w/2.84)} alt="UPI" className="ag-upi-icon" style={{objectFit:"contain",width:w,height:Math.round(w/2.84),maxWidth:"100%"}}/>;
 }
 
 /** Original cash mark: green rupee banknote. */
