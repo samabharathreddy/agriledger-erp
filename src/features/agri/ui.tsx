@@ -629,7 +629,7 @@ export interface Action {
   divider?: boolean;
 }
 
-export function RowMenu({ actions, label }: { actions: Action[] | (() => Action[]); label: string }) {
+export function RowMenu({ actions, label, closeOnScroll=false }: { actions: Action[] | (() => Action[]); label: string;closeOnScroll?:boolean }) {
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menuActions=at?(typeof actions==="function"?actions():actions):[];
@@ -640,6 +640,7 @@ export function RowMenu({ actions, label }: { actions: Action[] | (() => Action[
     // The background page keeps scrolling while the options are open; the
     // menu follows its three-dot button instead of locking the page.
     const follow = () => {
+      if(closeOnScroll){setAt(null);return;}
       const box = button.current?.getBoundingClientRect();
       if (!box || box.bottom < 0 || box.top > window.innerHeight) return setAt(null);
       const height = Math.min(menuActions.length * 38 + 16, window.innerHeight - 16);
@@ -660,7 +661,7 @@ export function RowMenu({ actions, label }: { actions: Action[] | (() => Action[
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerdown", outside, true);
     };
-  }, [at, menuActions.length]);
+  }, [at, menuActions.length, closeOnScroll]);
 
   const open = () => {
     const box = button.current?.getBoundingClientRect();
