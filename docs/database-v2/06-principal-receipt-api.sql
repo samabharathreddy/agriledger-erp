@@ -34,6 +34,9 @@ begin
  if op.state='POSTED' then return op.result; end if;
  if op.state<>'PENDING' then raise exception 'Request cannot be posted'; end if;
  if not exists(select 1 from agri_core.firms where workspace_id=p_workspace and id=p_firm and active) or not exists(select 1 from agri_core.parties where workspace_id=p_workspace and id=p_party and active) or not exists(select 1 from agri_core.seasons where workspace_id=p_workspace and id=p_season and p_on between start_on and end_on) then raise exception 'Invalid firm, farmer or season'; end if;
+ -- Serialize independently selected invoices for the same farmer before the duplicate check.
+ perform 1 from agri_core.parties where workspace_id=p_workspace and id=p_party and active for update;
+ if not found then raise exception 'Invalid farmer'; end if;
  -- Ordered bill locks make multi-invoice payment serialization deterministic.
  perform 1 from agri_core.sales_invoices b join jsonb_to_recordset(normalized) a(invoice_id uuid,amount_paise bigint) on b.id=a.invoice_id
  where b.workspace_id=p_workspace order by b.id for update of b;
@@ -45,7 +48,7 @@ begin
   where x.workspace_id=h.workspace_id and x.interest_id=h.id and z.status='POSTED' and not exists(select 1 from agri_core.payment_reversals r where r.workspace_id=z.workspace_id and r.payment_id=z.id))) then
   raise exception 'Interest is due; use the separate interest-first collection workflow'; end if;
  if exists(select 1 from agri_core.payment_allocations a join agri_core.payments r on r.workspace_id=a.workspace_id and r.id=a.payment_id join jsonb_to_recordset(normalized) x(invoice_id uuid,amount_paise bigint) on x.invoice_id=a.invoice_id where a.workspace_id=p_workspace and r.payment_on>p_on and r.status='POSTED') then raise exception 'Backdated receipt would change later allocation history; use audited backdate workflow'; end if;
- if ref is null and not p_confirm_repeat and exists(select 1 from agri_core.payments z where z.workspace_id=p_workspace and z.firm_id=p_firm and z.party_id=p_party and z.payment_on=p_on and z.method=norm_method and z.amount_paise=p_amount and z.status='POSTED' and not exists(select 1 from agri_core.payment_reversals x where x.workspace_id=z.workspace_id and x.payment_id=z.id)) then raise exception 'Possible duplicate payment; confirmation required'; end if;
+ if ref is null and not p_confirm_repeat and exists(select 1 from agri_core.payments z where z.workspace_id=p_workspace and z.firm_id=p_firm and z.party_id=p_party and z.direction='IN' and z.payment_on=p_on and z.method=norm_method and z.amount_paise=p_amount and z.status='POSTED' and not exists(select 1 from agri_core.payment_reversals x where x.workspace_id=z.workspace_id and x.payment_id=z.id)) then raise exception 'Possible duplicate payment; confirmation required'; end if;
  select m.account_id into cash_account from agri_core.firm_payment_accounts m join agri_core.accounts a on a.workspace_id=m.workspace_id and a.id=m.account_id and a.firm_id=m.firm_id where m.workspace_id=p_workspace and m.firm_id=p_firm and m.method=norm_method and a.active and a.account_type='ASSET';
  select m.account_id into ar_account from agri_core.firm_payment_accounts m join agri_core.accounts a on a.workspace_id=m.workspace_id and a.id=m.account_id and a.firm_id=m.firm_id where m.workspace_id=p_workspace and m.firm_id=p_firm and m.method='RECEIVABLE' and a.active and a.account_type='ASSET';
  if cash_account is null or ar_account is null or cash_account=ar_account then raise exception 'Configure separate receipt and receivable accounts first'; end if;
