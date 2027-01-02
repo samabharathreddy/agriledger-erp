@@ -1,3 +1,4 @@
+import {isValidLedgerDate} from "./farmer-ledger-analytics";
 import {historicalProfileFieldProblem,mergeHistoricalFarmerMetadata} from "./historical-profile-fields";
 import {shopFarmerIdValue} from "./shop-farmer-id";
 import { PLANS, planProblem, plannerEvents, firmKey, type PlanKind } from "./collection-planner-model";
@@ -26,7 +27,7 @@ import { INTAKES,cropIntakeOf,cropIntakeBalance,cropPayouts,cropIntakeProblem,cr
 import { isPaddyReceipt, paddyOf, paddyReceiptProblem, paddyPayoutProblem } from "./paddy-settlement";
 import { pendingBillInterest, openInterestCharges, allocateInterestCharges, interestFirstPlan, interestDueByInvoice, type InterestPaymentLink, type InterestTerms } from "./ledger-interest";
 import { isInterestPolicy } from "./interest-policy";
-import { eligibleReceiptBills, receiptTargetBills, receiptNumber, receiptLinksBill, paymentModes, receiptAttachments } from "./payment-receipt";
+import { eligibleReceiptBills, receiptTargetBills, receiptNumber, receiptLinksBill, paymentModes, receiptAttachments, receiptPossibleRepeat } from "./payment-receipt";
 import { farmerProfileProblem, farmerDeleteProblem, farmerPostingProblem, cashAdvanceProblem, cashLentCorrectionProblem, saleFarmerPostingProblem } from "./farmer-safeguards";
 import { WORKSPACE_MODE_KEY, WORKSPACE_TAB_KEY, workspaceFlag, workspacePreference, workspaceLocation, type WorkspaceMode } from "./workspace-mode";
 import { oldestLedgerBills, usableAdvance, settlementRecovery, receiptReversalProblem, receiptPostingProblem, settlementReversalProblem, invoiceCashReceived, type SettlementAllocation, type PostedReceiptAllocation } from "./farmer-ledger-model";
@@ -125,7 +126,7 @@ const WA_EVENTS: Record<string, string> = {
   settlements: "Season settlement",
 };
 const queueWhatsApp = (store: Store, moduleId: string, event: string, row: Row): Store => {
-  if(moduleId==="receipts"&&event.includes("saved"))return queueReceiptDelivery(store,row);
+  if(moduleId==="receipts")return event.includes("saved")?queueReceiptDelivery(store,row):store;
   const firm=returnFirmKey(row);
   const shop = (store.shop ?? []).find(s=>returnFirmKey(s)===firm) ?? (store.firms??[]).find(f=>f.id===firm);
   if (shop?.whatsappEnabled === false || !WA_EVENTS[moduleId] || !row.customer) return store;
@@ -259,7 +260,7 @@ function recordReceiptPosting(before:Store,after:Store,r:Row,additionalDue=0,ass
 export function applyCollectionInterestReceipt(current:Store,row:Row):Store{
   const firm=returnFirmKey(row),name=text(row.customer),date=text(row.date),amount=num(row.amount);
   const raw=row.collectionInterestEntries;
-  if(date!==todayIso()||row.sourceImport===true||(row.loanId!==undefined||row.loanPosting!==undefined)||farmerPostingProblem(current,name,firm)||!Array.isArray(raw)||!raw.length||!Number.isFinite(amount)||amount<=0||Math.abs(amount*100-Math.round(amount*100))>.00001||[...(current.receipts??[]),...(current["receipt-reversals"]??[])].some(r=>r.id===row.id))return current;
+  if(!isValidLedgerDate(date)||date>todayIso()||receiptPossibleRepeat(current,row)&&row.receiptRepeatConfirmed!==true||row.sourceImport===true||(row.loanId!==undefined||row.loanPosting!==undefined)||farmerPostingProblem(current,name,firm)||!Array.isArray(raw)||!raw.length||!Number.isFinite(amount)||amount<=0||Math.abs(amount*100-Math.round(amount*100))>.00001||[...(current.receipts??[]),...(current["receipt-reversals"]??[])].some(r=>r.id===row.id))return current;
   const party=(current.customers??[]).find(c=>c.name===name&&returnFirmKey(c)===firm);
   if(!party||party.sourceImport===true)return current;
   const balance=num(party.balance),bills=receiptTargetBills(current,name,firm).filter(b=>b.status!=="Reversed"&&text(b.date)<=date);
@@ -874,7 +875,7 @@ export function useAgriStore(): AgriStore {
       ...(linesOf(input).length ? [`Items: ${linesOf(input).map((l) => `${l.product} × ${num(l.qty)}`).join(", ")}`, `Amount: ${inr(totalsOf(input).total)}`] : []),
     ]);
     setStore((current) => {
-      if(moduleId===AUDIT_ARCHIVE||moduleId===HISTORICAL_STOCK_MOVEMENTS)return current;
+      if(moduleId===AUDIT_ARCHIVE||moduleId===HISTORICAL_STOCK_MOVEMENTS||moduleId==="whatsapp-queue"&&row.receiptId)return current;
       if(moduleId===PLANS){
         if((current[PLANS]??[]).some(p=>p.id===row.id)||planProblem(row,current,plannerEvents(current,row.kind as PlanKind,firmKey(row),!!savedBulk.current)))return current;
         return {...current,[PLANS]:[row,...(current[PLANS]??[])]};
@@ -915,6 +916,7 @@ export function useAgriStore(): AgriStore {
       if(moduleId==="cash-advances"&&((current["cash-advances"]??[]).some(r=>r.id===row.id)||cashAdvanceProblem(current,row)))return current;
       if(moduleId==="sales-invoices"&&saleFarmerPostingProblem(current,row.customer,returnFirmKey(row)))return current;
       // Historical data is a fixture, not a stock or receivable posting.
+      if(moduleId==="receipts"&&receiptPossibleRepeat(current,row)&&row.receiptRepeatConfirmed!==true&&row.historicalRepeatConfirmed!==true)return current;
       if(moduleId==="receipts"&&(row.sourceImport===true||farmerPostingProblem(current,row.customer,returnFirmKey(row))))return current;
 
       if(moduleId==="receipts"){
@@ -952,7 +954,7 @@ export function useAgriStore(): AgriStore {
       if(moduleId===IMPORTED_G_REVIEW)return savedBulk.current?saveImportedGReview(current,row,personOf(current),stamp()):current;
       if(moduleId==="invoice-rate-corrections"||moduleId===AUDIT_ARCHIVE||[HISTORICAL_STOCK_OPENINGS,HISTORICAL_STOCK_MOVEMENTS,HISTORICAL_STOCK_ADJUSTMENT].includes(moduleId))return current;
       const before = (current[moduleId] ?? []).find((existing) => existing.id === row.id);
-      if (!before) return current;
+      if (!before||moduleId==="whatsapp-queue"&&(before.receiptId||row.receiptId)) return current;
       if(moduleId===PLANS){
         if(firmKey(row)!==firmKey(before)||row.kind!==before.kind||before.status==="Cancelled")return current;
         const updated=row.status==="Cancelled"?{...before,status:"Cancelled"}:row;
@@ -1060,6 +1062,7 @@ export function useAgriStore(): AgriStore {
       if(moduleId===IMPORTED_G_REVIEW)return current;
       if(moduleId==="invoice-rate-corrections"||moduleId===AUDIT_ARCHIVE||[HISTORICAL_STOCK_OPENINGS,HISTORICAL_STOCK_MOVEMENTS,HISTORICAL_STOCK_ADJUSTMENT].includes(moduleId))return current;
       const target = (current[moduleId] ?? []).find((row) => row.id === id);
+      if(moduleId==="whatsapp-queue"&&target?.receiptId)return current;
       if(moduleId==="receipts"&&target?.historicalTest===true)return savedBulk.current?reverseHistoricalReceipt(current,target,personOf(current),stamp()):current;
       if(moduleId==="settlements"&&target?.historicalSeasonClosure===true&&savedBulk.current){const r=(current.receipts??[]).find(r=>r.id===target.receiptId&&r.historicalTest===true);return r?reverseHistoricalReceipt(current,r,personOf(current),stamp()):current;}
       if(moduleId==="cash-advances"&&target?.historicalTest===true)return savedBulk.current?reverseHistoricalLoan(current,target,personOf(current),stamp()):current;

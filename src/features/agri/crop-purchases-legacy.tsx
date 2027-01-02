@@ -1,3 +1,4 @@
+import {receiptPrintStore} from "./receipt-account-view";
 import { useEffect, useMemo, useState } from "react";
 import {
   Wheat,
@@ -186,7 +187,7 @@ export function LegacyCropPurchases(
     });
   };
   const showVoucher = (r: Row) => {
-    const doc = buildDoc("receipts", r, api.store);
+    const doc = buildDoc("receipts", r, receiptPrintStore(api.store,api.allFirmsStore));
     if (doc) ui.print(doc);
   };
   const setFilter = (cb: () => void) => {

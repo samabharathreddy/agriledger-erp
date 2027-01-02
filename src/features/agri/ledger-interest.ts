@@ -11,7 +11,7 @@ const day=(v:string)=>Date.parse(v+"T00:00:00Z")/86400000;
 /** Simple interest, recalculated after each verified principal receipt.
  * Only still-open original sales bills qualify. No rate is assumed. */
 export function pendingBillInterest(bills:Row[],receipts:Row[],settlements:Row[],terms:InterestTerms,today:string,customer:Row,products:Row[]=[]){
- const previousInterest=settlements.filter(r=>r.customer===customer.name&&(text(r.firmId)||"main")===(text(customer.firmId)||"main")&&num(r.interest)>0&&r.status!=="Reversed").map(r=>text(r.date)).filter(isValidLedgerDate).sort().at(-1);
+ const previousInterest=settlements.filter(r=>r.customer===customer.name&&(text(r.firmId)||"main")===(text(customer.firmId)||"main")&&num(r.interest)>0&&r.status!=="Reversed"&&r.status!=="Cancelled").map(r=>text(r.date)).filter(isValidLedgerDate).sort().at(-1);
  const scoped=bills.filter(r=>r.customer===customer.name&&(text(r.firmId)||"main")===(text(customer.firmId)||"main")&&ledgerBill(r).due>0&&r.status!=="Cancelled").filter(r=>{
   const start=ledgerSeasonStart(terms.season);
   if(terms.scope==="all"||terms.season==="All seasons"||!start)return true;
@@ -38,7 +38,7 @@ export function pendingBillInterest(bills:Row[],receipts:Row[],settlements:Row[]
   }
   const denominator=period==="Monthly"?30:365;
   let problem="";
-  const priorThrough=settlements.filter(s=>s.customer===customer.name&&(text(s.firmId)||"main")===(text(customer.firmId)||"main")&&num(s.interest)>0&&s.status!=="Reversed"&&(!Array.isArray(s.interestBillBreakdown)||(s.interestBillBreakdown as {id:string;interest:number}[]).some(q=>q.id===r.id&&q.interest>0))).map(s=>text(s.date)).filter(isValidLedgerDate).sort().at(-1);
+  const priorThrough=settlements.filter(s=>s.customer===customer.name&&(text(s.firmId)||"main")===(text(customer.firmId)||"main")&&num(s.interest)>0&&s.status!=="Reversed"&&s.status!=="Cancelled"&&(!Array.isArray(s.interestBillBreakdown)||(s.interestBillBreakdown as {id:string;interest:number}[]).some(q=>q.id===r.id&&q.interest>0))).map(s=>text(s.date)).filter(isValidLedgerDate).sort().at(-1);
   if(priorThrough&&agreedStart<priorThrough)problem="Interest already posted through "+priorThrough+". Use a later start.";
   if(!isValidLedgerDate(r.date))problem="Missing original bill date.";
   if(agreedStart<today&&(r.sourceImport===true||customer.sourceImport===true))problem="Historical bill payment allocation is unavailable; only a prospective estimate is safe.";

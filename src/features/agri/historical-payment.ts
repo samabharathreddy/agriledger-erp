@@ -5,9 +5,9 @@ import {cropIntakeOf,cropLinkedReceiptProblem,INTAKES} from "./crop-intake-model
 import {historicalLoanStates} from "./historical-loan";
 import {loanPostingOf,loanReceiptReversalProblem} from "./loan-repayment";
 import {dueOf,money,num,text,todayIso,totalsOf} from "./format";
-import {ledgerBill,ledgerBillTotals} from "./farmer-ledger-model";
+import {ledgerBill,ledgerBillTotals,historicalLedgerCorrections,laterInterestDependsOnReceipt} from "./farmer-ledger-model";
 import {isValidLedgerDate} from "./farmer-ledger-analytics";
-import {paymentModes,duplicatePaymentReference,receiptFirm,receiptAttachments} from "./payment-receipt";
+import {paymentModes,duplicatePaymentReference,receiptFirm,receiptAttachments,receiptPossibleRepeat} from "./payment-receipt";
 import {openInterestCharges,interestFirstPlan,type InterestPaymentLink} from "./interest-payments";
 import {collectionAssessmentQuote,type CollectionInterestAssessmentInput} from "./payment-workspace";
 import type {Row,Store} from "./types";
@@ -26,10 +26,7 @@ type Plan={problem:string;customer?:Row;principal?:HistoricalAllocation[];intere
 
 /** A missing external reference is allowed. Warn, rather than reject, when
  * the same day's digital payment may duplicate a previous receipt. */
-export function historicalPossibleRepeat(store:Store,row:Row){
- if(row.mode==="Cash"||num(row.amount)<=0)return false;
- return (store.receipts??[]).some(r=>active(r)&&r.historicalTest===true&&r.id!==row.id&&r.historicalCustomerId===row.historicalCustomerId&&firmEq(r,row)&&r.mode===row.mode&&r.date===row.date&&Math.abs(num(r.amount)-num(row.amount))<.005&&(!text(r.reference).trim()||!text(row.reference).trim())&&(!text(r.historicalSourceFirm)||!text(row.historicalSourceFirm)||r.historicalSourceFirm===row.historicalSourceFirm));
-}
+export function historicalPossibleRepeat(store:Store,row:Row){return row.historicalTest===true&&receiptPossibleRepeat(store,row);}
 /** Use recorded invoice balances only. Old Data posts a distinct test receipt,
  * not a forged allocation of any archived Vyapar receipt. */
 export function historicalPaymentPlan(store:Store,row:Row,now=todayIso()):Plan{
@@ -103,9 +100,12 @@ export function historicalPaymentPlan(store:Store,row:Row,now=todayIso()):Plan{
  // consume a future interest charge or silently recalculate an issued receipt.
  const affected=new Set([...principal.map(a=>a.invoiceId),...interestPlan.links.map(a=>a.invoiceId),...interestBillBreakdown.map(a=>a.id)]);
  if(date<now){
-   const later=priorReceipts.filter(r=>active(r)&&text(r.date)>date);
+   const later=[...priorReceipts,...(store.receipts??[]).filter(r=>r.sourceImport===true&&r.sourcePartyId===customer.id&&firmEq(r,customer))].filter(r=>active(r)&&text(r.date)>date);
    const laterCharge=charges.find(c=>c.date>date&&affected.has(c.invoiceId));
    const overlapping=later.find(r=>(Array.isArray(r.postedAllocations)&&r.postedAllocations.some(a=>affected.has(text(a.invoiceId))))||(Array.isArray(r.postedInterestAllocations)&&r.postedInterestAllocations.some(a=>affected.has(text(a.invoiceId))))||(Array.isArray(r.seasonDiscountAllocations)&&r.seasonDiscountAllocations.some(a=>affected.has(text(a.invoiceId)))));
+   const laterReturn=(store["sales-returns"]??[]).find(r=>r.customer===customer.name&&firmEq(r,customer)&&active(r)&&text(r.date)>date&&affected.has(text(r.invoiceId)));
+   const laterCorrection=all.find(b=>affected.has(b.id)&&num(b.historicalAmountDelta)!==0&&(()=>{const corrections=historicalLedgerCorrections(b).events;return !corrections.length||corrections.some(e=>e.date>date)})());
+   if(laterReturn||laterCorrection)return fail("A later return or bill correction affects a selected bill. Review or reverse that adjustment first.");
    if(laterCharge||overlapping)return fail("A later payment or interest assessment already affects bill "+(laterCharge?.no??text(all.find(b=>affected.has(b.id))?.no))+". Review or reverse that linked transaction first; unrelated bills can still be collected.");
    if((other>0||advance>0)&&later.length)return fail("This backdated amount includes an unallocated balance or advance used by later account activity. Select the original bill or reconcile the account first.");
  }
@@ -143,7 +143,10 @@ export function historicalReceiptReversalProblem(store:Store,receipt:Row):string
    if(ids.has(a.invoiceId)||!b||!active(b)||!cents(a.amount)||a.sourceFirm!==text(b.sourceFirm)||num(b.historicalPaymentApplied)+.005<a.amount||dueOf(b)+a.amount>Math.max(0,totalsOf(b).total-num(b.returnedAmount))+.005)return "A linked bill was cancelled, returned or adjusted. Review that transaction before reversing its payment.";
    ids.add(a.invoiceId);
  }
- const own=(store.settlements??[]).filter(s=>s.historicalTest===true&&s.receiptId===receipt.id&&active(s));
+ if(laterInterestDependsOnReceipt(store,receipt,new Set(principal.map(a=>a.invoiceId))))return "A later interest assessment depends on this bill balance. Reverse that assessment first.";
+ const charges=openInterestCharges((store.settlements??[]).filter(s=>s.historicalTest===true),(store.receipts??[]).filter(r=>r.historicalTest===true&&r.historicalCustomerId===customer.id),receipt.customer,receiptFirm(receipt));
+ if(links.some(a=>!cents(a.amount)||a.amount<=0||!charges.some(c=>c.settlementId===a.settlementId&&c.invoiceId===a.invoiceId&&c.paid+.005>=a.amount))||new Set(links.map(a=>JSON.stringify([a.settlementId,a.invoiceId]))).size!==links.length)return "A linked interest assessment is missing or changed. Review before reversal.";
+ const own=(store.settlements??[]).filter(s=>s.historicalTest===true&&s.receiptId===receipt.id&&active(s)&&s.customer===customer.name&&firmEq(s,customer));
  if(receipt.seasonSettlement){
    const snap=receipt.seasonSettlement as {discount:number;writtenOff:number;promiseDate:string};
    const discount=Array.isArray(receipt.seasonDiscountAllocations)?receipt.seasonDiscountAllocations as (HistoricalAllocation&{discount:number})[]:[];

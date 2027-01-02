@@ -34,7 +34,7 @@ export function LoanCollectionPanel(props:ScreenProps&{customer:Row;firm:string;
  const [repeatKey,setRepeatKey]=useState("");
  const key=JSON.stringify([id,paymentDate,mode,reference,amount]);
  const repeatWarning=loanPossibleRepeat(api.store,input);
- input.historicalRepeatConfirmed=repeatKey===key;
+ input.historicalRepeatConfirmed=repeatKey===key;input.receiptRepeatConfirmed=repeatKey===key;
  const result=loanReceiptCandidate(api.store,input),candidate=result.candidate,ackKey=candidate?receiptAcknowledgementKey(candidate,customer.id):"";
  const ackReady=ackMethod==="none"||ackMethod==="paper"||ackMethod==="thumb-paper"||draft?.method==="digital"&&draft.key===ackKey;
  const canSave=!!candidate&&ackReady&&!pending&&!saved&&!uploading&&(!history||loan?.historicalTest===true);
@@ -67,6 +67,6 @@ export function LoanCollectionPanel(props:ScreenProps&{customer:Row;firm:string;
  <div className="ag-cp-payment"><label><span>Amount received (₹) <strong className="ag-fl-required">*</strong></span><input aria-label="Amount received" inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)}/></label><div className="ag-cp-quick">{[["Full due",due],["Half",Math.round(due*50)/100],["₹5,000",5000],["₹10,000",10000]].map(([label,n])=><button type="button" key={label} disabled={Number(n)>due||Number(n)<=0} aria-pressed={Number(amount)===n} onClick={()=>setAmount(String(n))}>{label}</button>)}</div></div>
  <div className="ag-cp-payment-split"><b>Payment breakdown</b><span>Interest paid now <strong>{money(p?.interestPaid??0)}</strong></span><span>Principal paid now <strong>{money(p?.principalPaid??0)}</strong></span><hr/><span>Remaining loan principal <strong>{money(p?.principalAfter??0)}</strong></span><span>Remaining interest <strong>{money(p?.interestAfter??0)}</strong></span><span className="ag-cp-split-total">Total remaining <strong>{money(p?.loanBalanceAfter??0)}</strong></span></div>
  {!history&&<><ReceiptAcknowledgementPanel method={ackMethod} draft={draft} statementKey={ackKey} valid={!!candidate} received={num(amount)} before={(p?.principalBefore??0)+(p?.interestBefore??0)} interest={p?.newInterest??0} remaining={p?.loanBalanceAfter??0} onMethod={setAckMethod} onDraft={setDraft}/><ReceiptDocuments value={attachments} onChange={setAttachments} onBusy={setUploading}/></>}
- {repeatWarning&&<label className="ag-loan-warning"><input aria-label="Confirm separate digital loan payment" type="checkbox" checked={repeatKey===key} onChange={e=>setRepeatKey(e.target.checked?key:"")}/> Confirm this is another genuine payment.</label>}{result.problem&&<p role="alert" className="ag-loan-warning">{result.problem}</p>}
+ {repeatWarning&&<label className="ag-loan-warning"><input aria-label="Confirm separate loan payment" type="checkbox" checked={repeatKey===key} onChange={e=>setRepeatKey(e.target.checked?key:"")}/> Confirm this is another genuine payment.</label>}{result.problem&&<p role="alert" className="ag-loan-warning">{result.problem}</p>}
  </aside></>;
 }

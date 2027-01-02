@@ -75,14 +75,16 @@ export function receiptFirmNames(row:Row,store:Store){
  * configured contact details instead of implying a single issuing business. */
 export function receiptShopView(store:Store,row:Row):Row{
  const shops=store.shop??[],names=receiptFirmNames(row,store);
- const match=(name:string)=>{const n=name.trim().toLowerCase(),matches=shops.filter(s=>[text(s.sourceFirm),text(s.shopName||s.name)].some(v=>v.trim().toLowerCase()===n));return matches.length===1?matches[0]:undefined};
+ // An explicit source alias takes precedence. The only built-in compatibility
+ // alias is the exact source name used by the original Sri Venkateswara import.
+ const match=(name:string)=>{const n=name.trim().toLowerCase();const matches=shops.filter(s=>{const explicit=text(s.sourceFirm).trim().toLowerCase(),profileName=text(s.shopName||s.name).trim().toLowerCase(),legal=text(s.gstLegalName).trim().toLowerCase();if(explicit&&explicit!==n)return false;return explicit===n||profileName===n||legal===n||(!explicit&&n==="sri venkateswara"&&profileName==="sri venkateswara agro");});return matches.length===1?matches[0]:undefined;};
  if(row.sourceImport===true||row.historicalTest===true){
   const explicit=text(row.historicalSourceFirm||row.sourceFirm).trim();
-  if(explicit){const profile=match(explicit);return profile?{...profile,shopName:explicit,signature:undefined}:{id:"receipt-source",shopName:explicit};}
+  if(explicit){const profile=match(explicit);return profile?{...profile,shopName:text(profile.shopName)||explicit,signature:undefined}:{id:"receipt-source",shopName:explicit};}
   if(names.names.length===1){
    const profile=match(names.names[0]);
    // A linked firm is not necessarily the issuer. Omit bank/QR/signature.
-   return {id:"linked-receipt",firmId:"unknown-receipt-firm",shopName:names.names[0],logo:profile?.logo,address:profile?.gstAddress||profile?.registeredAddress||profile?.address,town:profile?.town,district:profile?.district,state:profile?.state,pin:profile?.pin,phone:profile?.phone,email:profile?.email,receiptFirmNote:"Linked firm; original issuing firm not recorded."};
+   return {id:"linked-receipt",firmId:"unknown-receipt-firm",shopName:text(profile?.shopName)||names.names[0],logo:profile?.logo,address:profile?.gstAddress||profile?.registeredAddress||profile?.address,town:profile?.town,district:profile?.district,state:profile?.state,pin:profile?.pin,phone:profile?.phone,email:profile?.email,receiptFirmNote:"Linked firm; original issuing firm not recorded."};
   }
   if(names.names.length>1){
    const profiles=names.names.map(name=>({name,profile:match(name)}));
@@ -102,4 +104,11 @@ export function receiptLinkedShopLines(shop:Row|undefined,options:{showAddress?:
    const contact=[options.showAddress!==false?text(profile.gstAddress||profile.registeredAddress)||[profile.address,profile.town,profile.district,profile.state,profile.pin].map(text).filter(Boolean).join(", "):"",options.showPhone!==false&&profile.phone?"Phone: "+text(profile.phone):"",options.showEmail!==false&&profile.email?"Email: "+text(profile.email):""].filter(Boolean);
    return contact.length?[text(name)+": "+contact.join(" | ")]:[];
  });
+}
+
+/** The active data scope remains unchanged. Only configured profiles from the
+ * same workspace are added so a linked receipt can identify another firm. */
+export function receiptPrintStore(scoped:Store,all?:Store):Store{
+ const mine=scoped.shop??[],other=(all?.shop??[]).filter(r=>!mine.some(s=>s.id===r.id&&(text(s.firmId)||"main")===(text(r.firmId)||"main")));
+ return other.length?{...scoped,shop:[...mine,...other]}:scoped;
 }

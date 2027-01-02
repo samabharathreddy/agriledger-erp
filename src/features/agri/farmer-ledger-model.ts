@@ -1,4 +1,4 @@
-import {loanAccountPaymentProblem,loanReceiptReversalProblem} from "./loan-repayment";
+import {loanAccountPaymentProblem,loanReceiptReversalProblem,loanPostingOf} from "./loan-repayment";
 import { isPaddyReceipt, paddyReceiptProblem, paddyOf } from "./paddy-settlement";
 import { duplicatePaymentReference, receiptTargetBills, paymentModes, receiptFirm } from "./payment-receipt";
 import { dueOf, num, text, totalsOf, todayIso, seasonOf } from "./format";
@@ -76,15 +76,34 @@ export function linkedReceiptSettlement(store:import("./types").Store,receipt:Ro
  const matches=(store.settlements??[]).filter(s=>s.receiptId===receipt.id&&s.customer===receipt.customer&&(text(s.firmId)||"main")===(text(receipt.firmId)||"main")&&text(s.date)===text(receipt.date)&&s.status!=="Cancelled"&&s.status!=="Reversed"&&s.sourceImport!==true);
  return matches.length===1?matches[0]:undefined;
 }
+export function laterInterestDependsOnReceipt(store:import("./types").Store,receipt:Row,invoiceIds:ReadonlySet<string>):boolean{
+ if(!invoiceIds.size)return false;
+ const firm=receiptFirm(receipt),paymentAt=ledgerPostingTime(receipt);
+ return (store.settlements??[]).some(s=>{
+  if(s.receiptId===receipt.id||s.customer!==receipt.customer||receiptFirm(s)!==firm||s.status==="Cancelled"||s.status==="Reversed"||s.sourceImport===true||num(s.interest)<=0)return false;
+  const at=ledgerPostingTime(s);
+  const later=text(s.date)>text(receipt.date)||text(s.date)===text(receipt.date)&&at!==null&&paymentAt!==null&&at>paymentAt;
+  return later&&(!Array.isArray(s.interestBillBreakdown)||s.interestBillBreakdown.some(a=>invoiceIds.has(text(a.id))&&num(a.interest)>0));
+ });
+}
+const positiveMoney=(value:unknown)=>typeof value==="number"&&Number.isFinite(value)&&value>0&&Math.abs(value*100-Math.round(value*100))<.00001;
+const nonnegativeMoney=(value:unknown)=>value===undefined||value===0||positiveMoney(value);
 export function receiptReversalProblem(store:import("./types").Store,receipt:Row):string{
   if(receipt.sourceImport===true)return "Historical source Payment-In records are read-only; no live receipt was posted to reverse.";
-  const loanProblem=loanReceiptReversalProblem(store,receipt);if(loanProblem)return loanProblem;
+  const loanProblem=loanReceiptReversalProblem(store,receipt);if(loanProblem||loanPostingOf(receipt))return loanProblem;
   if(paddyOf(receipt)?.payoutStatus==="Paid")return "Paddy payout already recorded. Reconcile the actual payout and crop return before reversal.";
   if(!Array.isArray(receipt.postedAllocations))return "Historical receipt has no verified allocation snapshot. Reconcile it before reversal.";
   if(text(receipt.notes).startsWith("Season settlement "))return "Reverse the linked season settlement as a whole, not its receipt.";
   const firm=text(receipt.firmId)||"main";
-  const customer=(store.customers??[]).find(c=>c.name===receipt.customer&&(text(c.firmId)||"main")===firm);
-  if(!customer)return "The farmer account was not found.";
+  const matches=(store.customers??[]).filter(c=>c.name===receipt.customer&&(text(c.firmId)||"main")===firm&&c.sourceImport!==true);
+  const customer=matches.length===1?matches[0]:undefined;
+  if(!customer)return "The farmer account was not found or is ambiguous.";
+  const principal=receipt.postedAllocations as PostedReceiptAllocation[];
+  const links=Array.isArray(receipt.postedInterestAllocations)?receipt.postedInterestAllocations:[];
+  if(!positiveMoney(receipt.amount)||!nonnegativeMoney(receipt.otherDuePaid)||!nonnegativeMoney(receipt.unappliedAdvance)||principal.some(a=>!positiveMoney(a.amount))||new Set(principal.map(a=>a.invoiceId)).size!==principal.length||links.some(a=>!positiveMoney(a.amount))||new Set(links.map(a=>JSON.stringify([a.settlementId,a.invoiceId]))).size!==links.length||Math.abs(round(principal.reduce((n,a)=>n+a.amount,0)+links.reduce((n,a)=>n+a.amount,0)+num(receipt.otherDuePaid)+num(receipt.unappliedAdvance))-num(receipt.amount))>.005)return "Receipt allocations do not reconcile to the original payment. Review before reversal.";
+  const charges=openInterestCharges(store.settlements??[],store.receipts??[],receipt.customer,firm);
+  if(links.some(a=>!charges.some(c=>c.settlementId===a.settlementId&&c.invoiceId===a.invoiceId&&c.paid+.005>=a.amount)))return "A linked interest assessment is missing or changed. Review before reversal.";
+  if(laterInterestDependsOnReceipt(store,receipt,new Set(principal.map(a=>a.invoiceId))))return "A later interest assessment depends on this bill balance. Reverse that assessment first.";
   if(num(receipt.unappliedAdvance)>Math.max(0,-num(customer.balance))+0.005)return "This receipt's advance has been used. Reverse the dependent bill first.";
   for(const a of receipt.postedAllocations as PostedReceiptAllocation[]){
     const bill=(store["sales-invoices"]??[]).find(r=>r.id===a.invoiceId&&(text(r.firmId)||"main")===firm);

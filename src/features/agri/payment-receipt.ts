@@ -14,7 +14,14 @@ export const normalizedReference=(r:unknown)=>text(r).trim().toUpperCase().repla
 export function duplicatePaymentReference(store:Store,row:Row){
  if(row.historicalTest===true&&historicalDigitalReferenceTaken(store,receiptFirm(row),row.mode,row.reference,row.id))return true;
  const ref=normalizedReference(row.reference);
- return row.mode!=="Cash"&&ref!==""&&(store.receipts??[]).some(r=>r.id!==row.id&&r.sourceImport!==true&&r.status!=="Reversed"&&r.status!=="Cancelled"&&receiptFirm(r)===receiptFirm(row)&&r.mode===row.mode&&normalizedReference(r.reference)===ref);
+ return paymentModes.includes(text(row.mode))&&row.mode!=="Cash"&&ref!==""&&(store.receipts??[]).some(r=>r.id!==row.id&&r.sourceImport!==true&&r.status!=="Reversed"&&r.status!=="Cancelled"&&receiptFirm(r)===receiptFirm(row)&&paymentModes.includes(text(r.mode))&&r.mode!=="Cash"&&normalizedReference(r.reference)===ref);
+}
+/** Reference-free repeats are warnings, not proof of a duplicate. A real
+ * second payment can continue after the operator confirms this exact draft. */
+export function receiptPossibleRepeat(store:Store,row:Row){
+ if(!paymentModes.includes(text(row.mode))||!text(row.date)||num(row.amount)<=0)return false;
+ const history=row.historicalTest===true;
+ return (store.receipts??[]).some(r=>r.id!==row.id&&r.sourceImport!==true&&!["cancelled","reversed","draft","failed","pending","rejected","void"].includes(text(r.status).toLowerCase())&&receiptFirm(r)===receiptFirm(row)&&r.customer===row.customer&&(history?r.historicalTest===true&&!!row.historicalCustomerId&&r.historicalCustomerId===row.historicalCustomerId&&(!text(r.historicalSourceFirm)||!text(row.historicalSourceFirm)||r.historicalSourceFirm===row.historicalSourceFirm):r.historicalTest!==true&&(!row.customerId||!r.customerId||r.customerId===row.customerId))&&r.mode===row.mode&&r.date===row.date&&Math.round(num(r.amount)*100)===Math.round(num(row.amount)*100)&&(row.mode==="Cash"||!normalizedReference(r.reference)||!normalizedReference(row.reference)));
 }
 export function receiptLinksBill(store:Store,bill:Row){
  return (store.receipts??[]).some(r=>r.sourceImport!==true&&r.status!=="Cancelled"&&r.status!=="Reversed"&&receiptFirm(r)===receiptFirm(bill)&&r.customer===bill.customer&&(Array.isArray(r.postedAllocations)?r.postedAllocations.some(a=>a.invoiceId===bill.id&&num(a.amount)>0):text(r.againstInvoice)===text(bill.no)));

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
 registerHooks({resolve(s,c,n){try{return n(s,c)}catch(e){if(s.startsWith(".")&&e.code==="ERR_MODULE_NOT_FOUND")return n(s+".ts",c);throw e}}});
-const {receiptAccountView,receiptLedgerBalanceNote,receiptFirmNames,receiptShopView,receiptLinkedShopLines}=await import("../src/features/agri/receipt-account-view.ts");
+const {receiptAccountView,receiptLedgerBalanceNote,receiptFirmNames,receiptShopView,receiptLinkedShopLines,receiptPrintStore}=await import("../src/features/agri/receipt-account-view.ts");
 const {paymentReceiptPreview}=await import("../src/features/agri/invoice-pdf.ts");
 const receipt={id:"source-payment",customer:"Sample",sourcePartyId:"farmer",sourceImport:true,sourceArchiveRole:"transactions",sourceEventType:"Payment-In",date:"2026-12-29",no:"865",amount:523000,mode:"Cash",status:"Used",postedAllocations:[{invoiceId:"a",sourceFirm:"Firm A",amount:300000},{invoiceId:"b",sourceFirm:"Firm B",amount:223000}]};
 const later={...receipt,id:"later",date:"2026-12-30",amount:1000,postedAllocations:[]};
@@ -27,4 +27,16 @@ test("older normal receipts use their own firm ledger, never another firm's same
  const s={customers:[{id:"a",firmId:"shop-a",name:"Sample",balance:1000},{id:"b",firmId:"shop-b",name:"Sample",balance:90000}],receipts:[r,{...r,id:"other-firm",firmId:"shop-b",date:"2026-12-30",amount:30000}]};
  const d=receiptAccountView(r,s);assert.equal(d.previous,1500);assert.equal(d.remaining,1000);assert.equal(d.ledgerCalculated,true);
  assert.equal(receiptAccountView(r,{...s,customers:[...s.customers,{id:"a2",firmId:"shop-a",name:"Sample",balance:900}]}).previous,undefined);
+});
+
+test("receipt source profile recognizes only exact known alias or configured identifier, never ambiguous firm",()=>{
+ const r={...receipt,postedAllocations:[{sourceFirm:"Sri Venkateswara",amount:523000}]};
+ const profile={id:"shop",firmId:"main",shopName:"Sri Venkateswara Agro",address:"Market Road",phone:"123",logo:"data:image/png;base64,dummy",bankName:"Do not use"};
+ const s={...store,shop:[profile]};
+ const a=receiptShopView(s,r);assert.equal(a.shopName,"Sri Venkateswara Agro");assert.equal(a.phone,"123");assert.equal(a.address,"Market Road");assert.equal(a.logo,profile.logo);assert.equal(a.bankName,undefined);
+ const b=receiptShopView({...s,shop:[profile,{id:"conflict",firmId:"other",shopName:"Sri Venkateswara",phone:"456"}]},r);assert.equal(b.phone,undefined);
+ assert.equal(receiptShopView({...s,shop:[{...profile,sourceFirm:"ODCMS"}]},r).phone,undefined);
+ const odcms={...profile,id:"od",firmId:"other",shopName:"ODCMS Society",sourceFirm:"ODCMS",phone:"789"};
+ const merged=receiptPrintStore(s,{...store,customers:[{id:"unrelated"}],shop:[profile,odcms]});assert.equal(merged.customers,s.customers);
+ const linked={...r,postedAllocations:[{sourceFirm:"ODCMS",amount:523000}]};assert.equal(receiptShopView(merged,linked).phone,"789");
 });

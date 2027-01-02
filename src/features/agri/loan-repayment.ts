@@ -3,7 +3,7 @@ import {sourceAccountDebits,sourceAccountDebitProof} from "./vyapar-account-debi
 import {historicalGrossCollectableBalance,historicalSourceCredits} from "./historical-firm-balance";
 import {cashLentInterestEstimate} from "./cash-lent-model";
 import {openInterestCharges} from "./interest-payments";
-import {receiptFirm,duplicatePaymentReference,paymentModes,receiptNumber,receiptAttachments} from "./payment-receipt";
+import {receiptFirm,duplicatePaymentReference,paymentModes,receiptNumber,receiptAttachments,receiptPossibleRepeat} from "./payment-receipt";
 import {farmerPostingProblem} from "./farmer-safeguards";
 import {finalizeReceiptAcknowledgement} from "./receipt-acknowledgement";
 import type {Row,Store} from "./types";
@@ -74,9 +74,7 @@ export function loanPaymentPreview(store:Store,loan:Row,options:{date:string;add
  const posting:LoanPosting={loanId:loan.id,loanNo:text(loan.no),principalBefore:s.principal,interestBefore:s.interest,newInterest,rate:addInterest?rate:0,period,days:estimate?.days??0,from:s.from,to:date,principalPaid,interestPaid,principalAfter,interestAfter,loanBalanceAfter:round(principalAfter+interestAfter),waived:!addInterest};
  return {problem,total,posting};
 }
-export function loanPossibleRepeat(store:Store,row:Row){
- return row.historicalTest===true&&row.mode!=="Cash"&&num(row.amount)>0&&(store.receipts??[]).some(r=>r.id!==row.id&&active(r)&&r.historicalTest===true&&r.historicalCustomerId===row.historicalCustomerId&&receiptFirm(r)===receiptFirm(row)&&r.date===row.date&&r.mode===row.mode&&num(r.amount)===num(row.amount)&&(!text(r.reference).trim()||!text(row.reference).trim()));
-}
+export function loanPossibleRepeat(store:Store,row:Row){return receiptPossibleRepeat(store,row);}
 export function loanReceiptCandidate(store:Store,row:Row){
  if(!active(row))return {problem:"Only a new active loan receipt can be posted."};
  const history=row.historicalTest===true,firm=receiptFirm(row);
@@ -89,7 +87,7 @@ export function loanReceiptCandidate(store:Store,row:Row){
  const p=plan.posting;
  if(row.expectedLoanPosting&&JSON.stringify(row.expectedLoanPosting)!==JSON.stringify(p))return {problem:"Loan amounts changed. Review the new figures before saving."};
  if(!paymentModes.includes(text(row.mode))||duplicatePaymentReference(store,row))return {problem:"Check the payment method or duplicate payment reference."};
- if(loanPossibleRepeat(store,row)&&row.historicalRepeatConfirmed!==true)return {problem:"Similar payment already recorded today. Confirm this is another genuine payment."};
+ if(loanPossibleRepeat(store,row)&&row.historicalRepeatConfirmed!==true&&row.receiptRepeatConfirmed!==true)return {problem:"Similar payment already recorded today. Confirm this is another genuine payment."};
  const invoiceDue=(store["sales-invoices"]??[]).filter(b=>(history?b.sourceImport===true&&b.status!=="Cancelled"&&b.status!=="Reversed":active(b))&&receiptFirm(b)===firm&&b.customer===row.customer).reduce((n,b)=>n+dueOf(b),0);
  const billInterest=openInterestCharges((store.settlements??[]).filter(r=>!history||r.historicalTest===true&&r.historicalCustomerId===party.id),(store.receipts??[]).filter(r=>!history||r.historicalTest===true&&r.historicalCustomerId===party.id),row.customer,firm).reduce((n,c)=>n+c.due,0);
  const balance=num(party.balance),other=round((history?historicalGrossCollectableBalance(store,party):balance)-invoiceDue-billInterest);

@@ -1,3 +1,4 @@
+import {receiptPrintStore} from "./receipt-account-view";
 import {historicalLoanReversalProblem} from "./historical-loan";
 import { paddyOf,cropName } from "./paddy-settlement";
 import { receiptLinksBill } from "./payment-receipt";
@@ -74,6 +75,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
   const module = moduleById(moduleId);
   const name = text(row[module.numberKey ?? (module.columns ?? [])[0]?.key ?? "id"]);
   if(moduleId==="whatsapp-queue"&&row.receiptId){
+    if(row.deliveryState==="cancelled")return [];
     const message=text(row.message);
     return [
       {label:"Open WhatsApp draft",icon:Phone,onSelect:()=>{if(!row.link){notify("No valid WhatsApp number recorded.");return;}window.open(text(row.link),"_blank","noopener,noreferrer");}},
@@ -82,7 +84,7 @@ export const actionsFor = (moduleId: string, row: Row, ctx: Context): Action[] =
     ];
   }
 
-  const doc = buildDoc(moduleId, row, api.store);
+  const doc = buildDoc(moduleId, row, moduleId==="receipts"?receiptPrintStore(api.store,api.allFirmsStore):api.store);
   if(moduleId==="receipts"&&isHistoricalPaymentIn(row))return [
     {label:"View source record",icon:Eye,onSelect:ctx.edit},
     ...(doc?[{label:"Print historical record",icon:Printer,onSelect:()=>ui.print(doc)}]:[]),

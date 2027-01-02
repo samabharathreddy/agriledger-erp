@@ -35,13 +35,16 @@ export function receiptDraftLinks(phone:unknown,message:string){
 }
 /** Queue exactly one automatic delivery for each saved, non-archived receipt.
  * API credentials and worker are not connected: no request or delivered state. */
-export function queueReceiptDelivery(store:Store,receipt:Row):Store{
- if(receipt.sourceImport===true||receipt.status==="Reversed"||receipt.status==="Cancelled"||!receipt.customer||!receipt.id||/crop settlement|paddy settlement/i.test(text(receipt.mode)))return store;
+export function queueReceiptDelivery(store:Store,requested:Row):Store{
+ const matches=(store.receipts??[]).filter(r=>r.id===requested.id&&firmOf(r)===firmOf(requested));
+ if(matches.length!==1||requested.historicalTest===true||requested.sourceImport===true)return store;
+ const receipt=matches[0];
+ if(receipt.sourceImport===true||receipt.historicalTest===true||/^(reversed|cancelled|void|deleted|draft|failed|pending|rejected)$/i.test(text(receipt.status))||!receipt.customer||!receipt.id||!text(receipt.no)||!text(receipt.date)||!(typeof receipt.amount==="number"&&Number.isFinite(receipt.amount)&&receipt.amount>0)||/crop settlement|paddy settlement/i.test(text(receipt.mode)))return store;
  const firm=firmOf(receipt),id="receipt-delivery:"+firm+":"+receipt.id;
- const customers=(store.customers??[]).filter(c=>firmOf(c)===firm&&c.name===receipt.customer&&c.sourceImport!==true);
- if(customers.length!==1||(store["whatsapp-queue"]??[]).some(r=>r.id===id))return store;
+ const customers=(store.customers??[]).filter(c=>firmOf(c)===firm&&c.name===receipt.customer&&c.sourceImport!==true&&(!receipt.customerId||c.id===receipt.customerId));
+ if(customers.length!==1||(store["whatsapp-queue"]??[]).some(r=>r.id===id||r.receiptId===receipt.id&&firmOf(r)===firm))return store;
  const shop=(store.shop??[]).find(r=>firmOf(r)===firm)??(store.firms??[]).find(r=>r.id===firm);
- const message=receiptMessage(receipt,text(shop?.shopName)),links=receiptDraftLinks(customers[0].phone,message);
+ const message=receiptMessage(receipt,text(shop?.shopName||shop?.name)),links=receiptDraftLinks(customers[0].phone,message);
  const channel:ReceiptDeliveryChannel=shop?.whatsappEnabled===false?"SMS":"WhatsApp";
  const entry:Row={id,firmId:firm,receiptId:receipt.id,event:"Payment receipt",customer:receipt.customer,phone:links.phone,refNo:text(receipt.no),date:todayIso(),at:stamp(),message,link:links.whatsapp,smsLink:links.sms,deliveryChannel:channel,deliveryState:links.phone?"queued":"no-phone",status:links.phone?"Pending API":"No valid phone number",automatic:true,attemptId:id+":"+channel+":1"};
  return {...store,"whatsapp-queue":[entry,...(store["whatsapp-queue"]??[])]};
@@ -49,12 +52,16 @@ export function queueReceiptDelivery(store:Store,receipt:Row):Store{
 /** Future provider worker calls this using authenticated results for the exact attempt.
  * Retryable errors do not trigger SMS; only confirmed unavailable WhatsApp does.
  * Delivered entries and stale/repeated callbacks cannot initiate another send. */
-export function receiptDeliveryAfterResult(entry:Row,event:ReceiptDeliveryResult):Row{
+export function receiptDeliveryAfterResult(entry:Row,event:ReceiptDeliveryResult,verifiedByServer=false):Row{
+ if(!verifiedByServer||!["queued","retryable","submitted"].includes(text(entry.deliveryState)))return entry;
+ if(entry.providerId&&event.providerId&&entry.providerId!==event.providerId)return entry;
+ if((event.result==="submitted"||event.result==="delivered")&&!event.providerId&&!entry.providerId)return entry;
+ if(entry.deliveryState==="submitted"&&(event.result==="submitted"||event.result==="retryable"))return entry;
  if(entry.deliveryState==="delivered"||entry.deliveryState==="no-phone"||entry.deliveryState==="failed"||entry.deliveryState==="cancelled"||event.attemptId!==entry.attemptId||event.channel!==entry.deliveryChannel)return entry;
  const update={providerId:event.providerId||entry.providerId};
  if(event.result==="delivered")return {...entry,...update,deliveryState:"delivered",status:"Delivered"};
  if(event.result==="submitted")return {...entry,...update,deliveryState:"submitted",status:"Submitted to provider"};
- if(event.result==="recipient-unavailable"&&event.channel==="WhatsApp")return {...entry,...update,deliveryChannel:"SMS",deliveryState:"queued",status:"SMS fallback queued",attemptId:entry.id+":SMS:1",whatsappUnavailable:true};
+ if(event.result==="recipient-unavailable"&&event.channel==="WhatsApp")return {...entry,whatsappProviderId:event.providerId||entry.providerId,providerId:undefined,deliveryChannel:"SMS",deliveryState:"queued",status:"SMS fallback queued",attemptId:entry.id+":SMS:1",whatsappUnavailable:true};
  if(event.result==="retryable")return {...entry,...update,deliveryState:"retryable",status:"Retry pending"};
  return {...entry,...update,deliveryState:"failed",status:"Delivery failed"};
 }

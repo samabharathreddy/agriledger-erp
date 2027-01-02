@@ -1231,6 +1231,7 @@ export const MODULES: ModuleDef[] = [
         title: "Shop",
         fields: [
           { key: "shopName", label: "Shop name", type: "text", required: true, span: 3 },
+          { key: "sourceFirm", label: "Source firm name (optional)", type: "text", span: 3, hint: "Enter the exact name from your old records, only if it belongs to this firm." },
           { key: "owner", label: "Owner", type: "text", span: 3 },
           { key: "phone", label: "Phone", type: "phone", span: 3 },
           { key: "email", label: "Email", type: "text", span: 3 },

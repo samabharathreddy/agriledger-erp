@@ -1,3 +1,4 @@
+import {receiptPrintStore} from "./receipt-account-view";
 import {aadhaarReferenceProblem} from "./aadhaar-reference";
 import {historicalLoanProblem,historicalLoanEditProblem,historicalLoanReversalProblem} from "./historical-loan";
 import {historicalCropSourceFirms} from "./crop-intake-model";
@@ -5,7 +6,7 @@ import {historicalReceiptReversalProblem} from "./historical-payment";
 import { PurchaseBillEntry } from "./purchase-bill-entry";
 import { purchaseProblem, purchasePaymentProblem } from "./purchase-bill-model";
 import { isPaddyReceipt, paddyOf, cropName, paddyPayoutProblem, PADDY_PAYOUT_MODES } from "./paddy-settlement";
-import { receiptNumber, eligibleReceiptBills, receiptAttachments } from "./payment-receipt";
+import { receiptNumber, eligibleReceiptBills, receiptAttachments, receiptPossibleRepeat } from "./payment-receipt";
 import { ReceiptDocuments } from "./receipt-documents";
 import { CollectModal } from "./inside-ledger";
 import { PaymentInRegister, PaymentInFarmerPicker } from "./payment-in-register";
@@ -466,7 +467,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     if(!saved||!matched){notify("Return not saved. The invoice or stock may have changed; review and try again.");return;}
     notify(pendingReturn.isNew?`Return ${text(saved.no)} saved successfully · ${money(totalsOf(saved).total)} credit note posted`:`Return ${text(saved.no)} updated successfully`);
     close();
-    if(pendingReturn.print){const doc=buildDoc(module.id,saved,api.store);if(doc)ui.print(doc);else notify("Return saved, but print preview is unavailable.");}
+    if(pendingReturn.print){const doc=buildDoc(module.id,saved,module.id==="receipts"?receiptPrintStore(api.store,api.allFirmsStore):api.store);if(doc)ui.print(doc);else notify("Return saved, but print preview is unavailable.");}
   // The pending snapshot is compared after the same React state update that posts the return.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[pendingReturn,api.store]);
@@ -483,7 +484,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     }
     notify(module.id==="receipts"&&kind==="delete"?"Receipt reversed":module.id==="cash-advances"&&kind==="delete"&&row.historicalTest===true?"Cash lent reversed":module.id==="cash-advances"&&kind!=="delete"?`Cash lent ${kind==="create"?"saved":"updated"} · ${money(row.amount)} farmer debit`:`${capital(module.singular)} ${kind==="create"?"saved":kind==="update"?"updated":"deleted"}`);
     close();
-    if(pendingFarmerRecord.print&&saved){const doc=buildDoc(module.id,saved,api.store);if(doc)ui.print(doc);}
+    if(pendingFarmerRecord.print&&saved){const doc=buildDoc(module.id,saved,module.id==="receipts"?receiptPrintStore(api.store,api.allFirmsStore):api.store);if(doc)ui.print(doc);}
   },[pendingFarmerRecord,api.store]);
 
   useEffect(()=>{
@@ -495,7 +496,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
     close();
     if(pendingPurchase.print){const doc=buildDoc(pendingPurchase.module,saved,api.store);if(doc)ui.print(doc);}
   },[pendingPurchase,api.store]);
-  const save = (printAfter=false) => {
+  const save = (printAfter=false,repeatConfirmed=false) => {
     if (!editing||pendingFarmerRecord||receiptUploadBusy) return;
     if(module.id==="purchase-bills"){
       if(!editing.isNew){notify("Posted purchase bills are locked.");return;}
@@ -528,7 +529,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
       return;
     }
     if(module.id==="receipts"&&!editing.isNew){const before=(api.store.receipts??[]).find(r=>r.id===editing.values.id);if(before&&["customer","amount","againstInvoice","firmId","no","date"].some(k=>text(before[k])!==text(editing.values[k]))){notify("Posted receipt amount, date and allocation are locked. A reversals workflow is required for financial corrections.");return;}}
-    if(module.id==="receipts"&&editing.isNew){const issue=farmerPostingProblem(api.store,editing.values.customer,api.firmId||"main")||receiptPostingProblem(api.store,{...editing.values,id:"new",firmId:api.firmId||"main"} as Row);if(issue){notify(issue);return;}}
+    if(module.id==="receipts"&&editing.isNew){const candidate={...editing.values,id:"new",firmId:api.firmId||"main"} as Row;const issue=farmerPostingProblem(api.store,editing.values.customer,api.firmId||"main")||receiptPostingProblem(api.store,candidate);if(issue){notify(issue);return;}if(!repeatConfirmed&&receiptPossibleRepeat(api.store,candidate)){ui.confirm({title:"Similar payment recorded",body:"The same farmer, amount, date and payment mode already exist. Continue only for a genuine separate payment.",action:"Confirm separate payment",onConfirm:()=>save(printAfter,true)});return;}}
     if(module.id==="receipts"&&!editing.isNew){const old=(api.store.receipts??[]).find(r=>r.id===editing.values.id);if(!old)return;const before=paddyOf(old),crop=editing.values.paddySettlement as ReturnType<typeof paddyOf>;const recording=before?.payoutStatus==="Pending"&&crop?.payoutStatus==="Paid";
       const row={...old,notes:editing.values.notes,attachments:receiptAttachments(editing.values.attachments??old.attachments),...(recording?{paddySettlement:crop}:{})};
       if(recording){const problem=paddyPayoutProblem(api.store,old,row);if(problem){notify(problem);return;}}
@@ -573,7 +574,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
       editing.values.status = settled >= total && total > 0 ? "Paid" : paid > 0 ? "Partial" : module.id === "sales-invoices" ? "Credit" : "Unpaid";
     }
     if (editing.isNew) {
-      api.create(module.id, { ...editing.values, id: uid() });
+      api.create(module.id, { ...editing.values, id: uid(),...(module.id==="receipts"?{receiptRepeatConfirmed:repeatConfirmed}:{}) });
       notify(`${capital(module.singular)} saved`);
     } else {
       api.update(module.id, editing.values as Row);
@@ -612,7 +613,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
 
 
   if(module.id==="purchase-bills"&&editing){
-    return <PurchaseBillEntry values={editing.values} api={api} isNew={editing.isNew} errors={errors} saving={!!pendingPurchase} onClose={close} onChange={patch=>{setErrors({});setEditing(current=>current?{...current,values:{...current.values,...patch}}:current)}} onSave={save} onPrint={()=>{const doc=buildDoc(module.id,editing.values as Row,api.store);if(doc)ui.print(doc);}}/>;
+    return <PurchaseBillEntry values={editing.values} api={api} isNew={editing.isNew} errors={errors} saving={!!pendingPurchase} onClose={close} onChange={patch=>{setErrors({});setEditing(current=>current?{...current,values:{...current.values,...patch}}:current)}} onSave={save} onPrint={()=>{const doc=buildDoc(module.id,editing.values as Row,module.id==="receipts"?receiptPrintStore(api.store,api.allFirmsStore):api.store);if(doc)ui.print(doc);}}/>;
   }
 
   if (module.id === "products" && selectedProduct) {
@@ -823,12 +824,12 @@ export function RecordsScreen(props: RecordsScreenProps) {
                     <Trash2 size={16} /> {module.id==="receipts"?"Reverse receipt":module.id==="sales-returns"&&editing.values.historicalReturn===true?"Reverse return":module.id==="cash-advances"&&editing.values.historicalTest===true?"Reverse cash lent":"Delete"}
                   </button>
                 ))}
-              {!editing.isNew && !confirmDelete && buildDoc(module.id, editing.values as Row, api.store) && (
-                <button className="ag-btn ag-btn-soft" onClick={() => ui.print(buildDoc(module.id, editing.values as Row, api.store)!)}>
+              {!editing.isNew && !confirmDelete && buildDoc(module.id,editing.values as Row,module.id==="receipts"?receiptPrintStore(api.store,api.allFirmsStore):api.store) && (
+                <button className="ag-btn ag-btn-soft" onClick={() => ui.print(buildDoc(module.id,editing.values as Row,module.id==="receipts"?receiptPrintStore(api.store,api.allFirmsStore):api.store)!)}>
                   <Printer size={16} /> Print
                 </button>
               )}
-              {module.id==="receipts"&&!editing.isNew&&!confirmDelete&&<button className="ag-btn ag-btn-outline" onClick={()=>{const doc=buildDoc(module.id,editing.values as Row,api.store);if(doc&&!openPaymentReceiptPdf(doc,api.store,notify,()=>ui.print(doc)))ui.print(doc);}}>Open PDF</button>}
+              {module.id==="receipts"&&!editing.isNew&&!confirmDelete&&<button className="ag-btn ag-btn-outline" onClick={()=>{const doc=buildDoc(module.id,editing.values as Row,module.id==="receipts"?receiptPrintStore(api.store,api.allFirmsStore):api.store);if(doc&&!openPaymentReceiptPdf(doc,api.store,notify,()=>ui.print(doc)))ui.print(doc);}}>Open PDF</button>}
               <span className="ag-grow" />
               {hasLines && totals && !confirmDelete && (
                 <span className="ag-foot-total">
@@ -871,7 +872,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
               onClose={close}
               onChange={(key, value) => setEditing((current) => (current ? { ...current, values: { ...current.values, [key]: value } } : current))}
             />
-          ) : module.id==="receipts"&&isHistoricalPaymentIn(editing.values as Row)?<section className="ag-pi-detail-section"><PaymentReceiptDetail row={editing.values as Row} store={api.store}/></section>:module.id==="receipts" ? <section className="ag-pi-detail-section"><PaymentReceiptDetail row={editing.values as Row} store={api.store}/>{isPaddyReceipt(editing.values as Row)&&(()=>{const crop=paddyOf(editing.values as Row),original=paddyOf((api.store.receipts??[]).find(r=>r.id===editing.values.id)??{id:""});if(!crop||!original)return null;const patch=(v:Partial<typeof crop>)=>setEditing(c=>c?{...c,values:{...c.values,paddySettlement:{...crop,...v}}}:c);return <section className="ag-paddy-form"><header><b>{cropName(crop)} purchase / settlement details</b></header><div className="ag-paddy-summary"><span>Weight / rate <b>{crop.quantity} {crop.unit} · {money(crop.rate)}</b></span><span>Weighing slip <b>{crop.slip}</b></span><span>Net crop value <b>{money(crop.net)}</b></span><span>Debt adjusted <b>{money(crop.offset)}</b></span><span>Farmer payout <b>{money(crop.payout)} · {original.payoutStatus}</b></span></div>{original.payoutStatus==="Pending"&&<><label className="ag-paddy-check"><input type="checkbox" checked={crop.payoutStatus==="Paid"} onChange={e=>patch(e.target.checked?{payoutStatus:"Paid",payoutMode:"Cash",payoutDate:todayIso(),payoutReference:""}:{payoutStatus:"Pending",payoutMode:undefined,payoutDate:undefined,payoutReference:undefined})}/> Farmer already paid; record actual payout</label>{crop.payoutStatus==="Paid"&&<div className="ag-paddy-inputs"><label><span>Payout date</span><input type="date" value={crop.payoutDate??""} onChange={e=>patch({payoutDate:e.target.value})}/></label><label><span>Actual payout method</span><select value={crop.payoutMode} onChange={e=>patch({payoutMode:e.target.value as typeof crop.payoutMode})}>{PADDY_PAYOUT_MODES.map(m=><option key={m}>{m}</option>)}</select></label><label className="ag-paddy-wide"><span>Reference</span><input value={crop.payoutReference??""} onChange={e=>patch({payoutReference:e.target.value})}/></label></div>}</>}{original.payoutStatus==="Paid"&&<small>Paid {fmtDate(original.payoutDate)} · {original.payoutMode} {original.payoutReference}</small>}</section>})()}<ReceiptDocuments value={editing.values.attachments} onBusy={setReceiptUploadBusy} onChange={v=>setEditing(c=>c?{...c,values:{...c.values,attachments:v}}:c)}/><label>Note<textarea value={text(editing.values.notes)} onChange={e=>setEditing(c=>c?{...c,values:{...c.values,notes:e.target.value}}:c)}/></label><small className="ag-pi-detail-note">To correct a posted payment, reverse the receipt and record the correct payment.</small></section> : module.id==="cash-advances" ? <CashLentForm module={module} values={editing.values} errors={errors} api={api} isNew={editing.isNew} onChange={(key,value)=>setEditing(current=>current?{...current,values:{...current.values,[key]:value}}:current)}/> : (
+          ) : module.id==="receipts"&&isHistoricalPaymentIn(editing.values as Row)?<section className="ag-pi-detail-section"><PaymentReceiptDetail row={editing.values as Row} store={receiptPrintStore(api.store,api.allFirmsStore)}/></section>:module.id==="receipts" ? <section className="ag-pi-detail-section"><PaymentReceiptDetail row={editing.values as Row} store={receiptPrintStore(api.store,api.allFirmsStore)}/>{isPaddyReceipt(editing.values as Row)&&(()=>{const crop=paddyOf(editing.values as Row),original=paddyOf((api.store.receipts??[]).find(r=>r.id===editing.values.id)??{id:""});if(!crop||!original)return null;const patch=(v:Partial<typeof crop>)=>setEditing(c=>c?{...c,values:{...c.values,paddySettlement:{...crop,...v}}}:c);return <section className="ag-paddy-form"><header><b>{cropName(crop)} purchase / settlement details</b></header><div className="ag-paddy-summary"><span>Weight / rate <b>{crop.quantity} {crop.unit} · {money(crop.rate)}</b></span><span>Weighing slip <b>{crop.slip}</b></span><span>Net crop value <b>{money(crop.net)}</b></span><span>Debt adjusted <b>{money(crop.offset)}</b></span><span>Farmer payout <b>{money(crop.payout)} · {original.payoutStatus}</b></span></div>{original.payoutStatus==="Pending"&&<><label className="ag-paddy-check"><input type="checkbox" checked={crop.payoutStatus==="Paid"} onChange={e=>patch(e.target.checked?{payoutStatus:"Paid",payoutMode:"Cash",payoutDate:todayIso(),payoutReference:""}:{payoutStatus:"Pending",payoutMode:undefined,payoutDate:undefined,payoutReference:undefined})}/> Farmer already paid; record actual payout</label>{crop.payoutStatus==="Paid"&&<div className="ag-paddy-inputs"><label><span>Payout date</span><input type="date" value={crop.payoutDate??""} onChange={e=>patch({payoutDate:e.target.value})}/></label><label><span>Actual payout method</span><select value={crop.payoutMode} onChange={e=>patch({payoutMode:e.target.value as typeof crop.payoutMode})}>{PADDY_PAYOUT_MODES.map(m=><option key={m}>{m}</option>)}</select></label><label className="ag-paddy-wide"><span>Reference</span><input value={crop.payoutReference??""} onChange={e=>patch({payoutReference:e.target.value})}/></label></div>}</>}{original.payoutStatus==="Paid"&&<small>Paid {fmtDate(original.payoutDate)} · {original.payoutMode} {original.payoutReference}</small>}</section>})()}<ReceiptDocuments value={editing.values.attachments} onBusy={setReceiptUploadBusy} onChange={v=>setEditing(c=>c?{...c,values:{...c.values,attachments:v}}:c)}/><label>Note<textarea value={text(editing.values.notes)} onChange={e=>setEditing(c=>c?{...c,values:{...c.values,notes:e.target.value}}:c)}/></label><small className="ag-pi-detail-note">To correct a posted payment, reverse the receipt and record the correct payment.</small></section> : module.id==="cash-advances" ? <CashLentForm module={module} values={editing.values} errors={errors} api={api} isNew={editing.isNew} onChange={(key,value)=>setEditing(current=>current?{...current,values:{...current.values,[key]:value}}:current)}/> : (
             <FormBody
               module={module}
               values={editing.values}
@@ -898,6 +899,11 @@ export function FormScreen({ module, api, notify }: { module: ModuleDef; api: Ag
 
   const save = () => {
     const found = validate(module, values);
+    if(module.id==="shop"&&text(values.sourceFirm).trim()){
+      const alias=text(values.sourceFirm).trim().toLowerCase();
+      const other=(api.allFirmsStore??api.store).shop??[];
+      if(other.some(p=>p.id!==saved?.id&&[text(p.sourceFirm),text(p.shopName||p.name),text(p.gstLegalName),!text(p.sourceFirm).trim()&&text(p.shopName||p.name).trim().toLowerCase()==="sri venkateswara agro"?"sri venkateswara":""].some(n=>n.trim().toLowerCase()===alias)))found.sourceFirm="This source firm is already mapped to another shop profile.";
+    }
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     api.update(module.id, values as Row);
