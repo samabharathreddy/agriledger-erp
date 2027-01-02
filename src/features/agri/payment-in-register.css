@@ -370,3 +370,11 @@
 .ag-sales-grid .ag-sale-items-detail table td:nth-child(4){color:#2860a4!important;font-weight:750!important}
 .ag-sales-grid .ag-sale-items-detail table td:nth-child(7){background:#fff5dc!important;color:#9b5b07!important;font-weight:850!important}
 .ag-sales-grid .ag-sale-items-detail table td:nth-child(10){background:#e9f8ef!important;color:#08775a!important;font-weight:850!important}
+/* Full status wording, recognizable green cash badge, restrained green only. */
+.ag-pi-table .ag-table :is(th,td):nth-child(7){width:13%}
+.ag-pi-table .ag-table :is(th,td):nth-child(9){width:8%;min-width:78px}
+.ag-pi-table .ag-table td:nth-child(9){overflow:visible!important;white-space:normal!important}
+.ag-pi-table .ag-table td:nth-child(9) .ag-pi-pill{display:inline-flex;white-space:normal!important;max-width:100%;text-overflow:clip!important;overflow:visible!important;line-height:1.15;padding:4px 5px}
+.ag-pi-table .ag-pi-pill.mode-cash{background:#dcf5e6!important;color:#167449!important}
+.ag-pi-table .ag-pi-pill.mode-cash svg{color:#15965a}
+.ag-pi-tabs button[data-tone="1"]{--tab-tone:#187849;--tab-pale:#e4f6ec}
