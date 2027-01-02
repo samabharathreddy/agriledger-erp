@@ -217,3 +217,13 @@
 .ag-sales-grid .ag-sale-items-detail{position:sticky;left:8px;width:calc(100cqw - 20px)!important;max-width:100%!important;box-sizing:border-box}
 .ag-sales-grid .ag-sale-items-detail table{min-width:0!important;width:100%!important}
 .ag-sales-grid .ag-sale-items-detail table td:nth-child(5),.ag-sales-grid .ag-sale-items-detail table td:nth-child(6){white-space:nowrap!important}
+
+/* Compact calendar respects its six visible controls and seven day columns. */
+.ag-pi-calendar-pop .ag-nf-cal header{display:grid!important;grid-template-columns:20px 20px minmax(48px,1fr) 52px 20px 20px!important;gap:3px!important;justify-content:stretch!important;align-items:center!important}
+.ag-pi-calendar-pop .ag-nf-cal header>button:not(.ag-dd-btn){width:20px!important;min-width:20px!important;height:24px!important;padding:0!important}
+.ag-pi-calendar-pop .ag-nf-cal header>.ag-dd-btn{width:100%!important;min-width:0!important;max-width:none!important;flex:none!important;padding:2px 3px!important;height:24px!important;gap:2px!important}
+.ag-pi-calendar-pop .ag-nf-cal header .ag-dd-label{font-size:10px!important;white-space:nowrap!important;overflow:visible!important;text-overflow:clip!important}
+.ag-pi-calendar-pop .ag-nf-cal-days{grid-auto-rows:26px!important;grid-template-rows:none!important;gap:1px!important}
+.ag-pi-calendar-pop .ag-nf-cal-days button{height:26px!important;min-height:26px!important;max-height:26px!important;line-height:1.1!important;padding:2px 0!important}
+.ag-pi-calendar-pop .ag-nf-cal footer{gap:4px!important}
+.ag-pi-calendar-pop .ag-nf-cal footer button{height:26px!important;min-height:26px!important;padding:3px 8px!important;border-radius:6px!important}
