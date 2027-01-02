@@ -597,3 +597,20 @@
  .ag-pi-picker-bottom .ag-btn{flex:1}
  .ag-pi-collection .ag-cp-footer{flex-wrap:wrap}
 }
+/* Keep all five filters on one compact toolbar when space allows and keep
+   the money entry prominent even under the shared form input styling. */
+.ag-pi-collection .ag-cp-sidebar .ag-cp-payment input[aria-label="Amount received"]{height:39px!important;min-height:39px!important;font-size:20px!important;font-weight:850!important;color:#186347!important}
+.ag-pi-picker-pagefoot .ag-dd-btn{height:26px!important;min-height:26px!important;display:inline-flex!important;align-items:center!important;justify-content:space-between!important;gap:6px!important;padding:2px 7px!important;width:52px!important;min-width:52px!important;font-size:11px!important}
+.ag-pi-picker-pagefoot .ag-dd-btn .ag-dd-label{display:inline!important;line-height:1!important}
+.ag-pi-picker-pagefoot .ag-dd-btn .ag-dd-chev{position:static!important;line-height:1!important;display:inline!important}
+@container(min-width:690px){
+ .ag-pi-collection .ag-cp-form .ag-cp-bills-panel .ag-cp-scope-toolbar.has-source{grid-template-columns:minmax(112px,1.1fr) minmax(150px,1.45fr) minmax(96px,.85fr) minmax(100px,.9fr) auto!important;gap:5px!important}
+ .ag-pi-collection .ag-cp-form .ag-cp-scope-toolbar.has-source .ag-cp-filter-search{grid-column:1!important;grid-row:2!important}
+ .ag-pi-collection .ag-cp-form .ag-cp-scope-toolbar.has-source .ag-cp-firm-filter{grid-column:2!important;grid-row:2!important}
+ .ag-pi-collection .ag-cp-form .ag-cp-scope-toolbar.has-source .ag-cp-kind-filter{grid-column:3!important;grid-row:2!important}
+ .ag-pi-collection .ag-cp-form .ag-cp-scope-toolbar.has-source .ag-cp-status-filter{grid-column:4!important;grid-row:2!important}
+ .ag-pi-collection .ag-cp-form .ag-cp-scope-toolbar.has-source .ag-cp-print{grid-column:5!important;grid-row:2!important}
+ .ag-pi-collection .ag-cp-form .ag-cp-scope-toolbar.has-source .ag-muse-select-trigger{min-width:0!important;width:100%!important;padding:3px 5px!important;font-size:10px!important}
+ .ag-pi-collection .ag-cp-form .ag-cp-scope-toolbar.has-source .ag-muse-select-trigger>span:first-of-type{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .ag-pi-collection .ag-cp-form .ag-cp-scope-toolbar.has-source .ag-cp-print{padding:0 6px!important;min-width:66px;font-size:10px!important}
+}
