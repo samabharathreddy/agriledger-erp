@@ -1,3 +1,4 @@
+import {invoiceDisplayTime} from "./invoice-time";
 import {sourceReceiptBalance} from "./historical-receipt-scope";
 import {privateRasterImage} from "./private-media";
 import {loanPostingOf} from "./loan-repayment";
@@ -23,7 +24,7 @@ export function receiptLabel(key:Key,language:ReceiptLanguage="en"){
 export function receiptMode(mode:string,lang:ReceiptLanguage){const map:Record<string,Key>={"Cash":"cash","Bank transfer":"bank","Card":"card","Cheque":"cheque"};return map[mode]?receiptLabel(map[mode],lang):mode;}
 const round=(n:number)=>Math.round(n*100)/100;
 export function receiptPrintTime(row:Row){
- const raw=text(row.postedAt);if(!raw||!Number.isFinite(Date.parse(raw)))return "—";
+ const raw=text(row.postedAt);if(!raw||!Number.isFinite(Date.parse(raw))){const recorded=invoiceDisplayTime(row);return recorded==="Not recorded"?"—":recorded;}
  return new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:true}).format(new Date(raw))+" IST";
 }
 export function receiptPostedDate(row:Row){

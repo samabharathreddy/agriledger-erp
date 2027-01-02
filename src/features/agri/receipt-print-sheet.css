@@ -92,3 +92,24 @@
 .ag-sheet-payment-receipt .ag-pr-panels h3,.ag-sheet-payment-receipt .ag-pr-allocation h3,.ag-sheet-payment-receipt .ag-pr-allocation thead th,.ag-sheet-payment-receipt .ag-pr-allocation tfoot th{background:#eef0f3!important;color:#111!important;border-color:#c3c8d0!important}
 .ag-sheet-payment-receipt .ag-pr-due{background:#f2f3f5!important;border:1px solid #aeb6c0!important;border-radius:3px!important;color:#111!important}
 .ag-sheet-payment-receipt :is(.ag-pr-receipt,.ag-pr-receipt dt,.ag-pr-receipt dd,.ag-pr-receipt p,.ag-pr-receipt h3,.ag-pr-receipt b,.ag-pr-receipt small,.ag-pr-receipt strong){color:#111!important}
+.ag-pr-balance-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid #252a32;break-inside:avoid}
+.ag-pr-balance-strip>div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:8px 4px;min-width:0;text-align:center}
+.ag-pr-balance-strip>div+div{border-left:1px solid #252a32}
+.ag-pr-balance-strip>div:nth-child(2){background:#eef0f2}
+.ag-pr-balance-strip small{font-size:10px;font-weight:700}
+.ag-pr-balance-strip strong{font-size:16px;line-height:1.12;font-weight:850;overflow-wrap:anywhere}
+.ag-pr-balance-strip>div:nth-child(2) strong{font-size:19px}
+.ag-pr-mode-words{display:grid;grid-template-columns:1fr 1.35fr;border:1px solid #b4bac1;break-inside:avoid}
+.ag-pr-mode-words>div{display:grid;gap:4px;padding:6px 8px;align-content:start;overflow-wrap:anywhere}
+.ag-pr-mode-words>div+div{border-left:1px solid #b4bac1}
+.ag-pr-mode-words small{font-size:10px;font-weight:650}
+.ag-pr-mode-words b{font-size:11px;font-weight:750}
+.ag-pr-mode-words span{font-size:10px}
+.ag-sheet-a5 .ag-pr-balance-strip strong{font-size:13px}
+.ag-sheet-a5 .ag-pr-balance-strip>div:nth-child(2) strong{font-size:17px}
+.ag-sheet-a5 .ag-pr-balance-strip small,.ag-sheet-a5 .ag-pr-mode-words small{font-size:9px}
+.ag-sheet-a5 .ag-pr-mode-words b{font-size:10px}
+.ag-sheet-thermal .ag-pr-balance-strip{grid-template-columns:1fr}
+.ag-sheet-thermal .ag-pr-balance-strip>div+div{border-left:0;border-top:1px solid #252a32}
+.ag-sheet-thermal .ag-pr-mode-words{grid-template-columns:1fr}
+.ag-sheet-thermal .ag-pr-mode-words>div+div{border-left:0;border-top:1px solid #b4bac1}
