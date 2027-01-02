@@ -798,7 +798,7 @@ function HistoricalLedgerActionModal({api,sourceFirms,action,customer,balance,se
 }
 
 function PaymentInFrame({title,onClose,children,headerActions}:ComponentProps<typeof Modal>){
- return <section className="ag-pi-collection"><header className="ag-pi-entry-head"><button type="button" className="ag-btn ag-btn-cancel" onClick={onClose}><ArrowLeft size={16}/> Payment In</button><h1>{title}</h1></header><div className="ag-pi-steps"><span>1 · Farmer ✓</span><b>2 · Payment</b><span>3 · Confirm</span></div><div className="ag-pi-entry-body">{children}</div><footer className="ag-pi-entry-footer">{headerActions}</footer></section>;
+ return <section className="ag-pi-collection"><header className="ag-pi-entry-head"><button type="button" className="ag-btn ag-btn-cancel" onClick={onClose}><ArrowLeft size={16}/> Payment In</button><div className="ag-pi-entry-heading"><h1>{title}</h1><small>Review dues and payment details</small></div><div className="ag-pi-steps ag-pi-compact-steps" aria-label="Payment steps"><span><Check size={14}/> 1 · Farmer</span><b>2 · Payment</b><span>3 · Confirm</span></div></header><div className="ag-pi-entry-body">{children}</div><footer className="ag-pi-entry-footer">{headerActions}</footer></section>;
 }
 export function CollectModal(props: ScreenProps & { customer: Row; balance: number; invoice?:Row; historicalPreview?:{bills:Row[];verified:boolean}; onClose: () => void; cropPurchase?:boolean;initialCropIntakeId?:string;seasonSettlement?:boolean;paymentEntry?:boolean }) {
   const { api, notify, customer, balance, onClose, invoice:initialInvoice } = props;
@@ -1150,7 +1150,7 @@ export function CollectModal(props: ScreenProps & { customer: Row; balance: numb
           </div>;
   const loanSaved=(r:Row,whatsapp:boolean)=>{if(whatsapp){setMode(text(r.mode));setShareSummary({amount:num(r.amount),after:loanPostingOf(r)?.loanBalanceAfter??0,id:r.id});setShowLoanCards(false);setLoanPick("");setInlineLoanQuote(null);setShare(true);}else{const doc=buildDoc("receipts",r,api.store);onClose();if(doc)props.ui.print(doc);}};
   const paymentEntrySnapshot=props.paymentEntry&&!paymentHistoryMode&&!loanPick&&!showLoanCards;
-  const paymentSnapshot=paymentEntrySnapshot?<section className="ag-pi-account-snapshot"><header>Account snapshot · {displayPartyName(customer.name)}</header><div>
+  const paymentSnapshot=paymentEntrySnapshot?<section className="ag-pi-account-snapshot"><header><Wallet size={15}/> Account snapshot <small>Proposed payment · before saving</small></header><div>
     <span>Previous balance<strong>{signedKpi(balance)}</strong></span><span>Interest due<strong>{money(totalRecordedInterest+addedInterest)}</strong></span><span>{paddyMode?"Crop adjustment":"Amount received"}<strong>{amountValid?money(value):"—"}</strong></span>
     <span>Interest paid<strong>{amountValid?money(interestApplied):"—"}</strong></span><span>Principal paid<strong>{amountValid?money(accountBreakdown.rows.find(r=>r.key==="bills")?.applied??0):"—"}</strong></span><span className="ag-pi-remain">Remaining balance<strong>{amountValid?signedKpi(seasonQuote&&!seasonQuote.problem?seasonQuote.after:plan.after):signedKpi(effectiveBalance)}</strong></span>
   </div></section>:null;
