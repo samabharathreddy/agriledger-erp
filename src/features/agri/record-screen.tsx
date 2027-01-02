@@ -791,7 +791,8 @@ export function RecordsScreen(props: RecordsScreenProps) {
         const candidates=farmer?(api.bulkTest?(api.store["sales-invoices"]??[]).filter(b=>b.sourceImport===true&&b.customer===farmer.name&&(text(b.firmId)||"main")===firm&&b.status!=="Cancelled"&&b.status!=="Reversed"):eligibleReceiptBills(api.store,farmer.name,firm)):[];
         const byId=candidates.find(b=>b.id===receiptCollectInvoice),byNo=candidates.filter(b=>text(b.no)===receiptCollectInvoice);
         const invoice=byId??(byNo.length===1&&named.length===1?byNo[0]:undefined);
-        if(farmer)return <CollectModal key={farmer.id} {...props} paymentEntry customer={farmer} balance={num(farmer.balance)} invoice={invoice} onClose={close}/>;
+        // The farmer ledger and Payment In intentionally use the same collection screen.
+        if(farmer)return <CollectModal key={farmer.id} {...props} customer={farmer} balance={num(farmer.balance)} invoice={invoice} onClose={close}/>;
         return <PaymentInFarmerPicker farmers={farmers} initialQuery={receiptCollectCustomer} receiptNo={receiptNumber(api.store,firm)} onClose={close} onSelect={setReceiptCollectFarmerId}/>;
       })()}
       {editing && !(module.id==="receipts"&&editing.isNew) && (
