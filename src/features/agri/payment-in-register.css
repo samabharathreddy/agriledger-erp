@@ -85,3 +85,10 @@
 .ag-pi-collection .ag-cp-sidebar .ag-cp-payment input{height:43px!important;font-size:22px!important;color:#075a4d}
 .ag-pi-collection .ag-cp-sidebar .ag-pi-farmer-card{background:#f5f2e7}
 .ag-pi-collection .ag-cp-scope-cards{overflow-x:auto}
+/* Use all workspace space: no blank gutters beside the Payment In screens. */
+.ag-page:has(.ag-pi-register),.ag-page:has(.ag-pi-entry),.ag-page:has(.ag-pi-collection){max-width:none!important;width:100%!important;margin:0!important;padding:10px 0 0!important;box-sizing:border-box}
+.ag-main:has(.ag-pi-entry),.ag-main:has(.ag-pi-collection){background:#fff!important}
+.ag-pi-register>.ag-pi-head,.ag-pi-collection>.ag-pi-entry-head{padding:4px 8px!important}
+.ag-pi-register .ag-pi-table{max-height:calc(100dvh - 288px)}
+.ag-pi-entry>.ag-btn,.ag-pi-entry>h1{margin-left:8px!important}
+.ag-pi-picker{max-width:none!important;width:100%;box-sizing:border-box}
